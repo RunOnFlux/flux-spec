@@ -38,12 +38,25 @@ function treeHash(entries) {
   return nodeHash(treeHash(entries.slice(0, k)), treeHash(entries.slice(k)));
 }
 
-function path(m, entries) {
-  if (entries.length === 1) return [];
+/**
+ * A subtree's hash and every entry's path within it, each subtree hashed once:
+ * an entry's path is its path in its half, then the other half's hash.
+ *
+ * @param {Uint8Array[]} entries
+ * @returns {{hash: Uint8Array, paths: Uint8Array[][]}}
+ */
+function treeWithPaths(entries) {
+  if (entries.length === 1) return { hash: leafHash(entries[0]), paths: [[]] };
   const k = largestPowerOfTwoBelow(entries.length);
-  return m < k
-    ? [...path(m, entries.slice(0, k)), treeHash(entries.slice(k))]
-    : [...path(m - k, entries.slice(k)), treeHash(entries.slice(0, k))];
+  const left = treeWithPaths(entries.slice(0, k));
+  const right = treeWithPaths(entries.slice(k));
+  return {
+    hash: nodeHash(left.hash, right.hash),
+    paths: [
+      ...left.paths.map((p) => [...p, right.hash]),
+      ...right.paths.map((p) => [...p, left.hash]),
+    ],
+  };
 }
 
 /**
@@ -84,7 +97,8 @@ export function targetsRoot(addresses) {
  */
 export function targetsProofs(addresses) {
   const { sorted, entries } = entriesFor(addresses);
-  return new Map(sorted.map((address, index) => [address, { index, path: path(index, entries) }]));
+  const { paths } = treeWithPaths(entries);
+  return new Map(sorted.map((address, index) => [address, { index, path: paths[index] }]));
 }
 
 /**
