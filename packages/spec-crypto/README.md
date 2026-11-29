@@ -8,7 +8,7 @@ Seal and open providers for the formats [`@runonflux/flux-spec`](https://www.npm
 npm install @runonflux/flux-spec-crypto
 ```
 
-ESM only, Node 20+, and browser-safe. Depends on `@runonflux/flux-spec`.
+ESM only, Node 24+, and browser-safe. Depends on `@runonflux/flux-spec`.
 
 ## Providers
 

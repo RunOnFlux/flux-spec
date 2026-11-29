@@ -1,7 +1,7 @@
 /**
  * Fail a mocha run in which a test file registered no tests.
  *
- * Loaded with `--require` by every package's `test` script. On Node 22 mocha
+ * Loaded with `--require` by every package's `test` script. On Node 22 and later mocha
  * loads an ES-module test file with require(), and when that throws it retries
  * with import(), which resolves for a module whose evaluation already threw: the
  * file contributes no tests and the run exits 0. After mocha has loaded the

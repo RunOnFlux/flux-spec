@@ -13,7 +13,7 @@ npm install -g @runonflux/flux-spec-cli
 flux-spec --help
 ```
 
-Node 20+.
+Node 24+.
 
 ## Four command groups
 

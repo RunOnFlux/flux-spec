@@ -9,7 +9,7 @@ builds on it.
 npm install @runonflux/flux-spec
 ```
 
-ESM only, Node 20+.
+ESM only, Node 24+.
 
 ## What it does
 

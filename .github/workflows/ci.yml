@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      # Every package declares engines.node >=20: the floor is tested so a package
-      # that requires a newer built-in fails here, not at a consumer on Node 20.
+      # Every package declares engines.node >=24: the floor is tested so a package
+      # that requires a newer built-in fails here, not at a consumer on Node 24.
       matrix:
-        node: ['20', '22', '24', '26']
+        node: ['24', '26']
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +63,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
 
       - run: npm ci

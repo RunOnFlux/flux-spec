@@ -19,7 +19,7 @@ and the policy that decides whether a spec may be registered and what it costs.
 | [`@runonflux/flux-spec-cjs`](packages/flux-spec-cjs) | CommonJS bridge for consumers that cannot use ESM |
 | [`@runonflux/flux-region-map`](packages/region-map) | the `(country, region name) → ISO 3166-2` table a legacy spec's geolocation is read through |
 
-All ESM, Node 20+, except the CJS bridge.
+All ESM, Node 24+, except the CJS bridge.
 
 ## Why the canonical form matters
 
