@@ -1,0 +1,131 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://runonflux.io/schemas/flux-spec-policy/bootstrap.json",
+  "title": "Flux v9 on-chain pricing bootstrap calibration",
+  "description": "Calibrated set of chain messages encoded by `flux-spec policy encode-config`. Field names mirror the TAG_BY_NAME tables in PriceMessage/PriceModifierMessage; additionalProperties is false so an unknown or misspelt field is flagged before encode.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "$comment": { "type": "string" },
+
+    "price": {
+      "description": "PriceMessage (0x02): commodity rates (USD microdollars) + floors + feature fees.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpuRate": { "$ref": "#/$defs/microdollars" },
+        "memoryRate": { "$ref": "#/$defs/microdollars" },
+        "storageRate": { "$ref": "#/$defs/microdollars" },
+        "stdPortRate": { "$ref": "#/$defs/microdollars" },
+        "premPortRate": { "$ref": "#/$defs/microdollars" },
+        "staticIpRate": { "$ref": "#/$defs/microdollars" },
+        "minPrice": { "$ref": "#/$defs/microdollars" },
+        "minPriceFluxSats": { "$ref": "#/$defs/satoshis" },
+        "standardPeriodSeconds": { "$ref": "#/$defs/positiveInt" },
+        "httpLbFee": { "$ref": "#/$defs/microdollars" },
+        "tcpLbFee": { "$ref": "#/$defs/microdollars" },
+        "customDomainRate": { "$ref": "#/$defs/microdollars" },
+        "managedCertRate": { "$ref": "#/$defs/microdollars" },
+        "backendTlsFee": { "$ref": "#/$defs/microdollars" },
+        "stickySessionFee": { "$ref": "#/$defs/microdollars" },
+        "dataCenterFee": { "$ref": "#/$defs/microdollars" },
+        "geoRestrictFee": { "$ref": "#/$defs/microdollars" },
+        "encryptedSpecFee": { "$ref": "#/$defs/microdollars" },
+        "gracefulShutdownFee": { "$ref": "#/$defs/microdollars" },
+        "preStopFee": { "$ref": "#/$defs/microdollars" },
+        "telemetryFee": { "$ref": "#/$defs/microdollars" },
+        "meshFee": { "$ref": "#/$defs/microdollars" },
+        "contentBlobsFee": { "$ref": "#/$defs/microdollars" },
+        "dnsLbFee": { "$ref": "#/$defs/microdollars" },
+        "syncFee": { "$ref": "#/$defs/microdollars" },
+        "networkSharingFee": { "$ref": "#/$defs/microdollars" },
+        "contentSlotsFee": { "$ref": "#/$defs/microdollars" },
+        "namedReplicasFee": { "$ref": "#/$defs/microdollars" },
+        "appRelationshipsFee": { "$ref": "#/$defs/microdollars" }
+      }
+    },
+
+    "modifier": {
+      "description": "PriceModifierMessage (0x04): fiat markup, duration discounts, instance surcharges.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fiatMarkupBp": { "$ref": "#/$defs/nonNegInt" },
+        "updateDiscountBp": { "$ref": "#/$defs/nonNegInt" },
+        "durationBucket1MinSeconds": { "$ref": "#/$defs/nonNegInt" },
+        "durationBucket1DiscountBp": { "$ref": "#/$defs/nonNegInt" },
+        "durationBucket2MinSeconds": { "$ref": "#/$defs/nonNegInt" },
+        "durationBucket2DiscountBp": { "$ref": "#/$defs/nonNegInt" },
+        "durationBucket3MinSeconds": { "$ref": "#/$defs/nonNegInt" },
+        "durationBucket3DiscountBp": { "$ref": "#/$defs/nonNegInt" },
+        "instanceTier1Breakpoint": { "$ref": "#/$defs/nonNegInt" },
+        "instanceTier1SurchargeBp": { "$ref": "#/$defs/nonNegInt" },
+        "instanceTier2Breakpoint": { "$ref": "#/$defs/nonNegInt" },
+        "instanceTier2SurchargeBp": { "$ref": "#/$defs/nonNegInt" },
+        "instanceTier3Breakpoint": { "$ref": "#/$defs/nonNegInt" },
+        "instanceTier3SurchargeBp": { "$ref": "#/$defs/nonNegInt" }
+      }
+    },
+
+    "rate": {
+      "description": "RateMessage (0x03): FLUX/USD oracle rate. Normally published by the oracle service, not the foundation bootstrap -- present here only for tooling/demos.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": { "$ref": "#/$defs/nonNegInt" },
+        "fluxUsdPriceE4": { "$ref": "#/$defs/nonNegInt" }
+      },
+      "required": ["fluxUsdPriceE4"]
+    },
+
+    "oracleKey": {
+      "description": "OracleKeyMessage (0x05): establishes the oracle signing pubkey.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pubkey": {
+          "description": "33-byte compressed secp256k1 public key, hex.",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{66}$"
+        }
+      },
+      "required": ["pubkey"]
+    },
+
+    "groups": {
+      "description": "PolicyGroupMessage (0x20) definitions + optional membership batches.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/groupEntry" }
+    }
+  },
+
+  "$defs": {
+    "nonNegInt": { "type": "integer", "minimum": 0 },
+    "positiveInt": { "type": "integer", "minimum": 1 },
+    "microdollars": { "type": "integer", "minimum": 0 },
+    "satoshis": { "type": "integer", "minimum": 0 },
+
+    "groupEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "$comment": { "type": "string" },
+        "groupId": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "grants": {
+          "description": "Feature-name -> boolean map, or a raw 32-bit bitmap integer.",
+          "type": ["object", "integer"]
+        },
+        "action": { "enum": ["upsert", "delete"] },
+        "membershipAction": { "enum": ["upsert", "delete"] },
+        "fluxids": {
+          "description": "Group membership. Must name at least one fluxid if present: the committed launch configs ship this empty on purpose, so encoding one without filling it in fails here rather than broadcasting a group that grants to nobody. Omit the key entirely for a group that has no membership by design, such as group 0.",
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      },
+      "required": ["groupId"]
+    }
+  }
+}

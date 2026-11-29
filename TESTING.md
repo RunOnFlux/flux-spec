@@ -1,0 +1,104 @@
+# Testing
+
+Every suite in this repository, what it covers, and how to run it.
+
+Four tiers, separated by what they need rather than by what they assert: nothing,
+a corpus, a network, or a Flux node. Each tier down runs in fewer places and
+catches something the tier above cannot.
+
+---
+
+## 1. The unit suites — no network, no fixtures, no node
+
+```sh
+npm ci
+npm test --workspaces --if-present
+```
+
+The unit suites of every package, a few seconds each. This is what CI runs on
+every push and what you run while working.
+
+`--fail-zero` is on every one of them: a suite that matches no files exits
+non-zero rather than reporting success for having done nothing.
+
+## 2. The repository checks
+
+```sh
+npm run check:test-files     # every test file still loads
+npm run check:browser-safe   # browser-imported packages use nothing Node-only
+npm run check:mutations      # break a listed value or rule, require the suite to notice
+npm run verify:publish -- --no-install
+```
+
+`check:mutations` breaks each listed value or rule in turn and fails if the suite
+still passes: a test that derives its expectation from the value it checks cannot
+tell.
+
+`verify:publish` diffs what each package would publish against a committed file
+list. `--no-install` is the offline form; see §4 for the other half.
+
+---
+
+## 3. The integration tier — needs the chain corpus
+
+Fixtures are not committed. Fetch them first:
+
+```sh
+cd packages/spec-backend && npm run fetch-fixtures
+```
+
+That pulls every permanent app message and the current global specs from
+`https://api.runonflux.io`. Then:
+
+```sh
+cd packages/spec-backend && npm run test:full     # integration only
+cd packages/spec-backend && npm run test:all      # unit + integration
+```
+
+`FLUX_SPEC_INTEGRATION=1` is the marker, set by those scripts. Two gates enforce
+it: each file checks at module load, so an ordinary run never pays the
+fixture-parse cost, and `test/integration-gate.cjs` is a root hook that skips
+anything under `test/integration/` regardless of the glob mocha was given.
+
+`full-validation.test.js` replays full-chain deserialize, hash and signature
+verification over the corpus. Minutes of CPU. A missing fixture is a FAILURE
+naming what did not run, not a skip — reaching this tier means the marker was
+set, so the run was asked for.
+
+---
+
+## 4. The install half of the publication check
+
+```sh
+npm run verify:publish
+```
+
+Without `--no-install` it additionally packs each package, installs the tarballs
+into a clean project, and imports them as a consumer would. Publishing an ESM
+package that cannot be imported is a real failure mode and invisible to a unit
+suite, which imports from source.
+
+CI runs this as a second job, so it is covered on every push. Run it by hand
+when changing what a package exports or which files it ships.
+
+---
+
+## 5. The consumers
+
+FluxOS, FDM and the DNS manager consume these packages, so a change to a shared
+surface needs their suites run as well before it is pushed. Each project documents
+how to run its own.
+
+---
+
+## 6. What runs where
+
+| tier | CI | laptop | node |
+|---|---|---|---|
+| unit suites (§1) | yes, every push | yes | yes |
+| repository checks (§2) | yes, every push | yes | yes |
+| integration / chain replay (§3) | nightly, scheduled | yes, after fetching fixtures | yes |
+| publish-with-install (§4) | yes, second job | yes | yes |
+
+The chain replay is scheduled rather than per pull request because the corpus
+grows daily, so a red can come from a new registration rather than the diff.

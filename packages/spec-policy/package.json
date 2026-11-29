@@ -1,0 +1,42 @@
+{
+  "name": "@runonflux/flux-spec-policy",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Flux spec policy layer: pricing engine, feature entitlements, and on-chain soft-fork message parsers that govern whether a spec can be registered and at what cost",
+  "license": "BlueOak-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RunOnFlux/flux-spec.git",
+    "directory": "packages/spec-policy"
+  },
+  "homepage": "https://github.com/RunOnFlux/flux-spec/tree/master/packages/spec-policy#readme",
+  "bugs": {
+    "url": "https://github.com/RunOnFlux/flux-spec/issues"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "config/bootstrap-schema.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/unit/**/*.test.js' --fail-zero",
+    "gen:feature-table": "node scripts/genFeatureTable.js"
+  },
+  "dependencies": {
+    "@runonflux/flux-spec": "^1.0.0",
+    "ajv": "^8.18.0"
+  },
+  "devDependencies": {
+    "chai": "^5.2.0",
+    "mocha": "^11.7.5"
+  }
+}

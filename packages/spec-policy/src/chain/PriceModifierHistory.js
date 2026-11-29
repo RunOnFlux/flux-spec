@@ -1,0 +1,92 @@
+import {
+  assertChainPosition, insertByChainPosition, truncateFromHeight,
+} from './chainOrder.js';
+import { assertBlockTime, assertPriceMoment, countsAt } from './priceMoment.js';
+
+/**
+ * In-memory accumulator of parsed PriceModifierMessages, resolved at a
+ * price moment with reorg-safe rollback. A message counts at a moment by
+ * the rule every price history shares (priceMoment.js `countsAt`).
+ *
+ * Parallel in shape to PriceMessageHistory — same tagged-varint
+ * semantics: sparse updates, last-set-wins per field across messages, and
+ * unknown tags absent. They are absent because the PARSER segregates them into
+ * `unknown` and `resolveAt` reads only `fields`, so a tag a later version adds
+ * can never become a pricing parameter here; it is not a decision this class
+ * makes at resolve time. PricingEngine.at reads it for the modifiers in
+ * force at a price moment.
+ *
+ * Covers both discount parameters (tags 1-7) and surcharge parameters
+ * (tags 16-21) in a single history, since they share the same message
+ * type (0x04).
+ */
+export class PriceModifierHistory {
+  /** @type {Array<{chainHeight: number, txIndex: number, blockTime: number, message: import('./PriceModifierMessage.js').ParsedPriceModifierMessage}>} */
+  #entries = [];
+
+  get size() {
+    return this.#entries.length;
+  }
+
+  /**
+   * @param {import('./PriceModifierMessage.js').ParsedPriceModifierMessage} message
+   * @param {number} chainHeight
+   * @param {number} txIndex - index of its transaction within that block
+   * @param {number} blockTime - that block's time, in seconds
+   */
+  add(message, chainHeight, txIndex, blockTime) {
+    assertChainPosition('PriceModifierHistory.add', chainHeight, txIndex);
+    assertBlockTime('PriceModifierHistory.add', blockTime);
+    if (message == null || typeof message !== 'object' || !('fields' in message)) {
+      throw new TypeError(
+        'PriceModifierHistory.add: message must be a ParsedPriceModifierMessage',
+      );
+    }
+
+    const entry = {
+      chainHeight, txIndex, blockTime, message,
+    };
+    insertByChainPosition(this.#entries, entry);
+  }
+
+  /**
+   * @param {number} chainHeight
+   * @returns {number}
+   */
+  removeAtHeight(chainHeight) {
+    if (!Number.isInteger(chainHeight) || chainHeight < 0) {
+      throw new TypeError(
+        `PriceModifierHistory.removeAtHeight: chainHeight must be a non-negative integer, got ${chainHeight}`,
+      );
+    }
+    return truncateFromHeight(this.#entries, chainHeight);
+  }
+
+  /**
+   * Resolve the tag values in force at a price moment.
+   *
+   * @param {{time: number, height: number}} at - see priceMoment.js
+   * @returns {Object<string, number>}
+   */
+  resolveAt(at) {
+    assertPriceMoment('PriceModifierHistory.resolveAt', at);
+    const result = {};
+    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
+      const entry = this.#entries[i];
+      // consensus: price-modifier-counts
+      if (!countsAt(entry, at)) continue;
+      const { fields } = entry.message;
+      for (const name of Object.keys(fields)) {
+        // consensus: price-modifier-newest-wins
+        if (!(name in result)) {
+          result[name] = fields[name];
+        }
+      }
+    }
+    return result;
+  }
+
+  entries() {
+    return this.#entries[Symbol.iterator]();
+  }
+}

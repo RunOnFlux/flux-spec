@@ -1,0 +1,45 @@
+{
+  "name": "@runonflux/flux-spec-cli",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "CLI tool for inspecting, validating, and converting Flux app specs",
+  "license": "BlueOak-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RunOnFlux/flux-spec.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/RunOnFlux/flux-spec/tree/master/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/RunOnFlux/flux-spec/issues"
+  },
+  "bin": {
+    "flux-spec": "./src/cli.mjs"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/**/*.test.js' --fail-zero"
+  },
+  "dependencies": {
+    "@runonflux/flux-spec": "^1.0.0",
+    "@runonflux/flux-spec-backend": "^1.0.0",
+    "@runonflux/flux-spec-crypto": "^1.0.0",
+    "@runonflux/flux-spec-policy": "^1.0.0",
+    "commander": "^13.0.0"
+  },
+  "devDependencies": {
+    "chai": "^5.2.0",
+    "mocha": "^11.7.5"
+  }
+}

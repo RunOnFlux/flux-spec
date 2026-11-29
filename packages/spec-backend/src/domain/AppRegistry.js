@@ -1,0 +1,271 @@
+import { canonicalNodeAddress, requireChain } from '@runonflux/flux-spec';
+import { RegisteredSpec } from './RegisteredSpec.js';
+import { StorageProvider } from '../provider/StorageProvider.js';
+
+/**
+ * The fields the registry stores beside each record so that every query it
+ * answers is an indexed comparison. Computed from the record on every write,
+ * taken off on every read: a record never sees them, and a record served as it
+ * was registered does not carry them.
+ *
+ *   nameKey          the name in lower case: names are unique regardless of case
+ *   expiresAtHeight  where a v1-v8 term ends (`expiresAt().height`)
+ *   expiresAtTime    where a v9 term ends (`expiresAt().time`)
+ *   pinTargets       the nodes the placement pins the app to, each as
+ *                    `ip:<canonical node address>`, `outpoint:<txid:vout>` or
+ *                    `operator:<key>`; absent when it pins the app to none
+ */
+export const REGISTRY_DERIVED_FIELDS = Object.freeze(['nameKey', 'expiresAtHeight', 'expiresAtTime', 'pinTargets']);
+
+/**
+ * The fields a row stored before the record kept only its own carries: the
+ * version the app was registered with. Taken off on read.
+ */
+export const REGISTRY_LEGACY_FIELDS = Object.freeze(['registrationVersion']);
+
+function pinTarget(kind, value) {
+  return `${kind}:${value}`;
+}
+
+function pinTargetsOf(placement) {
+  if (!placement || !placement.hasTargets()) return [];
+  return [
+    ...placement.targetIps.map((ip) => pinTarget('ip', canonicalNodeAddress(ip))),
+    ...placement.targetOutpoints.map((outpoint) => pinTarget('outpoint', outpoint)),
+    ...placement.targetOperators.map((operator) => pinTarget('operator', operator)),
+  ];
+}
+
+/**
+ * The network's current record of each app: one RegisteredSpec per name,
+ * stored through a StorageProvider.
+ */
+export class AppRegistry {
+  static STORE = 'appSpecs';
+
+  static INDEXES = Object.freeze([
+    { fields: ['nameKey'] },
+    { fields: ['identity'] },
+    { fields: ['hash'] },
+    { fields: ['owner'] },
+    { fields: ['expiresAtHeight'] },
+    { fields: ['expiresAtTime'] },
+    { fields: ['pinTargets'] },
+  ]);
+
+  #provider;
+
+  #onUnreadable;
+
+  #chain;
+
+  /**
+   * @param {StorageProvider} provider
+   * @param {{ chain: import('@runonflux/flux-spec').Chain, onUnreadable?: (stored: Object, error: Error) => void }} options
+   *   `chain` is the chain every record held is on;
+   *   told of each stored record that cannot be read; the record is left out
+   */
+  constructor(provider, { chain, onUnreadable = () => {} } = {}) {
+    if (!(provider instanceof StorageProvider)) {
+      throw new Error('AppRegistry requires a StorageProvider instance');
+    }
+    this.#provider = provider;
+    this.#onUnreadable = onUnreadable;
+    this.#chain = requireChain(chain, 'AppRegistry');
+  }
+
+  /**
+   * The record as the registry stores it: the record's own stored form and the
+   * derived fields.
+   * @param {RegisteredSpec} record
+   * @returns {Object}
+   */
+  static toStored(record) {
+    const stored = record.serialize();
+    stored.nameKey = record.name.toLowerCase();
+    const end = record.expiresAt();
+    if (end.height !== undefined) stored.expiresAtHeight = end.height;
+    else stored.expiresAtTime = end.time;
+    const pinTargets = pinTargetsOf(record.placement);
+    if (pinTargets.length) stored.pinTargets = pinTargets;
+    return stored;
+  }
+
+  /**
+   * The record a stored form holds.
+   * @param {Object} stored
+   * @param {import('@runonflux/flux-spec').Chain} chain - the chain the record is on
+   * @returns {RegisteredSpec}
+   */
+  static fromStored(stored, chain) {
+    const doc = { ...stored };
+    for (const field of [...REGISTRY_DERIVED_FIELDS, ...REGISTRY_LEGACY_FIELDS]) delete doc[field];
+    return RegisteredSpec.deserialize(doc, { chain });
+  }
+
+  #read(stored) {
+    if (!stored) return null;
+    try {
+      return AppRegistry.fromStored(stored, this.#chain);
+    } catch (error) {
+      this.#onUnreadable(stored, error);
+      return null;
+    }
+  }
+
+  async #findOne(query) {
+    return this.#read(await this.#provider.findOne(AppRegistry.STORE, query));
+  }
+
+  async #find(query, options) {
+    const stored = await this.#provider.find(AppRegistry.STORE, query, options);
+    return stored.map((s) => this.#read(s)).filter(Boolean);
+  }
+
+  /** Creates the indexes the registry's queries are answered by. */
+  async ensureIndexes() {
+    await this.#provider.ensureIndexes(AppRegistry.STORE, AppRegistry.INDEXES);
+  }
+
+  /**
+   * @param {string} name - in any letter case
+   * @returns {Promise<RegisteredSpec|null>}
+   */
+  async byName(name) {
+    return this.#findOne({ nameKey: String(name).toLowerCase() });
+  }
+
+  /**
+   * @param {string[]} names - in any letter case
+   * @returns {Promise<RegisteredSpec[]>}
+   */
+  async byNames(names) {
+    if (!names.length) return [];
+    return this.#find({ nameKey: { in: names.map((n) => String(n).toLowerCase()) } });
+  }
+
+  /**
+   * @param {string} identity
+   * @returns {Promise<RegisteredSpec|null>}
+   */
+  async byIdentity(identity) {
+    return this.#findOne({ identity });
+  }
+
+  /**
+   * The records matching every stated field; all records when none is stated.
+   * @param {{ hash?: string, owner?: string, name?: string }} [fields]
+   * @returns {Promise<RegisteredSpec[]>}
+   */
+  async find({ hash, owner, name } = {}) {
+    const query = {};
+    if (hash !== undefined) query.hash = hash;
+    if (owner !== undefined) query.owner = owner;
+    if (name !== undefined) query.nameKey = String(name).toLowerCase();
+    return this.#find(query);
+  }
+
+  /** @returns {Promise<RegisteredSpec[]>} every record */
+  async all() {
+    return this.#find({});
+  }
+
+  /**
+   * How many records are stored, readable or not, without reading one.
+   * @returns {Promise<number>}
+   */
+  async count() {
+    return this.#provider.count(AppRegistry.STORE, {});
+  }
+
+  /**
+   * The name of every stored record, readable or not.
+   * @returns {Promise<string[]>}
+   */
+  async names() {
+    const stored = await this.#provider.find(AppRegistry.STORE, {}, { fields: ['name'] });
+    return stored.map((s) => s.name);
+  }
+
+  /**
+   * The records whose term ends after the given margin past the given clock:
+   * past `height + marginBlocks` for a term that ends at a height, past
+   * `time + marginSeconds` for one that ends at a time. By name.
+   *
+   * @param {{ height: number, time: number, marginBlocks: number, marginSeconds: number }} clock
+   * @returns {Promise<RegisteredSpec[]>}
+   */
+  async alive({
+    height, time, marginBlocks, marginSeconds,
+  }) {
+    return this.#find({
+      or: [
+        { expiresAtHeight: { gt: height + marginBlocks } },
+        { expiresAtTime: { gt: time + marginSeconds } },
+      ],
+    }, { sort: { nameKey: 1 } });
+  }
+
+  /**
+   * The records whose placement pins the app to this node: by its address,
+   * its collateral outpoint or its operator.
+   *
+   * @param {{ ip?: string, outpoint?: string, operator?: string }} node
+   * @returns {Promise<RegisteredSpec[]>}
+   */
+  async pinnedTo({ ip, outpoint, operator }) {
+    const targets = [];
+    if (ip) targets.push(pinTarget('ip', canonicalNodeAddress(ip)));
+    if (outpoint) targets.push(pinTarget('outpoint', outpoint));
+    if (operator) targets.push(pinTarget('operator', operator));
+    if (!targets.length) return [];
+    return this.#find({ pinTargets: { in: targets } });
+  }
+
+  /**
+   * The records whose placement pins the app to at least one node.
+   * @returns {Promise<RegisteredSpec[]>}
+   */
+  async pinned() {
+    return this.#find({ pinTargets: { exists: true } });
+  }
+
+  /**
+   * Stores a record as the current one for its name.
+   * @param {RegisteredSpec} record
+   */
+  async put(record) {
+    await this.#provider.replace(
+      AppRegistry.STORE,
+      { nameKey: record.name.toLowerCase() },
+      AppRegistry.toStored(record),
+      { upsert: true },
+    );
+  }
+
+  /**
+   * Removes the record for a name.
+   * @param {string} name - in any letter case
+   */
+  async remove(name) {
+    await this.#provider.remove(AppRegistry.STORE, { nameKey: String(name).toLowerCase() });
+  }
+
+  /**
+   * Rewrites every stored record that lacks its derived fields, so that the
+   * registry's queries find it. Returns how many were rewritten.
+   * @returns {Promise<number>}
+   */
+  async completeDerivedFields() {
+    const stale = await this.#provider.find(AppRegistry.STORE, { nameKey: { exists: false } });
+    let rewritten = 0;
+    for (const stored of stale) {
+      const record = this.#read(stored);
+      if (!record) continue;
+      // eslint-disable-next-line no-await-in-loop
+      await this.#provider.replace(AppRegistry.STORE, { name: stored.name, nameKey: { exists: false } }, AppRegistry.toStored(record));
+      rewritten += 1;
+    }
+    return rewritten;
+  }
+}

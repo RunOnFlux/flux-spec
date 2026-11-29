@@ -1,0 +1,326 @@
+/**
+ * Structured Field Values for HTTP (RFC 8941): the subset HTTP message
+ * signatures and digest fields use — Dictionaries, Inner Lists, Items and
+ * Parameters, with Integer, String, Token, Byte Sequence and Boolean values.
+ *
+ * Decimals are not supported: parsing one fails, and serializing a non-integer
+ * number throws.
+ *
+ * Values:
+ *   - Integer: a JS number (integer, |n| <= 999,999,999,999,999)
+ *   - String: a JS string
+ *   - Token: a `Token`
+ *   - Byte Sequence: a Uint8Array
+ *   - Boolean: a JS boolean
+ *
+ * An Item is `{ value, params }`; an Inner List is `{ value: Item[], params }`;
+ * `params` is a Map from key to value. A Dictionary is a Map from key to Item
+ * or Inner List.
+ *
+ * The parsers follow RFC 8941 §4.2 and return null where it says parsing fails.
+ */
+
+import { encodeBase64 } from './base64.js';
+import { base64ToBytes } from './bytes.js';
+
+/** An RFC 8941 Token: an unquoted identifier, distinct from a String. */
+export class Token {
+  /** @param {string} name */
+  constructor(name) {
+    if (typeof name !== 'string' || !TOKEN.test(name)) throw new TypeError(`not an sf-token: ${JSON.stringify(name)}`);
+    this.name = name;
+    Object.freeze(this);
+  }
+}
+
+const TOKEN = /^[A-Za-z*][!#$%&'*+\-.^_`|~0-9A-Za-z:/]*$/;
+const KEY = /^[a-z*][a-z0-9_\-.*]*$/;
+const MAX_INTEGER = 999_999_999_999_999;
+
+class ParseFailure extends Error {}
+
+function fail(why) {
+  throw new ParseFailure(why);
+}
+
+// ── Serializing (RFC 8941 §4.1) ──────────────────────────────────────
+
+/**
+ * @param {string} key
+ * @returns {string}
+ */
+export function serializeKey(key) {
+  if (typeof key !== 'string' || !KEY.test(key)) throw new TypeError(`not an sf-key: ${JSON.stringify(key)}`);
+  return key;
+}
+
+/**
+ * @param {number|string|Token|Uint8Array|boolean} value
+ * @returns {string}
+ */
+export function serializeBareItem(value) {
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value) || Math.abs(value) > MAX_INTEGER) {
+      throw new TypeError(`not an sf-integer: ${value}`);
+    }
+    return String(value);
+  }
+  if (typeof value === 'string') {
+    for (let i = 0; i < value.length; i += 1) {
+      const code = value.charCodeAt(i);
+      if (code < 0x20 || code > 0x7e) throw new TypeError(`not an sf-string: character ${code} at index ${i}`);
+    }
+    return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  }
+  if (value instanceof Token) return value.name;
+  if (value instanceof Uint8Array) return `:${encodeBase64(value)}:`;
+  if (typeof value === 'boolean') return value ? '?1' : '?0';
+  throw new TypeError(`not a structured field value: ${typeof value}`);
+}
+
+/**
+ * @param {Map<string, *>} params
+ * @returns {string}
+ */
+export function serializeParams(params) {
+  let out = '';
+  for (const [key, value] of params ?? []) {
+    out += `;${serializeKey(key)}`;
+    if (value !== true) out += `=${serializeBareItem(value)}`;
+  }
+  return out;
+}
+
+/**
+ * @param {{value: *, params?: Map<string, *>}} item
+ * @returns {string}
+ */
+export function serializeItem(item) {
+  return serializeBareItem(item.value) + serializeParams(item.params);
+}
+
+/**
+ * @param {{value: Array<{value: *, params?: Map<string, *>}>, params?: Map<string, *>}} innerList
+ * @returns {string}
+ */
+export function serializeInnerList(innerList) {
+  return `(${innerList.value.map(serializeItem).join(' ')})${serializeParams(innerList.params)}`;
+}
+
+/**
+ * @param {Map<string, {value: *, params?: Map<string, *>}>} dictionary
+ * @returns {string}
+ */
+export function serializeDictionary(dictionary) {
+  const members = [];
+  for (const [key, member] of dictionary) {
+    if (Array.isArray(member.value)) {
+      members.push(`${serializeKey(key)}=${serializeInnerList(member)}`);
+    } else if (member.value === true) {
+      members.push(`${serializeKey(key)}${serializeParams(member.params)}`);
+    } else {
+      members.push(`${serializeKey(key)}=${serializeItem(member)}`);
+    }
+  }
+  return members.join(', ');
+}
+
+// ── Parsing (RFC 8941 §4.2) ──────────────────────────────────────────
+
+class Input {
+  constructor(text) {
+    this.text = text;
+    this.pos = 0;
+  }
+
+  get empty() { return this.pos >= this.text.length; }
+
+  get next() { return this.text[this.pos]; }
+
+  take() { return this.text[this.pos++]; }
+
+  skipSP() { while (this.next === ' ') this.pos += 1; }
+
+  skipOWS() { while (this.next === ' ' || this.next === '\t') this.pos += 1; }
+}
+
+function isDigit(c) { return c >= '0' && c <= '9'; }
+
+function isAlpha(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+function parseKey(input) {
+  const c = input.next;
+  if (!((c >= 'a' && c <= 'z') || c === '*')) fail('key');
+  let out = '';
+  while (!input.empty && /[a-z0-9_\-.*]/.test(input.next)) out += input.take();
+  return out;
+}
+
+function parseInteger(input) {
+  let sign = 1;
+  if (input.next === '-') { input.take(); sign = -1; }
+  if (input.empty || !isDigit(input.next)) fail('integer');
+  let digits = '';
+  while (!input.empty && isDigit(input.next)) {
+    digits += input.take();
+    if (digits.length > 15) fail('integer too long');
+  }
+  if (input.next === '.') fail('decimals are not supported');
+  return sign * Number(digits);
+}
+
+function parseString(input) {
+  if (input.take() !== '"') fail('string');
+  let out = '';
+  while (!input.empty) {
+    const c = input.take();
+    if (c === '\\') {
+      if (input.empty) fail('string escape');
+      const n = input.take();
+      if (n !== '"' && n !== '\\') fail('string escape');
+      out += n;
+    } else if (c === '"') {
+      return out;
+    } else {
+      const code = c.charCodeAt(0);
+      if (code < 0x20 || code > 0x7e) fail('string character');
+      out += c;
+    }
+  }
+  return fail('unterminated string');
+}
+
+function parseToken(input) {
+  const c = input.next;
+  if (!(isAlpha(c) || c === '*')) fail('token');
+  let out = '';
+  while (!input.empty && /[!#$%&'*+\-.^_`|~0-9A-Za-z:/]/.test(input.next)) out += input.take();
+  return new Token(out);
+}
+
+function parseByteSequence(input) {
+  if (input.take() !== ':') fail('byte sequence');
+  const end = input.text.indexOf(':', input.pos);
+  if (end < 0) fail('unterminated byte sequence');
+  const content = input.text.slice(input.pos, end);
+  input.pos = end + 1;
+  if (!/^[A-Za-z0-9+/=]*$/.test(content)) fail('byte sequence character');
+  try {
+    const unpadded = content.replace(/=+$/, '');
+    if (unpadded.includes('=') || unpadded.length % 4 === 1) fail('byte sequence padding');
+    return base64ToBytes(unpadded + '='.repeat((4 - (unpadded.length % 4)) % 4));
+  } catch (e) {
+    if (e instanceof ParseFailure) throw e;
+    return fail('byte sequence base64');
+  }
+}
+
+function parseBoolean(input) {
+  if (input.take() !== '?') fail('boolean');
+  const c = input.take();
+  if (c === '1') return true;
+  if (c === '0') return false;
+  return fail('boolean');
+}
+
+function parseBareItem(input) {
+  const c = input.next;
+  if (c === '-' || isDigit(c)) return parseInteger(input);
+  if (c === '"') return parseString(input);
+  if (isAlpha(c) || c === '*') return parseToken(input);
+  if (c === ':') return parseByteSequence(input);
+  if (c === '?') return parseBoolean(input);
+  return fail('item');
+}
+
+function parseParams(input) {
+  const params = new Map();
+  while (!input.empty && input.next === ';') {
+    input.take();
+    input.skipSP();
+    const key = parseKey(input);
+    let value = true;
+    if (input.next === '=') {
+      input.take();
+      value = parseBareItem(input);
+    }
+    params.set(key, value);
+  }
+  return params;
+}
+
+function parseItemFrom(input) {
+  const value = parseBareItem(input);
+  return { value, params: parseParams(input) };
+}
+
+function parseInnerList(input) {
+  if (input.take() !== '(') fail('inner list');
+  const items = [];
+  while (!input.empty) {
+    input.skipSP();
+    if (input.next === ')') {
+      input.take();
+      return { value: items, params: parseParams(input) };
+    }
+    items.push(parseItemFrom(input));
+    if (input.next !== ' ' && input.next !== ')') fail('inner list separator');
+  }
+  return fail('unterminated inner list');
+}
+
+function parseItemOrInnerList(input) {
+  return input.next === '(' ? parseInnerList(input) : parseItemFrom(input);
+}
+
+function parseTop(text, parse) {
+  if (typeof text !== 'string') return null;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) > 0x7f) return null;
+  }
+  const input = new Input(text);
+  try {
+    input.skipSP();
+    const out = parse(input);
+    input.skipSP();
+    return input.empty ? out : null;
+  } catch (e) {
+    if (e instanceof ParseFailure) return null;
+    throw e;
+  }
+}
+
+/**
+ * @param {string} text - a field value
+ * @returns {Map<string, *>|null} the Dictionary, or null when parsing fails
+ */
+export function parseDictionary(text) {
+  return parseTop(text, (input) => {
+    const dictionary = new Map();
+    while (!input.empty) {
+      const key = parseKey(input);
+      let member;
+      if (input.next === '=') {
+        input.take();
+        member = parseItemOrInnerList(input);
+      } else {
+        member = { value: true, params: parseParams(input) };
+      }
+      dictionary.set(key, member);
+      input.skipOWS();
+      if (input.empty) return dictionary;
+      if (input.take() !== ',') fail('dictionary separator');
+      input.skipOWS();
+      if (input.empty) fail('trailing comma');
+    }
+    return dictionary;
+  });
+}
+
+/**
+ * @param {string} text - a field value
+ * @returns {{value: *, params: Map<string, *>}|null} the Item, or null when parsing fails
+ */
+export function parseItem(text) {
+  return parseTop(text, parseItemFrom);
+}

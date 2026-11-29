@@ -1,0 +1,78 @@
+import { expect } from 'chai';
+// The package entry, with flux-spec-backend not loaded: what a browser has.
+import {
+  AppEvent, FluxAppSpecV9, OpenedSpec, appEventFor,
+} from '../../src/index.js';
+
+const TIMESTAMP = 1_760_000_000_000;
+
+const v9Document = (extra = {}) => ({
+  version: 9,
+  name: 'messageapp',
+  description: 'a message built in a browser',
+  owner: '196GJWyLxzAw3MirTT7Bqs2iGpUQio29GH',
+  instances: 3,
+  ttl: 2592000,
+  contacts: { email: ['admin@example.com'] },
+  components: {
+    web: {
+      name: 'web', description: 'Web', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2, ...extra,
+    },
+  },
+});
+
+async function rejection(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  return null;
+}
+
+describe('appEventFor in @runonflux/flux-spec alone', () => {
+  it('builds a v9 message from the spec', async () => {
+    const spec = FluxAppSpecV9.fromSubmission(v9Document());
+
+    const message = await appEventFor({
+      type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true,
+    });
+
+    expect(message).to.be.instanceOf(AppEvent);
+    expect(message.signaturePayload)
+      .to.equal(`fluxappevent-fluxappregister:2|${spec.contentHash()}|${TIMESTAMP}|1`);
+    expect(message.verifyRequest()).to.deep.equal({
+      type: 'fluxappregister',
+      version: 2,
+      appSpecification: spec.serialize(),
+      contentHash: spec.contentHash(),
+      timestamp: TIMESTAMP,
+      extend: true,
+    });
+    expect(message.submission('c2ln')).to.deep.equal({ ...message.verifyRequest(), signature: 'c2ln' });
+  });
+
+  it('refuses a spec of a version nothing loaded has registered, naming where v1-v8 come from', async () => {
+    const error = await rejection(appEventFor({
+      type: 'fluxappregister', spec: { version: 8, isEncrypted: false, sealed: false }, timestamp: TIMESTAMP,
+    }));
+    expect(error?.message).to.equal(
+      'appEventFor: no message is registered for a version 8 spec; '
+      + 'v1-v8 messages are registered by @runonflux/flux-spec-backend',
+    );
+  });
+
+  it('carries a private spec only sealed', async () => {
+    const spec = OpenedSpec.fromSubmission(v9Document({ imageAuth: 'registryuser:hunter2' }));
+    expect((await rejection(appEventFor({
+      type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true,
+    })))?.message).to.match(/a private spec is carried sealed/);
+  });
+
+  it('seals only a private spec', async () => {
+    const spec = FluxAppSpecV9.fromSubmission(v9Document());
+    expect((await rejection(appEventFor({
+      type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true, seal: { provider: {}, recipient: {} },
+    })))?.message).to.equal('appEventFor: only a private spec is sealed');
+  });
+});

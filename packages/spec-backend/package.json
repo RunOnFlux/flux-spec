@@ -1,0 +1,52 @@
+{
+  "name": "@runonflux/flux-spec-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Flux app spec legacy classes, encryption, app events, deployment, and business logic",
+  "license": "BlueOak-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RunOnFlux/flux-spec.git",
+    "directory": "packages/spec-backend"
+  },
+  "homepage": "https://github.com/RunOnFlux/flux-spec/tree/master/packages/spec-backend#readme",
+  "bugs": {
+    "url": "https://github.com/RunOnFlux/flux-spec/issues"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./testing": "./src/testing/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/unit/**/*.test.js' --fail-zero",
+    "test:full": "FLUX_SPEC_INTEGRATION=1 mocha --require ../../scripts/every-test-file-registers.cjs --timeout 600000 'test/integration/**/*.test.js'",
+    "test:all": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/unit/**/*.test.js' && FLUX_SPEC_INTEGRATION=1 mocha --require ../../scripts/every-test-file-registers.cjs --timeout 600000 'test/integration/**/*.test.js'",
+    "fetch-fixtures": "node test/scripts/fetch-fixtures.js",
+    "generate-sealed-fixtures": "node test/scripts/generate-sealed-v9-fixtures.js",
+    "export-pricing-rows": "node --max-old-space-size=4096 test/scripts/export-pricing-rows.js"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.2.0",
+    "@noble/secp256k1": "^3.1.0",
+    "@runonflux/flux-region-map": "^1.0.0",
+    "@runonflux/flux-spec": "^1.0.0"
+  },
+  "devDependencies": {
+    "@hpke/core": "~1.9.0",
+    "@noble/ciphers": "^2.2.0",
+    "@noble/curves": "^2.2.0",
+    "@runonflux/flux-spec-crypto": "^1.0.0",
+    "chai": "^5.2.0",
+    "mocha": "^11.7.5"
+  }
+}

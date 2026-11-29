@@ -1,0 +1,75 @@
+{
+  "identity": "baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaq",
+  "upload": {
+    "locator": "loc-a",
+    "timestamp": 1700000000000,
+    "digest": "f69ca37b7ab02861e266b631f851aa6d836250bb07b52f6c29e70f95f903fa79"
+  },
+  "manifest": {
+    "ownedFrom": 0,
+    "version": 3,
+    "timestamp": 1700000000000,
+    "locators": [
+      "loc-b",
+      "loc-a",
+      "loc-b"
+    ],
+    "pendingMessageHash": null,
+    "digest": "9c549288737c52f13c59fa9f7b678808bc99d9416638b774efe0716acccd33ef"
+  },
+  "manifestCarried": {
+    "ownedFrom": 0,
+    "version": 3,
+    "timestamp": 1700000000000,
+    "locators": [
+      "loc-b",
+      "loc-a",
+      "loc-b"
+    ],
+    "pendingMessageHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "digest": "c2cf8a75c52401bba63922ee7b9158aae9d703ccd583344717540e87d02a183b"
+  },
+  "manifestTransferred": {
+    "ownedFrom": 2952000,
+    "version": 1,
+    "timestamp": 1700000000000,
+    "locators": [
+      "loc-b",
+      "loc-a",
+      "loc-b"
+    ],
+    "pendingMessageHash": null,
+    "digest": "a0bfc3ef31237bd4bf2f8e81437ac2f55044253862716803c9589e23903c0e8d"
+  },
+  "keptLocators": {
+    "locators": [
+      "loc-b",
+      "loc-a",
+      "loc-b"
+    ],
+    "hash": "bb8f99725be684db4dd22ca9f388d45e141e04e0e5498ac24e2b8405630f8af1"
+  },
+  "keep": {
+    "ownedFrom": 2952000,
+    "timestamp": 1700000000000,
+    "locators": [
+      "loc-b",
+      "loc-a",
+      "loc-b"
+    ],
+    "pendingMessageHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "digest": "cbcadbe6dbb9a94476c86f7f2770a3152a865ec1111e96478f1a309a4b2f87dd"
+  },
+  "keepNothing": {
+    "ownedFrom": 0,
+    "timestamp": 1700000000000,
+    "locators": [],
+    "pendingMessageHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "digest": "d5dee6ac7d45ce55ef0040ef28a0c72a5433d0a5703aaccf594b925df23c9143"
+  },
+  "arcane": {
+    "upload": "FLUX_BLOB_UPLOAD_v1:",
+    "manifest": "FLUX_BLOB_MANIFEST_v1:",
+    "keep": "FLUX_BLOB_KEEP_v1:"
+  }
+}

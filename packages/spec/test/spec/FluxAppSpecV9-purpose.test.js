@@ -1,0 +1,104 @@
+import { expect } from 'chai';
+import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
+import { ValidationPurpose } from '../../src/ValidationPurpose.js';
+import { ValidationError } from '../../src/ValidationError.js';
+
+// ── Helpers ──────────────────────────────────────────────────────────────
+
+function minimalSpec(overrides = {}) {
+  return {
+    version: 9,
+    name: 'my-app',
+    description: 'Test app',
+    owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm',
+    instances: 3,
+    ttl: 2592000,
+    contacts: { email: ['admin@example.com'] },
+    components: {
+      web: {
+        name: 'web',
+        description: 'Web server',
+        image: 'nginx:latest',
+        cpu: 0.5,
+        memory: 300,
+        rootFsGb: 2,
+        persistentStorage: {
+          sizeGb: 10,
+          mounts: { '/data': { source: 'data', destination: '/data' } },
+        },
+        ports: {
+          http: { containerPort: 80, hostPort: 31000 },
+        },
+      },
+    },
+    ...overrides,
+  };
+}
+
+function messagesOf(blob, context) {
+  try {
+    FluxAppSpecV9.fromSubmission(blob, context);
+    return '';
+  } catch (e) {
+    if (!(e instanceof ValidationError)) throw e;
+    return e.errors.map((err) => err.message).join('\n');
+  }
+}
+
+// A validation purpose states WHICH question the caller is asking. A
+// registration must say how many copies and where; a session is one copy on
+// one node, so the placement family of requirements does not apply — but
+// every rule about the spec's own shape still does.
+describe('FluxAppSpecV9 validation purpose', () => {
+  it('the purpose enum is frozen and closed', () => {
+    expect(Object.isFrozen(ValidationPurpose)).to.equal(true);
+    expect(ValidationPurpose.REGISTRATION).to.equal('registration');
+    expect(ValidationPurpose.SESSION).to.equal('session');
+  });
+
+  it('session purpose accepts an instance-less spec — a session has no placement question', () => {
+    const blob = minimalSpec();
+    delete blob.instances;
+    const spec = FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.SESSION });
+    expect(spec.instances).to.equal(undefined);
+  });
+
+  it('registration purpose still requires instances, stated or defaulted', () => {
+    const blob = minimalSpec();
+    delete blob.instances;
+    expect(messagesOf(blob, { purpose: ValidationPurpose.REGISTRATION })).to.include('instances is required');
+    expect(messagesOf(blob), 'no purpose means registration').to.include('instances is required');
+  });
+
+  it('an unknown purpose is refused loudly, never treated as a weaker question', () => {
+    const doors = {
+      fromSubmission: (purpose) => FluxAppSpecV9.fromSubmission(minimalSpec(), { purpose }),
+      fromCanonical: (purpose) => FluxAppSpecV9.fromCanonical(
+        FluxAppSpecV9.fromSubmission(minimalSpec()).toCanonical(),
+        { purpose },
+      ),
+      validateSemantics: (purpose) => FluxAppSpecV9.fromSubmission(minimalSpec()).validateSemantics({ purpose }),
+    };
+    for (const [door, call] of Object.entries(doors)) {
+      expect(() => call(ValidationPurpose.INSPECTION), `${door} with a known purpose`).to.not.throw();
+      for (const purpose of ['debug', 'Registration', 42, null]) {
+        let code;
+        try { call(purpose); } catch (error) { code = error.errors?.[0]?.code; }
+        expect(code, `${door} with ${JSON.stringify(purpose)}`).to.equal('UNKNOWN_VALIDATION_PURPOSE');
+      }
+    }
+  });
+
+  it('a stated instances passes through under session purpose', () => {
+    const spec = FluxAppSpecV9.fromSubmission(minimalSpec({ instances: 2 }), { purpose: ValidationPurpose.SESSION });
+    expect(spec.instances).to.equal(2);
+  });
+
+  it('session purpose weakens nothing about the spec itself', () => {
+    const blob = minimalSpec();
+    delete blob.instances;
+    blob.components.web.name = 'notweb';
+    expect(messagesOf(blob, { purpose: ValidationPurpose.SESSION }))
+      .to.include('Must match component key');
+  });
+});

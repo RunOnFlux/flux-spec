@@ -1,0 +1,52 @@
+# Replays every permanent message on the Flux chain through this library.
+#
+# Scheduled, not per pull request: its input is the production message corpus,
+# fetched by `fetch-fixtures`, which grows every day, so a red can come from a
+# new registration rather than the diff. A red caused by a new registration
+# means the network carries a document flux-spec cannot read.
+#
+# It also covers hashing and signature verification against real messages,
+# which the unit suites cannot.
+
+name: Chain replay
+
+on:
+  schedule:
+    # 04:00 UTC — after most of a day's registrations, before the working day.
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    # The signature replay recovers a public key for every signed message.
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # The download can fail transiently, so it is retried; it fails rather than
+      # leaving a partial corpus, which the suite would replay.
+      - name: Fetch the chain corpus
+        working-directory: packages/spec-backend
+        run: |
+          for attempt in 1 2 3; do
+            if npm run fetch-fixtures; then exit 0; fi
+            echo "fetch attempt $attempt failed"
+            sleep 30
+          done
+          echo "could not fetch the corpus from the production API"
+          exit 1
+
+      # An absent or unreadable fixture fails rather than skipping, so a run
+      # against no corpus cannot read as green.
+      - name: Replay the chain
+        working-directory: packages/spec-backend
+        run: npm run test:full

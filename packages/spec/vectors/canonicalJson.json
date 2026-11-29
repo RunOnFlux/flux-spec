@@ -1,0 +1,140 @@
+[
+  {
+    "description": "Basic object sorting",
+    "input": { "b": 1, "a": 2 },
+    "expected": "{\"a\":2,\"b\":1}"
+  },
+  {
+    "description": "Nested objects",
+    "input": { "b": { "d": 1, "c": 2 }, "a": 3 },
+    "expected": "{\"a\":3,\"b\":{\"c\":2,\"d\":1}}"
+  },
+  {
+    "description": "Arrays of objects — elements sorted internally, array order preserved",
+    "input": [{ "z": 1, "a": 2 }, { "y": 3, "b": 4 }],
+    "expected": "[{\"a\":2,\"z\":1},{\"b\":4,\"y\":3}]"
+  },
+  {
+    "description": "Arrays of primitives — order preserved, not sorted",
+    "input": [3, 1, 2],
+    "expected": "[3,1,2]"
+  },
+  {
+    "description": "Empty object",
+    "input": {},
+    "expected": "{}"
+  },
+  {
+    "description": "Empty array",
+    "input": [],
+    "expected": "[]"
+  },
+  {
+    "description": "null",
+    "input": null,
+    "expected": "null"
+  },
+  {
+    "description": "Empty string",
+    "input": "",
+    "expected": "\"\""
+  },
+  {
+    "description": "Zero",
+    "input": 0,
+    "expected": "0"
+  },
+  {
+    "description": "false",
+    "input": false,
+    "expected": "false"
+  },
+  {
+    "description": "true",
+    "input": true,
+    "expected": "true"
+  },
+  {
+    "description": "Numeric keys sort as strings — '1', then '10', then '9'. Never numerically: a JavaScript object enumerates integer-like keys first in ascending numeric order, so an implementation that sorts a map and then serializes it produces a different document here.",
+    "input": { "9": "nine", "10": "ten", "1": "one" },
+    "expected": "{\"1\":\"one\",\"10\":\"ten\",\"9\":\"nine\"}"
+  },
+  {
+    "description": "Numeric keys nested in a component map — the same rule applies at every depth",
+    "input": { "components": { "10": { "cpu": 1 }, "9": { "cpu": 2 }, "web": { "cpu": 3 } } },
+    "expected": "{\"components\":{\"10\":{\"cpu\":1},\"9\":{\"cpu\":2},\"web\":{\"cpu\":3}}}"
+  },
+  {
+    "description": "Empty-string key sorts before every other key",
+    "input": { "a": 1, "": 2 },
+    "expected": "{\"\":2,\"a\":1}"
+  },
+  {
+    "description": "Keys sort by UTF-16 code unit, not code point — a non-BMP key sorts by its leading surrogate, so U+1F600 (0xD83D) precedes U+FFFD. An implementation sorting UTF-8 byte strings gets the opposite order and must convert first.",
+    "input": { "😀": 1, "�": 2, "a": 3 },
+    "expected": "{\"a\":3,\"😀\":1,\"�\":2}"
+  },
+  {
+    "description": "Uppercase sorts before lowercase — 'A' (0x41) then 'Z' (0x5A) then 'a' (0x61)",
+    "input": { "a": 1, "Z": 2, "A": 3 },
+    "expected": "{\"A\":3,\"Z\":2,\"a\":1}"
+  },
+  {
+    "description": "A key named __proto__ is serialized like any other key — it is part of the document and therefore part of the hash. An implementation that rebuilds the document key by key drops it silently, putting it outside the signature. Rejecting the name is validation's job, not the serializer's.",
+    "input": { "FOO": "bar", "__proto__": "kept" },
+    "expected": "{\"FOO\":\"bar\",\"__proto__\":\"kept\"}"
+  },
+  {
+    "description": "String escaping — two-character escapes where they exist",
+    "input": { "k": "\b\t\n\f\r\"\\" },
+    "expected": "{\"k\":\"\\b\\t\\n\\f\\r\\\"\\\\\"}"
+  },
+  {
+    "description": "String escaping — remaining control characters as lowercase \\u00xx",
+    "input": { "k": "\u0001\u001f" },
+    "expected": "{\"k\":\"\\u0001\\u001f\"}"
+  },
+  {
+    "description": "Forward slash is not escaped",
+    "input": { "path": "/var/lib/flux" },
+    "expected": "{\"path\":\"/var/lib/flux\"}"
+  },
+  {
+    "description": "Non-ASCII string values are emitted literally, not escaped",
+    "input": { "name": "café" },
+    "expected": "{\"name\":\"café\"}"
+  },
+  {
+    "description": "Numbers use ECMAScript number-to-string — no trailing zeros, no forced decimal point",
+    "input": { "cpu": 0.1, "memory": 100, "ttl": 86400.0 },
+    "expected": "{\"cpu\":0.1,\"memory\":100,\"ttl\":86400}"
+  },
+  {
+    "description": "Large integers inside the safe range are emitted in full, not in exponential form",
+    "input": { "timestamp": 1753747200000 },
+    "expected": "{\"timestamp\":1753747200000}"
+  },
+  {
+    "description": "Negative and fractional values",
+    "input": { "a": -1, "b": -0.5, "c": 2.75 },
+    "expected": "{\"a\":-1,\"b\":-0.5,\"c\":2.75}"
+  },
+  {
+    "description": "Deeply nested (5+ levels)",
+    "input": {
+      "e": {
+        "d": {
+          "c": {
+            "b": {
+              "a": {
+                "z": 1,
+                "y": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": "{\"e\":{\"d\":{\"c\":{\"b\":{\"a\":{\"y\":2,\"z\":1}}}}}}"
+  }
+]

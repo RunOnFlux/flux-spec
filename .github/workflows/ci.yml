@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  # Lets the publish workflow reuse this job rather than duplicating it, so nothing
+  # publishes on a matrix that never ran.
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # Every package declares engines.node >=20: the floor is tested so a package
+      # that requires a newer built-in fails here, not at a consumer on Node 20.
+      matrix:
+        node: ['20', '22', '24', '26']
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # `npm ci` fails if package.json and the lock disagree.
+      - run: npm ci
+
+      # Mocha swallows a SyntaxError raised while loading a test file: the file
+      # contributes no tests and the run still exits 0.
+      - name: Every test file loads
+        run: npm run check:test-files
+
+      # The unit suites run in Node, so they cannot see a browser-imported package
+      # reaching for something Node-only.
+      - name: Browser-imported packages use nothing Node-only
+        run: npm run check:browser-safe
+
+      - name: Unit tests (all workspaces)
+        run: npm test --workspaces --if-present
+
+      # A test that derives its expectation from the value it checks, or a rule
+      # behind an input that already implies its answer, passes whatever the code
+      # does; neither is visible by reading the tests.
+      - name: Breaking something load-bearing is noticed
+        run: npm run check:mutations
+
+      # Consumers get what `files` allowlists, not what the repo contains. The
+      # install half runs once, in `consume`; it does not vary by Node version.
+      - name: Publication surface (offline)
+        run: npm run verify:publish -- --no-install
+
+  # Unit tests import from source, so they cannot see a published package that fails
+  # to import. The assertions live in scripts/verify-publish.mjs so that
+  # `npm run verify:publish` runs the same checks before a push.
+  consume:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Publication surface (pack, install into a clean project, use it)
+        run: npm run verify:publish

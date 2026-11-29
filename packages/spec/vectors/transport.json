@@ -1,0 +1,26 @@
+{
+  "note": "Real attestations captured from a live labnet node. Each verifies through verifyTransportPubkeyAttestation against attestationPubkey_base64, the node's default-purpose attestation public key; on labnet that key is supplied with Chain.withAttestationKeys. Cases are added, never changed: attestations signed under an earlier key must still verify under it.",
+  "attestationPubkey_base64": "8eguppcjFM4060clpI7ut6s5zKbZxwBTJ5G/HCT2HpE=",
+  "cases": [
+    {
+      "description": "vector-app-001 — captured from a live labnet node",
+      "appName": "vector-app-001",
+      "fluxID": "1vector111111111111111111111111111",
+      "timestamp": 1795972865,
+      "publicKey_base64": "jz7YuqTYMeqOiMQnb/46O6GupoJqbUI/1lWBtP811R8=",
+      "attestation_base64": "/xA9QCSfDuY9RFWR2N5cZ5NZR6GMBe+PaSicZg7vChmHLExYvdZWs0tQadXQx3MOyZPph4ZpC766N9gZuTKOCA==",
+      "expected_message_length": 120,
+      "expected_digest_hex_prefix": "608d6c95278209f1"
+    },
+    {
+      "description": "test-app — captured from a live labnet node",
+      "appName": "test-app",
+      "fluxID": "1ABCdefGHIjklMNOpqrSTUvwxYZ0123456",
+      "timestamp": 1795972865,
+      "publicKey_base64": "IDoWQsaqcJn8YXQ057PXde3t1kEdq30CX+v693X24Q4=",
+      "attestation_base64": "gZWLvwq61/qpnq87l7sp+dR6udrkd8hx3e+49hv5vYSdAIoebBxp5pb3sIGIc1g0XLglYndRbm5xPpifPK6XBQ==",
+      "expected_message_length": 114,
+      "expected_digest_hex_prefix": "5420ceb7431d5c34"
+    }
+  ]
+}

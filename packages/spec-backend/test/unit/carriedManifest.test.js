@@ -1,0 +1,116 @@
+import { expect } from 'chai';
+import crypto from 'crypto';
+import {
+  FluxAppSpecV9, ValidationError, CODES, ValidationPurpose,
+} from '@runonflux/flux-spec';
+import { ConfirmedAppEvent } from '../../src/event/ConfirmedAppEvent.js';
+import { SignedAppEvent } from '../../src/event/SignedAppEvent.js';
+import '../../src/index.js';
+
+// A spec update that adds a content slot carries the file list covering it in
+// its own message, beside the attestation and outside the signed text.
+const specBlob = {
+  version: 9,
+  name: 'slotapp',
+  description: 'An app with a content slot',
+  owner: '196GJWyLxzAw3MirTT7Bqs2iGpUQio29GH',
+  instances: 3,
+  ttl: 2592000,
+  contacts: { email: ['test@example.com'] },
+  components: {
+    web: {
+      name: 'web',
+      description: 'Web frontend',
+      image: 'nginx:latest',
+      cpu: 0.5,
+      memory: 300,
+      rootFsGb: 2,
+      persistentStorage: {
+        sizeGb: 1,
+        mounts: {
+          '/etc/app.conf': {
+            source: 'app.conf', destination: '/etc/app.conf', type: 'file', contentSlot: 'app-config', onUpdate: { action: 'signal', signal: 'SIGHUP' },
+          },
+        },
+      },
+      ports: { tcp_80: { containerPort: 80, hostPort: 31000 } },
+    },
+  },
+};
+const spec = FluxAppSpecV9.fromSubmission(specBlob, { purpose: ValidationPurpose.INSPECTION });
+const contentHash = spec.contentHash();
+const TIMESTAMP = 1751628709048;
+const TYPE = 'fluxappupdate';
+const SIGNATURE = Buffer.concat([Buffer.from([31]), Buffer.alloc(32, 0xfb), Buffer.alloc(32, 0x7b)]).toString('base64');
+const payload = `fluxappevent-${TYPE}:2|${contentHash}|${TIMESTAMP}|0`;
+const hash = crypto.createHash('sha256').update(Buffer.from(payload, 'utf8')).update(Buffer.from(SIGNATURE, 'base64')).digest('hex');
+
+const manifest = {
+  appName: 'slotapp',
+  identity: `b${'a'.repeat(51)}q`,
+  version: 1,
+  ownedFrom: 2400000,
+  slots: { 'app-config': { hash: `sha256:${'c'.repeat(64)}` } },
+  rollout: { strategy: 'immediate' },
+  timestamp: TIMESTAMP - 1000,
+  ownerSignature: 'H-owner-sig',
+};
+
+const doc = (extra = {}) => ({
+  type: TYPE, version: 2, appSpecifications: specBlob, contentHash, hash, timestamp: TIMESTAMP, extend: false, signature: SIGNATURE, ...extra,
+});
+const confirmedDoc = (extra = {}) => doc({
+  txid: 'abc123def456', height: 2500000, valueSat: 1000000000, registeredAt: 1751628800, ...extra,
+});
+
+describe('a manifest carried by a spec update', () => {
+  it('rides in the update message beside the attestation and comes back from the wire form', () => {
+    const event = SignedAppEvent.deserialize(doc({ contentManifest: manifest }));
+    expect(event.contentManifest).to.deep.equal(manifest);
+    expect(event.serialize().contentManifest).to.deep.equal(manifest);
+    const again = SignedAppEvent.deserialize(event.serialize());
+    expect(again.contentManifest).to.deep.equal(manifest);
+  });
+
+  it('rides with its slots sealed, which is how an encrypted app\'s manifest travels', () => {
+    const sealed = { ...manifest, slots: { sealed: { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' } } };
+    expect(SignedAppEvent.deserialize(doc({ contentManifest: sealed })).contentManifest).to.deep.equal(sealed);
+    expect(ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: sealed })).serialize().contentManifest).to.deep.equal(sealed);
+  });
+
+  it('is absent from the wire form when the update carries none', () => {
+    const event = SignedAppEvent.deserialize(doc());
+    expect(event.contentManifest).to.equal(null);
+    expect(event.serialize()).to.not.have.property('contentManifest');
+    expect(ConfirmedAppEvent.deserialize(confirmedDoc()).serialize()).to.not.have.property('contentManifest');
+  });
+
+  it('is outside the signed text: the message hash and signature payload are the same with and without it', () => {
+    const bare = SignedAppEvent.deserialize(doc());
+    const carrying = SignedAppEvent.deserialize(doc({ contentManifest: manifest }));
+    expect(carrying.signaturePayload).to.equal(bare.signaturePayload);
+    expect(carrying.verifyHash()).to.deep.equal({ valid: true });
+    expect(bare.verifyHash()).to.deep.equal({ valid: true });
+  });
+
+  it('is kept with the message once the payment is recorded', () => {
+    const event = ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: manifest }));
+    expect(event.contentManifest).to.deep.equal(manifest);
+    expect(ConfirmedAppEvent.deserialize(event.serialize()).contentManifest).to.deep.equal(manifest);
+  });
+
+  it('is refused when it is not a manifest, naming the field', () => {
+    const bad = { ...manifest };
+    delete bad.ownedFrom;
+    for (const build of [() => SignedAppEvent.deserialize(doc({ contentManifest: bad })), () => ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: bad }))]) {
+      let caught;
+      try {
+        build();
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).to.be.instanceOf(ValidationError);
+      expect(caught.errors.map((e) => [e.path.join('.'), e.code])).to.deep.include(['contentManifest.ownedFrom', CODES.MISSING_FIELD]);
+    }
+  });
+});

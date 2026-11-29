@@ -1,0 +1,31 @@
+{
+  "$comment": "Ingress seal envelopes (v1, x25519-xchacha20poly1305) sealed by ingressSeal.seal. Every implementation of the envelope must open them. Test keys only.",
+  "publicKey": "HvUkuEhDHJE2PtCpgW4Cx5dV1uBHcBN+O3ZGFqp3omk=",
+  "privateKey": "9+BpT/rKwrhHqRuxBf10eObjS3LJWqqGFIpfhzYfJY0=",
+  "envelopes": [
+    {
+      "purpose": "ingress-note",
+      "plaintext": "{\"observed\":{\"ip\":\"203.0.113.9\",\"port\":443},\"asserted\":{\"userAgent\":\"curl/8.5.0\",\"forwardedFor\":null}}",
+      "sealed": {
+        "v": 1,
+        "alg": "x25519-xchacha20poly1305",
+        "kid": "vector-1",
+        "epk": "V97f1V8qNqd09GGzFVBMb/RtZOchoZj81NvbssOYs3Q=",
+        "n": "6esXS6spms7s7JWWye4icj5G6zscstla",
+        "ct": "28EJuibQBabFCPN/vf/7YnxdFkBxFR64zK9f7iQj6gzrYlcxd8uDw8bXxo8tOS4C8hnF3sTHioAwOkCKV5iVX5U2+ADdzwBV+BO+33TLg65POz8j/X6COaL/Om2ySCFJnf8Brd7SNllfWfHbLDK9UnGXcw8SnA=="
+      }
+    },
+    {
+      "purpose": "playground-audit",
+      "plaintext": "{\"fluxId\":\"1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm\",\"address\":\"203.0.113.10\",\"images\":[\"nginx:1.27\"]}",
+      "sealed": {
+        "v": 1,
+        "alg": "x25519-xchacha20poly1305",
+        "kid": "vector-1",
+        "epk": "kpqJA5pIA8Oxop+mcoxbJ66EGgKgdyL9hDVdvKPfDDY=",
+        "n": "uhtI1WRt3qDMDYPMyI+qAHp3p7/INIr+",
+        "ct": "T1gZKP+UKDpxpQPdd8si56asUZ+9me72c+BowINWn2kh2x/mEJtn3jZes9X876d9fIMhqtXf5eGIOoI7pDLhJ01yq+ir1mcSSS3MJ5ZEHTxRoQ2mH5RGMnK1cRovx2+IcXmOaZLEdyfWV41LBMFlIg=="
+      }
+    }
+  ]
+}

@@ -1,0 +1,217 @@
+{
+  "minimal": {
+    "type": "fluxappregister",
+    "version": 2,
+    "appSpecifications": {
+      "version": 9,
+      "name": "minimal-app",
+      "description": "Bare minimum v9 spec",
+      "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+      "instances": 3,
+      "ttl": 2592000,
+      "encrypted": {
+        "algorithm": "AES-256-GCM",
+        "ciphertext": "/o079F2huzVC2dI1PYtXv5l4NKqUpmbXQpjeCqAehh7I699WjKYgJjZl4DufS/exlzSEBxASgA9fl/AeRIKlYx2dw0mn30OY+SzNM8a4uy19oeIrEOhhaWx1tjAUEchtMpgfugVK1IWX9JbDjzwo2vAweREBbk4DdmqvtunUFqOrnKU+EI7yVAK8j4rd2RWgjdbRj55RMKJuQUuoNJjWYgU2ZbiDGYnZ2ikJ956NiqlLDP1OIWQLhKzMJZVIjl5RTJZeRDAWY+T7lN60YE64nnE/Mu8tTMhB4CsjBikH04dVUaqo8jbx1/MiaNeLbWnHNkssLh6ELDLp20Tk26aj1Aoh93OdegBQQeRAjv0h3l+QIumjaO4c2MgXiihf8/HcZ6vlmVX3vTlPDlBk4rz8K47ppYyVhICHsgYBW7EUF/eCgmMyVktSHdRohpHNav2M3TuGIm2my2kuEqKDWzsBxq8yOY1TBBO64hZK710ykQ3huyOjVJSbMwSKMwBBmtUFrjDVwRLg1Hvpo13/u0hBEXHAUAriz76WB3s4lhnW0QIjVIApnfmT",
+        "nonce": "Zmx1eC1zcGVjLXY5",
+        "tag": "Tts+iDVaF34XOAiDs3nNOw=="
+      },
+      "resources": {
+        "cpu": 0.5,
+        "memoryMb": 300,
+        "storageGb": 5,
+        "rootFsGb": 2,
+        "swapGb": 0,
+        "componentCount": 1
+      },
+      "features": {
+        "stdPortCount": 3,
+        "premPortCount": 0,
+        "customDomainCount": 0,
+        "managedCertCount": 0,
+        "flags": []
+      }
+    },
+    "contentHash": "4ad162257f33b1e5021b5832387bae86d9c9e23884bf88d9ba03579783125e01",
+    "hash": "3d585b5ac8b7162e8bc585c18ddbde79abc69fb7d8a58af049e1207d78967833",
+    "timestamp": 1751628709048,
+    "extend": true,
+    "signature": "H/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3s=",
+    "txid": "9f2c4b1ae7d3086f5c2a1b4e8d7096a3f5b2c8e1d4a7096b3f2c5e8a1d4b7096",
+    "height": 2500000,
+    "valueSat": 1000000000,
+    "registeredAt": 1751628800
+  },
+  "maximal": {
+    "type": "fluxappregister",
+    "version": 2,
+    "appSpecifications": {
+      "version": 9,
+      "name": "kitchen-sink",
+      "description": "Every optional field exercised",
+      "owner": "0xfa14cce22dbcf645f2c9d54517578fb775eae123",
+      "instances": 5,
+      "ttl": 31536000,
+      "placement": {
+        "staticIp": true,
+        "dataCenter": true,
+        "geoAllow": [
+          {
+            "continent": "EU"
+          },
+          {
+            "continent": "NA",
+            "country": "US",
+            "region": "US-CA"
+          }
+        ],
+        "geoDeny": [
+          {
+            "continent": "AS",
+            "country": "CN"
+          }
+        ],
+        "targetIps": [
+          "198.51.100.7",
+          "203.0.113.10:16127",
+          "203.0.113.11:16127"
+        ],
+        "targetOutpoints": [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:0",
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:1"
+        ],
+        "mode": "pinned"
+      },
+      "grants": {
+        "master": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "founder": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "encrypted": {
+        "algorithm": "AES-256-GCM",
+        "ciphertext": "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",
+        "nonce": "Zmx1eC1zcGVjLXY5",
+        "tag": "oSWA3RxGZM+L2eM9FftMCw=="
+      },
+      "resources": {
+        "cpu": 2,
+        "memoryMb": 2000,
+        "storageGb": 50,
+        "rootFsGb": 10,
+        "swapGb": 4,
+        "componentCount": 1
+      },
+      "features": {
+        "stdPortCount": 15,
+        "premPortCount": 0,
+        "customDomainCount": 2,
+        "managedCertCount": 1,
+        "flags": [
+          "backendTls",
+          "contentSlots",
+          "dependencies",
+          "gracefulShutdown",
+          "httpLb",
+          "mesh",
+          "stickySessions",
+          "sync",
+          "tcpLb",
+          "telemetry"
+        ]
+      }
+    },
+    "contentHash": "8eb02c4b5e52c0f4785953b721b15f4c1e6ac57bca405126af67b85b49a8bd53",
+    "hash": "57bdfb8397386d3cee1a8e727638631b759945db54547a6bdfcc59fed137d824",
+    "timestamp": 1751628709048,
+    "extend": true,
+    "signature": "H/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3s=",
+    "txid": "9f2c4b1ae7d3086f5c2a1b4e8d7096a3f5b2c8e1d4a7096b3f2c5e8a1d4b7096",
+    "height": 2500000,
+    "valueSat": 1000000000,
+    "registeredAt": 1751628800
+  },
+  "telemetryDatadog": {
+    "type": "fluxappregister",
+    "version": 2,
+    "appSpecifications": {
+      "version": 9,
+      "name": "telemetry-us1",
+      "description": "Spec with a Datadog US1 telemetry sink",
+      "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+      "instances": 3,
+      "ttl": 2592000,
+      "encrypted": {
+        "algorithm": "AES-256-GCM",
+        "ciphertext": "/o079F2huzVC2dI1PYtXv5l4NKqUpmbXQpjeCqAehh7I699WjKYgJjZl4DufS/exlzSEBxASgA9fl/AeRIKlYx2dw0mn30OY+SzNM8a4uy19oeIrEOhhaWx1tjAUEchtMpgfugVK1IWX9JbDjzwo2vAweREBbk4DdmqvtunUFqOrnKU+EI7yVAK8j4rd2RWgjdbRj55RMKJuQUuoNJjWYgU2ZbiDGYnZ2ikJ956NiqlLDP1OIWQLhKzMJZVIjl5RTJZeRDAWY+T7lN60YE64nnE/Mu8tTMhB4CsjBikH04dVUaqo8jbx1/MiaNeLbWnHNkssLh6ELDLp20Tk26aj1Aoh93OdegBQQeRAjv0h3l+QIumjaO4c2MgXiihf8/HcZ6vlmVX3vTlPDlBk4rz8K47ppYyVhICHsgYBW7EUF/eCgmMyVktSHdRohpHNav2M3TuGIm2my2kuEqKDWztRwqIzdtIFTlP8u18KqE5uhVC86GW2C9fNZhXfNlgUip8X+yWI7kOuwXX89Fvi+gYWUC2QElG02qrdBm9rlleSnx1kQIN/yPnUP0MJY6yvjvvHN61PunyYjVXHE+e1iSnsFN3RCqXp6vMpza0atjDjDna1RfKa6BCdKbBbUXUWSsHckvul1qL/bY9ZnA==",
+        "nonce": "Zmx1eC1zcGVjLXY5",
+        "tag": "xj0JjMqh/Jex+ITW5iHvPg=="
+      },
+      "resources": {
+        "cpu": 0.5,
+        "memoryMb": 300,
+        "storageGb": 5,
+        "rootFsGb": 2,
+        "swapGb": 0,
+        "componentCount": 1
+      },
+      "features": {
+        "stdPortCount": 3,
+        "premPortCount": 0,
+        "customDomainCount": 0,
+        "managedCertCount": 0,
+        "flags": [
+          "telemetry"
+        ]
+      }
+    },
+    "contentHash": "c604c6b748f873cf71a6011b809d6cbd61d7a8866f650a4b01e0a277002a3d4d",
+    "hash": "98dc3e810a0850fd970f9c91d227609bf9194423b2577f80f68d1c54f9de4e14",
+    "timestamp": 1751628709048,
+    "extend": true,
+    "signature": "H/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3s=",
+    "txid": "9f2c4b1ae7d3086f5c2a1b4e8d7096a3f5b2c8e1d4a7096b3f2c5e8a1d4b7096",
+    "height": 2500000,
+    "valueSat": 1000000000,
+    "registeredAt": 1751628800
+  },
+  "cancellation": {
+    "type": "fluxappregister",
+    "version": 2,
+    "appSpecifications": {
+      "version": 9,
+      "name": "cancelled-app",
+      "description": "App with ttl=0 (cancellation)",
+      "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+      "instances": 3,
+      "ttl": 0,
+      "encrypted": {
+        "algorithm": "AES-256-GCM",
+        "ciphertext": "/o079F2huzVC2dI1PYtXv5l4NKqUpmbXQpjeCqAehh7I699WjKYgJjZl4DufS/exlzSEBxASgA9fl/AeRIKlYx2dx0mn30OY+SzNM8a6uy19oeIrEOhhaWx1tjAUEchtMpgfugVK1IWX9JbDjzwo3vAweREBbk4DdmqvtunUFqOrnKU+EI7yVAK8j4rd2RWgjdbRj55RMKJuQUuoNJjWYgU2ZbiDGYnZ2ikJ956NiqlLDP1OIWQLhKzMJZVIjl5RTJZeRDAWY+T7lN60YE6ulG0oBvUaWoMUv3RkCEUD1YdZEL654zS4yaMxYMTALWmPAgY3GB6DK2iyhBiqzueyzxQhkHWTMFBFUKJYz/0ghAbVdLX5O6l/g4hWmnFT9u2YN6WuiWap+3oJBgJktO+oYpKhvsSE1I3a8FMDGKQOS7jB3z81XUMSQ7hzi9ePCOU=",
+        "nonce": "Zmx1eC1zcGVjLXY5",
+        "tag": "UeN/5mjs5IgV9WFJyoSllQ=="
+      },
+      "resources": {
+        "cpu": 0.1,
+        "memoryMb": 100,
+        "storageGb": 1,
+        "rootFsGb": 1,
+        "swapGb": 0,
+        "componentCount": 1
+      },
+      "features": {
+        "stdPortCount": 0,
+        "premPortCount": 0,
+        "customDomainCount": 0,
+        "managedCertCount": 0,
+        "flags": []
+      }
+    },
+    "contentHash": "df83d68c011e3945d914f4e9692acb4547993e3f72240753df3fa5bbf4a645f8",
+    "hash": "c63f6801054182d4b56fc17cfa38bd60860e48fb09626b69ac0bac81eac26388",
+    "timestamp": 1751628709048,
+    "extend": true,
+    "signature": "H/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3s=",
+    "txid": "9f2c4b1ae7d3086f5c2a1b4e8d7096a3f5b2c8e1d4a7096b3f2c5e8a1d4b7096",
+    "height": 2500000,
+    "valueSat": 1000000000,
+    "registeredAt": 1751628800
+  }
+}

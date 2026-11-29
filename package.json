@@ -1,0 +1,30 @@
+{
+  "name": "flux-spec",
+  "private": true,
+  "license": "BlueOak-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RunOnFlux/flux-spec.git"
+  },
+  "homepage": "https://github.com/RunOnFlux/flux-spec#readme",
+  "bugs": {
+    "url": "https://github.com/RunOnFlux/flux-spec/issues"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "check:test-files": "node scripts/check-test-files.mjs",
+    "check:browser-safe": "node scripts/check-browser-safe.mjs",
+    "verify:publish": "node scripts/verify-publish.mjs",
+    "check:mutations": "node scripts/check-mutations-noticed.mjs"
+  },
+  "overrides": {
+    "diff": "^8.0.4",
+    "serialize-javascript": "^7.0.5"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.0",
+    "acorn-walk": "^8.3.5"
+  }
+}

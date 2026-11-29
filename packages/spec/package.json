@@ -1,0 +1,44 @@
+{
+  "name": "@runonflux/flux-spec",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Flux app spec schema, validation, canonicalization, and current version spec classes",
+  "license": "BlueOak-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RunOnFlux/flux-spec.git",
+    "directory": "packages/spec"
+  },
+  "homepage": "https://github.com/RunOnFlux/flux-spec/tree/master/packages/spec#readme",
+  "bugs": {
+    "url": "https://github.com/RunOnFlux/flux-spec/issues"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "schemas",
+    "vectors"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/**/*.test.js' --fail-zero"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.2.0",
+    "@noble/hashes": "^2.2.0",
+    "ajv": "^8.18.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "chai": "^5.2.0",
+    "mocha": "^11.7.5"
+  }
+}

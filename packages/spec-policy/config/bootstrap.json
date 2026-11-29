@@ -1,0 +1,55 @@
+{
+  "$schema": "./bootstrap-schema.json",
+  "$comment": "v9 bootstrap chain messages — calibrated against operational rates at FLUX/USD $0.0653 (2026-04-29).",
+
+  "price": {
+    "cpuRate": 142857,
+    "memoryRate": 47619,
+    "storageRate": 19048,
+    "stdPortRate": 0,
+    "premPortRate": 1904762,
+    "staticIpRate": 1904762,
+    "minPrice": 942857,
+    "minPriceFluxSats": 1000000,
+    "standardPeriodSeconds": 2640000
+  },
+
+  "oracleKey": {
+    "pubkey": "03a9329557d633a7b261290f7c3b17506d460c3fcfd0cb8fd9339b27d4f583eca7"
+  },
+
+  "modifier": {
+    "fiatMarkupBp": 500,
+    "updateDiscountBp": 1000,
+
+    "durationBucket1MinSeconds": 7776000,
+    "durationBucket1DiscountBp": 300,
+    "durationBucket2MinSeconds": 15552000,
+    "durationBucket2DiscountBp": 600,
+    "durationBucket3MinSeconds": 31536000,
+    "durationBucket3DiscountBp": 1200,
+
+    "instanceTier1Breakpoint": 10,
+    "instanceTier1SurchargeBp": 500,
+    "instanceTier2Breakpoint": 25,
+    "instanceTier2SurchargeBp": 1000,
+    "instanceTier3Breakpoint": 50,
+    "instanceTier3SurchargeBp": 1500
+  },
+
+  "groups": [
+    {
+      "$comment": "Group 0 (everyone) grants nothing — the always-on core (geoRestrict, encryptedSpec, sync) is ungated, so group 0 stays empty and is not load-bearing. Every gated feature is off here unless opened later.",
+      "groupId": 0,
+      "grants": {},
+      "action": "upsert"
+    },
+    {
+      "$comment": "Restricted-membership group: granted to named fluxids rather than to everyone, and NOT to group 0 — a runtime being live at activation is not the same as a grant. fluxids ships empty and must be filled in before encoding; the schema rejects an empty membership rather than let a group be published that grants to nobody. backendTls (14) needs its parent httpLb (8). preStop (21) tracks gracefulShutdown (20): both are requiresArcane and run together at teardown, so one is never granted without the other. networkSharing (17) is a child of appRelationships (24), and the encoder rejects a child grant without its parent, so the two open together. Ungranted at v9.0: tcpLb (9), appRelationships (24) and networkSharing (17).",
+      "groupId": 1,
+      "grants": { "telemetry": true, "dataCenter": true, "gracefulShutdown": true, "preStop": true, "namedReplicas": true, "httpLb": true, "customDomains": true, "managedCerts": true, "stickySessions": true, "backendTls": true, "contentBlobs": true, "contentSlots": true, "mesh": true, "dnsLb": true },
+      "action": "upsert",
+      "fluxids": []
+    }
+  ]
+}

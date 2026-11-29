@@ -1,0 +1,12 @@
+node_modules/
+
+# Local notes and scratch work
+CLAUDE.md
+dev/
+
+# Large integration test fixtures — download via: npm run fetch-fixtures
+packages/spec-backend/test/fixtures/all-messages.json
+packages/spec-backend/test/fixtures/all-specs.json
+packages/spec-backend/test/fixtures/sig-verification-results.json
+packages/spec-backend/test/fixtures/pricing-update-rows.json
+

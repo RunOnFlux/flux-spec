@@ -1,0 +1,7 @@
+This package includes IP address to city data from DB-IP (https://db-ip.com),
+used under the Creative Commons Attribution 4.0 International Licence
+(https://creativecommons.org/licenses/by/4.0/).
+
+`data/region-map.json` is derived from DB-IP City Lite's region names. The
+attribution is a condition of that licence and must stay with any
+redistribution of this data.

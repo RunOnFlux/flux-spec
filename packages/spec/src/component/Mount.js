@@ -1,0 +1,176 @@
+import { brandClass } from '../identity.js';
+import { deepFreeze } from '../deepFreeze.js';
+import { deepEqual } from '../compare.js';
+import { assertCanonical } from './partMaps.js';
+import { DomainObject } from '../DomainObject.js';
+
+/** The fields of a mount's canonical form whose values are scalars. */
+const SCALAR_FIELDS = Object.freeze([
+  'source', 'destination', 'type', 'contentSlot', 'atomic', 'readOnly', 'uid', 'gid', 'mode',
+]);
+
+/** The fields whose values are small data objects, or null. */
+const DATA_FIELDS = Object.freeze(['contentRef', 'onUpdate']);
+
+/**
+ * One mount of a component's own persistent storage: a source on its volume
+ * bound at a destination in the container, with the content and ownership it
+ * declares. Immutable.
+ *
+ * Owns its equality and its two forms; nothing defines `toJSON`.
+ */
+export class Mount extends DomainObject {
+  /**
+   * Default values for a mount's fields. Single source of truth: `fillDefaults`
+   * applies them and `serialize` omits them. Deeply frozen.
+   */
+  static DEFAULTS = deepFreeze({
+    type: 'directory',
+    contentRef: null,
+    contentSlot: null,
+    onUpdate: null,
+    atomic: false,
+    readOnly: false,
+    uid: null,
+    gid: null,
+    mode: null,
+  });
+
+  /**
+   * Fill a mount's missing fields with their defaults. Mutates `blob` in
+   * place and returns it.
+   * @param {Object} blob - one mount's plain object
+   * @returns {Object}
+   */
+  static fillDefaults(blob) {
+    for (const [field, value] of Object.entries(Mount.DEFAULTS)) {
+      if (blob[field] === undefined) blob[field] = value;
+    }
+    return blob;
+  }
+
+  #fields;
+
+  /**
+   * @param {Object} data - the canonical form, every field present, as
+   *   `ComponentPersistentStorage.fillDefaults` leaves it
+   * @returns {Mount}
+   * @throws {TypeError} when a field is missing
+   */
+  static from(data) {
+    assertCanonical('Mount', data, [...SCALAR_FIELDS, ...DATA_FIELDS]);
+    return new Mount(data);
+  }
+
+  constructor(data) {
+
+    super();
+    const fields = {};
+    for (const field of SCALAR_FIELDS) fields[field] = data[field];
+    for (const field of DATA_FIELDS) fields[field] = data[field] === null ? null : deepFreeze(structuredClone(data[field]));
+    this.#fields = Object.freeze(fields);
+  }
+
+  get source() { return this.#fields.source; }
+  get destination() { return this.#fields.destination; }
+  /** @returns {'directory'|'file'} */
+  get type() { return this.#fields.type; }
+  /** @returns {{hash: string}|null} the signed content the node writes here */
+  get contentRef() { return this.#fields.contentRef; }
+  /** @returns {string|null} the manifest key whose content the node writes here */
+  get contentSlot() { return this.#fields.contentSlot; }
+  /** @returns {Object|null} how the container is told its slot changed */
+  get onUpdate() { return this.#fields.onUpdate; }
+  get atomic() { return this.#fields.atomic; }
+  get readOnly() { return this.#fields.readOnly; }
+  get uid() { return this.#fields.uid; }
+  get gid() { return this.#fields.gid; }
+  get mode() { return this.#fields.mode; }
+
+  /**
+   * Every field the same; `contentRef` and `onUpdate` compared as data.
+   * @param {*} other
+   * @returns {boolean}
+   */
+  equals(other) {
+    if (!(other instanceof Mount)) return false;
+    return SCALAR_FIELDS.every((field) => this[field] === other[field])
+      && DATA_FIELDS.every((field) => deepEqual(this[field], other[field]));
+  }
+
+  /**
+   * Every field present. Used for signing and the content hash.
+   * @returns {Object}
+   */
+  toCanonical() {
+    return { ...this.#fields };
+  }
+
+  /**
+   * The sparse form: source and destination, and each field off its default.
+   * @returns {Object}
+   */
+  serialize() {
+    const out = { source: this.source, destination: this.destination };
+    for (const [field, fallback] of Object.entries(Mount.DEFAULTS)) {
+      if (!deepEqual(this[field], fallback)) out[field] = this[field];
+    }
+    return out;
+  }
+}
+
+brandClass(Mount, 'Mount');
+
+const CROSS_FIELDS = Object.freeze(['sourceComponent', 'source', 'destination']);
+
+/**
+ * A component's bind of a source on a sibling component's volume. Immutable.
+ * Every field is required, so its canonical and wire forms are the same.
+ */
+export class CrossComponentMount extends DomainObject {
+  #fields;
+
+  /**
+   * @param {{sourceComponent: string, source: string, destination: string}} data
+   * @returns {CrossComponentMount}
+   * @throws {TypeError} when a field is missing
+   */
+  static from(data) {
+    assertCanonical('CrossComponentMount', data, CROSS_FIELDS);
+    return new CrossComponentMount(data);
+  }
+
+  constructor(data) {
+
+    super();
+    const fields = {};
+    for (const field of CROSS_FIELDS) fields[field] = data[field];
+    this.#fields = Object.freeze(fields);
+  }
+
+  /** @returns {string} the sibling component whose volume holds the source */
+  get sourceComponent() { return this.#fields.sourceComponent; }
+  get source() { return this.#fields.source; }
+  get destination() { return this.#fields.destination; }
+
+  /**
+   * @param {*} other
+   * @returns {boolean}
+   */
+  equals(other) {
+    if (!(other instanceof CrossComponentMount)) return false;
+    return CROSS_FIELDS.every((field) => this[field] === other[field]);
+  }
+
+  /** @returns {{sourceComponent: string, source: string, destination: string}} */
+  toCanonical() {
+    return { ...this.#fields };
+  }
+
+  /** @returns {{sourceComponent: string, source: string, destination: string}} */
+  serialize() {
+    return { ...this.#fields };
+  }
+}
+
+brandClass(CrossComponentMount, 'CrossComponentMount');

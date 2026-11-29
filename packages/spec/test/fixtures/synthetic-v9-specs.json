@@ -1,0 +1,1035 @@
+{
+  "minimal": {
+    "version": 9,
+    "name": "minimal-app",
+    "description": "Bare minimum v9 spec",
+    "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+    "instances": 3,
+    "ttl": 2592000,
+    "components": {
+      "web": {
+        "name": "web",
+        "description": "Nginx web server",
+        "image": "nginx:latest",
+        "cpu": 0.5,
+        "memory": 300,
+        "persistentStorage": {
+          "sizeGb": 5,
+          "mounts": {
+            "/usr/share/nginx/html": {
+              "source": "html",
+              "destination": "/usr/share/nginx/html"
+            }
+          },
+          "sync": null
+        },
+        "ports": {
+          "http": {
+            "containerPort": 80,
+            "hostPort": 31000
+          }
+        },
+        "rootFsGb": 2
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    }
+  },
+  "httpLoadBalanced": {
+    "version": 9,
+    "name": "web-with-lb",
+    "description": "HTTP load balanced app with full HAProxy config",
+    "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+    "instances": 5,
+    "ttl": 2592000,
+    "components": {
+      "web": {
+        "name": "web",
+        "image": "myapp/frontend:v2.1",
+        "cpu": 1,
+        "memory": 500,
+        "persistentStorage": {
+          "sizeGb": 10,
+          "mounts": {
+            "/app/data": {
+              "source": "data",
+              "destination": "/app/data"
+            },
+            "/var/log": {
+              "source": "logs",
+              "destination": "/var/log"
+            }
+          },
+          "sync": null
+        },
+        "ports": {
+          "http": {
+            "containerPort": 8080,
+            "hostPort": 31500
+          }
+        },
+        "loadBalancing": {
+          "http": {
+            "provider": "haproxy",
+            "mode": "http",
+            "customDomains": [
+              "myapp.com",
+              "www.myapp.com"
+            ],
+            "managedCertificates": true,
+            "scheme": "httpsRedirect",
+            "balancing": "roundrobin",
+            "stickySessions": {
+              "cookieName": "APPSRV",
+              "maxIdle": "30m",
+              "maxLife": "8h"
+            },
+            "healthCheck": {
+              "path": "/health",
+              "method": "GET",
+              "expectedStatus": "200-399",
+              "interval": "5s",
+              "timeout": "3s",
+              "rise": 2,
+              "fall": 3
+            },
+            "timeouts": {
+              "connect": "5s",
+              "server": "60s",
+              "httpRequest": "10s",
+              "tunnel": "3600s"
+            },
+            "retries": {
+              "count": 3,
+              "retryOn": [
+                "conn-failure",
+                "empty-response"
+              ],
+              "redispatch": true
+            },
+            "maxConnectionsPerServer": 100
+          }
+        },
+        "env": {
+          "NODE_ENV": "production",
+          "LOG_LEVEL": "info"
+        },
+        "cmd": [
+          "node",
+          "server.js"
+        ],
+        "rootFsGb": 3
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    }
+  },
+  "tcpLoadBalanced": {
+    "version": 9,
+    "name": "game-server",
+    "description": "TCP load balanced game server",
+    "owner": "1K6nyw2VjV6jEN1f1CkbKn9htWnYkQabbR",
+    "instances": 3,
+    "ttl": 7776000,
+    "components": {
+      "server": {
+        "name": "server",
+        "image": "gamedev/server:latest",
+        "cpu": 4,
+        "memory": 8000,
+        "persistentStorage": {
+          "sizeGb": 50,
+          "mounts": {
+            "/game/saves": {
+              "source": "saves",
+              "destination": "/game/saves"
+            },
+            "/game/config": {
+              "source": "config",
+              "destination": "/game/config"
+            }
+          },
+          "sync": {
+            "mode": "activeStandby"
+          }
+        },
+        "ports": {
+          "game": {
+            "containerPort": 7777,
+            "hostPort": 7777
+          }
+        },
+        "loadBalancing": {
+          "game": {
+            "provider": "haproxy",
+            "mode": "tcp",
+            "timeouts": {
+              "connect": "10s",
+              "server": "300s",
+              "tunnel": "86400s"
+            },
+            "retries": {
+              "count": 2
+            }
+          }
+        },
+        "env": {
+          "SERVER_NAME": "FluxServer",
+          "MAX_PLAYERS": "32"
+        },
+        "rootFsGb": 10
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    }
+  },
+  "multiComponent": {
+    "version": 9,
+    "name": "fullstack-app",
+    "description": "Multi-component app with dependencies and cross-mounts",
+    "owner": "0x9e8d663b1dab48260b7167fd1159a2ef446d51a1",
+    "instances": 3,
+    "ttl": 2592000,
+    "components": {
+      "db": {
+        "name": "db",
+        "image": "postgres:16-alpine",
+        "cpu": 1,
+        "memory": 1000,
+        "persistentStorage": {
+          "sizeGb": 20,
+          "mounts": {
+            "/var/lib/postgresql/data": {
+              "source": "pgdata",
+              "destination": "/var/lib/postgresql/data"
+            },
+            "/backups": {
+              "source": "db-backups",
+              "destination": "/backups"
+            }
+          },
+          "sync": {
+            "mode": "syncFirst"
+          }
+        },
+        "ports": {
+          "tcp_5432": {
+            "containerPort": 5432,
+            "hostPort": 35432
+          }
+        },
+        "env": {
+          "POSTGRES_DB": "myapp",
+          "POSTGRES_USER": "app"
+        },
+        "livenessProbe": {
+          "cmd": [
+            "pg_isready",
+            "-U",
+            "app"
+          ],
+          "interval": 10,
+          "timeout": 5,
+          "retries": 3,
+          "startPeriod": 30
+        },
+        "shutdown": {
+          "gracefulTimeout": 30
+        },
+        "rootFsGb": 3
+      },
+      "api": {
+        "name": "api",
+        "description": "API server",
+        "image": "myapp/api:latest",
+        "cpu": 0.5,
+        "memory": 500,
+        "persistentStorage": {
+          "sizeGb": 5,
+          "mounts": {
+            "/app/uploads": {
+              "source": "uploads",
+              "destination": "/app/uploads"
+            }
+          },
+          "crossComponentMounts": {
+            "/db-backups": {
+              "sourceComponent": "db",
+              "source": "db-backups",
+              "destination": "/db-backups"
+            }
+          },
+          "sync": null
+        },
+        "ports": {
+          "http": {
+            "containerPort": 3000,
+            "hostPort": 33000
+          }
+        },
+        "loadBalancing": {
+          "http": {
+            "provider": "haproxy",
+            "mode": "http",
+            "customDomains": [
+              "api.myapp.com"
+            ],
+            "managedCertificates": true,
+            "healthCheck": {
+              "path": "/api/health"
+            }
+          }
+        },
+        "env": {
+          "DATABASE_URL": "postgresql://app@db:5432/myapp",
+          "NODE_ENV": "production"
+        },
+        "cmd": [
+          "node",
+          "index.js"
+        ],
+        "dependsOn": {
+          "db": {
+            "condition": "healthy"
+          }
+        },
+        "rootFsGb": 2
+      },
+      "web": {
+        "name": "web",
+        "description": "Frontend SPA",
+        "image": "myapp/web:latest",
+        "cpu": 0.3,
+        "memory": 300,
+        "persistentStorage": {
+          "sizeGb": 2,
+          "mounts": {
+            "/app/cache": {
+              "source": "cache",
+              "destination": "/app/cache"
+            }
+          },
+          "sync": null
+        },
+        "ports": {
+          "http": {
+            "containerPort": 80,
+            "hostPort": 31080
+          }
+        },
+        "loadBalancing": {
+          "http": {
+            "provider": "haproxy",
+            "mode": "http",
+            "customDomains": [
+              "myapp.com",
+              "www.myapp.com"
+            ],
+            "managedCertificates": true,
+            "scheme": "httpsRedirect"
+          }
+        },
+        "dependsOn": {
+          "api": {
+            "condition": "started"
+          }
+        },
+        "rootFsGb": 2
+      }
+    },
+    "contacts": {
+      "email": [
+        "admin@myapp.com"
+      ],
+      "storageRef": null
+    }
+  },
+  "syncModes": {
+    "version": 9,
+    "name": "sync-demo",
+    "description": "All syncthing modes demonstrated",
+    "owner": "1LZe3AUYQC4aT5YWLhgEcH1nLLdoKNBi9t",
+    "instances": 3,
+    "ttl": 2592000,
+    "components": {
+      "leader": {
+        "name": "leader",
+        "description": "Active-standby with leader election",
+        "image": "myapp/stateful:latest",
+        "cpu": 2,
+        "memory": 4000,
+        "persistentStorage": {
+          "sizeGb": 40,
+          "mounts": {
+            "/data": {
+              "source": "data",
+              "destination": "/data"
+            }
+          },
+          "sync": {
+            "mode": "activeStandby",
+            "exclude": [
+              "logs",
+              "*.tmp",
+              "cache"
+            ]
+          }
+        },
+        "ports": {
+          "http": {
+            "containerPort": 8080,
+            "hostPort": 38080
+          }
+        },
+        "rootFsGb": 5
+      },
+      "replicated": {
+        "name": "replicated",
+        "description": "Sync-first — all run after sync completes",
+        "image": "myapp/content:latest",
+        "cpu": 0.5,
+        "memory": 500,
+        "persistentStorage": {
+          "sizeGb": 10,
+          "mounts": {
+            "/srv/content": {
+              "source": "content",
+              "destination": "/srv/content"
+            }
+          },
+          "sync": {
+            "mode": "syncFirst",
+            "exclude": [
+              "*.log"
+            ]
+          }
+        },
+        "ports": {
+          "http": {
+            "containerPort": 80,
+            "hostPort": 38081
+          }
+        },
+        "rootFsGb": 2
+      },
+      "bidirectional": {
+        "name": "bidirectional",
+        "description": "Immediate bidirectional sync — no coordination",
+        "image": "myapp/config-sync:latest",
+        "cpu": 0.2,
+        "memory": 100,
+        "persistentStorage": {
+          "sizeGb": 1,
+          "mounts": {
+            "/etc/app": {
+              "source": "config",
+              "destination": "/etc/app"
+            }
+          },
+          "sync": {
+            "mode": "sync"
+          }
+        },
+        "ports": {
+          "http": {
+            "containerPort": 9090,
+            "hostPort": 39090
+          }
+        },
+        "rootFsGb": 1
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    }
+  },
+  "allOptionalFields": {
+    "version": 9,
+    "name": "kitchen-sink",
+    "description": "Every optional field exercised",
+    "owner": "0xfa14cce22dbcf645f2c9d54517578fb775eae123",
+    "instances": 5,
+    "ttl": 31536000,
+    "placement": {
+      "staticIp": true,
+      "dataCenter": true,
+      "geoAllow": [
+        {
+          "continent": "EU"
+        },
+        {
+          "continent": "NA",
+          "country": "US",
+          "region": "US-CA"
+        }
+      ],
+      "geoDeny": [
+        {
+          "continent": "AS",
+          "country": "CN"
+        }
+      ]
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com",
+        "admin@example.com"
+      ],
+      "storageRef": null
+    },
+    "marketplace": {
+      "templateId": "e96eccbb-6cf3-4631-aac4-4edfcacedcda",
+      "templateVersion": 2
+    },
+    "components": {
+      "app": {
+        "name": "app",
+        "description": "Full-featured application container",
+        "image": "registry.example.com/myapp:v3.2.1",
+        "imageAuth": "encrypted-credentials-here",
+        "cpu": 2,
+        "memory": 2000,
+        "persistentStorage": {
+          "sizeGb": 50,
+          "mounts": {
+            "/app/data": {
+              "source": "data",
+              "destination": "/app/data"
+            },
+            "/var/log/app": {
+              "source": "logs",
+              "destination": "/var/log/app"
+            },
+            "/etc/app/config.yaml": {
+              "source": "config.yaml",
+              "destination": "/etc/app/config.yaml",
+              "type": "file"
+            }
+          },
+          "sync": {
+            "mode": "activeStandby",
+            "exclude": [
+              "logs",
+              "*.tmp",
+              "cache",
+              ".git"
+            ]
+          }
+        },
+        "ports": {
+          "http": {
+            "containerPort": 8080,
+            "hostPort": 31080
+          },
+          "metrics": {
+            "containerPort": 9090,
+            "hostPort": 31090
+          },
+          "grpc": {
+            "containerPort": 50051,
+            "hostPort": 50051,
+            "protocol": "tcp"
+          }
+        },
+        "loadBalancing": {
+          "http": {
+            "provider": "haproxy",
+            "mode": "http",
+            "customDomains": [
+              "myapp.io",
+              "www.myapp.io"
+            ],
+            "managedCertificates": true,
+            "scheme": "httpsRedirect",
+            "balancing": "leastconn",
+            "stickySessions": {
+              "cookieName": "APPSESS",
+              "maxIdle": "1h",
+              "maxLife": "24h"
+            },
+            "healthCheck": {
+              "path": "/healthz",
+              "method": "GET",
+              "expectedStatus": "200-299",
+              "interval": "5s",
+              "timeout": "3s",
+              "rise": 3,
+              "fall": 5
+            },
+            "timeouts": {
+              "connect": "3s",
+              "server": "120s",
+              "httpRequest": "15s",
+              "tunnel": "7200s"
+            },
+            "retries": {
+              "count": 5,
+              "retryOn": [
+                "conn-failure",
+                "empty-response",
+                "503"
+              ],
+              "redispatch": true
+            },
+            "backendTls": {
+              "verify": "required"
+            },
+            "maxConnectionsPerServer": 200
+          },
+          "grpc": {
+            "provider": "haproxy",
+            "mode": "tcp",
+            "timeouts": {
+              "connect": "5s",
+              "server": "300s"
+            }
+          }
+        },
+        "env": {
+          "NODE_ENV": "production",
+          "LOG_LEVEL": "warn",
+          "DB_HOST": "db",
+          "CACHE_TTL": "300"
+        },
+        "cmd": [
+          "node",
+          "--max-old-space-size=1536",
+          "server.js"
+        ],
+        "entrypoint": [
+          "/usr/local/bin/dumb-init",
+          "--"
+        ],
+        "init": false,
+        "autoUpdate": false,
+        "restartPolicy": "onFailure",
+        "shutdown": {
+          "gracefulTimeout": 60
+        },
+        "livenessProbe": {
+          "cmd": [
+            "curl",
+            "-f",
+            "http://localhost:8080/healthz"
+          ],
+          "interval": 30,
+          "timeout": 5,
+          "retries": 3,
+          "startPeriod": 30
+        },
+        "dependsOn": null,
+        "rootFsGb": 10,
+        "swapGb": 4
+      }
+    }
+  },
+  "cancellation": {
+    "version": 9,
+    "name": "cancelled-app",
+    "description": "App with ttl=0 (cancellation)",
+    "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+    "instances": 3,
+    "ttl": 0,
+    "components": {
+      "web": {
+        "name": "web",
+        "image": "nginx:latest",
+        "cpu": 0.1,
+        "memory": 100,
+        "persistentStorage": {
+          "sizeGb": 1,
+          "mounts": {
+            "/usr/share/nginx/html": {
+              "source": "html",
+              "destination": "/usr/share/nginx/html"
+            }
+          },
+          "sync": null
+        },
+        "rootFsGb": 1
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    }
+  },
+  "backendTlsVerifyNone": {
+    "version": 9,
+    "name": "selfsigned-tls",
+    "description": "Backend TLS with customer-provided cert (no platform CA)",
+    "owner": "1ECC8hg91C8u3Hg5JFnzL9ZSgBP78fwRv9",
+    "instances": 3,
+    "ttl": 2592000,
+    "components": {
+      "web": {
+        "name": "web",
+        "image": "myapp/web-tls:latest",
+        "cpu": 0.5,
+        "memory": 300,
+        "persistentStorage": {
+          "sizeGb": 5,
+          "mounts": {
+            "/app/data": {
+              "source": "data",
+              "destination": "/app/data"
+            }
+          },
+          "sync": null
+        },
+        "ports": {
+          "https": {
+            "containerPort": 443,
+            "hostPort": 31443
+          }
+        },
+        "loadBalancing": {
+          "https": {
+            "provider": "haproxy",
+            "mode": "http",
+            "backendTls": {
+              "verify": "none"
+            }
+          }
+        },
+        "rootFsGb": 2
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    }
+  },
+  "telemetryDatadogUs1": {
+    "version": 9,
+    "name": "telemetry-us1",
+    "description": "Spec with a Datadog US1 telemetry sink",
+    "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+    "instances": 3,
+    "ttl": 2592000,
+    "components": {
+      "web": {
+        "name": "web",
+        "description": "Nginx web server",
+        "image": "nginx:latest",
+        "cpu": 0.5,
+        "memory": 300,
+        "persistentStorage": {
+          "sizeGb": 5,
+          "mounts": {
+            "/usr/share/nginx/html": {
+              "source": "html",
+              "destination": "/usr/share/nginx/html"
+            }
+          },
+          "sync": null
+        },
+        "ports": {
+          "http": {
+            "containerPort": 80,
+            "hostPort": 31000
+          }
+        },
+        "rootFsGb": 2
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    },
+    "telemetry": {
+      "provider": "datadog",
+      "apiKey": "dd-synthetic-us1-key"
+    }
+  },
+  "telemetryDatadogEu": {
+    "version": 9,
+    "name": "telemetry-eu",
+    "description": "Spec with a Datadog EU1 telemetry sink",
+    "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+    "instances": 1,
+    "ttl": 2592000,
+    "components": {
+      "worker": {
+        "name": "worker",
+        "description": "Background worker",
+        "image": "alpine:latest",
+        "cpu": 0.5,
+        "memory": 200,
+        "persistentStorage": {
+          "sizeGb": 5,
+          "mounts": {},
+          "sync": null
+        },
+        "rootFsGb": 2
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    },
+    "telemetry": {
+      "provider": "datadog",
+      "site": "datadoghq.eu",
+      "apiKey": "dd-synthetic-eu-key"
+    }
+  },
+  "telemetryOtlpAgent": {
+    "version": 9,
+    "name": "telemetry-otlp",
+    "description": "Spec routing telemetry through a customer OTLP agent component",
+    "owner": "1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm",
+    "instances": 1,
+    "ttl": 2592000,
+    "components": {
+      "worker": {
+        "name": "worker",
+        "description": "Background worker",
+        "image": "alpine:latest",
+        "cpu": 0.5,
+        "memory": 200,
+        "persistentStorage": {
+          "sizeGb": 5,
+          "mounts": {},
+          "sync": null
+        },
+        "rootFsGb": 2
+      },
+      "otelagent": {
+        "name": "otelagent",
+        "description": "Customer observability agent (OTLP receiver)",
+        "image": "otel/opentelemetry-collector-contrib:latest",
+        "cpu": 0.5,
+        "memory": 400,
+        "persistentStorage": {
+          "sizeGb": 1,
+          "mounts": {},
+          "sync": null
+        },
+        "rootFsGb": 2
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ],
+      "storageRef": null
+    },
+    "telemetry": {
+      "provider": "otlp",
+      "component": "otelagent"
+    }
+  },
+  "componentParts": {
+    "version": 9,
+    "name": "componentparts",
+    "description": "Every component part in each shape the schema admits",
+    "owner": "0xfa14cce22dbcf645f2c9d54517578fb775eae123",
+    "ttl": 31536000,
+    "network": {
+      "mesh": true
+    },
+    "assignment": {
+      "targetIps": {
+        "203.0.113.20": [
+          "p1"
+        ],
+        "203.0.113.21": [
+          "p2"
+        ],
+        "203.0.113.22": [
+          "p3"
+        ]
+      }
+    },
+    "contacts": {
+      "email": [
+        "ops@example.com"
+      ]
+    },
+    "components": {
+      "store": {
+        "name": "store",
+        "image": "example/store:v1",
+        "cpu": 1,
+        "memory": 1000,
+        "persistentStorage": {
+          "sizeGb": 10,
+          "mounts": {
+            "/data": {
+              "source": "data",
+              "destination": "/data"
+            },
+            "/etc/store/static.json": {
+              "source": "static.json",
+              "destination": "/etc/store/static.json",
+              "type": "file",
+              "contentRef": {
+                "hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              "readOnly": true
+            },
+            "/etc/store/app.conf": {
+              "source": "app.conf",
+              "destination": "/etc/store/app.conf",
+              "type": "file",
+              "contentSlot": "app-config",
+              "onUpdate": {
+                "action": "signal",
+                "signal": "SIGHUP"
+              },
+              "uid": 1000,
+              "gid": 1000,
+              "mode": "0640"
+            },
+            "/io.runonflux/certs/tls.pem": {
+              "source": "tls.pem",
+              "destination": "/io.runonflux/certs/tls.pem",
+              "type": "file",
+              "contentSlot": "tls-cert",
+              "atomic": true,
+              "readOnly": true
+            }
+          },
+          "sync": {
+            "mode": "syncFirst",
+            "exclude": [
+              "cache"
+            ]
+          }
+        },
+        "ports": {
+          "api": {
+            "containerPort": 8080,
+            "hostPort": 32080
+          },
+          "gossip": {
+            "containerPort": 7946,
+            "hostPort": 32946,
+            "protocol": "udp"
+          }
+        },
+        "meshPorts": {
+          "raft": {
+            "containerPort": 2380
+          },
+          "stats": {
+            "containerPort": 8125,
+            "protocol": "udp"
+          }
+        },
+        "replicaOverrides": {
+          "p2": {
+            "env": {
+              "ROLE": "follower"
+            }
+          }
+        },
+        "env": {
+          "ROLE": "leader"
+        },
+        "shutdown": {
+          "gracefulTimeout": 45
+        },
+        "preStop": {
+          "type": "exec",
+          "cmd": [
+            "/bin/sh",
+            "-c",
+            "flush"
+          ],
+          "timeout": 20
+        },
+        "livenessProbe": {
+          "cmd": [
+            "/bin/true"
+          ]
+        }
+      },
+      "edge": {
+        "name": "edge",
+        "image": "example/edge:v1",
+        "cpu": 0.5,
+        "memory": 500,
+        "persistentStorage": {
+          "sizeGb": 1,
+          "mounts": {},
+          "crossComponentMounts": {
+            "/srv/data": {
+              "sourceComponent": "store",
+              "source": "data",
+              "destination": "/srv/data"
+            }
+          }
+        },
+        "ports": {
+          "web": {
+            "containerPort": 80,
+            "hostPort": 33080
+          },
+          "dns": {
+            "containerPort": 8053,
+            "hostPort": 33053
+          },
+          "stream": {
+            "containerPort": 9000,
+            "hostPort": 33900
+          }
+        },
+        "loadBalancing": {
+          "web": {
+            "provider": "haproxy",
+            "mode": "http",
+            "drain": {
+              "timeout": 120,
+              "waitForConnections": false
+            }
+          },
+          "dns": {
+            "provider": "powerdns"
+          },
+          "stream": {
+            "provider": "haproxy",
+            "mode": "tcp",
+            "drain": {}
+          }
+        },
+        "livenessProbe": {
+          "cmd": [
+            "/bin/true"
+          ],
+          "interval": 15,
+          "retries": 5
+        },
+        "dependsOn": {
+          "store": {
+            "condition": "healthy"
+          }
+        }
+      }
+    }
+  }
+}
