@@ -11,7 +11,7 @@ view a node deploys from.
 npm install @runonflux/flux-spec-backend
 ```
 
-ESM only, Node 20+. Depends on `@runonflux/flux-spec`.
+ESM only, Node 24+. Depends on `@runonflux/flux-spec`.
 
 ## Loading a spec of unknown shape
 

@@ -25,7 +25,7 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "scripts": {
     "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/**/*.test.js' --fail-zero",

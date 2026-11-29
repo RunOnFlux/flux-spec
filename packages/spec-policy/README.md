@@ -10,7 +10,7 @@ on chain, not from constants in code.
 npm install @runonflux/flux-spec-policy
 ```
 
-ESM only, Node 20+. Depends on `@runonflux/flux-spec`.
+ESM only, Node 24+. Depends on `@runonflux/flux-spec`.
 
 ## Pricing
 

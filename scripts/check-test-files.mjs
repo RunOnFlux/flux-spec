@@ -4,7 +4,7 @@
  *
  * Mocha can report success for a test file that throws while being evaluated:
  * the error is swallowed, the file's tests never register, and the run exits 0
- * having silently skipped them. On Node 22 any error does it, a SyntaxError or a
+ * having silently skipped them. On Node 22 and later any error does it, a SyntaxError or a
  * thrown Error alike. A malformed conformance vector or fixture is enough, and
  * the suite still looks green — the failure mode is a suite that quietly stops
  * covering something.
