@@ -753,6 +753,19 @@ export class AppMessages {
   }
 
   /**
+   * The confirmed messages paid from one height to another, both included, in the
+   * order the chain paid them: by height, then by position in the block.
+   * @param {{fromHeight: number, toHeight: number}} range
+   * @returns {Promise<AppMessage[]>}
+   */
+  async confirmedByHeight({ fromHeight, toHeight }) {
+    if (!Number.isInteger(fromHeight) || !Number.isInteger(toHeight)) {
+      throw new Error('AppMessages: a height range is two integer heights');
+    }
+    return this.#find({ ...CONFIRMED, height: { gte: fromHeight, lte: toHeight } }, { sort: { height: 1, txIndex: 1 } });
+  }
+
+  /**
    * The hash and name of every confirmed message, read without the contents.
    * @returns {Promise<Array<{hash: string, name: string|null}>>}
    */

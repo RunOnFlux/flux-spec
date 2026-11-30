@@ -793,6 +793,22 @@ describe('AppMessages', () => {
       expect(await messages.confirmedOfSpecVersion(99)).to.deep.equal([]);
     });
 
+    it('finds the confirmed messages paid within a range of heights, in the order the chain paid them', async () => {
+      const first = v2Contents('beta');
+      await messages.recordPayment({ ...payment(first.hash, { height: 100 }), txIndex: 0 });
+      await messages.storeContents(first);
+      const later = v2Contents('gamma');
+      await messages.recordPayment(payment(later.hash, { height: 101 }));
+      await messages.storeContents(later);
+      await messages.recordPayment(payment('unheldinrange', { height: 100 }));
+
+      expect((await messages.confirmedByHeight({ fromHeight: 100, toHeight: 100 })).map((r) => r.hash)).to.deep.equal([first.hash, v2.hash]);
+      expect((await messages.confirmedByHeight({ fromHeight: 100, toHeight: 101 })).map((r) => r.hash)).to.deep.equal([first.hash, v2.hash, later.hash]);
+      expect(await messages.confirmedByHeight({ fromHeight: 102, toHeight: 200 })).to.deep.equal([]);
+      const refused = await messages.confirmedByHeight({ fromHeight: '100', toHeight: 101 }).catch((error) => error);
+      expect(refused?.message).to.match(/two integer heights/);
+    });
+
     it('a stored record that cannot be read is reported and left out', async () => {
       await provider.insert(AppMessages.STORE, [{ hash: '', txid: 't', paid: true, held: false }]);
       await provider.insert(AppMessages.STORE, [{ txid: 'no-hash', paid: true, held: false }]);
