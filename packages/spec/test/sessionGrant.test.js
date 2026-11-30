@@ -5,7 +5,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { p256 } from '@noble/curves/nist.js';
 import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  buildLine, parseLine, isNonce, approvalRequest, encodeTargetProof, parseTargetProof,
+  APP_INSTRUCTION_LINE, APP_CHANGES, buildLine, parseLine, isNonce, approvalRequest, encodeTargetProof, parseTargetProof,
   buildAuthorization, parseAuthorization, requestSignatureBase, requestSignatureFields, parseRequestSignature,
   splitSignedUrl, signedUrl,
 } from '../src/sessionGrant.js';
@@ -19,6 +19,7 @@ const OTHER = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
 const ETH = '0x9b2bd3acf5b4dc4a4b7a5f2b7c6b1f0c8c8e8d1a';
 const THUMB = 'kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k';
 const NONCE = 'AAECAwQFBgcICQoLDA0ODw';
+const REGISTRATION = 'cd'.repeat(32);
 
 describe('session grant lines', () => {
   const cases = [
@@ -36,6 +37,10 @@ describe('session grant lines', () => {
       `flux-delegation-revoke v1 network=mainnet fluxid=${OWNER} id=${NONCE} expires=10`],
     [SOCKET_LINE, { target: '1.2.3.4:16127', namespace: '/terminal', created: 1764316800, nonce: NONCE },
       `flux-socket v1 target=1.2.3.4:16127 namespace=/terminal created=1764316800 nonce=${NONCE}`],
+    [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: OWNER, app: 'my-App1', registration: REGISTRATION, change: 'stopped', force: true, date: 1764316800000 },
+      `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=my-App1 registration=${REGISTRATION} change=stopped force=true date=1764316800000`],
+    [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: ETH, app: 'my-App1', registration: REGISTRATION, component: 'web', change: 'redeploy', hard: true, date: 1 },
+      `flux-app-instruction v1 network=mainnet fluxid=${ETH} app=my-App1 registration=${REGISTRATION} component=web change=redeploy hard=true date=1`],
   ];
 
   for (const [type, fields, text] of cases) {
@@ -83,6 +88,29 @@ describe('session grant lines', () => {
     expect(parseLine(cases[2][2].replace('"POST /flux/restart?x=1"', '"POST /a b"'))).to.equal(null);
     expect(parseLine(cases[2][2].replace('targets=2', 'targets=0'))).to.equal(null);
     expect(parseLine(cases[5][2].replace(NONCE, `${NONCE.slice(0, 21)}x`))).to.equal(null);
+  });
+
+  it('an app instruction names one change, writes a flag only when true, and forces only a stop and hards only a redeploy', () => {
+    const line = (change, extra = '') => `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=a registration=${REGISTRATION} change=${change}${extra} date=5`;
+    for (const change of APP_CHANGES) expect(parseLine(line(change)).fields.change).to.equal(change);
+    expect(APP_CHANGES).to.deep.equal(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall']);
+    const base = { network: 'mainnet', fluxid: OWNER, app: 'a', registration: REGISTRATION, change: 'stopped', date: 5 };
+    expect(buildLine(APP_INSTRUCTION_LINE, { ...base, force: false, hard: false })).to.equal(line('stopped'));
+    for (const text of [
+      line('pause'),
+      line('stopped', ' force=false'),
+      line('stopped', ' force=1'),
+      line('restart', ' force=true'),
+      line('stopped', ' hard=true'),
+      line('running', ' force=true'),
+      line('stopped').replace(REGISTRATION, REGISTRATION.toUpperCase()),
+      line('stopped').replace(REGISTRATION, REGISTRATION.slice(2)),
+      line('stopped').replace(' date=5', ''),
+      line('stopped').replace('app=a registration', 'registration'),
+    ]) expect(parseLine(text), text).to.equal(null);
+    expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'restart', force: true })).to.throw(TypeError);
+    expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, hard: true })).to.throw(TypeError);
+    expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, force: 'true' })).to.throw(TypeError);
   });
 
   it('buildLine refuses what parseLine would refuse', () => {
@@ -382,5 +410,13 @@ describe('vectors/sessionGrants.json: the formats every implementation reproduce
   it('every revocation and socket line parses to its type', () => {
     for (const r of VECTORS.revocations) expect(parseLine(r.line).type).to.match(/revoke$/);
     for (const s of VECTORS.sockets) expect(parseLine(s.auth.connect).type).to.equal(SOCKET_LINE);
+  });
+
+  it('every app instruction line parses to its type, but the one malformed on purpose', () => {
+    for (const v of VECTORS.instructions) {
+      const parsed = parseLine(v.instruction.line, APP_INSTRUCTION_LINE);
+      if (v.expect.reason === 'malformed') expect(parsed, v.name).to.equal(null);
+      else expect(parsed?.type, v.name).to.equal(APP_INSTRUCTION_LINE);
+    }
   });
 });

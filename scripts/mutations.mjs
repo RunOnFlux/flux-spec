@@ -927,4 +927,13 @@ export const MUTATIONS = [
     from: "export const REQUEST_COMPONENTS = Object.freeze(['@method', '@path', '@query', 'flux-target', 'content-digest']);",
     to: "export const REQUEST_COMPONENTS = Object.freeze(['@method', '@path', '@query', 'flux-target']);",
   },
+  {
+    id: 'instruction-delegation-scope',
+    what: 'the delegation scope a delegate needs to sign an app instruction',
+    why: 'a delegate allowed only to read the app could stop it everywhere',
+    package: 'spec-backend',
+    file: 'packages/spec-backend/src/signature/sessionGrant.js',
+    from: "const INSTRUCTION_SCOPE = 'control';",
+    to: "const INSTRUCTION_SCOPE = 'view';",
+  },
 ];

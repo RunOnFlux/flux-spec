@@ -2,7 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  EMPTY_CONTENT_DIGEST, buildLine, encodeBase64url, targetsRoot, targetsProofs, encodeTargetProof,
+  APP_INSTRUCTION_LINE, EMPTY_CONTENT_DIGEST, buildLine, encodeBase64url, targetsRoot, targetsProofs, encodeTargetProof,
   approvalRequest, requestSignatureBase, parseRequestSignature, parseAuthorization, buildAuthorization,
   requestSignatureFields, splitSignedUrl, contentDigest,
 } from '@runonflux/flux-spec';
@@ -289,6 +289,52 @@ export async function buildSessionGrantVectors() {
     { name: 'a delegation revocation past the longest delegation', kind: 'delegation', line: revokeLong, sig: signLine(revokeLong, ownerEth), expect: { ok: false, reason: 'delegation' } },
   ];
 
+  // ── App instructions ──
+  const registration = hex(sha256(utf8ToBytes('flux-spec test registration: myapp')));
+  const otherRegistration = hex(sha256(utf8ToBytes('flux-spec test registration: myapp, registered again')));
+  const app = { name: 'myapp', registration, owner: ownerEth.address };
+  const instructionLine = (fields) => buildLine(APP_INSTRUCTION_LINE, {
+    network: NETWORK, fluxid: ownerEth.address, app: 'myapp', registration, change: 'stopped', date: NOW - 60_000, ...fields,
+  });
+  const signed = (fields, wallet = ownerEth, extra = {}) => {
+    const line = instructionLine({ fluxid: wallet.address, ...fields });
+    return { line, sig: signLine(line, wallet), ...extra };
+  };
+  const instructions = [];
+  const instructionVector = (name, instruction, expect, options = {}) => {
+    instructions.push({ name, instruction, options: { app, ...options }, expect });
+  };
+  const expected = (wallet, role, fields = {}) => ({
+    ok: true, signer: wallet.address, app: 'myapp', registration, component: null, change: 'stopped', force: false, hard: false, date: NOW - 60_000, role, ...fields,
+  });
+  instructionVector('the owner stops the app', signed({}), expected(ownerEth, 'owner'));
+  instructionVector('the owner restarts one component', signed({ component: 'web', change: 'restart' }),
+    expected(ownerEth, 'owner', { component: 'web', change: 'restart' }));
+  instructionVector('an instruction signed a year ago, for a node catching up', signed({ date: NOW - 365 * 24 * HOUR }),
+    expected(ownerEth, 'owner', { date: NOW - 365 * 24 * HOUR }));
+  instructionVector('an instruction dated the session window ahead', signed({ date: NOW + 300_000 }),
+    expected(ownerEth, 'owner', { date: NOW + 300_000 }));
+  instructionVector('the flux team stops the app with force', signed({ force: true }, team),
+    expected(team, 'team', { force: true }));
+  instructionVector('a delegate with control redeploys the app and its data', signed({ change: 'redeploy', hard: true }, delegate, delegationFor()),
+    { ...expected(delegate, 'delegate', { change: 'redeploy', hard: true }), delegation: { owner: ownerEth.address, id: nonce('delegation'), app: 'myapp', scope: ['view', 'control'], expires: NOW + 7 * 24 * HOUR } });
+  const refused = (reason) => ({ ok: false, reason });
+  instructionVector('an instruction for another network', signed({ network: 'testnet' }), refused('network'));
+  instructionVector('an instruction for another app', signed({ app: 'otherapp' }), refused('instruction'));
+  instructionVector('an instruction for an earlier registration of the app', signed({ registration: otherRegistration }), refused('instruction'));
+  instructionVector('an instruction dated past the session window ahead', signed({ date: NOW + 300_001 }), refused('clock'));
+  const forged = instructionLine({});
+  instructionVector('an instruction signed by another wallet', { line: forged, sig: signLine(forged, stranger) }, refused('instruction-signature'));
+  instructionVector('an instruction by someone with no part in the app', signed({}, stranger), refused('instruction-signer'));
+  instructionVector('an instruction by the app\'s owner before a transfer', signed({}, owner), refused('instruction-signer'));
+  instructionVector('a delegate whose delegation is view only', signed({}, delegate, delegationFor({ scope: 'view' })), refused('delegation'));
+  instructionVector('a delegate whose delegation has expired', signed({}, delegate, delegationFor({ issued: NOW - 2 * HOUR, expires: NOW - HOUR })), refused('delegation'));
+  instructionVector('a delegate whose delegation is revoked', signed({}, delegate, delegationFor()), refused('delegation'),
+    { revokedDelegations: [[ownerEth.address, nonce('delegation')]] });
+  instructionVector('a delegate whose delegation is for another app', signed({}, delegate, delegationFor({ app: 'otherapp' })), refused('delegation'));
+  const forceOnRestart = `${instructionLine({ change: 'restart' }).replace(' date=', ' force=true date=')}`;
+  instructionVector('a force on anything but a stop', { line: forceOnRestart, sig: signLine(forceOnRestart, ownerEth) }, refused('malformed'));
+
   return {
     $comment: 'Session grant test vectors. Generated by @runonflux/flux-spec-crypto/testing buildSessionGrantVectors (npm run generate:session-grant-vectors in packages/spec-crypto); edit the generator, never this file. Every key is public: TEST-ONLY. Ed25519 and P-256 (RFC 6979) signatures are deterministic, so an implementation signing with these keys reproduces them; one signing with a random nonce (WebCrypto ECDSA) can only verify the P-256 ones.',
     context: { now: NOW, network: NETWORK, ownTarget: OWN, teamIds: [team.address], emptyContentDigest: EMPTY_CONTENT_DIGEST },
@@ -303,5 +349,6 @@ export async function buildSessionGrantVectors() {
     replays,
     sockets,
     revocations,
+    instructions,
   };
 }
