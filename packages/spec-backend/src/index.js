@@ -142,4 +142,5 @@ export {
   verifyDelegationRevocation,
   verifySessionKeySignature,
   verifyDelegation,
+  verifyAppInstruction,
 } from './signature/sessionGrant.js';

@@ -1140,5 +1140,405 @@
         "reason": "delegation"
       }
     }
+  ],
+  "instructions": [
+    {
+      "name": "the owner stops the app",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "0x5cd3dc4662c8782ad54d4dc8c74cced7c02fb95072ecfa0cdadf514b83c320324e7d54987a2764d52c6886f5487f91ad632d4bd3cca9b99a306b17c260c7362f1b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "signer": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "stopped",
+        "force": false,
+        "hard": false,
+        "date": 1764316740000,
+        "role": "owner"
+      }
+    },
+    {
+      "name": "the owner restarts one component",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e component=web change=restart date=1764316740000",
+        "sig": "0x90425d516bd876ec06528ba0efd4e489923f8cc0d64a2cb11d1aaf4631155b8660acb1b1b7450e9cce2b2d011eed103a99eebfc07c5fe9dc8ad380231f3ea3941b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "signer": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": "web",
+        "change": "restart",
+        "force": false,
+        "hard": false,
+        "date": 1764316740000,
+        "role": "owner"
+      }
+    },
+    {
+      "name": "an instruction signed a year ago, for a node catching up",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1732780800000",
+        "sig": "0x7c75c62fe1ddb8947dd2336583b286564fd1a200430e4ba92b305d038bcf23ff607c0ce0e0672e82f086b91be818343742e4b45d58208e41e39745361247978a1b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "signer": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "stopped",
+        "force": false,
+        "hard": false,
+        "date": 1732780800000,
+        "role": "owner"
+      }
+    },
+    {
+      "name": "an instruction dated the session window ahead",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764317100000",
+        "sig": "0xb0b104315a0379958e732db01629772ed3b10a1f992f2c44f5328d956c96cadb0c1ba81e62dcac1daecc03033d267568bf2a3f7d3602b701094e189e556db3841b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "signer": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "stopped",
+        "force": false,
+        "hard": false,
+        "date": 1764317100000,
+        "role": "owner"
+      }
+    },
+    {
+      "name": "the flux team stops the app with force",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1CJDBDg6aTc2Vjgez3yATYGQdDW1Xy9hHn app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped force=true date=1764316740000",
+        "sig": "H0qkyTecNl+aLDUG7YDgp7tAJLzTmc+ycZY60uW/QquTK9pl80/8bZ70rp5sWjeqbEsy19iXzeZKiAxgPtoot5Y="
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "signer": "1CJDBDg6aTc2Vjgez3yATYGQdDW1Xy9hHn",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "stopped",
+        "force": true,
+        "hard": false,
+        "date": 1764316740000,
+        "role": "team"
+      }
+    },
+    {
+      "name": "a delegate with control redeploys the app and its data",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=redeploy hard=true date=1764316740000",
+        "sig": "Hx02mptlKVsB8sG/LU8W4udgM4j4yTxH91OjRWymhQJFbjXk4V4RmsqlMp9TuHNlhFvqu0OKPpT3Zv3dqDffFgQ=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "signer": "1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "redeploy",
+        "force": false,
+        "hard": true,
+        "date": 1764316740000,
+        "role": "delegate",
+        "delegation": {
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+          "id": "OMUpgW2wzwQOx_wTPAMOVw",
+          "app": "myapp",
+          "scope": [
+            "view",
+            "control"
+          ],
+          "expires": 1764921600000
+        }
+      }
+    },
+    {
+      "name": "an instruction for another network",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=testnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "0x5757d7f9324e8130fa7ee471e6abec626bd54251d273c7959d234eba8e23acd83f9e56d36db62ac5ece39168e3fde07a27cf352b9ac63cb7bf93a6ad22f0b4f01c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "network"
+      }
+    },
+    {
+      "name": "an instruction for another app",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=otherapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "0xdd9a54d0bf6e1c29e385a7a455fe8fe5a4d9a95c9a8c248d615e463ee654ba327a03278bf90f433552cea893866ffd1d31e1248de7aa826c25f2f19b959a21371b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "instruction"
+      }
+    },
+    {
+      "name": "an instruction for an earlier registration of the app",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=739446a7f209f9f8120ac208f9de489a3e7a572812cc3e9080b95d18d09b92aa change=stopped date=1764316740000",
+        "sig": "0x76cad0911f921664718bd2ba6688997f7bec9bb4da00db0ad424887d83e4b6a523d15daa2941ccfecdc4b8279e5951ef0a2f490fe01b3800564c4d4e036b90061b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "instruction"
+      }
+    },
+    {
+      "name": "an instruction dated past the session window ahead",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764317100001",
+        "sig": "0xb42f97650cb52241edf2e7e9aaceb320f5c8691ffd8ec5f7c43da6e42c8934f80f1437841a0343e7c0595970d3326fca5cedad642acbf0eb759d25caafd857151c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "clock"
+      }
+    },
+    {
+      "name": "an instruction signed by another wallet",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H6E+y5F7gaEObthfBWVEG9ESotSZo0Ak2X+PlUYDIYieX0tivtdZ+EY3nvDTvZt6y0gs0yoqtRqke6hYUT5nKfE="
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "instruction-signature"
+      }
+    },
+    {
+      "name": "an instruction by someone with no part in the app",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1HmtRequfGo1FHZ25VRvdUfzyqjc2MyUHd app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "ID7t0Um+T7Sd1+iSFZvxS6Jqjs71dsx6G1bGk0av+qZxDtHIuKSsFKPpRS08Q5CcB0zgdghkl/5HwZLn+Au18s8="
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "instruction-signer"
+      }
+    },
+    {
+      "name": "an instruction by the app's owner before a transfer",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=15NbY7kWRsz3mxwq6917zmVBy8jAauSce1 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "HwF3IbCgIT/67febp+FltJ3s65TDid5O3qrRaYm+xlgdZiSZ3//uzsd+xAKypXF3uV3noX4clohOnUeA/u3vJxc="
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "instruction-signer"
+      }
+    },
+    {
+      "name": "a delegate whose delegation is view only",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0xab5d8ccc7e27354b91740becf37985c76b23c3d9f3212f6c70363f0d1ffc787040c58e3f6d453791d67592e1ca3645224d8d7cc4d9a3c8ea9a92998013064f801c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegate whose delegation has expired",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764309600000 expires=1764313200000",
+        "delegation-sig": "0x254462868b2cf2954ea44c851ca9ba5b1e45568eacd3bdfda596d1d21b9aeb5d339ad2366b15ac62b701baef2687b994067d0069664f72331c73310ed14ce9c31c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegate whose delegation is revoked",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        },
+        "revokedDelegations": [
+          [
+            "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+            "OMUpgW2wzwQOx_wTPAMOVw"
+          ]
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegate whose delegation is for another app",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=otherapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0xf35df79b4e4a4d65784c42dd0a4390b606d3b2712d06aafe7e889d297d374af32305fc00e5e42fa61d2d221c12fa0f77d5af7749a8ce2ab8c7589f101c359bdb1b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a force on anything but a stop",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=restart force=true date=1764316740000",
+        "sig": "0xa08b3ca5d6eefc98e2c68096dfb2bfa565ef9e1c12c506fe33e77c3f999828a77c58fae491f5db3073c1bbf5f704169e82cb10be2b49ea333535e5cdb2c11ea51b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "malformed"
+      }
+    }
   ]
 }

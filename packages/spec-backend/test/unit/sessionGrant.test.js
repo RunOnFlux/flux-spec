@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import {
   verifySessionRequest, verifySocketConnect, verifyGrantRevocation, verifyDelegationRevocation,
-  verifySessionKeySignature, verifyDelegation, REFUSALS,
+  verifySessionKeySignature, verifyDelegation, verifyAppInstruction, REFUSALS,
 } from '../../src/signature/sessionGrant.js';
 import {
   parseSessionKey, parseAuthorization, parseLine, SESSION_LIMITS, GRANT_LINE, DELEGATION_LINE,
@@ -109,6 +109,52 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
           expect(result.reason, result.message).to.equal(v.expect.reason);
         }
       });
+    }
+  });
+});
+
+describe('app instruction verification over vectors/sessionGrants.json', () => {
+  for (const v of VECTORS.instructions) {
+    it(v.name, async () => {
+      const revoked = new Set((v.options.revokedDelegations ?? []).map(([owner, id]) => `${owner} ${id}`));
+      const result = await verifyAppInstruction(v.instruction, {
+        now: context.now,
+        network: context.network,
+        app: v.options.app,
+        teamIds: context.teamIds,
+        isDelegationRevoked: async (owner, id) => revoked.has(`${owner} ${id}`),
+      });
+      if (v.expect.ok) {
+        expect(result, result.message).to.deep.equal(v.expect);
+      } else {
+        expect(result.reason, result.message).to.equal(v.expect.reason);
+        expect(REFUSALS).to.include(result.reason);
+      }
+    });
+  }
+
+  it('refuses an instruction on a node of another network, and one for an app name in another case only by its registration', async () => {
+    const accepted = VECTORS.instructions[0];
+    const onTestnet = await verifyAppInstruction(accepted.instruction, { now: context.now, network: 'testnet', app: accepted.options.app });
+    expect(onTestnet.reason).to.equal('network');
+    const upper = await verifyAppInstruction(accepted.instruction, { now: context.now, network: context.network, app: { ...accepted.options.app, name: 'MYAPP' } });
+    expect(upper.ok, upper.message).to.equal(true);
+  });
+
+  it('refuses to run without the node\'s clock, its network or the app it holds', async () => {
+    const { instruction, options } = VECTORS.instructions[0];
+    for (const bad of [
+      { network: context.network, app: options.app },
+      { now: context.now, network: 'regtest', app: options.app },
+      { now: context.now, network: context.network, app: { name: 'myapp', owner: options.app.owner } },
+    ]) {
+      let thrown;
+      try {
+        await verifyAppInstruction(instruction, bad);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown, JSON.stringify(bad)).to.be.instanceOf(TypeError);
     }
   });
 });

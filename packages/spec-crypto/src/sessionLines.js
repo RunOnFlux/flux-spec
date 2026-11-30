@@ -1,5 +1,5 @@
 import {
-  GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE,
+  GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, APP_INSTRUCTION_LINE,
   DELEGATION_SCOPES, SESSION_LIMITS, NONCE_BYTES, EMPTY_CONTENT_DIGEST, buildLine, approvalRequest,
   contentDigest, encodeBase64url, targetsRoot, targetsProofs, encodeTargetProof,
 } from '@runonflux/flux-spec';
@@ -79,6 +79,43 @@ export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, 
  */
 export function buildDelegationRevocation({ network, fluxid, id, expires }) {
   return buildLine(DELEGATION_REVOKE_LINE, { network, fluxid, id, expires });
+}
+
+/**
+ * The date an app instruction carries: the node's time, or one millisecond past
+ * the latest instruction the node has applied to the app when that is later.
+ * The node's clock, never the browser's, so a wrong browser clock cannot order
+ * an owner's latest change behind an earlier one.
+ *
+ * @param {number} nodeTime - the node's clock, ms
+ * @param {number|null} latestDate - the date of the latest instruction the node
+ *   has applied to the app, or null when it has none
+ * @returns {number}
+ */
+export function instructionDate(nodeTime, latestDate) {
+  if (!Number.isSafeInteger(nodeTime)) throw new TypeError('nodeTime is the node\'s clock in milliseconds');
+  if (latestDate !== null && !Number.isSafeInteger(latestDate)) throw new TypeError('latestDate is a date in milliseconds, or null');
+  return latestDate === null ? nodeTime : Math.max(nodeTime, latestDate + 1);
+}
+
+/**
+ * An app instruction: a change to an app on every node holding it, signed by a
+ * wallet - the app's owner, a flux team Flux ID, or a delegate with `control`,
+ * who sends the owner's delegation beside it.
+ *
+ * @param {{network: string, fluxid: string, app: string, registration: string,
+ *   component?: string, change: string, force?: boolean, hard?: boolean,
+ *   date: number}} options - `fluxid` is the signer; `registration` the hash of
+ *   the app's registration message; no `component` addresses the whole app;
+ *   `date` from instructionDate
+ * @returns {string}
+ */
+export function buildAppInstruction({
+  network, fluxid, app, registration, component, change, force = false, hard = false, date,
+}) {
+  return buildLine(APP_INSTRUCTION_LINE, {
+    network, fluxid, app, registration, component, change, force, hard, date,
+  });
 }
 
 /**

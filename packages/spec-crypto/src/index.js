@@ -24,6 +24,6 @@ export {
 export { generateSessionKey, webCryptoSessionSigner } from './sessionKey.js';
 export {
   newNonce, buildGrant, buildGrantRevocation, buildDelegation, buildDelegationRevocation, buildApproval,
-  approvalFor, walletFromWif,
+  approvalFor, walletFromWif, instructionDate, buildAppInstruction,
 } from './sessionLines.js';
 export { SessionClient } from './sessionClient.js';

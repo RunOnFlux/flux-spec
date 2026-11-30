@@ -2,12 +2,12 @@ import { expect } from 'chai';
 import crypto from 'node:crypto';
 import { contentDigestFromHash, parseLine } from '@runonflux/flux-spec';
 import {
-  verifySessionRequest, verifySocketConnect, verifyGrantRevocation, verifyDelegationRevocation,
+  verifySessionRequest, verifySocketConnect, verifyGrantRevocation, verifyDelegationRevocation, verifyAppInstruction,
 } from '@runonflux/flux-spec-backend';
 import {
   generateSessionKey, webCryptoSessionSigner, SessionClient, signLine, buildGrant, buildGrantRevocation,
   buildDelegation, buildDelegationRevocation, buildApproval, approvalFor, walletFromWif, p2pkhAddressOf,
-  ethAddressOf,
+  ethAddressOf, instructionDate, buildAppInstruction,
 } from '../src/index.js';
 
 const NETWORK = 'mainnet';
@@ -202,5 +202,29 @@ describe('session key and client', () => {
     const d = buildDelegation({ network: NETWORK, fluxid: OWNER.address, to: TEAM.address, app: 'a', scopes: ['view'], lifetimeMs: 86_400_000, now });
     const revokeD = buildDelegationRevocation({ network: NETWORK, fluxid: OWNER.address, id: d.id, expires: d.expires });
     expect((await verifyDelegationRevocation(revokeD, signLine(revokeD, OWNER), { network: NETWORK, now })).ok).to.equal(true);
+  });
+
+  it('dates an app instruction by the node\'s clock, past the latest one the node applied', () => {
+    expect(instructionDate(1000, null)).to.equal(1000);
+    expect(instructionDate(1000, 400)).to.equal(1000);
+    expect(instructionDate(1000, 1000)).to.equal(1001);
+    expect(instructionDate(1000, 5000)).to.equal(5001);
+    expect(() => instructionDate(1000.5, null)).to.throw(TypeError);
+    expect(() => instructionDate(1000, '400')).to.throw(TypeError);
+  });
+
+  it('builds app instructions a node verifies: the owner\'s, and a delegate\'s beside the owner\'s delegation', async () => {
+    const now = Date.now();
+    const app = { name: 'myapp', registration: 'ab'.repeat(32), owner: OWNER.address };
+    const line = buildAppInstruction({ network: NETWORK, fluxid: OWNER.address, app: 'myapp', registration: app.registration, change: 'stopped', force: true, date: instructionDate(now, null) });
+    expect(await verifyAppInstruction({ line, sig: signLine(line, OWNER) }, { network: NETWORK, now, app })).to.include({ ok: true, role: 'owner', change: 'stopped', force: true });
+    const d = buildDelegation({ network: NETWORK, fluxid: OWNER.address, to: TEAM.address, app: 'myapp', scopes: ['control'], lifetimeMs: 86_400_000, now });
+    const restart = buildAppInstruction({ network: NETWORK, fluxid: TEAM.address, app: 'myapp', registration: app.registration, component: 'web', change: 'restart', date: now });
+    const result = await verifyAppInstruction(
+      { line: restart, sig: signLine(restart, TEAM), delegation: d.line, 'delegation-sig': signLine(d.line, OWNER) },
+      { network: NETWORK, now, app },
+    );
+    expect(result).to.include({ ok: true, role: 'delegate', component: 'web', change: 'restart' });
+    expect(() => buildAppInstruction({ network: NETWORK, fluxid: OWNER.address, app: 'myapp', registration: app.registration, change: 'running', force: true, date: now })).to.throw(TypeError);
   });
 });

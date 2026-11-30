@@ -5,7 +5,9 @@
  * A wallet signs a grant line naming a session key K; K signs each request as
  * an RFC 9421 HTTP message signature. A team change adds a wallet-signed
  * approval, a delegate adds the owner's delegation, and the wallet revokes
- * grants and delegations with lines of their own. This module builds and
+ * grants and delegations with lines of their own. A change to an app on every
+ * node holding it is an app instruction, signed by a wallet and kept by each
+ * node as the app's desired state. This module builds and
  * parses every line, the `Authorization: FluxGrant` value that carries them,
  * and the request signature's profile. Verification is
  * `@runonflux/flux-spec-backend`'s.
@@ -28,12 +30,22 @@ export const TEAM_APPROVAL_LINE = 'flux-team-approval';
 export const DELEGATION_LINE = 'flux-delegation';
 export const DELEGATION_REVOKE_LINE = 'flux-delegation-revoke';
 export const SOCKET_LINE = 'flux-socket';
+export const APP_INSTRUCTION_LINE = 'flux-app-instruction';
 
 /** The networks a line may name; a node accepts only its own. */
 export const NETWORKS = Object.freeze(['mainnet', 'testnet', 'labnet']);
 
 /** The delegation scopes, in the order a delegation lists them. */
 export const DELEGATION_SCOPES = Object.freeze(['view', 'control', 'files', 'console']);
+
+/**
+ * What an app instruction changes: the run state (`running`, `stopped`), or a
+ * one-off each node holding the app carries out once - `restart` (running, and
+ * restarted), `bounce` (what runs is restarted, the run state untouched),
+ * `redeploy` (rebuilt from its spec; `hard` also removes its data) and
+ * `reinstall` (removed and installed again).
+ */
+export const APP_CHANGES = Object.freeze(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall']);
 
 /** A nonce or line id: 16 random bytes. */
 export const NONCE_BYTES = 16;
@@ -83,6 +95,7 @@ export const SESSION_LIMITS = Object.freeze({
 
 const MS = /^(?:0|[1-9][0-9]{0,15})$/;
 const APP_NAME = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/;
+const isAppName = (v) => APP_NAME.test(v) && v.length <= 63;
 const THUMBPRINT = /^[A-Za-z0-9_-]{43}$/;
 const HEX_DIGEST = /^[0-9a-f]{64}$/;
 const TARGET = /^[A-Za-z0-9.:[\]-]{1,255}$/;
@@ -127,7 +140,13 @@ const FORMS = {
   created: isTimestamp,
   id: isNonce,
   nonce: isNonce,
-  app: (v) => APP_NAME.test(v) && v.length <= 63,
+  app: isAppName,
+  registration: (v) => HEX_DIGEST.test(v),
+  component: isAppName,
+  change: (v) => APP_CHANGES.includes(v),
+  force: (v) => v === 'true',
+  hard: (v) => v === 'true',
+  date: isTimestamp,
   scope: isScope,
   request: (v) => REQUEST.test(v),
   digest: (v) => parseContentDigest(v) !== null,
@@ -137,7 +156,16 @@ const FORMS = {
   namespace: (v) => NAMESPACE.test(v),
 };
 
-const NUMERIC = new Set(['issued', 'expires', 'before', 'created', 'targets']);
+const NUMERIC = new Set(['issued', 'expires', 'before', 'created', 'targets', 'date']);
+// A flag is written only when true.
+const BOOLEAN = new Set(['force', 'hard']);
+
+// `force` qualifies only a stop, and `hard` only a redeploy.
+function consistentFields(type, fields) {
+  if (type !== APP_INSTRUCTION_LINE) return true;
+  return (fields.force === undefined || fields.change === 'stopped')
+    && (fields.hard === undefined || fields.change === 'redeploy');
+}
 
 // Each line's fields in order; a name ending "?" may be absent.
 const LINES = {
@@ -147,6 +175,7 @@ const LINES = {
   [DELEGATION_LINE]: ['network', 'fluxid', 'to', 'app', 'scope', 'id', 'issued', 'expires'],
   [DELEGATION_REVOKE_LINE]: ['network', 'fluxid', 'id', 'expires'],
   [SOCKET_LINE]: ['target', 'namespace', 'created', 'nonce'],
+  [APP_INSTRUCTION_LINE]: ['network', 'fluxid', 'app', 'registration', 'component?', 'change', 'force?', 'hard?', 'date'],
 };
 
 // ── Lines ────────────────────────────────────────────────────────────
@@ -155,7 +184,8 @@ const LINES = {
  * Build a line.
  *
  * @param {string} type - one of the *_LINE constants
- * @param {object} fields - by name; timestamps, `created` and `targets` as numbers
+ * @param {object} fields - by name; timestamps, `created`, `targets` and `date` as
+ *   numbers, `force` and `hard` as booleans (written only when true)
  * @returns {string}
  * @throws {TypeError} when a field is missing, unknown or outside its form
  */
@@ -169,7 +199,8 @@ export function buildLine(type, fields) {
   const parts = [`${type} v1`];
   for (const entry of spec) {
     const name = entry.replace('?', '');
-    const value = fields[name];
+    const value = BOOLEAN.has(name) && fields[name] === false ? undefined : fields[name];
+    if (BOOLEAN.has(name) && value !== undefined && value !== true) throw new TypeError(`${type} ${name} is true or absent`);
     if (value === undefined) {
       if (entry.endsWith('?')) continue;
       throw new TypeError(`${type} needs ${name}`);
@@ -179,6 +210,8 @@ export function buildLine(type, fields) {
     if (!FORMS[name](text)) throw new TypeError(`${type} ${name} is not in its form: ${text}`);
     parts.push(`${name}=${text}`);
   }
+  const given = Object.fromEntries(Object.entries(fields).filter(([name, value]) => !(BOOLEAN.has(name) && value === false)));
+  if (!consistentFields(type, given)) throw new TypeError(`${type}: force goes only with stopped, and hard only with redeploy`);
   return parts.join(' ');
 }
 
@@ -187,9 +220,9 @@ export function buildLine(type, fields) {
  *
  * @param {string} text
  * @param {string} [expectedType] - refuse any other type
- * @returns {{type: string, fields: object}|null} timestamps, `created` and
- *   `targets` as numbers, `request` without its quotes; null when the text is
- *   not exactly a line
+ * @returns {{type: string, fields: object}|null} timestamps, `created`,
+ *   `targets` and `date` as numbers, `force` and `hard` as true when present,
+ *   `request` without its quotes; null when the text is not exactly a line
  */
 export function parseLine(text, expectedType) {
   if (typeof text !== 'string' || !/^[\x20-\x7e]+$/.test(text)) return null;
@@ -211,13 +244,15 @@ export function parseLine(text, expectedType) {
     if (i < tokens.length && tokens[i][0] === name) {
       const value = tokens[i][1];
       if (!FORMS[name](value)) return null;
-      fields[name] = NUMERIC.has(name) ? Number(value) : name === 'request' ? value.slice(1, -1) : value;
+      if (NUMERIC.has(name)) fields[name] = Number(value);
+      else if (BOOLEAN.has(name)) fields[name] = true;
+      else fields[name] = name === 'request' ? value.slice(1, -1) : value;
       i += 1;
     } else if (!entry.endsWith('?')) {
       return null;
     }
   }
-  return i === tokens.length ? { type, fields } : null;
+  return i === tokens.length && consistentFields(type, fields) ? { type, fields } : null;
 }
 
 /**

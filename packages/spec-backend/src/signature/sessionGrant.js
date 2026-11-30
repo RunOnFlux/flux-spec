@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  EMPTY_CONTENT_DIGEST, parseLine, parseAuthorization, parseSessionKey, parseRequestSignature,
+  APP_INSTRUCTION_LINE, EMPTY_CONTENT_DIGEST, parseLine, parseAuthorization, parseSessionKey, parseRequestSignature,
   requestSignatureBase, parseContentDigest, parseTargetProof, verifyTargetProof, splitSignedUrl,
   approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS,
 } from '@runonflux/flux-spec';
@@ -25,8 +25,12 @@ import { verifySignature, signerAddress } from './verify.js';
 export const REFUSALS = Object.freeze([
   'malformed', 'network', 'grant-signature', 'grant-expired', 'grant-lifetime', 'grant-issued-ahead',
   'grant-revoked', 'grant-before-log', 'key', 'request-signature', 'clock', 'target', 'approval-required', 'approval',
-  'delegation-refused', 'delegation',
+  'delegation-refused', 'delegation', 'instruction', 'instruction-signature', 'instruction-signer',
 ]);
+
+// consensus: instruction-delegation-scope
+/** The delegation scope that lets a delegate sign an app instruction. */
+const INSTRUCTION_SCOPE = 'control';
 
 // The start of a network's session log, ms: nothing issued before it is valid.
 function checkIssuedFrom(issuedFrom) {
@@ -443,4 +447,73 @@ export async function verifyDelegationRevocation(line, signature, { network, now
   }
   if (!(await verifySignature(line, r.fluxid, signature, { curve }))) return refuse('delegation', 'not signed by its owner');
   return { ok: true, owner: r.fluxid, id: r.id, expires: r.expires };
+}
+
+/**
+ * Verify an app instruction: a change to an app on every node holding it.
+ *
+ * The signer is the app's current owner, a flux team Flux ID, or a delegate
+ * whose owner's delegation, sent beside the instruction, includes `control` for
+ * this app, is unexpired now and is not revoked - so a delegate's instruction
+ * is accepted only while the delegation lasts, however old the instruction is.
+ * The instruction names the app's registration, so it never applies to a later
+ * app registered under the same name. Its date may be at most the session
+ * window ahead of the node's clock, so no instruction can outrank every later
+ * one; any past date is accepted, for a node catching up. Ordering one
+ * instruction against another is the caller's.
+ *
+ * @param {{line: string, sig: string, delegation?: string, 'delegation-sig'?: string}} instruction
+ * @param {object} options
+ * @param {number} options.now - this node's clock, ms
+ * @param {'mainnet'|'testnet'|'labnet'} options.network
+ * @param {{name: string, registration: string, owner: string}} options.app - the app the
+ *   instruction names, as this node holds it: its name, the hash of its
+ *   registration message and its current owner
+ * @param {string[]} [options.teamIds] - the flux team's Flux IDs
+ * @param {(owner: string, id: string) => (boolean|Promise<boolean>)} [options.isDelegationRevoked]
+ * @param {object} [options.curve]
+ * @returns {Promise<object>} on success `{ ok: true, signer, role, app, registration,
+ *   component, change, force, hard, date }`, `role` one of `owner`, `team`,
+ *   `delegate`, `component` null for the whole app, and `delegation` for a delegate
+ */
+export async function verifyAppInstruction(instruction, options) {
+  const {
+    now, network, app, teamIds = [], isDelegationRevoked = () => false, curve,
+  } = options;
+  if (!Number.isSafeInteger(now)) throw new TypeError('now is the node\'s clock in milliseconds');
+  if (!NETWORKS.includes(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
+  if (!app || typeof app.name !== 'string' || typeof app.registration !== 'string' || typeof app.owner !== 'string') {
+    throw new TypeError('app is the app the instruction names: its name, registration hash and owner');
+  }
+  const limits = SESSION_LIMITS;
+  const parsed = parseLine(instruction?.line, APP_INSTRUCTION_LINE);
+  if (!parsed) return refuse('malformed', 'not an app instruction line');
+  const i = parsed.fields;
+  if (i.network !== network) return refuse('network', `the instruction is for ${i.network}, this node is on ${network}`);
+  if (i.app.toLowerCase() !== app.name.toLowerCase()) return refuse('instruction', 'the instruction is for another app');
+  if (i.registration !== app.registration.toLowerCase()) return refuse('instruction', 'the instruction is for another registration of this app');
+  if (i.date > now + limits.window) return refuse('clock', `the instruction is dated ${i.date - now} ms ahead of this node's clock`);
+  if (typeof instruction.sig !== 'string' || !(await verifySignature(instruction.line, i.fluxid, instruction.sig, { curve }))) {
+    return refuse('instruction-signature', 'the instruction is not signed by its Flux ID');
+  }
+  const out = {
+    ok: true,
+    signer: i.fluxid,
+    app: i.app,
+    registration: i.registration,
+    component: i.component ?? null,
+    change: i.change,
+    force: i.force === true,
+    hard: i.hard === true,
+    date: i.date,
+  };
+  if (sameIdentity(i.fluxid, app.owner)) return { ...out, role: 'owner' };
+  if (teamIds.some((id) => sameIdentity(id, i.fluxid))) return { ...out, role: 'team' };
+  if (instruction.delegation === undefined) return refuse('instruction-signer', 'the signer is not the app\'s owner, the flux team or a delegate');
+  const d = await checkDelegation(instruction, {
+    now, network, limits, curve, isDelegationRevoked, issuedFrom: null,
+    delegable: { app: app.name, scope: INSTRUCTION_SCOPE, owner: app.owner },
+  }, { fluxid: i.fluxid });
+  if (!d.ok) return d;
+  return { ...out, role: 'delegate', delegation: d.delegation };
 }
