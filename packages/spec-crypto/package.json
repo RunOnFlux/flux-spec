@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec-crypto",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Seal and open providers for the flux-spec formats: the operations that need a key the library does not hold",
   "license": "BlueOak-1.0.0",
@@ -36,10 +36,10 @@
     "@noble/ciphers": "^2.2.0",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
-    "@runonflux/flux-spec": "^1.0.0"
+    "@runonflux/flux-spec": "^1.1.0"
   },
   "devDependencies": {
-    "@runonflux/flux-spec-backend": "^1.0.0",
+    "@runonflux/flux-spec-backend": "^1.1.0",
     "chai": "^5.2.0",
     "mocha": "^11.7.5"
   }
