@@ -209,7 +209,7 @@ describe('session key and client', () => {
     expect(instructionDate(1000, 400)).to.equal(1000);
     expect(instructionDate(1000, 1000)).to.equal(1001);
     expect(instructionDate(1000, 5000)).to.equal(5001);
-    expect(() => instructionDate(Date.now() / 3, null)).to.throw(TypeError);
+    expect(() => instructionDate(1000.5, null)).to.throw(TypeError);
     expect(() => instructionDate(1000, '400')).to.throw(TypeError);
   });
 
