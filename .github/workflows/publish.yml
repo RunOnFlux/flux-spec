@@ -1,23 +1,12 @@
 name: Publish
 
-# A pushed package tag (`<name>@<version>`, e.g. `@runonflux/flux-spec@1.2.0`) stages every
-# package whose version npm does not have yet. A manual run does the same with `stage` set,
-# and otherwise packs and validates every package without publishing.
+# Every push to master runs CI and stages each package whose version that commit set and
+# npm does not have yet: a release is the merge of a commit that changes versions. A manual
+# run packs and validates every package without publishing.
 on:
   push:
-    tags: ['@runonflux/**']
+    branches: [master]
   workflow_dispatch:
-    inputs:
-      stage:
-        description: Stage every package whose version npm does not have yet
-        type: boolean
-        default: false
-
-# The tags of one release start one run each, and every run stages the same packages, so
-# they run one at a time.
-concurrency:
-  group: publish
-  cancel-in-progress: false
 
 jobs:
   # Nothing publishes on a commit that has not passed CI.
@@ -33,7 +22,7 @@ jobs:
     # anything that requires it is published, caret range or not.
     env:
       PACKAGES: region-map spec spec-crypto spec-backend spec-policy flux-spec-cjs cli
-      STAGE: ${{ (github.event_name == 'push' || inputs.stage) && 'yes' || '' }}
+      STAGE: ${{ github.event_name == 'push' && 'yes' || '' }}
 
     permissions:
       contents: read
@@ -41,7 +30,10 @@ jobs:
       id-token: write
 
     steps:
+      # The commit before this one, to tell which versions this commit set.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -99,14 +91,13 @@ jobs:
             exit 1
           fi
 
-      # A version npm has is skipped. Every other one must carry its tag on this commit, or
-      # the registry and the git history disagree about what that version is; nothing is
-      # staged until all of them do. A version already staged and waiting for approval
-      # stays as it is.
+      # A package is staged from the commit that set its version, and from no later one: a
+      # later commit may change its code without changing its version. A version npm has, or
+      # already holds staged for approval, is left as it is, so a failed run can be re-run.
       #
       # The trusted publisher allows staging only: a maintainer approves each version on
-      # npmjs.com with 2FA before it is public. Provenance is attached by trusted
-      # publishing from this public repository.
+      # npmjs.com with 2FA before it is public. Provenance, attached by trusted publishing
+      # from this public repository, names the commit each version was built from.
       - name: Stage
         run: |
           set -euo pipefail
@@ -118,25 +109,18 @@ jobs:
             done
             exit 0
           fi
-          # Only the full listing carries each annotated tag's commit (`<tag>^{}`).
-          refs=$(git ls-remote --tags origin)
-          release=()
           for pkg in $PACKAGES; do
-            tag="$(field "$pkg" name)@$(field "$pkg" version)"
-            if [ "$(npm view "$tag" version 2>/dev/null || true)" = "$(field "$pkg" version)" ]; then
+            version=$(field "$pkg" version)
+            tag="$(field "$pkg" name)@$version"
+            before=$(git show "HEAD^1:packages/$pkg/package.json" 2>/dev/null | node -e "let s = ''; process.stdin.on('data', (d) => { s += d; }).on('end', () => { try { console.log(JSON.parse(s).version); } catch { console.log(''); } })")
+            if [ "$before" = "$version" ]; then
+              echo "$tag was not set by this commit"
+              continue
+            fi
+            if [ "$(npm view "$tag" version 2>/dev/null || true)" = "$version" ]; then
               echo "$tag is on npm"
               continue
             fi
-            commit=$(awk -v ref="refs/tags/$tag^{}" '$2 == ref { print $1 }' <<<"$refs")
-            [ -n "$commit" ] || commit=$(awk -v ref="refs/tags/$tag" '$2 == ref { print $1 }' <<<"$refs")
-            if [ "$commit" != "$GITHUB_SHA" ]; then
-              echo "$tag is not on npm, and its tag is not on this commit ($GITHUB_SHA)"
-              exit 1
-            fi
-            release+=("$pkg")
-          done
-          for pkg in "${release[@]}"; do
-            tag="$(field "$pkg" name)@$(field "$pkg" version)"
             echo "── $tag ──────────────────────────────"
             if out=$(cd "packages/$pkg" && npm stage publish --access public 2>&1); then
               echo "$out"
