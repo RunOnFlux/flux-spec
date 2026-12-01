@@ -42,10 +42,11 @@ export const DELEGATION_SCOPES = Object.freeze(['view', 'control', 'files', 'con
  * What an app instruction changes: the run state (`running`, `stopped`), or a
  * one-off each node holding the app carries out once - `restart` (running, and
  * restarted), `bounce` (what runs is restarted, the run state untouched),
- * `redeploy` (rebuilt from its spec; `hard` also removes its data) and
- * `reinstall` (removed and installed again).
+ * `redeploy` (new containers on the volumes it has), `reinstall` (removed with
+ * its data and installed again on the same node) and `remove` (removed, to be
+ * placed again wherever the network places it).
  */
-export const APP_CHANGES = Object.freeze(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall']);
+export const APP_CHANGES = Object.freeze(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall', 'remove']);
 
 /** A nonce or line id: 16 random bytes. */
 export const NONCE_BYTES = 16;
@@ -145,7 +146,6 @@ const FORMS = {
   component: isAppName,
   change: (v) => APP_CHANGES.includes(v),
   force: (v) => v === 'true',
-  hard: (v) => v === 'true',
   date: isTimestamp,
   scope: isScope,
   request: (v) => REQUEST.test(v),
@@ -158,13 +158,12 @@ const FORMS = {
 
 const NUMERIC = new Set(['issued', 'expires', 'before', 'created', 'targets', 'date']);
 // A flag is written only when true.
-const BOOLEAN = new Set(['force', 'hard']);
+const BOOLEAN = new Set(['force']);
 
-// `force` qualifies only a stop, and `hard` only a redeploy.
+// `force` qualifies only a stop.
 function consistentFields(type, fields) {
   if (type !== APP_INSTRUCTION_LINE) return true;
-  return (fields.force === undefined || fields.change === 'stopped')
-    && (fields.hard === undefined || fields.change === 'redeploy');
+  return fields.force === undefined || fields.change === 'stopped';
 }
 
 // Each line's fields in order; a name ending "?" may be absent.
@@ -175,7 +174,7 @@ const LINES = {
   [DELEGATION_LINE]: ['network', 'fluxid', 'to', 'app', 'scope', 'id', 'issued', 'expires'],
   [DELEGATION_REVOKE_LINE]: ['network', 'fluxid', 'id', 'expires'],
   [SOCKET_LINE]: ['target', 'namespace', 'created', 'nonce'],
-  [APP_INSTRUCTION_LINE]: ['network', 'fluxid', 'app', 'registration', 'component?', 'change', 'force?', 'hard?', 'date'],
+  [APP_INSTRUCTION_LINE]: ['network', 'fluxid', 'app', 'registration', 'component?', 'change', 'force?', 'date'],
 };
 
 // ── Lines ────────────────────────────────────────────────────────────
@@ -185,7 +184,7 @@ const LINES = {
  *
  * @param {string} type - one of the *_LINE constants
  * @param {object} fields - by name; timestamps, `created`, `targets` and `date` as
- *   numbers, `force` and `hard` as booleans (written only when true)
+ *   numbers, `force` as a boolean (written only when true)
  * @returns {string}
  * @throws {TypeError} when a field is missing, unknown or outside its form
  */
@@ -211,7 +210,7 @@ export function buildLine(type, fields) {
     parts.push(`${name}=${text}`);
   }
   const given = Object.fromEntries(Object.entries(fields).filter(([name, value]) => !(BOOLEAN.has(name) && value === false)));
-  if (!consistentFields(type, given)) throw new TypeError(`${type}: force goes only with stopped, and hard only with redeploy`);
+  if (!consistentFields(type, given)) throw new TypeError(`${type}: force goes only with stopped`);
   return parts.join(' ');
 }
 
@@ -221,7 +220,7 @@ export function buildLine(type, fields) {
  * @param {string} text
  * @param {string} [expectedType] - refuse any other type
  * @returns {{type: string, fields: object}|null} timestamps, `created`,
- *   `targets` and `date` as numbers, `force` and `hard` as true when present,
+ *   `targets` and `date` as numbers, `force` as true when present,
  *   `request` without its quotes; null when the text is not exactly a line
  */
 export function parseLine(text, expectedType) {

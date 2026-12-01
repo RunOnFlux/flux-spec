@@ -104,17 +104,17 @@ export function instructionDate(nodeTime, latestDate) {
  * who sends the owner's delegation beside it.
  *
  * @param {{network: string, fluxid: string, app: string, registration: string,
- *   component?: string, change: string, force?: boolean, hard?: boolean,
+ *   component?: string, change: string, force?: boolean,
  *   date: number}} options - `fluxid` is the signer; `registration` the hash of
  *   the app's registration message; no `component` addresses the whole app;
  *   `date` from instructionDate
  * @returns {string}
  */
 export function buildAppInstruction({
-  network, fluxid, app, registration, component, change, force = false, hard = false, date,
+  network, fluxid, app, registration, component, change, force = false, date,
 }) {
   return buildLine(APP_INSTRUCTION_LINE, {
-    network, fluxid, app, registration, component, change, force, hard, date,
+    network, fluxid, app, registration, component, change, force, date,
   });
 }
 

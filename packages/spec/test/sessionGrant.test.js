@@ -39,8 +39,8 @@ describe('session grant lines', () => {
       `flux-socket v1 target=1.2.3.4:16127 namespace=/terminal created=1764316800 nonce=${NONCE}`],
     [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: OWNER, app: 'my-App1', registration: REGISTRATION, change: 'stopped', force: true, date: 1764316800000 },
       `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=my-App1 registration=${REGISTRATION} change=stopped force=true date=1764316800000`],
-    [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: ETH, app: 'my-App1', registration: REGISTRATION, component: 'web', change: 'redeploy', hard: true, date: 1 },
-      `flux-app-instruction v1 network=mainnet fluxid=${ETH} app=my-App1 registration=${REGISTRATION} component=web change=redeploy hard=true date=1`],
+    [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: ETH, app: 'my-App1', registration: REGISTRATION, component: 'web', change: 'reinstall', date: 1 },
+      `flux-app-instruction v1 network=mainnet fluxid=${ETH} app=my-App1 registration=${REGISTRATION} component=web change=reinstall date=1`],
   ];
 
   for (const [type, fields, text] of cases) {
@@ -90,18 +90,19 @@ describe('session grant lines', () => {
     expect(parseLine(cases[5][2].replace(NONCE, `${NONCE.slice(0, 21)}x`))).to.equal(null);
   });
 
-  it('an app instruction names one change, writes a flag only when true, and forces only a stop and hards only a redeploy', () => {
+  it('an app instruction names one change, writes force only when true, and forces only a stop', () => {
     const line = (change, extra = '') => `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=a registration=${REGISTRATION} change=${change}${extra} date=5`;
     for (const change of APP_CHANGES) expect(parseLine(line(change)).fields.change).to.equal(change);
-    expect(APP_CHANGES).to.deep.equal(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall']);
+    expect(APP_CHANGES).to.deep.equal(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall', 'remove']);
     const base = { network: 'mainnet', fluxid: OWNER, app: 'a', registration: REGISTRATION, change: 'stopped', date: 5 };
-    expect(buildLine(APP_INSTRUCTION_LINE, { ...base, force: false, hard: false })).to.equal(line('stopped'));
+    expect(buildLine(APP_INSTRUCTION_LINE, { ...base, force: false })).to.equal(line('stopped'));
     for (const text of [
       line('pause'),
       line('stopped', ' force=false'),
       line('stopped', ' force=1'),
       line('restart', ' force=true'),
       line('stopped', ' hard=true'),
+      line('redeploy', ' hard=true'),
       line('running', ' force=true'),
       line('stopped').replace(REGISTRATION, REGISTRATION.toUpperCase()),
       line('stopped').replace(REGISTRATION, REGISTRATION.slice(2)),
