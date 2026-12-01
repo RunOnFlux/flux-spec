@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-region-map",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "The (country, region name) to ISO 3166-2 vocabulary a legacy Flux app specification's geolocation is read through",
   "license": "BlueOak-1.0.0 AND CC-BY-4.0",

@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec-backend",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Flux app spec legacy classes, encryption, app events, deployment, and business logic",
   "license": "BlueOak-1.0.0",
@@ -38,14 +38,14 @@
   "dependencies": {
     "@noble/hashes": "^2.2.0",
     "@noble/secp256k1": "^3.1.0",
-    "@runonflux/flux-region-map": "^1.1.0",
-    "@runonflux/flux-spec": "^1.1.0"
+    "@runonflux/flux-region-map": "^1.2.0",
+    "@runonflux/flux-spec": "^1.2.0"
   },
   "devDependencies": {
     "@hpke/core": "~1.9.0",
     "@noble/ciphers": "^2.2.0",
     "@noble/curves": "^2.2.0",
-    "@runonflux/flux-spec-crypto": "^1.1.0",
+    "@runonflux/flux-spec-crypto": "^1.2.0",
     "chai": "^5.2.0",
     "mocha": "^11.7.5"
   }
