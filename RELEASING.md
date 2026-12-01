@@ -37,12 +37,12 @@ Each package has its own version. A release moves only the packages it changes:
    workflow checks.
 2. Regenerate the lock (`npm install --package-lock-only`), commit
    (`chore(release): <package>@<version>, …`) and merge.
-3. Sign a tag `<name>@<version>` for each package released, on the merge commit
-   (`git tag -s @runonflux/flux-spec@1.2.0 -m @runonflux/flux-spec@1.2.0 <commit>`),
-   and push them. GitHub starts no workflow when more than three tags arrive in one
-   push; push them three at a time, or run the workflow by hand on the merge commit
-   with `stage` set (`gh workflow run publish.yml --ref <tag> -f stage=true`).
-4. The workflow stages every package whose version npm does not have yet, and refuses
-   to stage anything while one of them has no tag on that commit. Approve each staged
-   version on npmjs.com, a package before the packages that require it (the order of
-   `PACKAGES` in `.github/workflows/publish.yml`).
+3. The merge's run of the publish workflow stages each package whose version the merge
+   set and npm does not have. Approve each staged version on npmjs.com, a package before
+   the packages that require it (the order of `PACKAGES` in
+   `.github/workflows/publish.yml`). A run that failed part way is retried with GitHub's
+   re-run of that run, which stages from the same commit; a version already staged is
+   left as it is.
+4. Sign a tag `<name>@<version>` for each package released, on the merge commit
+   (`git tag -s @runonflux/flux-spec@1.3.0 -m @runonflux/flux-spec@1.3.0 <commit>`), and
+   push them. Tags record the release in git; they start no workflow.
