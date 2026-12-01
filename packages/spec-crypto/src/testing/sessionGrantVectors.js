@@ -305,7 +305,7 @@ export async function buildSessionGrantVectors() {
     instructions.push({ name, instruction, options: { app, ...options }, expect });
   };
   const expected = (wallet, role, fields = {}) => ({
-    ok: true, signer: wallet.address, app: 'myapp', registration, component: null, change: 'stopped', force: false, hard: false, date: NOW - 60_000, role, ...fields,
+    ok: true, signer: wallet.address, app: 'myapp', registration, component: null, change: 'stopped', force: false, date: NOW - 60_000, role, ...fields,
   });
   instructionVector('the owner stops the app', signed({}), expected(ownerEth, 'owner'));
   instructionVector('the owner restarts one component', signed({ component: 'web', change: 'restart' }),
@@ -316,8 +316,9 @@ export async function buildSessionGrantVectors() {
     expected(ownerEth, 'owner', { date: NOW + 300_000 }));
   instructionVector('the flux team stops the app with force', signed({ force: true }, team),
     expected(team, 'team', { force: true }));
-  instructionVector('a delegate with control redeploys the app and its data', signed({ change: 'redeploy', hard: true }, delegate, delegationFor()),
-    { ...expected(delegate, 'delegate', { change: 'redeploy', hard: true }), delegation: { owner: ownerEth.address, id: nonce('delegation'), app: 'myapp', scope: ['view', 'control'], expires: NOW + 7 * 24 * HOUR } });
+  instructionVector('the owner removes the app', signed({ change: 'remove' }), expected(ownerEth, 'owner', { change: 'remove' }));
+  instructionVector('a delegate with control reinstalls the app', signed({ change: 'reinstall' }, delegate, delegationFor()),
+    { ...expected(delegate, 'delegate', { change: 'reinstall' }), delegation: { owner: ownerEth.address, id: nonce('delegation'), app: 'myapp', scope: ['view', 'control'], expires: NOW + 7 * 24 * HOUR } });
   const refused = (reason) => ({ ok: false, reason });
   instructionVector('an instruction for another network', signed({ network: 'testnet' }), refused('network'));
   instructionVector('an instruction for another app', signed({ app: 'otherapp' }), refused('instruction'));

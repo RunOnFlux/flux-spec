@@ -1163,7 +1163,6 @@
         "component": null,
         "change": "stopped",
         "force": false,
-        "hard": false,
         "date": 1764316740000,
         "role": "owner"
       }
@@ -1189,7 +1188,6 @@
         "component": "web",
         "change": "restart",
         "force": false,
-        "hard": false,
         "date": 1764316740000,
         "role": "owner"
       }
@@ -1215,7 +1213,6 @@
         "component": null,
         "change": "stopped",
         "force": false,
-        "hard": false,
         "date": 1732780800000,
         "role": "owner"
       }
@@ -1241,7 +1238,6 @@
         "component": null,
         "change": "stopped",
         "force": false,
-        "hard": false,
         "date": 1764317100000,
         "role": "owner"
       }
@@ -1267,16 +1263,40 @@
         "component": null,
         "change": "stopped",
         "force": true,
-        "hard": false,
         "date": 1764316740000,
         "role": "team"
       }
     },
     {
-      "name": "a delegate with control redeploys the app and its data",
+      "name": "the owner removes the app",
       "instruction": {
-        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=redeploy hard=true date=1764316740000",
-        "sig": "Hx02mptlKVsB8sG/LU8W4udgM4j4yTxH91OjRWymhQJFbjXk4V4RmsqlMp9TuHNlhFvqu0OKPpT3Zv3dqDffFgQ=",
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=remove date=1764316740000",
+        "sig": "0xf4b9d9a802201817ba3715f616af979e5344eccb3fef383ed67301407819d5a3452576ba9d77e78b6e5726a550904f1bf6a6855f6ec6862be3aca1018d30db731b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "signer": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "remove",
+        "force": false,
+        "date": 1764316740000,
+        "role": "owner"
+      }
+    },
+    {
+      "name": "a delegate with control reinstalls the app",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=reinstall date=1764316740000",
+        "sig": "IKQoOz68fdv44Z1+eN1+kFX4Wi74GZMreQAOEz4Fpu1xYSR3F/NaHitDJSI+4Suw4XRdr7bQscIEP6DAySm6ARQ=",
         "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
         "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
       },
@@ -1293,9 +1313,8 @@
         "app": "myapp",
         "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
         "component": null,
-        "change": "redeploy",
+        "change": "reinstall",
         "force": false,
-        "hard": true,
         "date": 1764316740000,
         "role": "delegate",
         "delegation": {

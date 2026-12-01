@@ -473,7 +473,7 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  * @param {(owner: string, id: string) => (boolean|Promise<boolean>)} [options.isDelegationRevoked]
  * @param {object} [options.curve]
  * @returns {Promise<object>} on success `{ ok: true, signer, role, app, registration,
- *   component, change, force, hard, date }`, `role` one of `owner`, `team`,
+ *   component, change, force, date }`, `role` one of `owner`, `team`,
  *   `delegate`, `component` null for the whole app, and `delegation` for a delegate
  */
 export async function verifyAppInstruction(instruction, options) {
@@ -504,7 +504,6 @@ export async function verifyAppInstruction(instruction, options) {
     component: i.component ?? null,
     change: i.change,
     force: i.force === true,
-    hard: i.hard === true,
     date: i.date,
   };
   if (sameIdentity(i.fluxid, app.owner)) return { ...out, role: 'owner' };
