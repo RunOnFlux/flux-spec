@@ -47,6 +47,6 @@
     "@noble/curves": "^2.2.0",
     "@runonflux/flux-spec-crypto": "^1.2.0",
     "chai": "^5.2.0",
-    "mocha": "^11.7.5"
+    "mocha": "^12.0.3"
   }
 }
