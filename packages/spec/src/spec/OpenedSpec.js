@@ -8,6 +8,8 @@ import { VIEW_MECHANISM } from '../viewMechanism.js';
 import { FluxAppSpecBase, upgradeDraftOf } from './FluxAppSpecBase.js';
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 
+/** @typedef {import('../types.js').AppComponent} AppComponent */
+
 /** The sealed class each private channel stores a spec as, registered by the package that holds it. */
 const sealedForms = new Map();
 

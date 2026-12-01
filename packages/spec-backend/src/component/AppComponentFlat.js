@@ -5,6 +5,8 @@ import { customDomainsFromLegacy } from '../conversion/domains.js';
 import { CODES } from '@runonflux/flux-spec';
 import { lengthEntry, countEntry, asPort } from '../validation/documentValidator.js';
 
+/** @typedef {import('@runonflux/flux-spec').Port} Port */
+
 /**
  * Synthetic component wrapper for v1-v3 flat specs.
  *

@@ -86,6 +86,10 @@ export class EnterpriseSealProvider extends CryptoProvider {
     return { algorithm: 'AES-256-GCM', ciphertext: bytesToBase64(blob) };
   }
 
+  /**
+   * A client cannot open a v8 enterprise blob; only a node holds the key.
+   * @returns {Promise<Uint8Array>}
+   */
   async decrypt() {
     throw new Error('EnterpriseSealProvider: a client cannot open a v8 enterprise blob; only a node holds the key');
   }

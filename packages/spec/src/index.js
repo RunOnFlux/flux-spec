@@ -124,6 +124,7 @@ export { OpenedSpec } from './spec/OpenedSpec.js';
 export { SpecDraft, OpenedSpecDraft } from './spec/SpecDraft.js';
 export { AppEvent } from './event/AppEvent.js';
 export { appEventFor } from './event/appEventFor.js';
+export * from './types.js';
 export { assertSignature } from './event/assertSignature.js';
 export {
   DIGEST_HEX, isDigest, assertDigest, assertContentHashDigest,

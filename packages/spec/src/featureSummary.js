@@ -1,6 +1,8 @@
 import { SpecConstraintsV9 } from './constraints/SpecConstraintsV9.js';
 import { CODES } from './errorCodes.js';
 
+/** @typedef {import('./spec/FluxAppSpecV9.js').FluxAppSpecV9} FluxAppSpecV9 */
+
 /**
  * What a v9 app uses beyond its resources, in the one shape every reader of it
  * shares.

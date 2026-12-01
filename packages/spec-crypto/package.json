@@ -14,12 +14,19 @@
     "url": "https://github.com/RunOnFlux/flux-spec/issues"
   },
   "exports": {
-    ".": "./src/index.js",
-    "./testing": "./src/testing/index.js",
+    ".": {
+      "types": "./types/src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./testing": {
+      "types": "./types/src/testing/index.d.ts",
+      "default": "./src/testing/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
-    "src"
+    "src",
+    "types"
   ],
   "publishConfig": {
     "access": "public"
@@ -28,6 +35,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "build:types": "tsc -p tsconfig.types.json",
+    "prepack": "npm run build:types",
     "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/**/*.test.js' --fail-zero",
     "generate:session-grant-vectors": "node scripts/generate-session-grant-vectors.mjs"
   },

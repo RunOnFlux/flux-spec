@@ -1,6 +1,8 @@
 import { SignedAppEventLegacy, signedLegacyFields } from './SignedAppEventLegacy.js';
 import { assertLegacyMessageBounds } from './eventBounds.js';
 
+/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
+
 /**
  * ConfirmedAppEventLegacy — a v1-v8 message whose payment the chain confirmed:
  * the signed message plus the transaction that paid for it, its height and

@@ -17,14 +17,17 @@
     "check:test-files": "node scripts/check-test-files.mjs",
     "check:browser-safe": "node scripts/check-browser-safe.mjs",
     "verify:publish": "node scripts/verify-publish.mjs",
-    "check:mutations": "node scripts/check-mutations-noticed.mjs"
+    "check:mutations": "node scripts/check-mutations-noticed.mjs",
+    "build:types": "npm run build:types -w packages/region-map && npm run build:types -w packages/spec && npm run build:types -w packages/spec-policy && npm run build:types -w packages/spec-crypto && npm run build:types -w packages/spec-backend"
   },
   "overrides": {
     "diff": "^8.0.4",
     "serialize-javascript": "^7.0.5"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "acorn": "^8.19.0",
-    "acorn-walk": "^8.3.5"
+    "acorn-walk": "^8.3.5",
+    "typescript": "5.9.3"
   }
 }

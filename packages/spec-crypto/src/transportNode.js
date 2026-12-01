@@ -32,7 +32,7 @@ const suite = () => new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new
  * holder of the transport key derives it.
  *
  * @param {Object} args
- * @param {CryptoKey} args.privateKey - the transport key pair's private half, as @hpke/core holds it
+ * @param {CryptoKey} args.privateKey - the transport key pair's private half, as the HPKE library holds it
  * @param {Uint8Array} args.encapsulatedKey - the envelope's
  * @returns {Promise<Uint8Array>} 32 bytes
  */

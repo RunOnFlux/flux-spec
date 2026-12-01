@@ -22,6 +22,8 @@ import { brandClass, sharedKey, reportDuplicateCopy } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
 import { finishDraft } from './SpecDraft.js';
 
+/** @typedef {import('../types.js').AppComponent} AppComponent */
+
 /**
  * Registry of version classes. Populated by each version class calling
  * FluxAppSpecBase.registerVersion() at module load time.
@@ -578,7 +580,7 @@ export class FluxAppSpecBase extends DomainObject {
    * `expire` or `ttl` itself. The default is v1-v8's: `expire` blocks, or the
    * default lifetime, across every block-rate change; v9 overrides it.
    *
-   * @param {{registeredAt: ?number, height: number}} state
+   * @param {{registeredAt?: ?number, height: number}} state
    * @returns {number}
    */
   termSeconds(state) {

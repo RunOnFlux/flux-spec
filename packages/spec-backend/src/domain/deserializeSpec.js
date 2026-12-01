@@ -21,7 +21,7 @@ import { SealedSpecV9 } from './SealedSpecV9.js';
  *   chain the document is on, which every v1-v8 and sealed v8 door requires;
  *   `height`, when the document does not carry its own, is the height its rules
  *   are judged at
- * @returns {import('@runonflux/flux-spec').FluxAppSpecBase | import('./SealedSpecBase.js').SealedSpecBase}
+ * @returns {import('../types.js').StoredSpec}
  */
 export function deserializeSpec(doc, context = {}) {
   if (SealedSpecV8.matchesWire(doc)) return SealedSpecV8.deserialize(doc, context);

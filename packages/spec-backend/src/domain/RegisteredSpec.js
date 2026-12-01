@@ -2,6 +2,8 @@ import { SealedSpecBase } from './SealedSpecBase.js';
 import { deserializeSpec } from './deserializeSpec.js';
 import { expiresAtHeightFor } from '@runonflux/flux-spec';
 
+/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
+
 /**
  * RegisteredSpec — the current state of a deployed app on the network.
  *

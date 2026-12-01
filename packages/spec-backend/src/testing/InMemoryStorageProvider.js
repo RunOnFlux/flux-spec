@@ -42,6 +42,11 @@ export class InMemoryStorageProvider extends StorageProvider {
     return this.#stores.get(store);
   }
 
+  /**
+   * @param {string} store
+   * @param {Object} [query]
+   * @param {{fields?: string[], sort?: Object, limit?: number}} [options]
+   */
   async find(store, query = {}, { fields, sort, limit } = {}) {
     let found = this.#records(store).filter((r) => queryMatches(r, query));
     if (sort) {
@@ -63,6 +68,11 @@ export class InMemoryStorageProvider extends StorageProvider {
     });
   }
 
+  /**
+   * @param {string} store
+   * @param {Object} query
+   * @param {{fields?: string[], sort?: Object, limit?: number}} [options]
+   */
   async findOne(store, query, options = {}) {
     const [first] = await this.find(store, query, { ...options, limit: 1 });
     return first ?? null;

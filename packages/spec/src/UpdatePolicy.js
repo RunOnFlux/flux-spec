@@ -3,6 +3,8 @@ import { RenewalVerdict } from './RenewalVerdict.js';
 import { componentHostDiskGb } from './resourceTotals.js';
 import { mapsEqual } from './component/partMaps.js';
 
+/** @typedef {import('./spec/FluxAppSpecBase.js').FluxAppSpecBase} FluxAppSpecBase */
+
 /**
  * Top-level fields to ignore when asking "did everything except the
  * expiry-clock change?" — the v9 TTL field, its v1-v8 cousin `expire`,

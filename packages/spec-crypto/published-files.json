@@ -18,6 +18,21 @@
     "src/testing/TestTransportNode.js",
     "src/testing/index.js",
     "src/testing/sessionGrantVectors.js",
-    "src/transportNode.js"
+    "src/transportNode.js",
+    "types/src/EnterpriseSealProvider.d.ts",
+    "types/src/HpkeTransportProvider.d.ts",
+    "types/src/X25519SealProvider.d.ts",
+    "types/src/index.d.ts",
+    "types/src/messageSigning.d.ts",
+    "types/src/sessionClient.d.ts",
+    "types/src/sessionGrantSigning.d.ts",
+    "types/src/sessionKey.d.ts",
+    "types/src/sessionLines.d.ts",
+    "types/src/testing/InsecureLegacyTestCryptoProvider.d.ts",
+    "types/src/testing/InsecureTestCryptoProvider.d.ts",
+    "types/src/testing/TestTransportNode.d.ts",
+    "types/src/testing/index.d.ts",
+    "types/src/testing/sessionGrantVectors.d.ts",
+    "types/src/transportNode.d.ts"
   ]
 }

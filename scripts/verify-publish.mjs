@@ -14,7 +14,8 @@
  *   1. The receipt.       What each package ships, diffed against a committed record.
  *   2. Declared surface.  What `exports` and `bin` promise, and whether it is shipped.
  *   3. Runtime reads.     Files the shipped code opens must themselves be shipped.
- *   4. The consumer.      Pack for real, install into an empty project, use it.
+ *   4. The consumer.      Pack for real, install into an empty project, use it, and
+ *                         compile a strict TypeScript consumer against it.
  *
  * Phases 1-3 are offline. Phase 4 installs from the registry and is skipped with
  * --no-install.
@@ -311,6 +312,22 @@ const phaseConsumer = () => {
       encoding: 'utf8',
     });
     ok('CLI round trip: spec generate --profile full | spec validate');
+
+    writeFileSync(join(consumer, 'consumer-check.ts'), TYPESCRIPT_CONSUMER);
+    writeFileSync(join(consumer, 'tsconfig.json'), `${JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        noEmit: true,
+        module: 'nodenext',
+        moduleResolution: 'nodenext',
+        target: 'es2022',
+        types: ['node'],
+        typeRoots: [join(ROOT, 'node_modules', '@types')],
+      },
+      files: ['consumer-check.ts'],
+    }, null, 2)}\n`);
+    execFileSync(join(ROOT, 'node_modules', '.bin', 'tsc'), ['-p', 'tsconfig.json'], { cwd: consumer, encoding: 'utf8' });
+    ok('a strict TypeScript consumer compiles against every entry point\'s declarations');
   } catch (err) {
     // Node prints the offending source line and a stack before the message, so the
     // thrown message leads; the rest is kept for a failure that is not an Error.
@@ -394,9 +411,45 @@ if (!r.valid) throw new Error('the published schema rejected a filled config: ' 
 console.log('the published bootstrap schema loads and validates both ways');
 `;
 
+/**
+ * Compiled with strict settings inside the installed consumer. The @ts-expect-error
+ * lines fail the compile when a declaration has fallen back to `any`.
+ */
+const TYPESCRIPT_CONSUMER = `
+import { Chain, FluxAppSpecBase, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
+import { computeMessageHash, deserializeSpec, type StoredSpec } from '@runonflux/flux-spec-backend';
+import { TestNodeKey } from '@runonflux/flux-spec-backend/testing';
+import { EnterpriseSealProvider } from '@runonflux/flux-spec-crypto';
+import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
+import { PricingEngine } from '@runonflux/flux-spec-policy';
+import { regionCodeFor } from '@runonflux/flux-region-map';
+
+const chain: Chain = Chain.named('main');
+const stored: StoredSpec = deserializeSpec({}, { chain });
+const versionClass: AppSpecClass | undefined = FluxAppSpecBase.getVersionClass(8);
+const hash: string = computeMessageHash('fluxappregister', 1, {}, 0, 'signature');
+declare const spec: AppSpec;
+declare const message: AppMessage;
+const payload: string = message.signaturePayload;
+const built: Promise<AppMessage> = appEventFor({ type: 'fluxappregister', spec, timestamp: 0 });
+
+// @ts-expect-error a chain is a Chain, not a number
+deserializeSpec({}, { chain: 5 });
+// @ts-expect-error a message's signature payload is a string
+const notAPayload: number = message.signaturePayload;
+
+export {
+  stored, versionClass, hash, payload, built, notAPayload,
+  TestNodeKey, EnterpriseSealProvider, InsecureTestCryptoProvider, PricingEngine, regionCodeFor,
+};
+`;
+
 /* ----------------------------------------------------------------- main */
 
 console.log(`verifying publication surface for ${packages.length} packages: ${packages.join(', ')}`);
+
+// What is packed includes the declarations, generated from the JSDoc as it stands.
+execFileSync('npm', ['run', 'build:types'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
 
 phaseReceipts();
 if (!UPDATE) {

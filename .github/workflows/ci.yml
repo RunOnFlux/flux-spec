@@ -29,6 +29,11 @@ jobs:
       # `npm ci` fails if package.json and the lock disagree.
       - run: npm ci
 
+      # Each package's declarations are generated from its JSDoc, a dependency's before
+      # the packages that import it.
+      - name: Type declarations
+        run: npm run build:types
+
       # Mocha swallows a SyntaxError raised while loading a test file: the file
       # contributes no tests and the run still exits 0.
       - name: Every test file loads
@@ -67,6 +72,11 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # Each package's declarations are generated from its JSDoc, a dependency's before
+      # the packages that import it.
+      - name: Type declarations
+        run: npm run build:types
 
       - name: Publication surface (pack, install into a clean project, use it)
         run: npm run verify:publish

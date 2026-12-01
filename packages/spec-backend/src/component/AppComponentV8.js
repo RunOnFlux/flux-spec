@@ -7,6 +7,8 @@ import {
 } from '../validation/documentValidator.js';
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 
+/** @typedef {import('@runonflux/flux-spec').Port} Port */
+
 const GRACEFUL_MIN_S = 1;
 const GRACEFUL_MAX_S = 21600; // 6h — mirrors the v9 shutdown.gracefulTimeout ceiling
 

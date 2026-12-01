@@ -782,7 +782,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /**
    * v9's term is `ttl` seconds. Overrides the base's block-based term.
    *
-   * @param {{registeredAt: ?number, height: number}} state
+   * @param {{registeredAt?: ?number, height: number}} state
    * @returns {number}
    */
   termSeconds(state) {

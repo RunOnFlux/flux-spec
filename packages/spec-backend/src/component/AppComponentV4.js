@@ -7,6 +7,8 @@ import {
 } from '../validation/documentValidator.js';
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 
+/** @typedef {import('@runonflux/flux-spec').Port} Port */
+
 /**
  * v4-v6 compose component. Same field set across all three versions.
  *
