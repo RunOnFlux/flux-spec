@@ -123,6 +123,7 @@ describe('app instruction verification over vectors/sessionGrants.json', () => {
         app: v.options.app,
         teamIds: context.teamIds,
         isDelegationRevoked: async (owner, id) => revoked.has(`${owner} ${id}`),
+        issuedFrom: v.options.issuedFrom ?? null,
       });
       if (v.expect.ok) {
         expect(result, result.message).to.deep.equal(v.expect);
@@ -139,6 +140,28 @@ describe('app instruction verification over vectors/sessionGrants.json', () => {
     expect(onTestnet.reason).to.equal('network');
     const upper = await verifyAppInstruction(accepted.instruction, { now: context.now, network: context.network, app: { ...accepted.options.app, name: 'MYAPP' } });
     expect(upper.ok, upper.message).to.equal(true);
+  });
+
+  it('accepts a delegate whose delegation is issued as the session log starts', async () => {
+    const before = VECTORS.instructions.find((v) => v.name === 'a delegate whose delegation is issued before the session log starts');
+    const result = await verifyAppInstruction(before.instruction, {
+      now: context.now, network: context.network, app: before.options.app, teamIds: context.teamIds, issuedFrom: before.options.issuedFrom - 1,
+    });
+    expect(result.ok, result.message).to.equal(true);
+    expect(result.role).to.equal('delegate');
+  });
+
+  it('refuses a session log start that is not a time', async () => {
+    const { instruction, options } = VECTORS.instructions[0];
+    let thrown;
+    try {
+      await verifyAppInstruction(instruction, {
+        now: context.now, network: context.network, app: options.app, issuedFrom: '0',
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).to.be.instanceOf(TypeError);
   });
 
   it('refuses to run without the node\'s clock, its network or the app it holds', async () => {

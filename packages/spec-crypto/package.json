@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec-crypto",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "Seal and open providers for the flux-spec formats: the operations that need a key the library does not hold",
   "license": "BlueOak-1.0.0",

@@ -1542,6 +1542,27 @@
       }
     },
     {
+      "name": "a delegate whose delegation is issued before the session log starts",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        },
+        "issuedFrom": 1764313200001
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
       "name": "a force on anything but a stop",
       "instruction": {
         "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=restart force=true date=1764316740000",

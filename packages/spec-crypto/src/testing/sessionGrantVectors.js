@@ -333,6 +333,8 @@ export async function buildSessionGrantVectors() {
   instructionVector('a delegate whose delegation is revoked', signed({}, delegate, delegationFor()), refused('delegation'),
     { revokedDelegations: [[ownerEth.address, nonce('delegation')]] });
   instructionVector('a delegate whose delegation is for another app', signed({}, delegate, delegationFor({ app: 'otherapp' })), refused('delegation'));
+  instructionVector('a delegate whose delegation is issued before the session log starts', signed({}, delegate, delegationFor()), refused('delegation'),
+    { issuedFrom: NOW - HOUR + 1 });
   const forceOnRestart = `${instructionLine({ change: 'restart' }).replace(' date=', ' force=true date=')}`;
   instructionVector('a force on anything but a stop', { line: forceOnRestart, sig: signLine(forceOnRestart, ownerEth) }, refused('malformed'));
 

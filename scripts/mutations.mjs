@@ -936,4 +936,13 @@ export const MUTATIONS = [
     from: "const INSTRUCTION_SCOPE = 'control';",
     to: "const INSTRUCTION_SCOPE = 'view';",
   },
+  {
+    id: 'instruction-delegation-issued-from',
+    what: 'the session log start a delegate\'s instruction is checked against',
+    why: 'a delegation issued before the log, whose revocation no node holds, could change an app everywhere',
+    package: 'spec-backend',
+    file: 'packages/spec-backend/src/signature/sessionGrant.js',
+    from: "  const d = await checkDelegation(instruction, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom,\n",
+    to: "  const d = await checkDelegation(instruction, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom: null,\n",
+  },
 ];
