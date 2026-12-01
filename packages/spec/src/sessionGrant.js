@@ -160,10 +160,13 @@ const NUMERIC = new Set(['issued', 'expires', 'before', 'created', 'targets', 'd
 // A flag is written only when true.
 const BOOLEAN = new Set(['force']);
 
-// `force` qualifies only a stop.
+// `force` qualifies only a stop. A remove takes the whole app off a node, to be placed
+// again elsewhere: an app's components run together, so none is removed alone.
 function consistentFields(type, fields) {
   if (type !== APP_INSTRUCTION_LINE) return true;
-  return fields.force === undefined || fields.change === 'stopped';
+  // consensus: instruction-remove-whole-app
+  return (fields.force === undefined || fields.change === 'stopped')
+    && (fields.component === undefined || fields.change !== 'remove');
 }
 
 // Each line's fields in order; a name ending "?" may be absent.
@@ -210,7 +213,7 @@ export function buildLine(type, fields) {
     parts.push(`${name}=${text}`);
   }
   const given = Object.fromEntries(Object.entries(fields).filter(([name, value]) => !(BOOLEAN.has(name) && value === false)));
-  if (!consistentFields(type, given)) throw new TypeError(`${type}: force goes only with stopped`);
+  if (!consistentFields(type, given)) throw new TypeError(`${type}: force goes only with stopped, and remove names no component`);
   return parts.join(' ');
 }
 

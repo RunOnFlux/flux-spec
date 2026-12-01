@@ -1579,6 +1579,24 @@
         "ok": false,
         "reason": "malformed"
       }
+    },
+    {
+      "name": "a remove of one component",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e component=web change=remove date=1764316740000",
+        "sig": "0x98a5fab3a008a288bf64b6900514f36db1c90cbb1f630377707b946c475010d70f27b8f66351111c458aa4c61f376584a5dc27b7e1b3c58860774cde57c647ba1c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "malformed"
+      }
     }
   ]
 }
