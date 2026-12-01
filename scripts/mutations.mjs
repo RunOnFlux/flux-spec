@@ -945,4 +945,13 @@ export const MUTATIONS = [
     from: "  const d = await checkDelegation(instruction, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom,\n",
     to: "  const d = await checkDelegation(instruction, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom: null,\n",
   },
+  {
+    id: 'instruction-remove-whole-app',
+    what: 'a remove instruction names no component',
+    why: 'a node would accept a signed remove of one component it cannot carry out',
+    package: 'spec',
+    file: 'packages/spec/src/sessionGrant.js',
+    from: "  return (fields.force === undefined || fields.change === 'stopped')\n    && (fields.component === undefined || fields.change !== 'remove');",
+    to: "  return (fields.force === undefined || fields.change === 'stopped');",
+  },
 ];

@@ -90,7 +90,7 @@ describe('session grant lines', () => {
     expect(parseLine(cases[5][2].replace(NONCE, `${NONCE.slice(0, 21)}x`))).to.equal(null);
   });
 
-  it('an app instruction names one change, writes force only when true, and forces only a stop', () => {
+  it('an app instruction names one change, writes force only when true, forces only a stop, and removes only the whole app', () => {
     const line = (change, extra = '') => `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=a registration=${REGISTRATION} change=${change}${extra} date=5`;
     for (const change of APP_CHANGES) expect(parseLine(line(change)).fields.change).to.equal(change);
     expect(APP_CHANGES).to.deep.equal(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall', 'remove']);
@@ -104,6 +104,7 @@ describe('session grant lines', () => {
       line('stopped', ' hard=true'),
       line('redeploy', ' hard=true'),
       line('running', ' force=true'),
+      line('remove').replace(' change=remove', ' component=web change=remove'),
       line('stopped').replace(REGISTRATION, REGISTRATION.toUpperCase()),
       line('stopped').replace(REGISTRATION, REGISTRATION.slice(2)),
       line('stopped').replace(' date=5', ''),
@@ -112,6 +113,11 @@ describe('session grant lines', () => {
     expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'restart', force: true })).to.throw(TypeError);
     expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, hard: true })).to.throw(TypeError);
     expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, force: 'true' })).to.throw(TypeError);
+    expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'remove', component: 'web' })).to.throw(TypeError);
+    expect(buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'remove' })).to.equal(line('remove'));
+    for (const change of APP_CHANGES.filter((c) => c !== 'remove')) {
+      expect(parseLine(line(change).replace(` change=${change}`, ` component=web change=${change}`)).fields.component).to.equal('web');
+    }
   });
 
   it('buildLine refuses what parseLine would refuse', () => {
