@@ -454,8 +454,9 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  *
  * The signer is the app's current owner, a flux team Flux ID, or a delegate
  * whose owner's delegation, sent beside the instruction, includes `control` for
- * this app, is unexpired now and is not revoked - so a delegate's instruction
- * is accepted only while the delegation lasts, however old the instruction is.
+ * this app, is unexpired now, is not revoked and is issued no earlier than the
+ * session log starts - so a delegate's instruction is accepted only while the
+ * delegation lasts, however old the instruction is.
  * The instruction names the app's registration, so it never applies to a later
  * app registered under the same name. Its date may be at most the session
  * window ahead of the node's clock, so no instruction can outrank every later
@@ -471,6 +472,8 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  *   registration message and its current owner
  * @param {string[]} [options.teamIds] - the flux team's Flux IDs
  * @param {(owner: string, id: string) => (boolean|Promise<boolean>)} [options.isDelegationRevoked]
+ * @param {number|null} [options.issuedFrom] - the start of the session log, ms: a delegation
+ *   issued before it is refused; null when the network has no session log
  * @param {object} [options.curve]
  * @returns {Promise<object>} on success `{ ok: true, signer, role, app, registration,
  *   component, change, force, date }`, `role` one of `owner`, `team`,
@@ -478,9 +481,10 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  */
 export async function verifyAppInstruction(instruction, options) {
   const {
-    now, network, app, teamIds = [], isDelegationRevoked = () => false, curve,
+    now, network, app, teamIds = [], isDelegationRevoked = () => false, issuedFrom = null, curve,
   } = options;
   if (!Number.isSafeInteger(now)) throw new TypeError('now is the node\'s clock in milliseconds');
+  checkIssuedFrom(issuedFrom);
   if (!NETWORKS.includes(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
   if (!app || typeof app.name !== 'string' || typeof app.registration !== 'string' || typeof app.owner !== 'string') {
     throw new TypeError('app is the app the instruction names: its name, registration hash and owner');
@@ -509,8 +513,9 @@ export async function verifyAppInstruction(instruction, options) {
   if (sameIdentity(i.fluxid, app.owner)) return { ...out, role: 'owner' };
   if (teamIds.some((id) => sameIdentity(id, i.fluxid))) return { ...out, role: 'team' };
   if (instruction.delegation === undefined) return refuse('instruction-signer', 'the signer is not the app\'s owner, the flux team or a delegate');
+  // consensus: instruction-delegation-issued-from
   const d = await checkDelegation(instruction, {
-    now, network, limits, curve, isDelegationRevoked, issuedFrom: null,
+    now, network, limits, curve, isDelegationRevoked, issuedFrom,
     delegable: { app: app.name, scope: INSTRUCTION_SCOPE, owner: app.owner },
   }, { fluxid: i.fluxid });
   if (!d.ok) return d;
