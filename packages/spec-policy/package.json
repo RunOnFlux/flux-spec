@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec-policy",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "Flux spec policy layer: pricing engine, feature entitlements, and on-chain soft-fork message parsers that govern whether a spec can be registered and at what cost",
   "license": "BlueOak-1.0.0",
@@ -38,7 +38,7 @@
     "gen:feature-table": "node scripts/genFeatureTable.js"
   },
   "dependencies": {
-    "@runonflux/flux-spec": "^1.2.0",
+    "@runonflux/flux-spec": "^1.5.0",
     "ajv": "^8.18.0"
   },
   "devDependencies": {
