@@ -37,6 +37,14 @@ const specs = {
 // and a hook inside one of them leaves the other two without it.
 
 describe('parseContainerData', () => {
+  it('refuses a component index that names no component', () => {
+    for (const ref of ['c:-1:sub:/shared', 'cf:-1:conf:/shared/app.conf']) {
+      expect(() => parseContainerData(`/data|${ref}`, 1, ['a', 'b'], 1), ref).to.throw(/Invalid component index/);
+    }
+    expect(parseContainerData('/data|c:0:sub:/shared', 1, ['a', 'b'], 1).persistentStorage.crossComponentMounts['/shared'])
+      .to.deep.equal({ sourceComponent: 'a', source: 'sub', destination: '/shared' });
+  });
+
   it('writes a destination as docker mounts it: no trailing slash, no empty or dot segment', () => {
     const { persistentStorage } = parseContainerData('/var/www/html/|m:logs:/data//./log/', 10, [], 0);
     expect(Object.keys(persistentStorage.mounts)).to.deep.equal(['/var/www/html', '/data/log']);

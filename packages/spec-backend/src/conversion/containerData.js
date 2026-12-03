@@ -296,7 +296,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
       throw new Error(`Invalid ${kind} mount syntax: ${segment}. Expected ${parts[0]}:<number>:<subdir>:<path>`);
     }
     const refIndex = parseInt(parts[1], 10);
-    if (Number.isNaN(refIndex)) {
+    if (Number.isNaN(refIndex) || refIndex < 0) {
       throw new Error(`Invalid component index in: ${segment}`);
     }
     assertReferencedIndexIsLower(refIndex, ownIndex);
