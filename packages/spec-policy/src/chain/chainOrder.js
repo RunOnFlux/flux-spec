@@ -46,8 +46,8 @@ export function assertChainPosition(who, chainHeight, txIndex) {
 /**
  * Whether `a` sits later in the chain than `b`.
  *
- * @param {{chainHeight: number, txIndex: number}} a
- * @param {{chainHeight: number, txIndex: number}} b
+ * @param {import('./types.js').ChainPosition} a
+ * @param {import('./types.js').ChainPosition} b
  * @returns {boolean}
  */
 function isAfter(a, b) {
@@ -68,8 +68,9 @@ function isAfter(a, b) {
  * the list resolving to the same value rather than reordering what is already
  * there.
  *
- * @param {Array<{chainHeight: number, txIndex: number}>} list
- * @param {{chainHeight: number, txIndex: number}} entry
+ * @template {import('./types.js').ChainPosition} T
+ * @param {T[]} list
+ * @param {T} entry
  */
 export function insertByChainPosition(list, entry) {
   const last = list[list.length - 1];
@@ -78,7 +79,7 @@ export function insertByChainPosition(list, entry) {
     return;
   }
   let i = list.length - 1;
-  while (i >= 0 && isAfter(list[i], entry)) i -= 1;
+  while (i >= 0 && isAfter(/** @type {T} */ (list[i]), entry)) i -= 1;
   list.splice(i + 1, 0, entry);
 }
 
@@ -95,8 +96,8 @@ export function insertByChainPosition(list, entry) {
  */
 export function truncateFromHeight(list, chainHeight) {
   let cutoff = list.length;
-  for (let i = 0; i < list.length; i += 1) {
-    if (list[i].chainHeight >= chainHeight) {
+  for (const [i, entry] of list.entries()) {
+    if (entry.chainHeight >= chainHeight) {
       cutoff = i;
       break;
     }

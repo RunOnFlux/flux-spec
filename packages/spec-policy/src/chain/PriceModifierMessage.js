@@ -2,6 +2,10 @@ import { ValidationError, CODES } from '@runonflux/flux-spec';
 import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { MAX_DISCOUNT_BASIS_POINTS, MAX_SURCHARGE_BASIS_POINTS } from '../pricing/AdjustmentEntry.js';
 
+/** @typedef {import('./types.js').ModifierFieldName} ModifierFieldName */
+/** @typedef {import('./types.js').ModifierFields} ModifierFields */
+/** @typedef {import('./types.js').ParsedPriceModifierMessage} ParsedPriceModifierMessage */
+
 /**
  * v9.x on-chain price modifier message — tagged-varint binary format.
  *
@@ -53,6 +57,7 @@ export const PRICE_MODIFIER_VERSION_BYTE = 0x04;
 // Backward-compatible alias.
 export const DISCOUNT_MESSAGE_VERSION_BYTE = PRICE_MODIFIER_VERSION_BYTE;
 
+/** @type {Readonly<Record<ModifierFieldName, number>>} */
 export const TAG_BY_NAME = Object.freeze({
   // --- Discount parameters (1-byte tags, 1-7) ---
 
@@ -101,11 +106,12 @@ export const TAG_BY_NAME = Object.freeze({
   // Tags 32-127 reserved for general expansion
 });
 
-export const NAME_BY_TAG = Object.freeze(
+/** @type {Readonly<Record<number, ModifierFieldName>>} */
+export const NAME_BY_TAG = Object.freeze(/** @type {Record<number, ModifierFieldName>} */ (
   Object.fromEntries(
     Object.entries(TAG_BY_NAME).map(([name, tag]) => [tag, name]),
-  ),
-);
+  )
+));
 
 /**
  * Per-field value ceilings, enforced on BOTH encode (so a broken message can't be
@@ -131,12 +137,15 @@ const FIELD_MAX_VALUE = Object.freeze({
 /**
  * The tables a message sets whole: each row is a threshold and the value
  * that applies from it, in ascending threshold order.
+ *
+ * @type {Readonly<Record<'durationBuckets' | 'instanceTiers',
+ *   ReadonlyArray<Readonly<{threshold: ModifierFieldName, value: ModifierFieldName}>>>>}
  */
 export const MODIFIER_TABLES = Object.freeze({
-  durationBuckets: Object.freeze([1, 2, 3].map((n) => Object.freeze({
+  durationBuckets: Object.freeze(/** @type {const} */ ([1, 2, 3]).map((n) => Object.freeze({
     threshold: `durationBucket${n}MinSeconds`, value: `durationBucket${n}DiscountBp`,
   }))),
-  instanceTiers: Object.freeze([1, 2, 3].map((n) => Object.freeze({
+  instanceTiers: Object.freeze(/** @type {const} */ ([1, 2, 3]).map((n) => Object.freeze({
     threshold: `instanceTier${n}Breakpoint`, value: `instanceTier${n}SurchargeBp`,
   }))),
 });
@@ -145,7 +154,7 @@ export const MODIFIER_TABLES = Object.freeze({
  * Reject a field set that sets part of a table, or a table whose thresholds
  * are not each at least 1 and strictly ascending.
  *
- * @param {Object<string, number>} fields
+ * @param {ModifierFields} fields
  * @throws {ValidationError} MISSING_FIELD or OUT_OF_RANGE
  */
 function validateTables(fields) {
@@ -164,18 +173,20 @@ function validateTables(fields) {
     }
     let minimum = 1;
     for (const { threshold } of rows) {
+      // The table is whole, so every threshold is present.
+      const thresholdValue = /** @type {number} */ (fields[threshold]);
       // consensus: modifier-table-thresholds
-      if (fields[threshold] < minimum) {
+      if (thresholdValue < minimum) {
         throw new ValidationError([{
           path: ['fields', threshold],
           code: CODES.OUT_OF_RANGE,
-          message: `PriceModifierMessage: ${threshold} ${fields[threshold]} is below ${minimum}; ${table} thresholds are at least 1 and strictly ascending`,
-          meta: { minimum, actual: fields[threshold], table },
-          value: fields[threshold],
+          message: `PriceModifierMessage: ${threshold} ${thresholdValue} is below ${minimum}; ${table} thresholds are at least 1 and strictly ascending`,
+          meta: { minimum, actual: thresholdValue, table },
+          value: thresholdValue,
         }]);
       }
       // consensus: modifier-table-ascending
-      minimum = fields[threshold] + 1;
+      minimum = thresholdValue + 1;
     }
   }
 }
@@ -189,19 +200,20 @@ function validateTables(fields) {
  * One consensus bound, so one class on both sides: a ValidationError is the
  * verdict a chain walker wants and is still true of an out-of-range input.
  *
- * @param {Object<string, number>} fields
+ * @param {ModifierFields} fields
  * @throws {ValidationError} OUT_OF_RANGE if any bounded field exceeds its
  *   maximum; MISSING_FIELD or OUT_OF_RANGE on a table set in part or out of order
  */
 function validateFields(fields) {
   for (const [name, max] of Object.entries(FIELD_MAX_VALUE)) {
-    if (name in fields && fields[name] > max) {
+    const actual = fields[/** @type {ModifierFieldName} */ (name)];
+    if (actual !== undefined && actual > max) {
       throw new ValidationError([{
         path: ['fields', name],
         code: CODES.OUT_OF_RANGE,
-        message: `PriceModifierMessage: ${name} ${fields[name]} exceeds the maximum ${max}`,
-        meta: { maximum: max, actual: fields[name] },
-        value: fields[name],
+        message: `PriceModifierMessage: ${name} ${actual} exceeds the maximum ${max}`,
+        meta: { maximum: max, actual },
+        value: actual,
       }]);
     }
   }
@@ -210,6 +222,11 @@ function validateFields(fields) {
 
 const WIRE_TYPE_VARINT = 0;
 
+/**
+ * @param {number} fieldNumber
+ * @param {number} wireType
+ * @returns {Uint8Array}
+ */
 function encodeTag(fieldNumber, wireType) {
   return encodeVarint((fieldNumber << 3) | wireType);
 }
@@ -227,6 +244,10 @@ const MAX_FIELD_NUMBER = 0x1FFFFFFF;
  *
  * A field number past protobuf's 2^29-1 ceiling is malformed rather than a
  * field from the future, so it is refused instead of filed under unknown.
+ *
+ * @param {number} tagVarint
+ * @param {number} offset - where the tag starts, for the message
+ * @returns {{ fieldNumber: number, wireType: number }}
  */
 function splitTag(tagVarint, offset) {
   const fieldNumber = Math.floor(tagVarint / 8);
@@ -253,13 +274,6 @@ function splitTag(tagVarint, offset) {
 }
 
 /**
- * @typedef {Object} ParsedPriceModifierMessage
- * @property {Object<string, number>} fields
- * @property {Map<number, number>} unknown
- * @property {number} bytesConsumed
- */
-
-/**
  * Parse a v9.x price modifier message.
  *
  * Every verdict on the bytes is a `ValidationError`; a bare `TypeError` out of
@@ -283,16 +297,19 @@ export function parse(bytes) {
       meta: { bufferLength: 0, minimumLength: 1 },
     }]);
   }
-  if (bytes[0] !== PRICE_MODIFIER_VERSION_BYTE) {
+  const versionByte = /** @type {number} */ (bytes[0]);
+  if (versionByte !== PRICE_MODIFIER_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
       code: CODES.VERSION_MISMATCH,
-      message: `PriceModifierMessage.parse: expected version byte 0x${PRICE_MODIFIER_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${bytes[0].toString(16).padStart(2, '0')}`,
-      meta: { expected: PRICE_MODIFIER_VERSION_BYTE, actual: bytes[0] },
+      message: `PriceModifierMessage.parse: expected version byte 0x${PRICE_MODIFIER_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${versionByte.toString(16).padStart(2, '0')}`,
+      meta: { expected: PRICE_MODIFIER_VERSION_BYTE, actual: versionByte },
     }]);
   }
 
+  /** @type {ModifierFields} */
   const fields = {};
+  /** @type {Map<number, number>} */
   const unknown = new Map();
   let offset = 1;
 
@@ -300,13 +317,14 @@ export function parse(bytes) {
     const tagRead = decodeVarint(bytes, offset);
     offset += tagRead.bytesRead;
     const { fieldNumber, wireType } = splitTag(tagRead.value, offset - tagRead.bytesRead);
+    const name = Object.hasOwn(NAME_BY_TAG, fieldNumber) ? NAME_BY_TAG[fieldNumber] : undefined;
 
     if (wireType !== WIRE_TYPE_VARINT) {
       // A field this version names is a varint by definition; any other wire
       // type on it is malformed. A field it does not name is one from a later
       // version, and is skipped so this reader does not refuse a message it
       // otherwise understands.
-      if (NAME_BY_TAG[fieldNumber]) {
+      if (name) {
         throw new ValidationError([{
           path: [],
           code: CODES.MALFORMED_ENCODING,
@@ -334,7 +352,6 @@ export function parse(bytes) {
     const valueRead = decodeVarint(bytes, offset);
     offset += valueRead.bytesRead;
 
-    const name = NAME_BY_TAG[fieldNumber];
     if (name) {
       fields[name] = valueRead.value;
     } else {
@@ -349,7 +366,7 @@ export function parse(bytes) {
 /**
  * Encode a set of named fields as a v9.x price modifier message.
  *
- * @param {Object<string, number>} fields
+ * @param {ModifierFields} fields
  * @returns {Uint8Array}
  */
 export function encode(fields) {
@@ -358,18 +375,19 @@ export function encode(fields) {
   }
   validateFields(fields);
 
+  /** @type {Uint8Array[]} */
   const chunks = [new Uint8Array([PRICE_MODIFIER_VERSION_BYTE])];
 
   for (const [name, value] of Object.entries(fields)) {
     if (!Object.hasOwn(TAG_BY_NAME, name)) {
       throw new Error(`PriceModifierMessage.encode: unknown field name "${name}"`);
     }
-    const fieldNumber = TAG_BY_NAME[name];
+    const fieldNumber = TAG_BY_NAME[/** @type {ModifierFieldName} */ (name)];
     let tagBytes;
     let valueBytes;
     try {
       tagBytes = encodeTag(fieldNumber, WIRE_TYPE_VARINT);
-      valueBytes = encodeVarint(value);
+      valueBytes = encodeVarint(/** @type {number} */ (value));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new TypeError(
@@ -390,6 +408,12 @@ export function encode(fields) {
   return out;
 }
 
+/**
+ * The encoded size in bytes of a field set, including the version byte.
+ *
+ * @param {ModifierFields} fields
+ * @returns {number}
+ */
 export function byteLength(fields) {
   return encode(fields).length;
 }

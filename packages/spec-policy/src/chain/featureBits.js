@@ -63,7 +63,7 @@ import {
 /**
  * Individual-feature grant bit positions in the 32-bit bitmap.
  *
- * @type {Readonly<Object<string, number>>}
+ * @type {Readonly<Record<string, number>>}
  */
 export const FEATURE_BIT = buildFeatureBitMap();
 
@@ -72,7 +72,7 @@ export const FEATURE_BIT = buildFeatureBitMap();
  * (and the parent's parent, recursively) to be granted as well. A parent
  * gated off therefore disables its entire subtree.
  *
- * @type {Readonly<Object<string, string>>}
+ * @type {Readonly<Record<string, string>>}
  */
 export const FEATURE_PARENT = buildFeatureParentMap();
 
@@ -84,7 +84,7 @@ export const FEATURE_PARENT = buildFeatureParentMap();
  * tcpLb.) The host mode is also co-detected from the spec, so this makes the
  * "needs a mode" requirement explicit rather than only schema-structural.
  *
- * @type {Readonly<Object<string, string[]>>}
+ * @type {Readonly<Record<string, readonly string[]>>}
  */
 export const FEATURE_REQUIRES_ANY = buildFeatureRequiresAnyMap();
 
@@ -94,7 +94,7 @@ export const FEATURE_REQUIRES_ANY = buildFeatureRequiresAnyMap();
  * cannot appear in a group bitmap. Exposed so tooling can show the core without
  * re-deriving "not in FEATURE_BIT".
  *
- * @type {Readonly<string[]>}
+ * @type {readonly string[]}
  */
 export const UNGATED_FEATURES = buildUngatedFeatures();
 
@@ -108,21 +108,29 @@ export const UNGATED_FEATURES = buildUngatedFeatures();
 export function ancestorsOf(feature) {
   const chain = [];
   const seen = new Set([feature]);
-  let parent = FEATURE_PARENT[feature];
+  let parent = parentOf(feature);
   while (parent != null && !seen.has(parent)) {
     chain.push(parent);
     seen.add(parent);
-    parent = FEATURE_PARENT[parent];
+    parent = parentOf(parent);
   }
   return chain;
 }
 
 /**
- * Inverse lookup: bit position → feature name. Built once at module load.
+ * @param {string} feature
+ * @returns {string|null|undefined} the parent FEATURE_PARENT lists for it; undefined for a name it does not list
  */
-const FEATURE_BY_BIT = Object.freeze(
-  Object.fromEntries(Object.entries(FEATURE_BIT).map(([name, bit]) => [bit, name])),
-);
+function parentOf(feature) {
+  return Object.hasOwn(FEATURE_PARENT, feature) ? FEATURE_PARENT[/** @type {keyof typeof FEATURE_PARENT} */ (feature)] : undefined;
+}
+
+/**
+ * Inverse lookup: bit position → feature name. Built once at module load.
+ *
+ * @type {ReadonlyMap<number, string>}
+ */
+const FEATURE_BY_BIT = new Map(Object.entries(FEATURE_BIT).map(([name, bit]) => [bit, name]));
 
 /**
  * Maximum bit position in a 32-bit grant bitmap.
@@ -151,7 +159,7 @@ export function encodeGrantBitmap(grants) {
     if (!Object.hasOwn(FEATURE_BIT, name)) {
       throw new Error(`encodeGrantBitmap: unknown feature name "${name}"`);
     }
-    bitmap |= (1 << FEATURE_BIT[name]);
+    bitmap |= (1 << /** @type {number} */ (FEATURE_BIT[name]));
   }
   return bitmap >>> 0;
 }
@@ -160,7 +168,7 @@ export function encodeGrantBitmap(grants) {
  * Expand a 32-bit grant bitmap into feature names.
  *
  * @param {number} bitmap
- * @returns {{ features: Object<string, true>, unknownBits: number[] }}
+ * @returns {{ features: Record<string, true>, unknownBits: number[] }}
  */
 export function decodeGrantBitmap(bitmap) {
   if (!Number.isInteger(bitmap) || bitmap < 0 || bitmap > 0xffffffff) {
@@ -168,14 +176,17 @@ export function decodeGrantBitmap(bitmap) {
       `decodeGrantBitmap requires a 32-bit unsigned integer, got ${bitmap}`,
     );
   }
+  /** @type {Record<string, true>} */
   const features = {};
+  /** @type {number[]} */
   const unknownBits = [];
 
   for (let bit = 0; bit <= MAX_BITMAP_BIT; bit += 1) {
     if (((bitmap >>> bit) & 1) === 0) continue;
 
-    if (bit in FEATURE_BY_BIT) {
-      features[FEATURE_BY_BIT[bit]] = true;
+    const name = FEATURE_BY_BIT.get(bit);
+    if (name !== undefined) {
+      features[name] = true;
     } else {
       unknownBits.push(bit);
     }

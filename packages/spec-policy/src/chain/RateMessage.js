@@ -45,20 +45,7 @@ export const RATE_MESSAGE_VERSION_BYTE = 0x03;
  */
 export const RATE_MESSAGE_LENGTH = 9;
 
-/**
- * Parsed representation of a rate message.
- *
- * @typedef {Object} ParsedRateMessage
- * @property {number} timestamp
- *   Unix timestamp (seconds) the oracle embedded in the message. Not
- *   the block timestamp — the oracle's view of when it was signing.
- *   Useful for detecting replay / stale-state-by-omission.
- * @property {number} fluxUsdPriceE4
- *   FLUX price in USD, scaled by 10000. E.g., 577 means 1 FLUX = $0.0577.
- *   Integer, always in [0, 2^32 - 1].
- * @property {number} bytesConsumed
- *   Always 9. Exposed for caller symmetry with variable-length parsers.
- */
+/** @typedef {import('./types.js').ParsedRateMessage} ParsedRateMessage */
 
 /**
  * Parse a RateMessage from a byte buffer.
@@ -88,12 +75,13 @@ export function parse(bytes) {
       meta: { expected: RATE_MESSAGE_LENGTH, actual: bytes.length },
     }]);
   }
-  if (bytes[0] !== RATE_MESSAGE_VERSION_BYTE) {
+  const versionByte = /** @type {number} */ (bytes[0]);
+  if (versionByte !== RATE_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
       code: CODES.VERSION_MISMATCH,
-      message: `RateMessage.parse: expected version byte 0x${RATE_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${bytes[0].toString(16).padStart(2, '0')}`,
-      meta: { expected: RATE_MESSAGE_VERSION_BYTE, actual: bytes[0] },
+      message: `RateMessage.parse: expected version byte 0x${RATE_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${versionByte.toString(16).padStart(2, '0')}`,
+      meta: { expected: RATE_MESSAGE_VERSION_BYTE, actual: versionByte },
     }]);
   }
 

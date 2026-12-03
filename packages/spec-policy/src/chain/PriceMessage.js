@@ -3,6 +3,9 @@ import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { buildFeatureFeeTagMap } from '../features/registry.js';
 import { MIN_STANDARD_PERIOD_SECONDS } from '../pricing/PricingEngine.js';
 
+/** @typedef {import('./types.js').PriceFieldName} PriceFieldName */
+/** @typedef {import('./types.js').PriceFields} PriceFields */
+
 /**
  * v9 on-chain price message — tagged-varint binary format.
  *
@@ -105,6 +108,7 @@ const COMMODITY_TAGS = {
   // Tags 16-127 reserved for extended rate expansion
 };
 
+/** @type {Readonly<Record<PriceFieldName, number>>} */
 export const TAG_BY_NAME = Object.freeze({
   ...COMMODITY_TAGS,
   // Feature fees in USD microdollars (from 128, 2-byte tags), projected from the
@@ -114,12 +118,14 @@ export const TAG_BY_NAME = Object.freeze({
 
 /**
  * Inverse lookup: tag number → canonical name. Built once at module load.
+ *
+ * @type {Readonly<Record<number, PriceFieldName>>}
  */
-export const NAME_BY_TAG = Object.freeze(
+export const NAME_BY_TAG = Object.freeze(/** @type {Record<number, PriceFieldName>} */ (
   Object.fromEntries(
     Object.entries(TAG_BY_NAME).map(([name, tag]) => [tag, name]),
-  ),
-);
+  )
+));
 
 /**
  * Smallest value each bounded field may carry on the wire. Every rate and fee may
@@ -147,13 +153,14 @@ const FIELD_MIN_VALUE = Object.freeze({
  * parser is broken" — and an encode failure is the second of those, our own
  * tooling handing us a value it made up.
  *
- * @param {Object<string, number>} fields
+ * @param {PriceFields} fields
  * @returns {{ name: string, minimum: number, actual: number } | null}
  */
 function belowMinimum(fields) {
   for (const [name, minimum] of Object.entries(FIELD_MIN_VALUE)) {
-    if (name in fields && fields[name] < minimum) {
-      return { name, minimum, actual: fields[name] };
+    const actual = fields[/** @type {PriceFieldName} */ (name)];
+    if (actual !== undefined && actual < minimum) {
+      return { name, minimum, actual };
     }
   }
   return null;
@@ -176,11 +183,6 @@ function encodeTag(fieldNumber, wireType) {
   return encodeVarint((fieldNumber << 3) | wireType);
 }
 
-/**
- * Split a decoded protobuf tag varint into field number + wire type.
- * @param {number} tagVarint
- * @returns {{ fieldNumber: number, wireType: number }}
- */
 // protobuf's field-number ceiling: 2^29-1. Anything past it is malformed.
 const MAX_FIELD_NUMBER = 0x1FFFFFFF;
 
@@ -194,6 +196,10 @@ const MAX_FIELD_NUMBER = 0x1FFFFFFF;
  *
  * A field number past protobuf's 2^29-1 ceiling is malformed rather than a
  * field from the future, so it is refused instead of filed under unknown.
+ *
+ * @param {number} tagVarint
+ * @param {number} offset - where the tag starts, for the message
+ * @returns {{ fieldNumber: number, wireType: number }}
  */
 function splitTag(tagVarint, offset) {
   const fieldNumber = Math.floor(tagVarint / 8);
@@ -219,21 +225,7 @@ function splitTag(tagVarint, offset) {
   };
 }
 
-/**
- * Parsed representation of a price message.
- *
- * @typedef {Object} ParsedPriceMessage
- * @property {Object<string, number>} fields
- *   Known fields keyed by canonical name. Missing names mean the message
- *   did not set that field — not that the field is zero. Callers resolving
- *   a full rate table must merge across messages in fork history.
- * @property {Map<number, number>} unknown
- *   Tag numbers that weren't in TAG_BY_NAME, preserved for forward
- *   compatibility and debugging. Usually empty.
- * @property {number} bytesConsumed
- *   Total number of input bytes read, including the version byte. Useful
- *   for validating that no trailing garbage followed the message.
- */
+/** @typedef {import('./types.js').ParsedPriceMessage} ParsedPriceMessage */
 
 /**
  * Parse a v9 price message from a byte buffer.
@@ -266,16 +258,19 @@ export function parse(bytes) {
       meta: { bufferLength: 0, minimumLength: 1 },
     }]);
   }
-  if (bytes[0] !== PRICE_MESSAGE_VERSION_BYTE) {
+  const versionByte = /** @type {number} */ (bytes[0]);
+  if (versionByte !== PRICE_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
       code: CODES.VERSION_MISMATCH,
-      message: `PriceMessage.parse: expected version byte 0x${PRICE_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${bytes[0].toString(16).padStart(2, '0')}`,
-      meta: { expected: PRICE_MESSAGE_VERSION_BYTE, actual: bytes[0] },
+      message: `PriceMessage.parse: expected version byte 0x${PRICE_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${versionByte.toString(16).padStart(2, '0')}`,
+      meta: { expected: PRICE_MESSAGE_VERSION_BYTE, actual: versionByte },
     }]);
   }
 
+  /** @type {PriceFields} */
   const fields = {};
+  /** @type {Map<number, number>} */
   const unknown = new Map();
   let offset = 1; // skip version byte
 
@@ -284,13 +279,14 @@ export function parse(bytes) {
     const tagRead = decodeVarint(bytes, offset);
     offset += tagRead.bytesRead;
     const { fieldNumber, wireType } = splitTag(tagRead.value, offset - tagRead.bytesRead);
+    const name = Object.hasOwn(NAME_BY_TAG, fieldNumber) ? NAME_BY_TAG[fieldNumber] : undefined;
 
     if (wireType !== WIRE_TYPE_VARINT) {
       // A field this version names is a varint by definition; any other wire
       // type on it is malformed. A field it does not name is one from a later
       // version, and is skipped so this reader does not refuse a message it
       // otherwise understands.
-      if (NAME_BY_TAG[fieldNumber]) {
+      if (name) {
         throw new ValidationError([{
           path: [],
           code: CODES.MALFORMED_ENCODING,
@@ -319,7 +315,6 @@ export function parse(bytes) {
     const valueRead = decodeVarint(bytes, offset);
     offset += valueRead.bytesRead;
 
-    const name = NAME_BY_TAG[fieldNumber];
     if (name) {
       // Last-write-wins for duplicate tags, matching protobuf semantics.
       fields[name] = valueRead.value;
@@ -354,7 +349,7 @@ export function parse(bytes) {
 /**
  * Encode a set of named fields as a v9 price message.
  *
- * @param {Object<string, number>} fields
+ * @param {PriceFields} fields
  *   Map of canonical field names (from TAG_BY_NAME) to satoshi values.
  *   Every value must be a non-negative integer ≤ Number.MAX_SAFE_INTEGER.
  *   Unknown names throw.
@@ -379,20 +374,21 @@ export function encode(fields) {
   // which is deterministic in modern JS (insertion order) but callers
   // that care about a canonical byte layout should iterate tags in
   // ascending order themselves. The parser is order-insensitive.
+  /** @type {Uint8Array[]} */
   const chunks = [new Uint8Array([PRICE_MESSAGE_VERSION_BYTE])];
 
   for (const [name, value] of Object.entries(fields)) {
     if (!Object.hasOwn(TAG_BY_NAME, name)) {
       throw new Error(`PriceMessage.encode: unknown field name "${name}"`);
     }
-    const fieldNumber = TAG_BY_NAME[name];
+    const fieldNumber = TAG_BY_NAME[/** @type {PriceFieldName} */ (name)];
     // encodeVarint will validate the value; surface any error with the
     // field name attached so operators can fix their input.
     let tagBytes;
     let valueBytes;
     try {
       tagBytes = encodeTag(fieldNumber, WIRE_TYPE_VARINT);
-      valueBytes = encodeVarint(value);
+      valueBytes = encodeVarint(/** @type {number} */ (value));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new TypeError(
@@ -419,7 +415,7 @@ export function encode(fields) {
  * actually encoding. Useful for size-budgeting against the 80-byte
  * OP_RETURN policy limit before deciding whether to split a message.
  *
- * @param {Object<string, number>} fields
+ * @param {PriceFields} fields
  * @returns {number} total byte count including the version byte
  */
 export function byteLength(fields) {

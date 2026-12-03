@@ -53,7 +53,7 @@ export class PriceMessageHistory {
    * position of the transaction is stored rather than inferred from the order the
    * entries arrived in, which none of the three feed paths agrees on.
    *
-   * @type {Array<{chainHeight: number, txIndex: number, blockTime: number, message: import('./PriceMessage.js').ParsedPriceMessage}>}
+   * @type {Array<import('./types.js').PriceMessageEntry>}
    */
   #entries = [];
 
@@ -68,7 +68,7 @@ export class PriceMessageHistory {
   /**
    * Add a parsed price message observed at a position in the chain.
    *
-   * @param {import('./PriceMessage.js').ParsedPriceMessage} message
+   * @param {import('./types.js').ParsedPriceMessage} message
    * @param {number} chainHeight - block height where the message was mined
    * @param {number} txIndex - index of its transaction within that block
    * @param {number} blockTime - that block's time, in seconds
@@ -127,23 +127,27 @@ export class PriceMessageHistory {
    * the message was parsed) are not exposed here. Callers that want
    * to inspect them must walk entries() directly.
    *
-   * @param {{time: number, height: number}} at - see priceMoment.js
-   * @returns {Object<string, number>}
+   * @param {import('./types.js').PriceMoment} at - see priceMoment.js
+   * @returns {import('./types.js').PriceFields}
    */
   resolveAt(at) {
     assertPriceMoment('PriceMessageHistory.resolveAt', at);
+    /** @type {import('./types.js').PriceFields} */
     const result = {};
     // Walk newest-first so the first occurrence of each tag wins. An entry
     // the entry after it was mined before it counted shares that entry's
     // group, and a group counts when its last entry does.
+    /** @type {import('./types.js').PriceMessageEntry | null} */
     let later = null;
+    /** @type {import('./types.js').PriceMessageEntry | null} */
     let groupLast = null;
     for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = this.#entries[i];
+      const entry = /** @type {import('./types.js').PriceMessageEntry} */ (this.#entries[i]);
       const joinsLater = later !== null
         // consensus: price-message-group
         && !countsAt(entry, { time: later.blockTime, height: later.chainHeight });
-      groupLast = joinsLater ? groupLast : entry;
+      // An entry joins a later one's group only once a later entry has set it.
+      groupLast = joinsLater ? /** @type {import('./types.js').PriceMessageEntry} */ (groupLast) : entry;
       later = entry;
       if (!countsAt(groupLast, at)) {
         // Not in force at the moment — skip without blocking older
@@ -151,11 +155,11 @@ export class PriceMessageHistory {
         continue;
       }
       const { fields } = entry.message;
-      for (const name of Object.keys(fields)) {
+      for (const [name, value] of Object.entries(fields)) {
         // First encounter (newest-first) wins; don't overwrite with
         // an older value.
         if (!(name in result)) {
-          result[name] = fields[name];
+          result[/** @type {import('./types.js').PriceFieldName} */ (name)] = value;
         }
       }
     }
@@ -170,7 +174,7 @@ export class PriceMessageHistory {
    * Returned entries share references with internal state — callers
    * must not mutate them.
    *
-   * @returns {Iterable<{chainHeight: number, txIndex: number, blockTime: number, message: import('./PriceMessage.js').ParsedPriceMessage}>}
+   * @returns {Iterable<import('./types.js').PriceMessageEntry>}
    */
   entries() {
     return this.#entries[Symbol.iterator]();

@@ -23,45 +23,26 @@ import { Placement } from '@runonflux/flux-spec';
  * placement, and the resource and feature summaries the breakdowns are built
  * from — so a sealed update and a readable one are graded by the same rule,
  * on every node, without the contents.
- *
- * Return shape is a rich policy result; networkFreeUpdate
- * (networkAdjustments.js) reads it for the engine. Keeping the rich shape
- * here preserves the reason string even on rejection, which is useful for
- * user-facing error messages.
- *
- * @typedef {Object} FreeUpdateCheckResult
- * @property {boolean} free
- *   True if all conditions pass and the update qualifies as free.
- * @property {string} reason
- *   Human-readable explanation — always present. On success, a
- *   short "free update" tag; on failure, the first failing rule.
- * @property {boolean} [refused]
- *   Present (true) only when every spec rule passed and the rate limit
- *   alone rejected: the update is free-shaped but its allowance is spent,
- *   and the consumer must refuse it rather than price it.
- *
- * There is deliberately no adjusted-expiry field. A free update buys no time,
- * so it must not move the app's expiry — but shortening the ttl it carries
- * would rewrite content its owner signed. The caller keeps the app's existing
- * term start instead, leaving the signed spec untouched.
  */
+
+/** @typedef {import('./types.js').FreeUpdateCheckResult} FreeUpdateCheckResult */
 
 /**
  * Check whether a v9 spec update qualifies as free.
  *
  * @param {Object} opts
- * @param {Object} opts.oldSpec - currently registered v9 spec, CONSTRUCTED — a
+ * @param {import('./types.js').PriceableSpec} opts.oldSpec - currently registered v9 spec, CONSTRUCTED — a
  *   FluxAppSpecV9, or an OpenedSpec delegating to one. Not a
  *   serialized document: rule 3 compares Placement objects, and a serialized
  *   spec has no `placement` at all (it is a defaulted field that materialises
  *   only on the instance).
- * @param {Object} opts.newSpec - proposed v9 spec, same shape as oldSpec
+ * @param {import('./types.js').PriceableSpec} opts.newSpec - proposed v9 spec, same shape as oldSpec
  * @param {Map<string, number>} opts.oldMetered - every quantity the pricer
  *   meters for the prior spec (meteredQuantities of its price breakdown).
  *   Supplied by the caller so the encryption flag is honoured — the rule never
  *   re-derives it from the spec.
  * @param {Map<string, number>} opts.newMetered - the same for the proposed spec.
- * @param {Array<{timestamp: number, type: string}>} opts.recentEvents
+ * @param {import('./types.js').AppEvent[]} opts.recentEvents
  *   The app's events confirmed before the update being checked. The rate
  *   limit counts the update events among them (`fluxappupdate` or
  *   `zelappupdate`); registration events do not consume the allowance.
@@ -183,6 +164,10 @@ export function checkFreeUpdate({ oldSpec, newSpec, oldMetered, newMetered, rece
  *   - Max 5 updates in the last 24 hours
  *   - Max 8 updates in the last 48 hours
  *   - Max 10 updates in the last 120 hours (5 days)
+ *
+ * @param {import('./types.js').AppEvent[]} recentEvents
+ * @param {number} asOf - milliseconds
+ * @returns {{ok: true} | {ok: false, reason: string}}
  */
 function checkRateLimit(recentEvents, asOf) {
   // Only what the chain had accepted by the confirming block counts. An event

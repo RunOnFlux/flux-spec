@@ -1,5 +1,8 @@
 import { ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '@runonflux/flux-spec';
 
+/** @typedef {import('./types.js').FeatureRegistryEntry} FeatureRegistryEntry */
+/** @typedef {import('../pricing/types.js').PricingInputs} PricingInputs */
+
 /**
  * The feature registry — one immutable entry per v9 feature, and the single
  * definition the rest of the package derives from.
@@ -36,24 +39,25 @@ import { ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '@runonfl
  *                    RegisteredSpec.requiresArcane().
  */
 
-/** Units accessor for a flat (present-or-not) feature: 1 when the flag is set. */
+/**
+ * Units accessor for a flat (present-or-not) feature: 1 when the flag is set.
+ * @param {keyof PricingInputs} field
+ * @returns {(inputs: PricingInputs) => number}
+ */
 const flagUnits = (field) => (inputs) => (inputs[field] === true ? 1 : 0);
 
-/** Units accessor for a per-unit feature: the count, clamped to a non-negative integer-ish. */
+/**
+ * Units accessor for a per-unit feature: the count, clamped to a non-negative integer-ish.
+ * @param {keyof PricingInputs} field
+ * @returns {(inputs: PricingInputs) => number}
+ */
 const countUnits = (field) => (inputs) => {
   const n = inputs[field];
   if (typeof n !== 'number' || n < 0) return 0;
   return n;
 };
 
-/**
- * @type {ReadonlyArray<Readonly<{
- *   key: string, group: string, feeKind: 'flat'|'perUnit',
- *   units: (inputs: object) => number, feeTag: number, feeTagName: string,
- *   featureBit: number|null, parent?: string, requiresAny?: string[],
- *   forcesEncryption?: true, requiresArcane?: true,
- * }>>}
- */
+/** @type {ReadonlyArray<Readonly<FeatureRegistryEntry>>} */
 export const FEATURE_REGISTRY = Object.freeze([
   { key: 'httpLb', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasHttpLb'), feeTag: 128, feeTagName: 'httpLbFee', featureBit: 8 },
   { key: 'tcpLb', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasTcpLb'), feeTag: 129, feeTagName: 'tcpLbFee', featureBit: 9 },
@@ -84,25 +88,38 @@ export const FEATURE_REGISTRY = Object.freeze([
  * key -> grant-bitmap position, for the gated features only (featureBit != null).
  * Sorted by bit so the projection reads in ascending bit order.
  */
+/** @returns {Readonly<Record<string, number>>} */
 export function buildFeatureBitMap() {
+  // featureBit is non-null on every entry past the filter.
   const gated = FEATURE_REGISTRY.filter((e) => e.featureBit != null)
-    .sort((a, b) => a.featureBit - b.featureBit);
-  return Object.freeze(Object.fromEntries(gated.map((e) => [e.key, e.featureBit])));
+    .sort((a, b) => /** @type {number} */ (a.featureBit) - /** @type {number} */ (b.featureBit));
+  return Object.freeze(Object.fromEntries(gated.map((e) => [e.key, /** @type {number} */ (e.featureBit)])));
 }
 
-/** child key -> strict parent key. */
+/**
+ * child key -> strict parent key.
+ * @returns {Readonly<Record<string, string>>}
+ */
 export function buildFeatureParentMap() {
   const withParent = FEATURE_REGISTRY.filter((e) => e.parent != null);
-  return Object.freeze(Object.fromEntries(withParent.map((e) => [e.key, e.parent])));
+  return Object.freeze(Object.fromEntries(withParent.map((e) => [e.key, /** @type {string} */ (e.parent)])));
 }
 
-/** multi-mode key -> host keys (at least one must be granted). */
+/**
+ * multi-mode key -> host keys (at least one must be granted).
+ * @returns {Readonly<Record<string, readonly string[]>>}
+ */
 export function buildFeatureRequiresAnyMap() {
   const multi = FEATURE_REGISTRY.filter((e) => Array.isArray(e.requiresAny));
-  return Object.freeze(Object.fromEntries(multi.map((e) => [e.key, Object.freeze([...e.requiresAny])])));
+  return Object.freeze(Object.fromEntries(multi.map((e) => [
+    e.key, Object.freeze([.../** @type {readonly string[]} */ (e.requiresAny)]),
+  ])));
 }
 
-/** keys of the always-on core — ungated features (featureBit == null). */
+/**
+ * keys of the always-on core — ungated features (featureBit == null).
+ * @returns {readonly string[]}
+ */
 export function buildUngatedFeatures() {
   return Object.freeze(FEATURE_REGISTRY.filter((e) => e.featureBit == null).map((e) => e.key));
 }
@@ -110,19 +127,25 @@ export function buildUngatedFeatures() {
 /**
  * wire tag name -> tag number, for every feature fee. Merged with the commodity
  * tags inside PriceMessage to form the full TAG_BY_NAME.
+ *
+ * @returns {Readonly<Record<import('./types.js').FeatureFeeTagName, number>>}
  */
 export function buildFeatureFeeTagMap() {
   const priced = FEATURE_REGISTRY.filter((e) => e.feeTag != null);
-  return Object.freeze(Object.fromEntries(priced.map((e) => [e.feeTagName, e.feeTag])));
+  return Object.freeze(/** @type {Record<import('./types.js').FeatureFeeTagName, number>} */ (
+    Object.fromEntries(priced.map((e) => [e.feeTagName, e.feeTag]))
+  ));
 }
 
 /**
  * key -> usage detector (inputs => bool). Universally units(inputs) > 0, so the
  * detector can never disagree with the pricing quantity.
+ *
+ * @returns {Readonly<Record<import('./types.js').FeatureKey, (inputs: PricingInputs) => boolean>>}
  */
 export function buildFeatureDetectorMap() {
-  return Object.freeze(Object.fromEntries(
-    FEATURE_REGISTRY.map((e) => [e.key, (inputs) => e.units(inputs) > 0]),
+  return Object.freeze(/** @type {Record<import('./types.js').FeatureKey, (inputs: PricingInputs) => boolean>} */ (
+    Object.fromEntries(FEATURE_REGISTRY.map((e) => [e.key, (/** @type {PricingInputs} */ inputs) => e.units(inputs) > 0]))
   ));
 }
 
