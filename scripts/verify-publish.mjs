@@ -328,6 +328,14 @@ const phaseConsumer = () => {
     }, null, 2)}\n`);
     execFileSync(join(ROOT, 'node_modules', '.bin', 'tsc'), ['-p', 'tsconfig.json'], { cwd: consumer, encoding: 'utf8' });
     ok('a strict TypeScript consumer compiles against every entry point\'s declarations');
+
+    // A consumer that emits declarations writes out the types it inferred from these
+    // packages; each has to be nameable through an entry.
+    const named = execFileSync(process.execPath, [join(ROOT, 'scripts', 'check-public-types.mjs'), consumer], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    ok(named.trim());
   } catch (err) {
     // Node prints the offending source line and a stack before the message, so the
     // thrown message leads; the rest is kept for a failure that is not an Error.

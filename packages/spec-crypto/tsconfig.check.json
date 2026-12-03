@@ -3,6 +3,7 @@
   "compilerOptions": {
     "checkJs": true,
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "emitDeclarationOnly": false,
     "declaration": false
