@@ -1,30 +1,59 @@
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { queryMatches, valueAt } from '../provider/query.js';
 
-// The object a dotted path's last key lives in, created along the way.
-function parentOf(record, path) {
+/** @typedef {import('../provider/types.js').StorageRecord} StorageRecord */
+/** @typedef {import('../provider/types.js').StorageQuery} StorageQuery */
+/** @typedef {import('../provider/types.js').StorageChange} StorageChange */
+/** @typedef {import('../provider/types.js').StorageUpdate} StorageUpdate */
+/** @typedef {import('../provider/types.js').FindOptions} FindOptions */
+/** @typedef {import('../provider/types.js').ReplaceOptions} ReplaceOptions */
+/** @typedef {import('../provider/types.js').StorageIndex} StorageIndex */
+
+// A dotted path's keys: the objects it walks through, and the last key, which
+// `split` always answers.
+/** @param {string} path */
+function keysOf(path) {
   const keys = path.split('.');
-  let node = record;
-  for (const key of keys.slice(0, -1)) {
-    if (node[key] === null || typeof node[key] !== 'object') node[key] = {};
-    node = node[key];
-  }
-  return { node, key: keys[keys.length - 1] };
+  return { through: keys.slice(0, -1), last: /** @type {string} */ (keys[keys.length - 1]) };
 }
 
+// The object a dotted path's last key lives in, created along the way.
+/**
+ * @param {StorageRecord} record
+ * @param {string} path
+ */
+function parentOf(record, path) {
+  const { through, last } = keysOf(path);
+  let node = record;
+  for (const key of through) {
+    if (node[key] === null || typeof node[key] !== 'object') node[key] = {};
+    node = /** @type {StorageRecord} */ (node[key]);
+  }
+  return { node, key: last };
+}
+
+/**
+ * @param {StorageRecord} record
+ * @param {string} path
+ * @param {unknown} value
+ */
 function setAt(record, path, value) {
   const { node, key } = parentOf(record, path);
   node[key] = value;
 }
 
+/**
+ * @param {StorageRecord} record
+ * @param {string} path
+ */
 function unsetAt(record, path) {
-  const keys = path.split('.');
+  const { through, last } = keysOf(path);
   let node = record;
-  for (const key of keys.slice(0, -1)) {
+  for (const key of through) {
     if (node[key] === null || typeof node[key] !== 'object') return;
-    node = node[key];
+    node = /** @type {StorageRecord} */ (node[key]);
   }
-  delete node[keys[keys.length - 1]];
+  delete node[last];
 }
 
 /**
@@ -32,20 +61,31 @@ function unsetAt(record, path) {
  * queryMatches, and records the indexes collections declare.
  */
 export class InMemoryStorageProvider extends StorageProvider {
+  /** @type {Map<string, StorageRecord[]>} */
   #stores = new Map();
 
-  /** @type {Map<string, Array<{ fields: string[] }>>} the indexes each store was asked for */
+  /** @type {Map<string, readonly StorageIndex[]>} the indexes each store was asked for */
   indexes = new Map();
-
-  #records(store) {
-    if (!this.#stores.has(store)) this.#stores.set(store, []);
-    return this.#stores.get(store);
-  }
 
   /**
    * @param {string} store
-   * @param {Object} [query]
-   * @param {{fields?: string[], sort?: Object, limit?: number}} [options]
+   * @returns {StorageRecord[]}
+   */
+  #records(store) {
+    const held = this.#stores.get(store);
+    if (held) return held;
+    /** @type {StorageRecord[]} */
+    const records = [];
+    this.#stores.set(store, records);
+    return records;
+  }
+
+  /**
+   * Sorted as JavaScript's relational operators order the fields' values.
+   * @param {string} store
+   * @param {StorageQuery} [query]
+   * @param {FindOptions} [options]
+   * @returns {Promise<StorageRecord[]>}
    */
   async find(store, query = {}, { fields, sort, limit } = {}) {
     let found = this.#records(store).filter((r) => queryMatches(r, query));
@@ -53,7 +93,7 @@ export class InMemoryStorageProvider extends StorageProvider {
       const keys = Object.entries(sort);
       found = [...found].sort((a, b) => {
         for (const [key, dir] of keys) {
-          const x = valueAt(a, key); const y = valueAt(b, key);
+          const x = /** @type {string|number} */ (valueAt(a, key)); const y = /** @type {string|number} */ (valueAt(b, key));
           if (x < y) return -dir;
           if (x > y) return dir;
         }
@@ -70,22 +110,40 @@ export class InMemoryStorageProvider extends StorageProvider {
 
   /**
    * @param {string} store
-   * @param {Object} query
-   * @param {{fields?: string[], sort?: Object, limit?: number}} [options]
+   * @param {StorageQuery} query
+   * @param {FindOptions} [options]
+   * @returns {Promise<StorageRecord|null>}
    */
   async findOne(store, query, options = {}) {
     const [first] = await this.find(store, query, { ...options, limit: 1 });
     return first ?? null;
   }
 
+  /**
+   * @param {string} store
+   * @param {StorageQuery} [query]
+   * @returns {Promise<number>}
+   */
   async count(store, query = {}) {
     return this.#records(store).filter((r) => queryMatches(r, query)).length;
   }
 
+  /**
+   * @param {string} store
+   * @param {readonly StorageRecord[]} records
+   * @returns {Promise<void>}
+   */
   async insert(store, records) {
     this.#records(store).push(...records.map((r) => structuredClone(r)));
   }
 
+  /**
+   * @param {string} store
+   * @param {StorageQuery} query
+   * @param {StorageRecord} record
+   * @param {ReplaceOptions} [options]
+   * @returns {Promise<void>}
+   */
   async replace(store, query, record, { upsert = false } = {}) {
     const records = this.#records(store);
     const i = records.findIndex((r) => queryMatches(r, query));
@@ -93,6 +151,12 @@ export class InMemoryStorageProvider extends StorageProvider {
     else if (upsert) records.push(structuredClone(record));
   }
 
+  /**
+   * @param {string} store
+   * @param {StorageQuery} query
+   * @param {StorageChange} change
+   * @returns {Promise<number>}
+   */
   async update(store, query, { set = {}, unset = [] }) {
     let matched = 0;
     for (const r of this.#records(store)) {
@@ -104,6 +168,11 @@ export class InMemoryStorageProvider extends StorageProvider {
     return matched;
   }
 
+  /**
+   * @param {string} store
+   * @param {readonly StorageUpdate[]} changes
+   * @returns {Promise<number>}
+   */
   async updateEach(store, changes) {
     let matched = 0;
     for (const { query, change } of changes) {
@@ -113,6 +182,11 @@ export class InMemoryStorageProvider extends StorageProvider {
     return matched;
   }
 
+  /**
+   * @param {string} store
+   * @param {StorageQuery} query
+   * @returns {Promise<number>}
+   */
   async remove(store, query) {
     const records = this.#records(store);
     const kept = records.filter((r) => !queryMatches(r, query));
@@ -120,6 +194,11 @@ export class InMemoryStorageProvider extends StorageProvider {
     return records.length - kept.length;
   }
 
+  /**
+   * @param {string} store
+   * @param {readonly StorageIndex[]} indexes
+   * @returns {Promise<void>}
+   */
   async ensureIndexes(store, indexes) {
     this.indexes.set(store, indexes);
   }

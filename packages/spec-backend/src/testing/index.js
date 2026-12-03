@@ -23,3 +23,4 @@ export { specTransitions } from './specTransitions.js';
 export { TestNodeKey } from './TestNodeKey.js';
 export { InMemoryStorageProvider } from './InMemoryStorageProvider.js';
 export { LEGACY_RULE_ROWS, LEGACY_RULE_DIVERGENCES } from './legacyRules.js';
+export * from './types.js';

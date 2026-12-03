@@ -1,5 +1,13 @@
 import { brandClass } from '@runonflux/flux-spec';
 
+/** @typedef {import('./types.js').StorageRecord} StorageRecord */
+/** @typedef {import('./types.js').StorageQuery} StorageQuery */
+/** @typedef {import('./types.js').StorageChange} StorageChange */
+/** @typedef {import('./types.js').StorageUpdate} StorageUpdate */
+/** @typedef {import('./types.js').FindOptions} FindOptions */
+/** @typedef {import('./types.js').ReplaceOptions} ReplaceOptions */
+/** @typedef {import('./types.js').StorageIndex} StorageIndex */
+
 /**
  * StorageProvider — the port through which flux-spec's record collections store
  * and find records. A host implements it over its storage engine; a collection
@@ -42,11 +50,9 @@ export class StorageProvider {
    * Records matching a query.
    *
    * @param {string} store
-   * @param {Object} [query]
-   * @param {{ fields?: string[], sort?: Object<string, 1|-1>, limit?: number }} [options]
-   *   fields: only these top-level fields are returned; sort: by field, 1 ascending,
-   *   -1 descending, in key order; limit: at most this many
-   * @returns {Promise<Object[]>}
+   * @param {StorageQuery} [query]
+   * @param {FindOptions} [options]
+   * @returns {Promise<StorageRecord[]>}
    */
   async find(store, query, options) {
     throw new Error('Not implemented: find');
@@ -56,9 +62,9 @@ export class StorageProvider {
    * The first record matching a query, or null.
    *
    * @param {string} store
-   * @param {Object} query
-   * @param {{ fields?: string[], sort?: Object<string, 1|-1> }} [options]
-   * @returns {Promise<Object|null>}
+   * @param {StorageQuery} query
+   * @param {Omit<FindOptions, 'limit'>} [options]
+   * @returns {Promise<StorageRecord|null>}
    */
   async findOne(store, query, options) {
     throw new Error('Not implemented: findOne');
@@ -68,7 +74,7 @@ export class StorageProvider {
    * How many records match a query.
    *
    * @param {string} store
-   * @param {Object} [query]
+   * @param {StorageQuery} [query]
    * @returns {Promise<number>}
    */
   async count(store, query) {
@@ -79,7 +85,7 @@ export class StorageProvider {
    * Adds records.
    *
    * @param {string} store
-   * @param {Object[]} records
+   * @param {readonly StorageRecord[]} records
    * @returns {Promise<void>}
    */
   async insert(store, records) {
@@ -91,9 +97,9 @@ export class StorageProvider {
    * when none matches.
    *
    * @param {string} store
-   * @param {Object} query
-   * @param {Object} record
-   * @param {{ upsert?: boolean }} [options]
+   * @param {StorageQuery} query
+   * @param {StorageRecord} record
+   * @param {ReplaceOptions} [options]
    * @returns {Promise<void>}
    */
   async replace(store, query, record, options) {
@@ -104,8 +110,8 @@ export class StorageProvider {
    * Sets and unsets fields, by dotted path, on every record matching a query.
    *
    * @param {string} store
-   * @param {Object} query
-   * @param {{ set?: Object<string, *>, unset?: string[] }} change
+   * @param {StorageQuery} query
+   * @param {StorageChange} change
    * @returns {Promise<number>} how many records matched the query
    */
   async update(store, query, change) {
@@ -117,7 +123,7 @@ export class StorageProvider {
    * engine.
    *
    * @param {string} store
-   * @param {Array<{ query: Object, change: { set?: Object<string, *>, unset?: string[] } }>} changes
+   * @param {readonly StorageUpdate[]} changes
    * @returns {Promise<number>} how many records the queries matched, summed
    */
   async updateEach(store, changes) {
@@ -128,7 +134,7 @@ export class StorageProvider {
    * Removes every record matching a query.
    *
    * @param {string} store
-   * @param {Object} query
+   * @param {StorageQuery} query
    * @returns {Promise<number>} how many records were removed
    */
   async remove(store, query) {
@@ -140,7 +146,7 @@ export class StorageProvider {
    * refuse a second record with the same values where the set is unique.
    *
    * @param {string} store
-   * @param {Array<{ fields: string[], unique?: boolean }>} indexes
+   * @param {readonly StorageIndex[]} indexes
    * @returns {Promise<void>}
    */
   async ensureIndexes(store, indexes) {
