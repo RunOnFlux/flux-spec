@@ -43,8 +43,10 @@ export function networkSurcharges(spec, modifiers) {
 }
 
 // consensus: network-duration-bucket-longest
-/** The duration buckets, longest first, by the term length each names. */
-/** @type {Array<[number, string]>} */
+/**
+ * The duration buckets, longest first, by the term length each names.
+ * @type {Array<[number, string]>}
+ */
 const DURATION_BUCKETS = [[3, 'duration-365d'], [2, 'duration-180d'], [1, 'duration-90d']];
 
 /**

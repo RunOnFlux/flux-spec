@@ -8,3 +8,8 @@ export {};
 export * from './component/types.js';
 export * from './conversion/types.js';
 export * from './signature/types.js';
+export * from './spec/types.js';
+export * from './event/types.js';
+export * from './decision/types.js';
+export * from './provider/types.js';
+export * from './domain/types.js';

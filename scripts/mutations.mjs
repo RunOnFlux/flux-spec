@@ -221,7 +221,7 @@ export const MUTATIONS = [
     why: 'a zero or out-of-order threshold publishes a tier or bucket that never applies, or always does',
     package: 'spec-policy',
     file: 'packages/spec-policy/src/chain/PriceModifierMessage.js',
-    from: '      if (fields[threshold] < minimum) {',
+    from: '      if (thresholdValue < minimum) {',
     to: '      if (false) {',
   },
   {
@@ -230,7 +230,7 @@ export const MUTATIONS = [
     why: 'out of order, a lower tier or bucket is shadowed by a higher one and never applies',
     package: 'spec-policy',
     file: 'packages/spec-policy/src/chain/PriceModifierMessage.js',
-    from: '      minimum = fields[threshold] + 1;',
+    from: '      minimum = thresholdValue + 1;',
     to: '      minimum = 1;',
   },
   {

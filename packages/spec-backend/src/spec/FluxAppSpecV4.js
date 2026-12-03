@@ -73,7 +73,7 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & typeof FluxAppSpecV4}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -82,12 +82,12 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV4.fromSubmission');
     assertLegacyWireBounds(blob);
-    rejectUnknownKeys(blob, this.knownKeys);
+    rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV4} */ (/** @type {unknown} */ (this)).knownKeys);
     validateCommonFields(blob, 4);
     validateOwnerIdentity(blob.owner);
     validateCompose(blob.compose);
-    rejectUnknownComponentKeys(blob.compose, this.knownComponentKeys);
-    rejectDeprecatedComponentKeys(blob.compose, this.deprecatedComponentKeys, TIERED_STILL_SIGNED);
+    rejectUnknownComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV4} */ (/** @type {unknown} */ (this)).knownComponentKeys);
+    rejectDeprecatedComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV4} */ (/** @type {unknown} */ (this)).deprecatedComponentKeys, TIERED_STILL_SIGNED);
     validateInstances(blob.instances);
     const instance = new FluxAppSpecV4({
       version: blob.version,
@@ -113,7 +113,7 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
     assertLegacyWireBounds(doc);
     validateCommonFields(doc, 4);
     validateCompose(doc.compose);
-    rejectUnknownComponentKeys(doc.compose, this.knownComponentKeys);
+    rejectUnknownComponentKeys(doc.compose, /** @type {typeof FluxAppSpecV4} */ (/** @type {unknown} */ (this)).knownComponentKeys);
     validateInstances(doc.instances);
     const compose = /** @type {SpecBlob[]} */ (doc.compose);
     const instance = new FluxAppSpecV4({

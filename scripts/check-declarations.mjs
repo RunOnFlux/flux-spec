@@ -46,6 +46,10 @@ const ALLOWED = new Map([
   ['spec/types/src/types.d.ts#ErrorEntryInput.value', 'the value a thrower names, normalised before it reaches a caller'],
   ['spec/types/src/inputGuards.d.ts#DocumentNode.value', 'holds a value of any shape by nature'],
   ['spec/types/src/errorPath.d.ts#resolvePointer.value', 'holds a value of any shape by nature'],
+  ['spec-backend/types/src/provider/query.d.ts#valueAt',
+    "reads a record's field by path; the field holds whatever the record's writer stored there"],
+  ['spec-backend/types/src/decision/types.d.ts#DecideNameResult.blocked.error',
+    'whatever a rule or chain callback threw: a thrown value of any shape'],
 ]);
 
 /** @param {string} dir */

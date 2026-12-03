@@ -82,7 +82,7 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & typeof FluxAppSpecV2}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -91,8 +91,8 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV2.fromSubmission');
     assertLegacyWireBounds(blob);
-    rejectUnknownKeys(blob, this.knownKeys);
-    rejectDeprecatedKeys(blob, this.deprecatedKeys, TIERED_STILL_SIGNED);
+    rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV2} */ (/** @type {unknown} */ (this)).knownKeys);
+    rejectDeprecatedKeys(blob, /** @type {typeof FluxAppSpecV2} */ (/** @type {unknown} */ (this)).deprecatedKeys, TIERED_STILL_SIGNED);
     validateCommonFields(blob, 2);
     validateOwnerIdentity(blob.owner);
     validateFlatFields(blob);

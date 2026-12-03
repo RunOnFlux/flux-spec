@@ -307,7 +307,7 @@ export function patternEntry(path, value, pattern, allowed) {
  * or is a reserved name (case-insensitive).
  * @param {PathSegment[]} path
  * @param {unknown} value
- * @param {{prefixes?: string[], names?: string[]}} [reserved]
+ * @param {{prefixes?: readonly string[], names?: readonly string[]}} [reserved]
  * @returns {?ErrorEntryInput}
  */
 export function reservedNameEntry(path, value, { prefixes = [], names = [] } = {}) {

@@ -393,7 +393,7 @@ export class FluxAppSpecBase extends DomainObject {
    * instance or throws.
    *
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob): T} & typeof FluxAppSpecBase}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - Raw user input.
    * @param {ValidationContext} [context] - Validation context, forwarded to
    *   `validateSemantics`. `context.purpose` names WHICH question is being
@@ -474,7 +474,7 @@ export class FluxAppSpecBase extends DomainObject {
    * use `fromSubmission` instead.
    *
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob): T} & typeof FluxAppSpecBase}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - Canonical blob.
    * @param {ValidationContext} [context] - forwarded to `validateSemantics`;
    *   `purpose` defaults to INSPECTION
@@ -808,8 +808,10 @@ export class FluxAppSpecBase extends DomainObject {
 
   // v7 components carry PGP-encrypted secrets and repository credentials that
   // require cross-app conflict checking.
+  /** @returns {import('./types.js').ComponentSecrets[]} none: only a v7 spec carries them */
   getComponentSecrets() { return []; }
 
+  /** @returns {import('./types.js').ComponentRepoauth[]} none: only a v7 spec carries them */
   getComponentRepoauth() { return []; }
 
   /**

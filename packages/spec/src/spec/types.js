@@ -147,4 +147,14 @@
  * @typedef {{matches: boolean, mismatches: string[], unresolved: string[]}} TemplateVerdict
  */
 
+/**
+ * A v7 component's PGP-encrypted secrets, by the component that carries them.
+ * @typedef {{componentName: string, secrets: string}} ComponentSecrets
+ */
+
+/**
+ * A v7 component's encrypted registry credential, by the component that carries it.
+ * @typedef {{componentName: string, repoauth: string}} ComponentRepoauth
+ */
+
 export {};

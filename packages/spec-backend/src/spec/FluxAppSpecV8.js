@@ -124,7 +124,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & typeof FluxAppSpecV8}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -134,7 +134,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     const chain = requireChain(context.chain, 'FluxAppSpecV8.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectEncryptedBlob(blob);
-    rejectUnknownKeys(blob, this.knownKeys);
+    rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownKeys);
     validateCommonFields(blob, 8);
     validateOwnerIdentity(blob.owner);
     validateInstances(blob.instances);
@@ -142,8 +142,8 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     validateExpire(blob.expire);
     validateNodesStaticip(blob);
     validateCompose(blob.compose);
-    rejectUnknownComponentKeys(blob.compose, this.knownComponentKeys);
-    rejectDeprecatedComponentKeys(blob.compose, this.deprecatedComponentKeys);
+    rejectUnknownComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownComponentKeys);
+    rejectDeprecatedComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).deprecatedComponentKeys);
     /** @type {SpecBlob} */
     const fields = {
       version: blob.version,
@@ -186,7 +186,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     validateExpire(doc.expire);
     validateNodesStaticip(doc);
     validateCompose(doc.compose);
-    rejectUnknownComponentKeys(doc.compose, this.knownComponentKeys);
+    rejectUnknownComponentKeys(doc.compose, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownComponentKeys);
     const compose = /** @type {SpecBlob[]} */ (doc.compose || []);
     /** @type {SpecBlob} */
     const fields = {

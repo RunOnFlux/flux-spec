@@ -17,8 +17,8 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @typedef {import('@runonflux/flux-spec').Chain} Chain */
 /** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
 /** @typedef {import('./types.js').SpecDocumentV7} SpecDocumentV7 */
-/** @typedef {import('./types.js').ComponentSecrets} ComponentSecrets */
-/** @typedef {import('./types.js').ComponentRepoauth} ComponentRepoauth */
+/** @typedef {import('@runonflux/flux-spec').ComponentSecrets} ComponentSecrets */
+/** @typedef {import('@runonflux/flux-spec').ComponentRepoauth} ComponentRepoauth */
 
 /**
  * v7 app spec. Compose-based.
@@ -89,7 +89,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & typeof FluxAppSpecV7}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -98,12 +98,12 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV7.fromSubmission');
     assertLegacyWireBounds(blob);
-    rejectUnknownKeys(blob, this.knownKeys);
+    rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV7} */ (/** @type {unknown} */ (this)).knownKeys);
     validateCommonFields(blob, 7);
     validateOwnerIdentity(blob.owner);
     validateCompose(blob.compose);
-    rejectUnknownComponentKeys(blob.compose, this.knownComponentKeys);
-    rejectDeprecatedComponentKeys(blob.compose, this.deprecatedComponentKeys, TIERED_STILL_SIGNED);
+    rejectUnknownComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV7} */ (/** @type {unknown} */ (this)).knownComponentKeys);
+    rejectDeprecatedComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV7} */ (/** @type {unknown} */ (this)).deprecatedComponentKeys, TIERED_STILL_SIGNED);
     validateInstances(blob.instances);
     validateContactsGeo(blob);
     validateExpire(blob.expire);
@@ -137,7 +137,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     assertLegacyWireBounds(doc);
     validateCommonFields(doc, 7);
     validateCompose(doc.compose);
-    rejectUnknownComponentKeys(doc.compose, this.knownComponentKeys);
+    rejectUnknownComponentKeys(doc.compose, /** @type {typeof FluxAppSpecV7} */ (/** @type {unknown} */ (this)).knownComponentKeys);
     validateInstances(doc.instances);
     validateContactsGeo(doc);
     validateExpire(doc.expire);

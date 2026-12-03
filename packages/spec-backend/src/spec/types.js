@@ -24,7 +24,7 @@
 
 /**
  * The container fields a flat (v1-v3) document states at its root.
- * @typedef {Object} FlatContainerFields
+ * @typedef {Object} FlatContainerDocumentFields
  * @property {string} repotag
  * @property {string[]} enviromentParameters - environment entries, `NAME=value`
  * @property {string[]} commands
@@ -38,7 +38,7 @@
 /**
  * A v1 document: one container and one port.
  * @typedef {{version: 1, name: string, description: string, owner: string,
- *   port: number, containerPort: number} & FlatContainerFields & TierResources} SpecDocumentV1
+ *   port: number, containerPort: number} & FlatContainerDocumentFields & TierResources} SpecDocumentV1
  */
 
 /**
@@ -46,7 +46,7 @@
  * written as a numeric string, as v2 and v3 wrote them.
  * @typedef {{version: 2, name: string, description: string, owner: string,
  *   ports: Array<number|string>, domains: string[], containerPorts: Array<number|string>}
- *   & FlatContainerFields & TierResources} SpecDocumentV2
+ *   & FlatContainerDocumentFields & TierResources} SpecDocumentV2
  */
 
 /**
@@ -126,16 +126,6 @@
  * @property {boolean} staticip
  * @property {boolean} [datacenter]
  * @property {string|false} [enterprise]
- */
-
-/**
- * A v7 component's PGP-encrypted secrets, by the component that carries them.
- * @typedef {{componentName: string, secrets: string}} ComponentSecrets
- */
-
-/**
- * A v7 component's encrypted registry credential, by the component that carries it.
- * @typedef {{componentName: string, repoauth: string}} ComponentRepoauth
  */
 
 export {};
