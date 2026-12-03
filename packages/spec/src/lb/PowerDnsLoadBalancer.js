@@ -3,6 +3,24 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
 /**
+ * A powerdns entry's canonical form.
+ * @typedef {Object} PowerDnsEntry
+ * @property {'powerdns'} provider
+ * @property {'dns'} mode
+ * @property {'failover'|'roundRobin'} strategy
+ * @property {number} ttl - seconds
+ */
+
+/**
+ * A powerdns entry's sparse form: an absent field takes its default.
+ * @typedef {Object} PowerDnsWire
+ * @property {'powerdns'} provider
+ * @property {'dns'} [mode]
+ * @property {'failover'|'roundRobin'} [strategy]
+ * @property {number} [ttl] - seconds
+ */
+
+/**
  * PowerDNS DNS-based load balancer.
  *
  * Implements the (powerdns, dns) variant: no HAProxy in the traffic
@@ -91,6 +109,8 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
    * instance of an app whose premise is a single writer on a shared
    * volume is the one genuinely damaging outcome available here, so it
    * must not be what an owner gets by saying nothing.
+   *
+   * @type {Readonly<Pick<PowerDnsEntry, 'strategy'|'ttl'>>}
    */
   static DEFAULTS = deepFreeze({
     strategy: 'failover',
@@ -99,7 +119,7 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
 
   // ── PowerDNS-specific field getters ──────────────────────────────────
 
-  /** @returns {string} "failover" | "roundRobin" */
+  /** @returns {'failover'|'roundRobin'} */
   get strategy() { return this._field('strategy'); }
 
   /** @returns {number} DNS TTL in seconds */
@@ -130,8 +150,8 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
   /**
    * Fill defaults for a sparse powerdns-dns entry.
    *
-   * @param {Object} entry
-   * @returns {Object}
+   * @param {PowerDnsWire} entry
+   * @returns {PowerDnsEntry}
    */
   static fillDefaults(entry) {
     const d = PowerDnsLoadBalancer.DEFAULTS;
@@ -143,7 +163,7 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
     if (filled.strategy === undefined) filled.strategy = d.strategy;
     if (filled.ttl === undefined) filled.ttl = d.ttl;
 
-    return filled;
+    return /** @type {PowerDnsEntry} */ (filled);
   }
 
   // ── Sparse serialization ─────────────────────────────────────────────
@@ -152,14 +172,14 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
    * Returns the sparse plain object — fields equal to their default are
    * omitted. Discriminators (`provider`, `mode`) always emitted.
    *
-   * @returns {Object}
+   * @returns {PowerDnsWire}
    */
   serialize() {
     const d = PowerDnsLoadBalancer.DEFAULTS;
-    const out = {
+    const out = /** @type {PowerDnsWire} */ ({
       provider: this._field('provider'),
       mode: this._field('mode'),
-    };
+    });
     if (!deepEqual(this.strategy, d.strategy)) out.strategy = this.strategy;
     if (!deepEqual(this.ttl, d.ttl)) out.ttl = this.ttl;
     return out;

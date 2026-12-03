@@ -25,6 +25,13 @@
  * separately, and an entry that stops holding for one of them fails there.
  */
 
+/**
+ * A rule's code, or its code and the meta that separates it from another rule
+ * at the same location.
+ * @typedef {string | {code: string, meta?: Record<string, unknown>}} SchemaCodeEntry
+ */
+
+/** @type {Record<string, SchemaCodeEntry>} */
 const v9Codes = {
   // Identity the platform keeps for itself.
   "#/$defs/hostPort/not": "RESERVED_NAME",
@@ -49,7 +56,7 @@ const v9Codes = {
   "#/allOf/2/then/properties/placement/properties/targetOperators/maxItems": "UNSUPPORTED_COMBINATION",
 };
 
-/** @type {Record<string, Record<string,string>>} keyed by schema $id */
+/** @type {Record<string, Record<string, SchemaCodeEntry>>} keyed by schema $id */
 export const SCHEMA_CODES = {
   "https://runonflux.io/schemas/app-spec/v9/submission.schema.json": v9Codes,
   "https://runonflux.io/schemas/app-spec/v9/canonical.schema.json": v9Codes,

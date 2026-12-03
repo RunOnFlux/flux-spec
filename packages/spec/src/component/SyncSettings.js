@@ -12,6 +12,7 @@ import { DomainObject } from '../DomainObject.js';
 export class SyncSettings extends DomainObject {
   #mode;
 
+  /** @type {readonly string[]|undefined} */
   #exclude;
 
   /**
@@ -29,7 +30,7 @@ export class SyncSettings extends DomainObject {
 
   /**
    * @param {string} mode - a SyncMode value
-   * @param {string[]} [exclude] - the excluded sources; a subclass that derives
+   * @param {readonly string[]} [exclude] - the excluded sources; a subclass that derives
    *   them passes none and answers `exclude` itself
    */
   constructor(mode, exclude) {
@@ -41,14 +42,14 @@ export class SyncSettings extends DomainObject {
   /** @returns {string} a SyncMode value */
   get mode() { return this.#mode; }
 
-  /** @returns {string[]} the sources kept out of sync, in their declared order */
-  get exclude() { return this.#exclude; }
+  /** @returns {readonly string[]} the sources kept out of sync, in their declared order, frozen */
+  get exclude() { return /** @type {readonly string[]} */ (this.#exclude); }
 
   /**
    * The same mode and the same exclusions in the same order: the order is part
    * of the signed form.
    *
-   * @param {*} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {
@@ -70,7 +71,7 @@ export class SyncSettings extends DomainObject {
    * @returns {{mode: string, exclude?: string[]}}
    */
   serialize() {
-    const out = { mode: this.mode };
+    const out = /** @type {{mode: string, exclude?: string[]}} */ ({ mode: this.mode });
     if (this.exclude.length > 0) out.exclude = [...this.exclude];
     return out;
   }

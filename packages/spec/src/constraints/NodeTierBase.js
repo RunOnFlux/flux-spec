@@ -15,11 +15,17 @@
  *   - Runtime: available(tier) checks specific node capacity (called by
  *     the spawner, not by the spec class)
  */
+/**
+ * A quantity of each resource a node offers or reserves.
+ * @typedef {{cpu: number, memoryMb: number, diskGb: number}} NodeTierResources
+ */
+
 export class NodeTierBase {
   /**
    * Hardware tier definitions, keyed by tier name.
    * Each value is { cpu, memoryMb, diskGb }.
-   * @returns {Object<string, { cpu: number, memoryMb: number, diskGb: number }>}
+   * @returns {Record<string, NodeTierResources>}
+   * @throws {Error} on the base: each version defines its own
    */
   static get tiers() {
     throw new Error('Not implemented: tiers');
@@ -28,7 +34,8 @@ export class NodeTierBase {
   /**
    * System resources reserved on every node — subtracted from each tier
    * to compute the user-available portion.
-   * @returns {{ cpu: number, memoryMb: number, diskGb: number }}
+   * @returns {NodeTierResources}
+   * @throws {Error} on the base: each version defines its own
    */
   static get systemReserved() {
     throw new Error('Not implemented: systemReserved');
@@ -41,7 +48,8 @@ export class NodeTierBase {
    * tier minus what the OS reserves on every node. Specs that exceed this
    * can never be scheduled (no node has the capacity).
    *
-   * @returns {{ cpu: number, memoryMb: number, diskGb: number }}
+   * @returns {NodeTierResources}
+   * @throws {Error} when the version defines no tier
    */
   static maxAppResources() {
     const tiers = Object.values(this.tiers);
@@ -68,7 +76,8 @@ export class NodeTierBase {
    * Per-tier available resources after subtracting system reservations.
    *
    * @param {string} tierName
-   * @returns {{ cpu: number, memoryMb: number, diskGb: number }}
+   * @returns {NodeTierResources}
+   * @throws {Error} on a tier the version does not define
    */
   static available(tierName) {
     const tier = this.tiers[tierName];

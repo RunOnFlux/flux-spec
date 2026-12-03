@@ -5,6 +5,13 @@ import { nodeAddressesMatch } from '../nodeAddress.js';
 import { DomainObject } from '../DomainObject.js';
 
 /**
+ * The assignment's canonical form: node identity → the replica names it runs.
+ * @typedef {Object} AssignmentData
+ * @property {Record<string, string[]>} targetIps - ip (or ip:port) → [replicaNames]
+ * @property {Record<string, string[]>} targetOutpoints - txid:vout → [replicaNames]
+ */
+
+/**
  * Assignment — the name→node map for pinned (named-replica) placement.
  *
  * The single source of truth for which named replicas run on which node.
@@ -37,8 +44,8 @@ export class Assignment extends DomainObject {
    * place, returns it. If called with `undefined`/`null`, produces a fresh
    * mutable all-default object (an empty assignment).
    *
-   * @param {Object} [blob]
-   * @returns {Object}
+   * @param {Partial<AssignmentData>|null} [blob]
+   * @returns {AssignmentData} `blob`, filled, or a fresh object
    */
   static fillDefaults(blob) {
     const d = Assignment.DEFAULTS;
@@ -47,16 +54,14 @@ export class Assignment extends DomainObject {
     }
     if (blob.targetIps === undefined) blob.targetIps = { ...d.targetIps };
     if (blob.targetOutpoints === undefined) blob.targetOutpoints = { ...d.targetOutpoints };
-    return blob;
+    return /** @type {AssignmentData} */ (blob);
   }
 
   #targetIps;
   #targetOutpoints;
 
   /**
-   * @param {Object} opts
-   * @param {Object<string, string[]>} opts.targetIps - ip (or ip:port) → [replicaNames]
-   * @param {Object<string, string[]>} opts.targetOutpoints - txid:vout → [replicaNames]
+   * @param {AssignmentData} opts
    */
   constructor({ targetIps, targetOutpoints }) {
     super();
@@ -78,7 +83,7 @@ export class Assignment extends DomainObject {
 
   /**
    * Construct from a plain object. Missing maps fall back to DEFAULTS.
-   * @param {Object} blob - { targetIps, targetOutpoints }
+   * @param {Partial<AssignmentData>|null|undefined} blob
    * @returns {Assignment}
    */
   static from(blob) {
@@ -92,10 +97,10 @@ export class Assignment extends DomainObject {
 
   // ── Getters ────────────────────────────────────────────────────────────
 
-  /** @returns {Object<string, string[]>} */
+  /** @returns {Readonly<Record<string, readonly string[]>>} ip (or ip:port) → [replicaNames], frozen */
   get targetIps() { return this.#targetIps; }
 
-  /** @returns {Object<string, string[]>} */
+  /** @returns {Readonly<Record<string, readonly string[]>>} txid:vout → [replicaNames], frozen */
   get targetOutpoints() { return this.#targetOutpoints; }
 
   // ── Replica model ──────────────────────────────────────────────────────
@@ -114,13 +119,15 @@ export class Assignment extends DomainObject {
    * Every named entry across the assignment maps, with its target and node key —
    * the iteration surface for validation (name uniqueness, per-node port
    * checks) and the runtime.
-   * @returns {Array<{target: string, nodeKey: string, names: string[]}>}
+   * @returns {Array<{target: 'targetIps'|'targetOutpoints', nodeKey: string, names: readonly string[]}>}
    *   `target` is one path SEGMENT ('targetIps' | 'targetOutpoints'). It is not
    *   called `field` because that name is reserved on a validation entry for
    *   the rendered path, which callers must never supply.
    */
   namedEntries() {
+    /** @type {Array<{target: 'targetIps'|'targetOutpoints', nodeKey: string, names: readonly string[]}>} */
     const out = [];
+    /** @type {Array<['targetIps'|'targetOutpoints', Readonly<Record<string, readonly string[]>>]>} */
     const fields = [
       ['targetIps', this.#targetIps],
       ['targetOutpoints', this.#targetOutpoints],
@@ -163,6 +170,7 @@ export class Assignment extends DomainObject {
    * @returns {string[]}
    */
   replicasFor(nodeInfo) {
+    /** @type {string[]} */
     const names = [];
     for (const { target, nodeKey, names: entryNames } of this.namedEntries()) {
       if (target === 'targetIps' && nodeAddressesMatch(nodeKey, nodeInfo.ip)) {
@@ -208,7 +216,8 @@ export class Assignment extends DomainObject {
   /**
    * Returns the canonical plain object — every field present.
    * Used for signing and contentHash computation.
-   * @returns {Object}
+   * @returns {Readonly<{targetIps: Readonly<Record<string, readonly string[]>>,
+   *   targetOutpoints: Readonly<Record<string, readonly string[]>>}>} its maps frozen
    */
   toCanonical() {
     return {
@@ -221,11 +230,13 @@ export class Assignment extends DomainObject {
    * Returns the sparse plain object — maps equal to their default (empty) are
    * omitted. May return an empty object; callers use `isDefault()` to decide
    * whether to omit the entire `assignment` field from their sparse output.
-   * @returns {Object}
+   * @returns {{targetIps?: Readonly<Record<string, readonly string[]>>,
+   *   targetOutpoints?: Readonly<Record<string, readonly string[]>>}} its maps frozen
    */
   serialize() {
     const d = Assignment.DEFAULTS;
-    const out = {};
+    const out = /** @type {{targetIps?: Readonly<Record<string, readonly string[]>>,
+      targetOutpoints?: Readonly<Record<string, readonly string[]>>}} */ ({});
     if (!deepEqual(this.#targetIps, d.targetIps)) out.targetIps = this.#targetIps;
     if (!deepEqual(this.#targetOutpoints, d.targetOutpoints)) out.targetOutpoints = this.#targetOutpoints;
     return out;
@@ -243,7 +254,7 @@ export class Assignment extends DomainObject {
 
   /**
    * Structural equality.
-   * @param {Assignment} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {

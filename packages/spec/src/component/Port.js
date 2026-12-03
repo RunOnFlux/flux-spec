@@ -3,6 +3,16 @@ import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
+/** @typedef {'tcp'|'udp'} PortProtocol */
+
+/** @typedef {{containerPort: number, hostPort: number, protocol: PortProtocol}} PortData */
+
+/** @typedef {{containerPort: number, hostPort: number, protocol?: PortProtocol}} PortWire */
+
+/** @typedef {{containerPort: number, protocol: PortProtocol}} MeshPortData */
+
+/** @typedef {{containerPort: number, protocol?: PortProtocol}} MeshPortWire */
+
 const PORT_FIELDS = Object.freeze(['containerPort', 'hostPort', 'protocol']);
 
 /**
@@ -16,8 +26,9 @@ export class Port extends DomainObject {
   /**
    * Fill a port's missing fields with their defaults. Mutates `blob` in place
    * and returns it.
-   * @param {Object} blob
-   * @returns {Object}
+   * @template {{protocol?: string}} B
+   * @param {B} blob - one port's plain object
+   * @returns {B}
    */
   static fillDefaults(blob) {
     if (blob.protocol === undefined) blob.protocol = Port.DEFAULTS.protocol;
@@ -25,7 +36,7 @@ export class Port extends DomainObject {
   }
 
   /**
-   * @param {{containerPort: number, hostPort: number, protocol: string}} data - the canonical form
+   * @param {PortData} data - the canonical form
    * @returns {Port}
    * @throws {TypeError} when a field is missing
    */
@@ -40,6 +51,7 @@ export class Port extends DomainObject {
 
   #protocol;
 
+  /** @param {PortData} data */
   constructor(data) {
 
     super();
@@ -48,13 +60,15 @@ export class Port extends DomainObject {
     this.#protocol = data.protocol;
   }
 
+  /** @returns {number} */
   get containerPort() { return this.#containerPort; }
+  /** @returns {number} */
   get hostPort() { return this.#hostPort; }
-  /** @returns {'tcp'|'udp'} */
+  /** @returns {PortProtocol} */
   get protocol() { return this.#protocol; }
 
   /**
-   * @param {*} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {
@@ -64,14 +78,15 @@ export class Port extends DomainObject {
       && this.protocol === other.protocol;
   }
 
-  /** @returns {{containerPort: number, hostPort: number, protocol: string}} every field present */
+  /** @returns {PortData} every field present */
   toCanonical() {
     return { containerPort: this.containerPort, hostPort: this.hostPort, protocol: this.protocol };
   }
 
-  /** @returns {{containerPort: number, hostPort: number, protocol?: string}} the protocol omitted at its default */
+  /** @returns {PortWire} the protocol omitted at its default */
   serialize() {
-    const out = { containerPort: this.containerPort, hostPort: this.hostPort };
+    const out = /** @type {PortWire} */ (
+      { containerPort: this.containerPort, hostPort: this.hostPort });
     if (this.protocol !== Port.DEFAULTS.protocol) out.protocol = this.protocol;
     return out;
   }
@@ -90,8 +105,9 @@ export class MeshPort extends DomainObject {
   static DEFAULTS = deepFreeze({ protocol: 'tcp' });
 
   /**
-   * @param {Object} blob
-   * @returns {Object} `blob`, its missing fields filled
+   * @template {{protocol?: string}} B
+   * @param {B} blob - one mesh port's plain object
+   * @returns {B} `blob`, its missing fields filled
    */
   static fillDefaults(blob) {
     if (blob.protocol === undefined) blob.protocol = MeshPort.DEFAULTS.protocol;
@@ -99,7 +115,7 @@ export class MeshPort extends DomainObject {
   }
 
   /**
-   * @param {{containerPort: number, protocol: string}} data - the canonical form
+   * @param {MeshPortData} data - the canonical form
    * @returns {MeshPort}
    * @throws {TypeError} when a field is missing
    */
@@ -112,6 +128,7 @@ export class MeshPort extends DomainObject {
 
   #protocol;
 
+  /** @param {MeshPortData} data */
   constructor(data) {
 
     super();
@@ -119,12 +136,13 @@ export class MeshPort extends DomainObject {
     this.#protocol = data.protocol;
   }
 
+  /** @returns {number} */
   get containerPort() { return this.#containerPort; }
-  /** @returns {'tcp'|'udp'} */
+  /** @returns {PortProtocol} */
   get protocol() { return this.#protocol; }
 
   /**
-   * @param {*} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {
@@ -132,14 +150,14 @@ export class MeshPort extends DomainObject {
     return this.containerPort === other.containerPort && this.protocol === other.protocol;
   }
 
-  /** @returns {{containerPort: number, protocol: string}} every field present */
+  /** @returns {MeshPortData} every field present */
   toCanonical() {
     return { containerPort: this.containerPort, protocol: this.protocol };
   }
 
-  /** @returns {{containerPort: number, protocol?: string}} the protocol omitted at its default */
+  /** @returns {MeshPortWire} the protocol omitted at its default */
   serialize() {
-    const out = { containerPort: this.containerPort };
+    const out = /** @type {MeshPortWire} */ ({ containerPort: this.containerPort });
     if (this.protocol !== MeshPort.DEFAULTS.protocol) out.protocol = this.protocol;
     return out;
   }

@@ -22,18 +22,46 @@ import { DomainObject } from '../DomainObject.js';
  * alongside the provider-specific fields.
  */
 
+/**
+ * A load-balancing entry's canonical form: every field of its variant present.
+ * @typedef {import('./HAProxyHttpLoadBalancer.js').HAProxyHttpEntry
+ *   | import('./HAProxyTcpLoadBalancer.js').HAProxyTcpEntry
+ *   | import('./PowerDnsLoadBalancer.js').PowerDnsEntry} LoadBalancingEntryData
+ */
+
+/**
+ * A load-balancing entry's sparse form: its provider and mode, and the fields
+ * its variant fills when absent.
+ * @typedef {import('./HAProxyHttpLoadBalancer.js').HAProxyHttpWire
+ *   | import('./HAProxyTcpLoadBalancer.js').HAProxyTcpWire
+ *   | import('./PowerDnsLoadBalancer.js').PowerDnsWire} LoadBalancingEntryWire
+ */
+
+/**
+ * How long a draining backend keeps its connections before it is stopped.
+ * @typedef {Object} LbDrain
+ * @property {number} timeout - seconds
+ * @property {boolean} waitForConnections - whether the drain ends early once no connection is open
+ */
+
 /** @type {Map<string, typeof LoadBalancerProvider>} */
 const variants = new Map();
 
+/**
+ * @param {string} provider
+ * @param {string} mode
+ * @returns {string}
+ */
 function variantKey(provider, mode) {
   return `${provider}/${mode}`;
 }
 
 export class LoadBalancerProvider extends DomainObject {
+  /** @type {Readonly<LoadBalancingEntryData>} */
   #entry;
 
   /**
-   * @param {Object} entry - The full LB entry (includes provider, mode, and provider+mode-specific fields)
+   * @param {LoadBalancingEntryData} entry - The full LB entry (includes provider, mode, and provider+mode-specific fields)
    */
   constructor(entry) {
     super();
@@ -48,10 +76,10 @@ export class LoadBalancerProvider extends DomainObject {
 
   // ── Discriminators (the only fields the base knows about) ───────────
 
-  /** @returns {string} Provider name (e.g. "haproxy") */
+  /** @returns {LoadBalancingEntryData['provider']} Provider name (e.g. "haproxy") */
   get provider() { return this.#entry.provider; }
 
-  /** @returns {string} Mode (e.g. "http", "tcp") */
+  /** @returns {LoadBalancingEntryData['mode']} Mode (e.g. "http", "tcp") */
   get mode() { return this.#entry.mode; }
 
   // ── Internal field access for subclasses ────────────────────────────
@@ -60,29 +88,38 @@ export class LoadBalancerProvider extends DomainObject {
    * Read a field from the underlying entry. Subclasses use this in their
    * own getters. Not part of the public interface.
    * @param {string} name
-   * @returns {*}
+   * @returns {any} the entry's value under that name, of whatever type the
+   *   variant gives it; undefined when the variant has no such field
    */
-  _field(name) { return this.#entry[name]; }
+  _field(name) { return /** @type {Record<string, unknown>} */ (this.#entry)[name]; }
 
   // ── Shared field getters ────────────────────────────────────────────
   // Fields common to all current (provider, mode) variants. Subclasses
   // add provider+mode-specific getters (e.g. scheme, backendTls for HTTP).
 
-  /** @returns {string[]|null} */
+  // A field a variant does not have reads undefined on it.
+
+  /** @returns {string[]|null} frozen; null when the entry routes no custom domain */
   get customDomains() { return this._field('customDomains'); }
-  /** @returns {string} */
+  /** @returns {import('./HAProxyHttpLoadBalancer.js').HttpBalancing|undefined} */
   get balancing() { return this._field('balancing'); }
-  /** @returns {Object|null} */
+  /**
+   * @returns {import('./HAProxyHttpLoadBalancer.js').HttpStickySessions
+   *   |import('./HAProxyTcpLoadBalancer.js').TcpStickySessions|null|undefined} null when off
+   */
   get stickySessions() { return this._field('stickySessions'); }
-  /** @returns {Object|null} */
+  /**
+   * @returns {import('./HAProxyHttpLoadBalancer.js').HttpHealthCheck
+   *   |import('./HAProxyTcpLoadBalancer.js').TcpHealthCheck|null|undefined} null when off
+   */
   get healthCheck() { return this._field('healthCheck'); }
-  /** @returns {Object|null} */
+  /** @returns {import('./HAProxyHttpLoadBalancer.js').HttpTimeouts|import('./HAProxyTcpLoadBalancer.js').TcpTimeouts|undefined} */
   get timeouts() { return this._field('timeouts'); }
-  /** @returns {Object|null} */
+  /** @returns {import('./HAProxyHttpLoadBalancer.js').HttpRetries|import('./HAProxyTcpLoadBalancer.js').TcpRetries|undefined} */
   get retries() { return this._field('retries'); }
-  /** @returns {number} */
+  /** @returns {number|undefined} */
   get maxConnectionsPerServer() { return this._field('maxConnectionsPerServer'); }
-  /** @returns {Object|null} */
+  /** @returns {LbDrain|null|undefined} null when off */
   get drain() { return this._field('drain'); }
 
   // ── Provider-agnostic interface ─────────────────────────────────────
@@ -115,7 +152,7 @@ export class LoadBalancerProvider extends DomainObject {
   /**
    * Serialize to canonical form for signing/storage. Every field present.
    * Subclasses may override for field-ordering or filtering concerns.
-   * @returns {Object}
+   * @returns {LoadBalancingEntryData}
    */
   toCanonical() {
     return { ...this.#entry };
@@ -125,7 +162,7 @@ export class LoadBalancerProvider extends DomainObject {
    * The same canonical entry, its provider and mode included, which name the
    * variant. The entry is data, so its canonical forms are compared as data.
    *
-   * @param {*} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {
@@ -140,7 +177,8 @@ export class LoadBalancerProvider extends DomainObject {
    * Each (provider, mode) variant implements its own projection using its
    * own DEFAULTS table.
    *
-   * @returns {Object}
+   * @returns {LoadBalancingEntryWire}
+   * @throws {Error} always on the base: each variant overrides it
    */
   serialize() {
     throw new Error('Not implemented: serialize — each LB provider variant must override');
@@ -180,12 +218,14 @@ export class LoadBalancerProvider extends DomainObject {
    * Providers with multiple registered modes (like `haproxy`) must
    * supply `mode` explicitly.
    *
-   * @param {Object} entry
-   * @returns {Object}
+   * @param {LoadBalancingEntryWire|null|undefined} entry
+   * @returns {LoadBalancingEntryWire|null|undefined} the filled entry; `entry`
+   *   itself when it is empty or names no single registered variant
    */
   static fillDefaults(entry) {
     if (!entry || !entry.provider) return entry;
 
+    /** @type {string|undefined} */
     let mode = entry.mode;
     if (!mode) {
       const candidates = [];
@@ -204,8 +244,9 @@ export class LoadBalancerProvider extends DomainObject {
 
   /**
    * Construct the appropriate variant from a loadBalancing entry.
-   * @param {Object} entry
+   * @param {LoadBalancingEntryData} entry - its canonical form
    * @returns {LoadBalancerProvider}
+   * @throws {Error} when the provider or mode is missing, or names no registered variant
    */
   static from(entry) {
     if (!entry || !entry.provider) {
