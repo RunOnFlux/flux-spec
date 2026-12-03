@@ -324,7 +324,7 @@ const ARCANE_REQUIRING_FIELDS = Object.freeze([
       // up. verify:none is exempt: the owner supplies their own cert.
       const occurrences = [];
       for (const [key, comp] of Object.entries(spec.components || {})) {
-        for (const [portName, entry] of Object.entries(comp.loadBalancing || {})) {
+        for (const [portName, entry] of Object.entries(/** @type {Record<string, {backendTls?: import('../lb/HAProxyHttpLoadBalancer.js').BackendTls|null}>} */ (comp.loadBalancing || {}))) {
           if (entry && entry.backendTls && entry.backendTls.verify === 'required') {
             occurrences.push({
               path: ['components', key, 'loadBalancing', portName, 'backendTls'],
@@ -1520,14 +1520,15 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       // Each surface is a path prefix in SEGMENTS: an env key can hold any
       // character a JSON key can, so appending it to a dotted string would
       // fuse it with the surface it sits in.
+      /** @type {Array<[string[], Readonly<Record<string, string>>|undefined]>} */
       const envSurfaces = [
         [['components', key, 'env'], comp.env],
         [['components', key, 'secretEnvironment'], comp.secretEnvironment],
         ...Object.entries(comp.replicaOverrides || {}).map(
-          ([replicaName, override]) => [
+          ([replicaName, override]) => /** @type {[string[], Readonly<Record<string, string>>|undefined]} */ ([
             ['components', key, 'replicaOverrides', replicaName, 'env'],
             override.env,
-          ],
+          ]),
         ),
       ];
       for (const [envPath, envMap] of envSurfaces) {
@@ -1619,7 +1620,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
           // haproxy rejects the entire configuration file for a status range that runs
           // downwards, and that file carries every app on a director.
-          const expectedStatus = lbCanonical.healthCheck?.expectedStatus;
+          const expectedStatus = /** @type {Partial<import('../lb/HAProxyHttpLoadBalancer.js').HAProxyHttpEntry>} */ (lbCanonical).healthCheck?.expectedStatus;
           if (expectedStatus !== undefined && expectedStatus !== null) {
             const range = SpecConstraintsV9.validateStatusRange(expectedStatus);
             if (!range.valid) {
@@ -1646,14 +1647,14 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
           // is per-component, so a mixed app is judged component by component
           // and an active-active sibling stays free to use roundRobin.
           if (lbEntry.provider === 'powerdns'
-              && lbCanonical.strategy === 'roundRobin'
+              && /** @type {import('../lb/PowerDnsLoadBalancer.js').PowerDnsEntry} */ (lbCanonical).strategy === 'roundRobin'
               && comp.hasActiveStandbySyncthing()) {
             errors.push({
               path: [...basePath, 'strategy'],
               code: CODES.UNSUPPORTED_COMBINATION,
               message: `strategy "roundRobin" cannot be used on a component whose persistentStorage.sync.mode is "activeStandby" — only one instance of it ever runs, so the other addresses would point at stopped containers`,
-              meta: { strategy: lbCanonical.strategy, syncMode: 'activeStandby' },
-              value: lbCanonical.strategy,
+              meta: { strategy: /** @type {import('../lb/PowerDnsLoadBalancer.js').PowerDnsEntry} */ (lbCanonical).strategy, syncMode: 'activeStandby' },
+              value: /** @type {import('../lb/PowerDnsLoadBalancer.js').PowerDnsEntry} */ (lbCanonical).strategy,
             });
           }
         }
