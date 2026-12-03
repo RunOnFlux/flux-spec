@@ -99,7 +99,7 @@ export function attestationMessage({ appName, publicKey, fluxID, timestamp }) {
  * Compute the 32-byte SHA-256 digest the network attestation key signs and
  * that verifiers must re-derive to check the signature.
  *
- * @param {Object} fields - Same as {@link attestationMessage}.
+ * @param {Parameters<typeof attestationMessage>[0]} fields - Same as {@link attestationMessage}.
  * @returns {Uint8Array} 32-byte digest.
  */
 export function attestationDigest(fields) {
@@ -141,7 +141,8 @@ export function attestationDigest(fields) {
  * @param {number} [fields.now]                 - Reference time in ms since epoch; defaults
  *                                                to Date.now(). Present so the window is
  *                                                testable without moving the clock.
- * @param {Function} [ed25519Verify]            - defaults to `verifyEd25519`.
+ * @param {function(Uint8Array, Uint8Array, Uint8Array): (boolean|Promise<boolean>)} [ed25519Verify]
+ *   (signature, message, publicKey); defaults to `verifyEd25519`.
  * @returns {Promise<import('./recipient.js').AttestedTransportKey|null>}
  */
 export async function verifyTransportPubkeyAttestation(fields, ed25519Verify = verifyEd25519) {

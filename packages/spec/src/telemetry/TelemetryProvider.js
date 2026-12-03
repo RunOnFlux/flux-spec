@@ -23,14 +23,21 @@ import { deepEqual } from '../compare.js';
  * exists per spec.
  */
 
+/**
+ * A telemetry entry as the spec carries it: the `provider` discriminator beside
+ * the fields of that provider's variant.
+ * @typedef {{provider: string, [field: string]: unknown}} TelemetryEntry
+ */
+
 /** @type {Map<string, typeof TelemetryProvider>} */
 const variants = new Map();
 
 export class TelemetryProvider extends DomainObject {
+  /** @type {Readonly<TelemetryEntry>} */
   #entry;
 
   /**
-   * @param {Object} entry - The full telemetry entry (includes provider and provider-specific fields)
+   * @param {TelemetryEntry} entry - The full telemetry entry (includes provider and provider-specific fields)
    */
   constructor(entry) {
     super();
@@ -65,7 +72,7 @@ export class TelemetryProvider extends DomainObject {
    * Read a field from the underlying entry. Subclasses use this in
    * their own getters. Not part of the public interface.
    * @param {string} name
-   * @returns {*}
+   * @returns {*} the field's value, of whatever type that field holds
    */
   _field(name) { return this.#entry[name]; }
 
@@ -82,7 +89,7 @@ export class TelemetryProvider extends DomainObject {
   /**
    * Serialize to canonical form for signing/storage. Every field present.
    * Subclasses may override for field-ordering or filtering concerns.
-   * @returns {Object}
+   * @returns {TelemetryEntry}
    */
   toCanonical() {
     return { ...this.#entry };
@@ -91,7 +98,7 @@ export class TelemetryProvider extends DomainObject {
    * The same canonical entry, its provider included, which names the variant.
    * The entry is data, so its canonical forms are compared as data.
    *
-   * @param {*} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {
@@ -105,7 +112,7 @@ export class TelemetryProvider extends DomainObject {
    * omitted. Inverse of the variant's `fillDefaults`. Each provider
    * variant implements its own projection.
    *
-   * @returns {Object}
+   * @returns {TelemetryEntry}
    */
   serialize() {
     throw new Error('Not implemented: serialize — each telemetry provider variant must override');
@@ -138,8 +145,8 @@ export class TelemetryProvider extends DomainObject {
    *
    * Accepts null/undefined (pass-through — the top-level toggle).
    *
-   * @param {Object|null|undefined} entry
-   * @returns {Object|null}
+   * @param {TelemetryEntry|null|undefined} entry
+   * @returns {TelemetryEntry|null}
    */
   static fillDefaults(entry) {
     if (entry === null || entry === undefined) return null;
@@ -153,7 +160,7 @@ export class TelemetryProvider extends DomainObject {
    * Construct the appropriate variant from a telemetry entry. Returns
    * null when the spec has no telemetry (the top-level toggle).
    *
-   * @param {Object|null|undefined} entry
+   * @param {TelemetryEntry|null|undefined} entry
    * @returns {TelemetryProvider|null}
    */
   static from(entry) {

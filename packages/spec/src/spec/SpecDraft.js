@@ -7,6 +7,17 @@ import { buildSpecViewAad } from '../transport/aad.js';
 import { SPEC_VIEW_INFO } from '../transport/constants.js';
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 
+/** @typedef {import('./FluxAppSpecBase.js').SpecBlob} SpecBlob */
+/** @typedef {import('./FluxAppSpecBase.js').ErrorEntry} ErrorEntry */
+/** @typedef {import('./FluxAppSpecBase.js').UpgradeResult} UpgradeResult */
+
+/**
+ * A geolocation entry an upgrade could not carry into the current version:
+ * the entry as the legacy spec wrote it, the list it was on, and the place it
+ * named as far as it could be read.
+ * @typedef {{entry: string, list: 'allow'|'deny', country?: string, region?: string}} UnresolvedRegion
+ */
+
 /**
  * A spec upgraded to the current version for its owner to finish and sign: what
  * `upgradeDraft()` answers. Not a spec. It may be incomplete — a field the
@@ -28,8 +39,8 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * with one entry fewer is valid. A dropped ban is named as a ban, because until
  * the owner restates it the draft is placeable where the app never was.
  *
- * @param {{entry: string, list: 'allow'|'deny', country?: string, region?: string}} u
- * @returns {Object} a ValidationError entry
+ * @param {UnresolvedRegion} u
+ * @returns {ErrorEntry} a ValidationError entry
  */
 function regionError(u) {
   let message;
@@ -60,17 +71,16 @@ function regionError(u) {
  * comes out. One that does not stays as the upgrade wrote it, with the schema's
  * errors. Either way it is complete only with no errors at all.
  *
- * @param {Object} upgraded
- * @param {Object} upgraded.document - the document in the current version's shape
- * @param {string[]} upgraded.warnings
- * @param {Array<Object>} upgraded.unresolvedRegions - as fromLegacy reports them
+ * @param {UpgradeResult} upgraded - `document` in the current version's shape,
+ *   `unresolvedRegions` as fromLegacy reports them
  * @param {Object} judge
- * @param {Function} judge.VersionClass - the document's version class
+ * @param {typeof import('./FluxAppSpecBase.js').FluxAppSpecBase} judge.VersionClass - the document's version class
  * @param {boolean} judge.encrypted - whether the draft holds private contents
  * @returns {SpecDraft|OpenedSpecDraft}
  */
 export function finishDraft({ document, warnings, unresolvedRegions }, { VersionClass, encrypted }) {
   const schema = VersionClass.validateSchema(document);
+  /** @type {ErrorEntry[]} */
   const errors = [...schema.errors];
   let held = document;
   if (schema.valid) {
@@ -87,15 +97,18 @@ export function finishDraft({ document, warnings, unresolvedRegions }, { Version
 }
 
 export class SpecDraft {
+  /** @type {Readonly<SpecBlob>} */
   #document;
+  /** @type {readonly string[]} */
   #warnings;
+  /** @type {Readonly<ErrorEntry[]>} */
   #errors;
 
   /**
    * @param {Object} fields
-   * @param {Object} fields.document
+   * @param {SpecBlob} fields.document
    * @param {string[]} fields.warnings - what the upgrade changed, for the owner to review
-   * @param {Array<Object>} fields.errors - ValidationError entries the owner must resolve
+   * @param {ErrorEntry[]} fields.errors - ValidationError entries the owner must resolve
    */
   constructor({ document, warnings, errors }) {
     this.#document = deepFreeze(structuredClone(document));
@@ -104,13 +117,17 @@ export class SpecDraft {
     Object.freeze(this);
   }
 
+  /** @returns {number} */
   get version() { return this.#document.version; }
+  /** @returns {string} */
   get name() { return this.#document.name; }
+  /** @returns {string} */
   get owner() { return this.#document.owner; }
 
   /** Whether the owner can sign the document as it stands. */
   get complete() { return this.#errors.length === 0; }
 
+  /** @returns {false} */
   // eslint-disable-next-line class-methods-use-this
   get isEncrypted() { return false; }
 
@@ -122,11 +139,14 @@ export class SpecDraft {
 }
 
 export class OpenedSpecDraft {
+  /** @type {Readonly<SpecBlob>} */
   #document;
+  /** @type {readonly string[]} */
   #warnings;
+  /** @type {Readonly<ErrorEntry[]>} */
   #errors;
 
-  /** @param {{document: Object, warnings: string[], errors: Array<Object>}} fields - as SpecDraft's */
+  /** @param {{document: SpecBlob, warnings: string[], errors: ErrorEntry[]}} fields - as SpecDraft's */
   constructor({ document, warnings, errors }) {
     this.#document = deepFreeze(structuredClone(document));
     this.#warnings = Object.freeze([...warnings]);
@@ -134,15 +154,22 @@ export class OpenedSpecDraft {
     Object.freeze(this);
   }
 
+  /** @returns {number} */
   get version() { return this.#document.version; }
+  /** @returns {string} */
   get name() { return this.#document.name; }
+  /** @returns {string} */
   get owner() { return this.#document.owner; }
   get complete() { return this.#errors.length === 0; }
 
+  /** @returns {true} */
   // eslint-disable-next-line class-methods-use-this
   get isEncrypted() { return true; }
 
-  /** @throws {TypeError} always: a private draft has no wire form, and no JSON form either */
+  /**
+   * @returns {never}
+   * @throws {TypeError} always: a private draft has no wire form, and no JSON form either
+   */
   // eslint-disable-next-line class-methods-use-this
   toJSON() {
     throw new TypeError('OpenedSpecDraft: a private draft has no wire form; seal it with sealForView()');
@@ -154,7 +181,7 @@ export class OpenedSpecDraft {
    *
    * @param {Object} args
    * @param {import('../transport/TransportCryptoProvider.js').TransportCryptoProvider} args.provider
-   * @param {Object} args.recipient - the viewer key the owner signed (OwnerAuthorizedViewerKey)
+   * @param {import('../transport/recipient.js').OwnerAuthorizedViewerKey} args.recipient - the viewer key the owner signed
    * @param {number} args.timestamp - Unix milliseconds; bound into the AAD with the draft's name
    * @returns {Promise<import('../transport/TransportEnvelope.js').TransportEnvelope>}
    */

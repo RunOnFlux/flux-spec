@@ -18,7 +18,7 @@ import { messageBuilderFor } from '../spec/FluxAppSpecBase.js';
  * @param {number} fields.timestamp - milliseconds since epoch
  * @param {boolean} [fields.extend] - whether a v9+ message buys a new term;
  *   true on a registration. A v1-v8 message has no such flag.
- * @param {{provider: Object, recipient?: Object}} [fields.seal] - for a private
+ * @param {import('../spec/FluxAppSpecBase.js').MessageSeal} [fields.seal] - for a private
  *   spec, the seal its channel takes: under the enterprise key an
  *   EnterpriseSealProvider for the node key the app is sealed to; under the
  *   HPKE view a TransportCryptoProvider and the AttestedTransportKey it seals to

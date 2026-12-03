@@ -3,6 +3,12 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
 /**
+ * An OTLP telemetry entry; `port` is absent from a sparse one, and `app` and
+ * `components` are absent when unset.
+ * @typedef {{provider: string, component: string, app?: string, components?: string[], port?: number}} OtlpEntry
+ */
+
+/**
  * OTLP telemetry provider — route via the customer's own observability agent.
  *
  * The node emits OTLP/HTTP to an observability agent the customer declares as
@@ -95,11 +101,12 @@ export class OtlpTelemetry extends TelemetryProvider {
    * Fill defaults for a sparse OTLP entry. `port` is materialized to 4318
    * when unset; `component` is left as-is (required, no default).
    *
-   * @param {Object} entry
-   * @returns {Object}
+   * @param {OtlpEntry} entry
+   * @returns {OtlpEntry}
    */
   static fillDefaults(entry) {
     const d = OtlpTelemetry.DEFAULTS;
+    /** @type {OtlpEntry} */
     const filled = { ...entry };
     if (filled.port === undefined) filled.port = d.port;
     return filled;
@@ -113,10 +120,11 @@ export class OtlpTelemetry extends TelemetryProvider {
    * when set. `provider` and `component` are always emitted (the
    * discriminator and the required receiver reference).
    *
-   * @returns {Object}
+   * @returns {OtlpEntry}
    */
   serialize() {
     const d = OtlpTelemetry.DEFAULTS;
+    /** @type {OtlpEntry} */
     const out = {
       provider: this._field('provider'),
       component: this._field('component'),
