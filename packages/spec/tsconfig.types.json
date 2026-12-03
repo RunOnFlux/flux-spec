@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "allowJs": true,
+    "strict": true,
     "declaration": true,
     "emitDeclarationOnly": true,
     "module": "nodenext",
