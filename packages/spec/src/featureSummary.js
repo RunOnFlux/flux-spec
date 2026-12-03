@@ -6,7 +6,7 @@ import { CODES } from './errorCodes.js';
 /**
  * A load balancer of any provider, with the fields only an HTTP balancer has.
  * @typedef {import('./lb/LoadBalancerProvider.js').LoadBalancerProvider
- *   & {managedCertificates?: unknown, backendTls?: unknown}} LoadBalancerEntry
+ *   & Partial<Pick<import('./lb/HAProxyHttpLoadBalancer.js').HAProxyHttpLoadBalancer, 'managedCertificates'|'backendTls'>>} LoadBalancerEntry
  */
 
 /**
@@ -130,7 +130,7 @@ export function boundHostPorts(comp, replicaNames) {
   return replicaNames.flatMap((name) => declaredHostPorts(/** @type {Required<PortedComponent>} */ (comp).effectiveForReplica(name)));
 }
 
-/** @type {(value: unknown) => boolean} */
+/** @type {(value: unknown) => value is Record<string, unknown>} */
 const isObject = (value) => value != null && typeof value === 'object';
 
 /**
@@ -223,7 +223,7 @@ export function featureSummary(spec) {
  * each count a non-negative integer, and `flags` the FEATURE_FLAGS in use in
  * FEATURE_FLAGS order, each once — so one app has exactly one encoding.
  *
- * @param {any} summary - any value
+ * @param {unknown} summary - any value
  * @returns {string|null} what is wrong with it, or null when it is well formed
  */
 export function featureSummaryShapeError(summary) {
@@ -231,7 +231,7 @@ export function featureSummaryShapeError(summary) {
   const unknown = Object.keys(summary).filter((key) => !FEATURE_SUMMARY_KEYS.includes(key));
   if (unknown.length > 0) return `has unexpected fields: ${unknown.join(', ')}`;
   for (const key of FEATURE_COUNT_KEYS) {
-    if (!Number.isSafeInteger(summary[key]) || summary[key] < 0) {
+    if (!Number.isSafeInteger(summary[key]) || /** @type {number} */ (summary[key]) < 0) {
       return `${key} must be a non-negative integer, got ${JSON.stringify(summary[key])}`;
     }
   }

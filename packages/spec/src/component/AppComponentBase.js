@@ -88,12 +88,13 @@ export class AppComponentBase extends DomainObject {
   /**
    * Read a field from the version's bag. Its own getters use this; not part of
    * the public interface.
+   * @template [T=unknown]
    * @param {string} name
-   * @returns {any} the value the version stored under that name, of whatever
-   *   type it gives it; undefined when it stored none
+   * @returns {T} the value the version stored under that name, undefined when it
+   *   stored none; the calling getter names its type
    */
   _field(name) {
-    return this.#fields[name];
+    return /** @type {T} */ (this.#fields[name]);
   }
 
   // ── Base interface — all versions must expose these ─────────────────────

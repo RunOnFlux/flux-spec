@@ -12,6 +12,12 @@ import { DomainObject } from '../DomainObject.js';
  */
 
 /**
+ * An assignment as `toCanonical()` answers it: frozen throughout.
+ * @typedef {Readonly<{targetIps: Readonly<Record<string, readonly string[]>>,
+ *   targetOutpoints: Readonly<Record<string, readonly string[]>>}>} FrozenAssignmentData
+ */
+
+/**
  * Assignment — the name→node map for pinned (named-replica) placement.
  *
  * The single source of truth for which named replicas run on which node.
@@ -61,7 +67,7 @@ export class Assignment extends DomainObject {
   #targetOutpoints;
 
   /**
-   * @param {AssignmentData} opts
+   * @param {AssignmentData|FrozenAssignmentData} opts
    */
   constructor({ targetIps, targetOutpoints }) {
     super();
@@ -83,7 +89,7 @@ export class Assignment extends DomainObject {
 
   /**
    * Construct from a plain object. Missing maps fall back to DEFAULTS.
-   * @param {Partial<AssignmentData>|null|undefined} blob
+   * @param {Partial<AssignmentData>|Partial<FrozenAssignmentData>|null|undefined} blob
    * @returns {Assignment}
    */
   static from(blob) {

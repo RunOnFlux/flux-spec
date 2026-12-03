@@ -71,10 +71,11 @@ export class TelemetryProvider extends DomainObject {
   /**
    * Read a field from the underlying entry. Subclasses use this in
    * their own getters. Not part of the public interface.
+   * @template [T=unknown]
    * @param {string} name
-   * @returns {*} the field's value, of whatever type that field holds
+   * @returns {T} the field's value; the calling getter names its type
    */
-  _field(name) { return this.#entry[name]; }
+  _field(name) { return /** @type {T} */ (/** @type {Record<string, unknown>} */ (this.#entry)[name]); }
 
   // ── Serialization ───────────────────────────────────────────────────
   //

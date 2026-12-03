@@ -70,7 +70,7 @@ function materialise(trail) {
  * Schema entirely (content manifest slot names), and any key map added to a
  * schema later without wiring up the reference.
  *
- * @param {*} value - Any parsed document.
+ * @param {unknown} value - Any parsed document.
  * @returns {import('./types.js').PathSegment[][]} Segment paths, empty if the document
  *   is clean. Segments rather than a dotted string because a reserved key can
  *   sit under an attacker-chosen map key — a manifest slot name, a mount

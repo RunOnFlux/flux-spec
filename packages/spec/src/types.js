@@ -61,6 +61,7 @@
  */
 
 /** @typedef {import('./spec/FluxAppSpecBase.js').SpecBlob} SpecBlob */
+/** @typedef {import('./spec/FluxAppSpecBase.js').SpecDocument} SpecDocument */
 /** @typedef {import('./spec/FluxAppSpecBase.js').DependencyEdge} DependencyEdge */
 /** @typedef {import('./spec/FluxAppSpecBase.js').UpgradeOptions} UpgradeOptions */
 /** @typedef {import('./spec/FluxAppSpecBase.js').UpgradeResult} UpgradeResult */
@@ -71,3 +72,54 @@
 /** @typedef {import('./spec/SpecDraft.js').UnresolvedRegion} UnresolvedRegion */
 
 export {};
+
+/**
+ * A v9 document in canonical form: every field present, a toggle null when off.
+ * @typedef {Object} V9Document
+ * @property {9} version
+ * @property {string} name
+ * @property {string} description
+ * @property {string} owner
+ * @property {number} instances
+ * @property {number} ttl
+ * @property {Object<string, import('./component/AppComponentV9.js').AppComponentV9Data>} components
+ * @property {import('./spec/FluxAppSpecV9.js').V9Network} network
+ * @property {import('./placement/Placement.js').FrozenPlacementData} placement
+ * @property {import('./placement/Assignment.js').FrozenAssignmentData|null} assignment
+ * @property {import('./spec/FluxAppSpecV9.js').V9Contacts} contacts
+ * @property {import('./spec/FluxAppSpecV9.js').V9Marketplace|null} marketplace
+ * @property {import('./telemetry/TelemetryProvider.js').TelemetryEntry|null} telemetry
+ * @property {import('./spec/FluxAppSpecV9.js').V9Content|null} content
+ * @property {import('./spec/FluxAppSpecV9.js').V9Grants|null} grants
+ * @property {string|null} referral
+ * @property {import('./spec/FluxAppSpecV9.js').V9Activation} activation
+ * @property {Object<string, import('./spec/FluxAppSpecBase.js').DependencyEdge>|null} dependencies
+ */
+
+/**
+ * A v9 document as submitted, which the submission schema has accepted: a field
+ * left out takes its default.
+ * @typedef {Object} V9Submission
+ * @property {9} version
+ * @property {string} name
+ * @property {string} [description]
+ * @property {string} owner
+ * @property {number} [instances]
+ * @property {number} [ttl]
+ * @property {Object<string, import('./component/AppComponentV9.js').AppComponentV9Wire>} components
+ * @property {Partial<import('./spec/FluxAppSpecV9.js').V9Network>} [network]
+ * @property {Partial<import('./placement/Placement.js').PlacementData>
+ *   |Partial<import('./placement/Placement.js').FrozenPlacementData>} [placement]
+ * @property {import('./placement/Assignment.js').AssignmentData
+ *   |import('./placement/Assignment.js').FrozenAssignmentData|null} [assignment]
+ * @property {Partial<import('./spec/FluxAppSpecV9.js').V9Contacts>} contacts
+ * @property {(Omit<import('./spec/FluxAppSpecV9.js').V9Marketplace, 'configId'> & {configId?: ?string})|null} [marketplace]
+ * @property {import('./telemetry/TelemetryProvider.js').TelemetryEntry|null} [telemetry]
+ * @property {import('./spec/FluxAppSpecV9.js').V9Content|null} [content]
+ * @property {import('./spec/FluxAppSpecV9.js').V9Grants|null} [grants]
+ * @property {string|null} [referral]
+ * @property {Partial<import('./spec/FluxAppSpecV9.js').V9Activation>} [activation]
+ * @property {Object<string, Partial<import('./spec/FluxAppSpecBase.js').DependencyEdge>>|null} [dependencies]
+ */
+
+export * from './placement/types.js';

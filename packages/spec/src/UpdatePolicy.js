@@ -25,7 +25,7 @@ const TTL_RELATED_FIELDS = ['ttl', 'expire'];
  * implement the base interface with normalized getters.
  *
  * Business rules needing AppEvent context (free-update policy, rate
- * limiting) live in runonflux/flux-spec-policy.
+ * limiting) live in @runonflux/flux-spec-policy.
  */
 export const UpdatePolicy = {
   /**

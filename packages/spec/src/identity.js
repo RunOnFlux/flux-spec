@@ -41,7 +41,7 @@ export function sharedKey(name) {
  * it defers to the ordinary prototype walk. Without that, `x instanceof FluxAppSpecV9`
  * would inherit the base's brand check and return true for a V8.
  *
- * @template {Function} T
+ * @template {(abstract new (...args: never) => unknown) & {prototype: object}} T
  * @param {T} cls
  * @param {string} name - Stable across versions; it is the wire form of the identity.
  * @returns {T}

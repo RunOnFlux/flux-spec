@@ -87,11 +87,12 @@ export class LoadBalancerProvider extends DomainObject {
   /**
    * Read a field from the underlying entry. Subclasses use this in their
    * own getters. Not part of the public interface.
+   * @template [T=unknown]
    * @param {string} name
-   * @returns {any} the entry's value under that name, of whatever type the
-   *   variant gives it; undefined when the variant has no such field
+   * @returns {T} the entry's value under that name, undefined when the variant
+   *   has no such field; the calling getter names its type
    */
-  _field(name) { return /** @type {Record<string, unknown>} */ (this.#entry)[name]; }
+  _field(name) { return /** @type {T} */ (/** @type {Record<string, unknown>} */ (this.#entry)[name]); }
 
   // ── Shared field getters ────────────────────────────────────────────
   // Fields common to all current (provider, mode) variants. Subclasses

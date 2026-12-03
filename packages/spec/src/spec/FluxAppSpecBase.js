@@ -29,12 +29,17 @@ import { finishDraft } from './SpecDraft.js';
 /**
  * A spec document as plain JSON: any object until the version's schema has
  * judged it.
- * @typedef {Object<string, *>} SpecBlob
+ * @typedef {Record<string, unknown>} SpecBlob
+ */
+
+/**
+ * A validated spec document: every version carries its version, name and owner.
+ * @typedef {SpecBlob & {version: number, name: string, owner: string}} SpecDocument
  */
 
 /**
  * One validation error, in the shared contract errorEntry.js defines.
- * @typedef {{path: Array<string|number>, code: string, message: string, meta?: object, value?: *}} ErrorEntry
+ * @typedef {import('../types.js').ErrorEntryInput} ErrorEntry
  */
 
 /**
@@ -52,7 +57,7 @@ import { finishDraft } from './SpecDraft.js';
  * @typedef {Object} UpgradeOptions
  * @property {number} [confirmationHeight] - the height the spec was last
  *   confirmed at; required for a spec that states its term in blocks
- * @property {function(string): Promise<*>} [resolveStorageRef] - fetches the
+ * @property {function(string): Promise<unknown>} [resolveStorageRef] - fetches the
  *   payload, any JSON value, a Flux Storage link holds; required for a spec
  *   that has one
  */
@@ -61,7 +66,7 @@ import { finishDraft } from './SpecDraft.js';
  * What an upgrade answers: the document in the next version's shape, what it
  * changed, the geolocation entries it could not carry, and whether it inlined
  * values the spec kept in Flux Storage.
- * @typedef {{document: SpecBlob, warnings: string[],
+ * @typedef {{document: SpecDocument, warnings: string[],
  *   unresolvedRegions: UnresolvedRegion[], inlinedSecrets: boolean}} UpgradeResult
  */
 
@@ -265,7 +270,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Subclasses must override. Subclasses that don't use JSON Schema (legacy
    * v1-v8) override to return null explicitly.
    *
-   * @returns {?Object<string, *>} a JSON Schema document
+   * @returns {?Record<string, unknown>} a JSON Schema document
    */
   static get submissionSchema() {
     throw new Error('Not implemented: submissionSchema');
@@ -281,7 +286,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Subclasses must override. Subclasses that don't use JSON Schema (legacy
    * v1-v8) override to return null explicitly.
    *
-   * @returns {?Object<string, *>} a JSON Schema document
+   * @returns {?Record<string, unknown>} a JSON Schema document
    */
   static get canonicalSchema() {
     throw new Error('Not implemented: canonicalSchema');
@@ -361,11 +366,11 @@ export class FluxAppSpecBase extends DomainObject {
   /**
    * Factory — returns the correct version class for a given version number.
    *
-   * @param {number} version
+   * @param {unknown} version - any value; a value no version registered answers undefined
    * @returns {typeof FluxAppSpecBase | undefined}
    */
   static getVersionClass(version) {
-    return versionRegistry.get(version);
+    return versionRegistry.get(/** @type {number} */ (version));
   }
 
   /**
@@ -557,7 +562,7 @@ export class FluxAppSpecBase extends DomainObject {
    * to define version-specific defaults. Returns the mutated blob.
    *
    * @param {SpecBlob} blob - Cloned user input.
-   * @returns {Object<string, *>}
+   * @returns {SpecBlob}
    */
   static fillDefaults(blob) {
     return blob;
@@ -572,7 +577,7 @@ export class FluxAppSpecBase extends DomainObject {
    * can reject an inconsistent one. Override in version classes; default no-op.
    *
    * @param {SpecBlob} blob - Cloned, defaulted blob.
-   * @returns {Object<string, *>}
+   * @returns {SpecBlob}
    */
   static derive(blob) {
     return blob;
@@ -582,16 +587,17 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Read a field value by name. Used internally by getters.
+   * @template [T=unknown]
    * @param {string} name
-   * @returns {*} the field's value, of whatever type that field holds
+   * @returns {T} the field's value; the calling getter names its type
    */
   _field(name) {
-    return this.#fields[name];
+    return /** @type {T} */ (this.#fields[name]);
   }
 
   /**
    * Returns the full internal fields object (shallow copy).
-   * @returns {Object<string, *>}
+   * @returns {SpecBlob}
    */
   _fields() {
     return { ...this.#fields };
@@ -609,7 +615,9 @@ export class FluxAppSpecBase extends DomainObject {
   get description() { return this._field('description'); }
   /** @returns {string} */
   get owner() { return this._field('owner'); }
+  /** @returns {number} */
   get instances() { return this._field('instances'); }
+  /** @returns {number|undefined} */
   get ttl() { return this._field('ttl'); }
 
   /**
@@ -728,6 +736,7 @@ export class FluxAppSpecBase extends DomainObject {
     return upgradeDraftOf(this, options, false);
   }
 
+  /** @returns {import('../placement/Placement.js').Placement} */
   get placement() { return this._field('placement'); }
 
   /** @returns {number} */
@@ -939,8 +948,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Only available on version classes that define a schema (v9+).
    *
    * @param {SpecBlob} blob - Raw input to validate.
-   * @returns {{ valid: boolean, errors: Array<{path: Array<string|number>,
-   *   field: string, code: string, message: string, meta?: object, value?: *}> }}
+   * @returns {{valid: boolean, errors: import('../types.js').ErrorEntry[]}}
    */
   static validateSchema(blob) {
     const schema = this.submissionSchema;
@@ -960,8 +968,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Only available on version classes that define a canonical schema (v9+).
    *
    * @param {SpecBlob} blob - Blob to validate.
-   * @returns {{ valid: boolean, errors: Array<{path: Array<string|number>,
-   *   field: string, code: string, message: string, meta?: object, value?: *}> }}
+   * @returns {{valid: boolean, errors: import('../types.js').ErrorEntry[]}}
    */
   static validateCanonical(blob) {
     const schema = this.canonicalSchema;
@@ -1003,7 +1010,7 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * Must be implemented by every version class.
    *
-   * @returns {Object<string, *>}
+   * @returns {SpecDocument}
    */
   toCanonical() {
     throw new Error('Not implemented: toCanonical');
@@ -1055,7 +1062,7 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * Must be implemented by every version class.
    *
-   * @returns {Object<string, *>}
+   * @returns {SpecDocument}
    */
   serialize() {
     throw new Error('Not implemented: serialize');

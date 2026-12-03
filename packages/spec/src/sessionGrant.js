@@ -10,7 +10,7 @@
  * node as the app's desired state. This module builds and
  * parses every line, the `Authorization: FluxGrant` value that carries them,
  * and the request signature's profile. Verification is
- * `runonflux/flux-spec-backend`'s.
+ * `@runonflux/flux-spec-backend`'s.
  *
  * Every line is one ASCII line: `<type> v1` and then `name=value` fields in a
  * fixed order, separated by single spaces. A parser refuses any other order, an

@@ -73,6 +73,9 @@ import { AppEvent } from '../event/AppEvent.js';
  * @typedef {{master?: string, founder?: string}} V9Grants
  */
 
+/** @typedef {import('../types.js').V9Document} V9Document */
+/** @typedef {import('../types.js').V9Submission} V9Submission */
+
 /**
  * A feature a rule is kept for, and the occurrences of it `collect` finds in a
  * spec, each as the validation entry it would produce.
@@ -390,7 +393,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       assignment: rawAssignment,
       telemetry: rawTelemetry,
       ...scalarFields
-    } = fields;
+    } = /** @type {V9Document} */ (fields);
     super(scalarFields);
 
     // Build AppComponentV9 instances from plain component objects
@@ -497,8 +500,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   });
 
   /**
-   * @param {SpecBlob} blob - Cloned user input.
-   * @returns {Object<string, *>}
+   * @param {V9Submission} blob - Cloned user input.
+   * @returns {V9Document} `blob`, filled
    */
   static fillDefaults(blob) {
     const d = FluxAppSpecV9.DEFAULTS;
@@ -506,7 +509,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // Spec-level defaults — delegate to sub-class walkers where they own
     // the field. Placement.fillDefaults handles the undefined case by
     // returning a fresh mutable all-default object.
-    blob.placement = Placement.fillDefaults(blob.placement);
+    blob.placement = Placement.fillDefaults(/** @type {Partial<import('../placement/Placement.js').PlacementData>|undefined} */ (blob.placement));
 
     // instances is NOT defaulted here: for a pinned app it is a derived
     // projection of the assignment (see derive()); otherwise it is required and
@@ -596,7 +599,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       AppComponentV9.fillDefaults(comp);
     }
 
-    return blob;
+    return /** @type {V9Document} */ (/** @type {unknown} */ (blob));
   }
 
   /**
@@ -610,8 +613,9 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * the author left it absent — an authored value is left in place so
    * validateSemantics can reject it if it disagrees with the assignment.
    *
-   * @param {SpecBlob} blob - Cloned, defaulted blob.
-   * @returns {Object<string, *>}
+   * @param {V9Document} blob - Cloned, defaulted blob; `instances` and
+   *   `placement.mode` may still be absent
+   * @returns {V9Document} `blob`, with its projections filled
    */
   static derive(blob) {
     const assignment = Assignment.from(blob.assignment);
@@ -770,16 +774,16 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * Returns the canonical plain object — every field present. Key order is
    * not significant; `signingPayload()` imposes the canonical order when it
    * serializes.
-   * @returns {Object<string, *>}
+   * @returns {V9Document}
    */
   toCanonical() {
     return {
-      version: this.version,
+      version: /** @type {9} */ (this.version),
       name: this.name,
       description: this.description,
       owner: this.owner,
       instances: this.instances,
-      ttl: this.ttl,
+      ttl: /** @type {number} */ (this.ttl),
       network: this.network,
       placement: this.#placement.toCanonical(),
       // assignment is a toggle: null when the app declares no named replicas
@@ -810,7 +814,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   isExpired(state, clock) {
     return isExpiredByTtl({
-      registeredAt: state.registeredAt, ttl: this.ttl, tipBlockTime: clock.tipBlockTime,
+      registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl), tipBlockTime: clock.tipBlockTime,
     });
   }
 
@@ -822,7 +826,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @returns {{height: number}|{time: number}}
    */
   expiresAt(state) {
-    return expiryByTtl({ registeredAt: state.registeredAt, ttl: this.ttl });
+    return expiryByTtl({ registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl) });
   }
 
   /**
@@ -833,7 +837,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @returns {number}
    */
   termEndTime(state) {
-    return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: this.ttl });
+    return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: /** @type {number} */ (this.ttl) });
   }
 
   /**
@@ -843,7 +847,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @returns {number}
    */
   termSeconds(state) {
-    return this.ttl;
+    return /** @type {number} */ (this.ttl);
   }
 
   /**
@@ -856,7 +860,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByTtl({
-      registeredAt: state.registeredAt, ttl: this.ttl, tipBlockTime: clock.tipBlockTime,
+      registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl), tipBlockTime: clock.tipBlockTime,
     });
   }
 
@@ -890,7 +894,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * placement, marketplace are omitted when at their defaults.
    * Component-level sparse projection happens in AppComponentV9.serialize().
    *
-   * @returns {Object<string, *>}
+   * @returns {V9Submission}
    */
   serialize() {
     const d = FluxAppSpecV9.DEFAULTS;
@@ -901,7 +905,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       description: this.description,
       owner: this.owner,
       instances: this.instances,
-      ttl: this.ttl,
+      ttl: /** @type {number} */ (this.ttl),
       components: Object.fromEntries(
         Object.entries(this.#components).map(([k, c]) => [k, c.serialize()]),
       ),
@@ -989,7 +993,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       );
     }
 
-    return out;
+    return /** @type {V9Submission} */ (out);
   }
 
   // ── Marketplace verification ─────────────────────────────────────────────
@@ -1035,7 +1039,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
     for (const key of new Set([...Object.keys(template), ...Object.keys(deployed)])) {
       if (TEMPLATE_KEYS_NOT_COMPARED.has(key)) continue;
-      compareValue(template[key], deployed[key], [key], locations, mismatches);
+      compareValue(/** @type {Record<string, unknown>} */ (template)[key], /** @type {Record<string, unknown>} */ (deployed)[key], [key], locations, mismatches);
     }
 
     // A component can be neither added nor removed.

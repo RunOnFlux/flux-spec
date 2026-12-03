@@ -97,7 +97,7 @@ export function finishDraft({ document, warnings, unresolvedRegions }, { Version
 }
 
 export class SpecDraft {
-  /** @type {Readonly<SpecBlob>} */
+  /** @type {Readonly<import('./FluxAppSpecBase.js').SpecDocument>} */
   #document;
   /** @type {readonly string[]} */
   #warnings;
@@ -106,7 +106,7 @@ export class SpecDraft {
 
   /**
    * @param {Object} fields
-   * @param {SpecBlob} fields.document
+   * @param {import('./FluxAppSpecBase.js').SpecDocument} fields.document
    * @param {string[]} fields.warnings - what the upgrade changed, for the owner to review
    * @param {ErrorEntry[]} fields.errors - ValidationError entries the owner must resolve
    */
@@ -139,14 +139,14 @@ export class SpecDraft {
 }
 
 export class OpenedSpecDraft {
-  /** @type {Readonly<SpecBlob>} */
+  /** @type {Readonly<import('./FluxAppSpecBase.js').SpecDocument>} */
   #document;
   /** @type {readonly string[]} */
   #warnings;
   /** @type {Readonly<ErrorEntry[]>} */
   #errors;
 
-  /** @param {{document: SpecBlob, warnings: string[], errors: ErrorEntry[]}} fields - as SpecDraft's */
+  /** @param {{document: import('./FluxAppSpecBase.js').SpecDocument, warnings: string[], errors: ErrorEntry[]}} fields - as SpecDraft's */
   constructor({ document, warnings, errors }) {
     this.#document = deepFreeze(structuredClone(document));
     this.#warnings = Object.freeze([...warnings]);

@@ -6,13 +6,7 @@ import { DomainObject } from '../DomainObject.js';
 
 /** @typedef {'none'|'candidate'|'pinned'} PlacementMode */
 
-/**
- * One geographic rule: a continent, narrowed to a country, narrowed to a region.
- * @typedef {Object} GeoEntry
- * @property {'EU'|'NA'|'SA'|'AS'|'AF'|'OC'|'AN'} continent
- * @property {string} [country] - ISO 3166-1 alpha-2
- * @property {string} [region] - ISO 3166-2, its country's code first
- */
+/** @typedef {import('./types.js').GeoEntry} GeoEntry */
 
 /**
  * Where a node is, as far as is known: a region or country it cannot be
@@ -162,11 +156,11 @@ export class Placement extends DomainObject {
    * @param {Object} opts
    * @param {boolean} opts.staticIp
    * @param {boolean} opts.dataCenter
-   * @param {GeoEntry[]|null} opts.geoAllow
-   * @param {GeoEntry[]|null} opts.geoDeny
-   * @param {string[]} opts.targetIps - ip (or ip:port) identities
-   * @param {string[]} opts.targetOutpoints - txid:vout identities
-   * @param {string[]} opts.targetOperators - operator pubkeys (candidate only)
+   * @param {readonly GeoEntry[]|null} opts.geoAllow
+   * @param {readonly GeoEntry[]|null} opts.geoDeny
+   * @param {readonly string[]} opts.targetIps - ip (or ip:port) identities
+   * @param {readonly string[]} opts.targetOutpoints - txid:vout identities
+   * @param {readonly string[]} opts.targetOperators - operator pubkeys (candidate only)
    * @param {PlacementMode} opts.mode
    * @throws {TypeError} when a targeting field is present and not an array
    */
@@ -221,7 +215,7 @@ export class Placement extends DomainObject {
   /**
    * Construct from a plain object (spec or submission). Missing fields fall
    * back to DEFAULTS — never to hardcoded literals.
-   * @param {Partial<PlacementData>|null|undefined} blob
+   * @param {Partial<PlacementData>|Partial<FrozenPlacementData>|null|undefined} blob
    * @returns {Placement}
    */
   static from(blob) {
