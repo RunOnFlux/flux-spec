@@ -1,12 +1,30 @@
 import { requireChain } from './Chain.js';
 import { registerSuppliable } from './suppliableSchedules.js';
 
+/**
+ * One value of a height schedule and the height it takes effect from.
+ * @template T
+ * @typedef {{from: number, value: T}} ScheduleEntry
+ */
+
+/**
+ * @param {string} owner - the caller, for the message
+ * @param {unknown} byNetwork
+ */
 function assertNetworks(owner, byNetwork) {
   if (byNetwork === null || typeof byNetwork !== 'object' || Object.keys(byNetwork).length === 0) {
     throw new TypeError(`${owner}: needs an entry per network, keyed by fluxd chain name`);
   }
 }
 
+/**
+ * @template V
+ * @param {string} owner - the caller, for the message
+ * @param {Readonly<Record<string, V>>} byNetwork - fluxd chain name → entry
+ * @param {import('./Chain.js').Chain} chain
+ * @returns {V}
+ * @throws {Error} for a chain whose rules network has no entry
+ */
 function entryFor(owner, byNetwork, chain) {
   requireChain(chain, owner);
   const network = chain.rulesNetwork;
@@ -29,15 +47,18 @@ function entryFor(owner, byNetwork, chain) {
  * refused, and so is a test chain started with such a height.
  */
 export class Activation {
+  /** @type {Readonly<Record<string, ?number>>} */
   #heights;
 
+  /** @type {?string} */
   #name;
 
+  /** @type {?Activation} */
   #notBefore;
 
   /**
-   * @param {Object<string, ?number>} heights - fluxd chain name → activation height, null while unscheduled
-   * @param {{name?: string, notBefore?: Activation}} [options] - `name`: the name a test chain sets this
+   * @param {Record<string, ?number>} heights - fluxd chain name → activation height, null while unscheduled
+   * @param {{name?: ?string, notBefore?: ?Activation}} [options] - `name`: the name a test chain sets this
    *   height by; `notBefore`: the activation this one is never in force before
    */
   constructor(heights, { name = null, notBefore = null } = {}) {
@@ -62,7 +83,7 @@ export class Activation {
     Object.freeze(this);
   }
 
-  /** The name a test chain sets this height by, or null. */
+  /** @returns {?string} the name a test chain sets this height by, or null */
   get name() { return this.#name; }
 
   /**
@@ -92,6 +113,13 @@ export class Activation {
   }
 }
 
+/**
+ * @param {Activation} predecessor - the activation `height` is never below
+ * @param {string} network
+ * @param {number} height
+ * @param {?number | undefined} predecessorHeight - the predecessor's height on that network
+ * @throws {Error} when the predecessor is not scheduled there, or is above `height`
+ */
 function assertNotBelow(predecessor, network, height, predecessorHeight) {
   const named = predecessor.name === null ? 'the activation it follows' : `"${predecessor.name}"`;
   if (predecessorHeight === null || predecessorHeight === undefined) {
@@ -110,23 +138,29 @@ function assertNotBelow(predecessor, network, height, predecessorHeight) {
  * A suppliable schedule takes its values for a network it does not define from
  * the chain (`Chain.withSchedules`), so a private network's deployment supplies
  * them; a network the schedule defines keeps the schedule's own.
+ *
+ * @template T - the type of the scheduled value
  */
 export class HeightSchedule {
+  /** @type {Readonly<Record<string, ReadonlyArray<Readonly<ScheduleEntry<T>>>>>} */
   #schedules;
 
+  /** @type {?string} */
   #name;
 
+  /** @type {(value: unknown) => (string|null)} */
   #validateValue;
 
+  /** @type {T | undefined} */
   #otherwise;
 
   /**
-   * @param {Object<string, Array<{from: number, value: *}>>} schedules - fluxd chain name → entries, oldest first
+   * @param {Record<string, Array<ScheduleEntry<T>>>} schedules - fluxd chain name → entries, oldest first
    * @param {object} [options]
-   * @param {string} [options.name] - a suppliable schedule's name, as `Chain.withSchedules` keys it
+   * @param {?string} [options.name] - a suppliable schedule's name, as `Chain.withSchedules` keys it
    * @param {boolean} [options.suppliable] - a deployment may supply values for a network not defined here
-   * @param {(value: *) => (string|null)} [options.validateValue] - what is wrong with a value, or null
-   * @param {*} [options.otherwise] - a suppliable schedule's value on a network neither defined nor supplied
+   * @param {(value: unknown) => (string|null)} [options.validateValue] - what is wrong with a value, or null
+   * @param {T} [options.otherwise] - a suppliable schedule's value on a network neither defined nor supplied
    */
   constructor(schedules, {
     name = null, suppliable = false, validateValue = () => null, otherwise,
@@ -138,13 +172,14 @@ export class HeightSchedule {
     this.#name = suppliable ? name : null;
     this.#validateValue = validateValue;
     this.#otherwise = otherwise;
+    /** @type {Record<string, ReadonlyArray<Readonly<ScheduleEntry<T>>>>} */
     const frozen = {};
     for (const [network, entries] of Object.entries(schedules)) {
       frozen[network] = this.checkEntries(network, entries);
     }
     this.#schedules = Object.freeze(frozen);
     Object.freeze(this);
-    if (suppliable) registerSuppliable(name, this);
+    if (suppliable) registerSuppliable(/** @type {string} */ (name), this);
   }
 
   /** @returns {string|null} the name a deployment supplies this schedule by, or null when it cannot */
@@ -163,8 +198,8 @@ export class HeightSchedule {
    * height 0, heights rising, each value one this schedule accepts.
    *
    * @param {string} network
-   * @param {Array<{from: number, value: *}>} entries
-   * @returns {ReadonlyArray<{from: number, value: *}>}
+   * @param {Array<ScheduleEntry<T>>} entries
+   * @returns {ReadonlyArray<Readonly<ScheduleEntry<T>>>}
    * @throws {TypeError}
    */
   checkEntries(network, entries) {
@@ -186,15 +221,16 @@ export class HeightSchedule {
   /**
    * @param {import('./Chain.js').Chain} chain
    * @param {number} height
-   * @returns {*} the value in force at that height on that chain
+   * @returns {T} the value in force at that height on that chain; a suppliable schedule's
+   *   `otherwise` on a network neither defined nor supplied
    */
   at(chain, height) {
     if (!Number.isFinite(height)) throw new Error(`HeightSchedule.at: height must be a number, got ${typeof height} (${height})`);
     requireChain(chain, 'HeightSchedule');
     let entries;
     if (this.#name !== null && !this.defines(chain.rulesNetwork)) {
-      entries = chain.suppliedEntries(this.#name);
-      if (entries === undefined) return this.#otherwise;
+      entries = /** @type {ReadonlyArray<Readonly<ScheduleEntry<T>>> | undefined} */ (chain.suppliedEntries(this.#name));
+      if (entries === undefined) return /** @type {T} */ (this.#otherwise);
     } else {
       entries = entryFor('HeightSchedule', this.#schedules, chain);
     }

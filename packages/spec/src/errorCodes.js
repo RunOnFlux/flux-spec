@@ -84,6 +84,7 @@ const WIRE = {
   MALFORMED_ENCODING: 'the bytes do not decode as the format they declare',
 };
 
+/** @type {Readonly<Record<string, string>>} */
 export const PHRASES = Object.freeze({ ...STRUCTURAL, ...INVARIANT, ...WIRE });
 
 /** Every code, as constants, so a typo is a ReferenceError and not a silent miss. */
@@ -101,6 +102,7 @@ export const CODES = Object.freeze(
  * consumers branch on is "you left something out", "you sent something we
  * don't know" and "the value is wrong".
  */
+/** @type {Readonly<Record<string, string>>} */
 export const KEYWORD_CODES = Object.freeze({
   required: CODES.MISSING_FIELD,
   dependentRequired: CODES.MISSING_FIELD,

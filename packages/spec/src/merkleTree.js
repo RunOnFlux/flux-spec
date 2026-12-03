@@ -17,20 +17,37 @@ const LEAF = Uint8Array.of(0x00);
 // consensus: merkle-node-prefix
 const NODE = Uint8Array.of(0x01);
 
+/**
+ * @param {Uint8Array} entry
+ * @returns {Uint8Array}
+ */
 function leafHash(entry) {
   return sha256(concatBytes(LEAF, entry));
 }
 
+/**
+ * @param {Uint8Array} left
+ * @param {Uint8Array} right
+ * @returns {Uint8Array}
+ */
 function nodeHash(left, right) {
   return sha256(concatBytes(NODE, left, right));
 }
 
+/**
+ * @param {number} n
+ * @returns {number}
+ */
 function largestPowerOfTwoBelow(n) {
   let k = 1;
   while (k * 2 < n) k *= 2;
   return k;
 }
 
+/**
+ * @param {Uint8Array[]} entries
+ * @returns {Uint8Array}
+ */
 function treeHash(entries) {
   if (entries.length === 0) return sha256(new Uint8Array(0));
   if (entries.length === 1) return leafHash(entries[0]);

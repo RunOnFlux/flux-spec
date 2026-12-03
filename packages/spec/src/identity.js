@@ -52,9 +52,9 @@ export function brandClass(cls, name) {
   // canonicalJson, JSON.stringify and spread, and unaffected by a frozen instance.
   Object.defineProperty(cls.prototype, tag, { value: true });
   Object.defineProperty(cls, Symbol.hasInstance, {
-    value: function hasInstance(obj) {
+    value: function hasInstance(/** @type {unknown} */ obj) {
       if (this !== cls) return Function.prototype[Symbol.hasInstance].call(this, obj);
-      return obj != null && obj[tag] === true;
+      return obj != null && /** @type {Record<symbol, unknown>} */ (obj)[tag] === true;
     },
   });
   return cls;
@@ -72,8 +72,8 @@ const DUPLICATE_REPORTED = sharedKey('duplicateReported');
  * @param {string} detail - What was seen twice.
  */
 export function reportDuplicateCopy(detail) {
-  if (globalThis[DUPLICATE_REPORTED]) return;
-  globalThis[DUPLICATE_REPORTED] = true;
+  if (/** @type {Record<symbol, unknown>} */ (/** @type {unknown} */ (globalThis))[DUPLICATE_REPORTED]) return;
+  /** @type {Record<symbol, unknown>} */ (/** @type {unknown} */ (globalThis))[DUPLICATE_REPORTED] = true;
   console.warn(
     `@runonflux/flux-spec: two copies of this package are loaded in one process (${detail}). `
     + 'Identity is branded so this is survivable, but it wastes memory and means the '

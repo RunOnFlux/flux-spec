@@ -8,6 +8,47 @@ import { CODES } from './errorCodes.js';
 import { renderPath } from './errorPath.js';
 import { utf8ByteLength } from './bytes.js';
 
+/**
+ * A content manifest: the content an app's slots hold, signed by its owner.
+ * @typedef {object} ContentManifest
+ * @property {string} appName
+ * @property {string} identity - the app's identity, so the manifest is never valid for a later app of the same name
+ * @property {number} version - from 1
+ * @property {number} ownedFrom - the height the signer took the app; 0 for a registration's first manifest
+ * @property {number} timestamp - unix epoch milliseconds
+ * @property {string} ownerSignature
+ * @property {Record<string, {hash: string}> | {sealed: Record<string, unknown>}} slots - slot name → content
+ *   hash, or the sealed form (SEALED_SLOTS_KEY)
+ * @property {ContentRollout} rollout
+ */
+
+/**
+ * When a manifest's content goes live. `activateAt` is unix epoch milliseconds.
+ * @typedef {{strategy: 'immediate'}
+ *   | {strategy: 'scheduled', activateAt: number}
+ *   | {strategy: 'staggered', activateAt: number, staggerSeconds: number}} ContentRollout
+ */
+
+/**
+ * A manifest, with or without its owner's signature.
+ * @typedef {Omit<ContentManifest, 'ownerSignature'> & {ownerSignature?: string}} UnsignedContentManifest
+ */
+
+/**
+ * A validation failure as validateContentManifest reports it: the shared entry
+ * contract, with `field` rendered and `value` not yet withheld.
+ * @typedef {import('./types.js').ErrorEntryInput & {field: string}} ContentManifestEntry
+ */
+
+/**
+ * @callback PushManifestEntry
+ * @param {import('./types.js').PathSegment[]} path
+ * @param {string} code
+ * @param {string} message
+ * @param {{meta?: Record<string, unknown>, value?: unknown}} [extra]
+ * @returns {void}
+ */
+
 // consensus: rollout-min-lead
 /**
  * Minimum lead, in seconds, between a manifest's timestamp and its activation —
@@ -79,11 +120,16 @@ const SLOT_NAME_MAX = 64;
  */
 export const SEALED_SLOTS_KEY = 'sealed';
 
-/** Whether a manifest's `slots` is the sealed form: the one reserved key, holding the envelope. */
+/**
+ * Whether a manifest's `slots` is the sealed form: the one reserved key, holding the envelope.
+ *
+ * @param {unknown} slots
+ * @returns {boolean}
+ */
 export function sealedSlots(slots) {
   if (slots == null || typeof slots !== 'object' || Array.isArray(slots)) return false;
   const keys = Object.keys(slots);
-  const envelope = slots[SEALED_SLOTS_KEY];
+  const envelope = /** @type {Record<string, unknown>} */ (slots)[SEALED_SLOTS_KEY];
   return keys.length === 1 && keys[0] === SEALED_SLOTS_KEY && envelope != null && typeof envelope === 'object' && !Array.isArray(envelope);
 }
 const CONTENT_HASH_PATTERN = /^sha256:[a-f0-9]{64}$/;
@@ -97,7 +143,7 @@ const ROLLOUT_STRATEGIES = new Set(['immediate', 'scheduled', 'staggered']);
  * (`slots` = { name: { hash } }); encrypting/decrypting the slots payload at rest
  * is the caller's concern — this only ever canonicalizes plaintext.
  *
- * @param {object} manifest
+ * @param {?UnsignedContentManifest} manifest - signed or not
  * @returns {string}
  */
 export function canonicalContentManifest(manifest) {
@@ -109,7 +155,7 @@ export function canonicalContentManifest(manifest) {
  * The hash a spec's `content` block names a manifest by: SHA-256 of the
  * manifest as its owner signed it, without the signature, as `sha256:<64 hex>`.
  *
- * @param {object} manifest
+ * @param {?UnsignedContentManifest} manifest - signed or not
  * @returns {string}
  */
 export function contentManifestHash(manifest) {
@@ -134,7 +180,7 @@ export function contentManifestHash(manifest) {
  * `canonicalContentManifest` is one: two derivations of one byte string drift,
  * and the drift shows up as a container that will not open.
  *
- * @param {object} manifest - either form
+ * @param {?UnsignedContentManifest} manifest - either form
  * @returns {string}
  */
 export function contentManifestSealAad(manifest) {
@@ -146,8 +192,12 @@ export function contentManifestSealAad(manifest) {
 // blob-upload timestamp, the manifest timestamp, and activateAt. Durations stay in
 // named seconds (staggerSeconds, the ROLLOUT_*_SECONDS lead bounds) and are converted
 // to ms at the point they're compared against an instant.
+/**
+ * @param {unknown} v
+ * @returns {boolean}
+ */
 function isEpochMillis(v) {
-  return Number.isInteger(v) && v > 0;
+  return Number.isInteger(v) && /** @type {number} */ (v) > 0;
 }
 
 /**
@@ -165,12 +215,13 @@ function isEpochMillis(v) {
  * check that slot names exist in the spec (needs the spec). Those depend on state
  * the manifest doesn't carry.
  *
- * @param {object} manifest
- * @returns {Array<{path: Array<string|number>, field: string, code: string,
- *   message: string, meta?: object, value?: *}>}
+ * @param {any} manifest - any value; its shape is what this checks
+ * @returns {ContentManifestEntry[]}
  */
 export function validateContentManifest(manifest) {
+  /** @type {ContentManifestEntry[]} */
   const errors = [];
+  /** @type {PushManifestEntry} */
   const push = (path, code, message, extra) => {
     const entry = {
       path, field: renderPath(path), code, message, ...extra,
@@ -300,6 +351,10 @@ export function validateContentManifest(manifest) {
   return errors;
 }
 
+/**
+ * @param {any} manifest - an object; its rollout is what this checks
+ * @param {PushManifestEntry} push
+ */
 function validateRollout(manifest, push) {
   const { rollout } = manifest;
   if (rollout == null || typeof rollout !== 'object' || Array.isArray(rollout)) {
@@ -377,8 +432,9 @@ function validateRollout(manifest, push) {
 /**
  * Throwing wrapper: collect every issue, then throw a single ValidationError —
  * the same instanceof-distinguishable failure the spec validators throw.
- * @param {object} manifest
- * @returns {object} the manifest, when valid
+ * @param {any} manifest - any value
+ * @returns {ContentManifest} the manifest, when valid
+ * @throws {ValidationError} for an invalid manifest
  */
 export function assertValidContentManifest(manifest) {
   const errors = validateContentManifest(manifest);

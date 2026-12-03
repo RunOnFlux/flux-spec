@@ -12,7 +12,10 @@ import { CODES } from './errorCodes.js';
  */
 export const DIGEST_HEX = /^[0-9a-f]{64}$/;
 
-/** @returns {boolean} */
+/**
+ * @param {unknown} value
+ * @returns {value is string}
+ */
 export function isDigest(value) {
   return typeof value === 'string' && DIGEST_HEX.test(value);
 }
@@ -21,8 +24,9 @@ export function isDigest(value) {
  * Refuse a non-digest where the caller is library code. A TypeError, because a
  * builder handed something that is not a digest is our bug, not the sender's.
  *
- * @param {*} value
+ * @param {unknown} value
  * @param {string} name - what the caller called it, for the message
+ * @returns {asserts value is string}
  */
 export function assertDigest(value, name) {
   if (!isDigest(value)) {
@@ -43,7 +47,8 @@ export function assertDigest(value, name) {
  * (code, path), so `MISSING_FIELD` at ['contentHash'] is one failure however
  * many classes raise it.
  *
- * @param {*} value
+ * @param {unknown} value
+ * @returns {asserts value is string}
  */
 export function assertContentHashDigest(value) {
   if (value === undefined || value === null) {

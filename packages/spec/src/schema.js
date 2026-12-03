@@ -24,6 +24,22 @@ import { utf8ByteLength } from './bytes.js';
  * validateSemantics() — rules beyond JSON Schema.
  */
 
+/** @typedef {import('ajv').ErrorObject} ErrorObject */
+
+/**
+ * A code-table entry: a code, or a code and the meta that separates two rules sharing one.
+ * @typedef {string | {code: string, meta?: Record<string, unknown>}} CodeEntry
+ */
+
+/**
+ * Both validators compiled for one schema, and where each of its subschemas sits.
+ * @typedef {object} CompiledSchema
+ * @property {import('ajv').ValidateFunction} strict - stops at the first failure
+ * @property {import('ajv').ValidateFunction} verbose - collects every failure, with its subschema
+ * @property {WeakMap<object, string>} nodes - each subschema's JSON pointer
+ * @property {WeakSet<object>} secret - the subschemas at or under an `x-secret` mark
+ */
+
 const AJV_OPTIONS = {
   useDefaults: false,     // defaults are documentation only — code fills them
   strict: true,           // enforce strict mode for schema authoring
@@ -50,11 +66,13 @@ const AJV_OPTIONS = {
 // is reported from `strict.errors`, where the subschema is unavailable and
 // `absolutePath` falls back to ajv's own schemaPath — so an oversized invalid
 // document can miss its mapped message and get ajv's default wording instead.
-const ajvStrict = new Ajv2020({ ...AJV_OPTIONS, allErrors: false });
-const ajvVerbose = new Ajv2020({ ...AJV_OPTIONS, allErrors: true, verbose: true });
+// The declarations type each default import as its module object; at run time it
+// is the CommonJS `module.exports`, which is the class and the plugin themselves.
+const ajvStrict = new (/** @type {typeof Ajv2020.default} */ (/** @type {unknown} */ (Ajv2020)))({ ...AJV_OPTIONS, allErrors: false });
+const ajvVerbose = new (/** @type {typeof Ajv2020.default} */ (/** @type {unknown} */ (Ajv2020)))({ ...AJV_OPTIONS, allErrors: true, verbose: true });
 
-addFormats(ajvStrict);
-addFormats(ajvVerbose);
+/** @type {typeof addFormats.default} */ (/** @type {unknown} */ (addFormats))(ajvStrict);
+/** @type {typeof addFormats.default} */ (/** @type {unknown} */ (addFormats))(ajvVerbose);
 
 /**
  * `x-secret` marks a field whose CONTENTS are credentials, so a validation
@@ -90,7 +108,7 @@ export const MAX_DETAILED_ERROR_BYTES = 64 * 1024;
  */
 export const MAX_REPORTED_ERRORS = 5;
 
-/** @type {Map<object, {strict: Function, verbose: Function, nodes: WeakMap, secret: WeakSet}>} */
+/** @type {Map<object, CompiledSchema>} */
 const validatorCache = new Map();
 
 /**
@@ -111,12 +129,14 @@ const validatorCache = new Map();
  * into the address the tables are written in.
  *
  * @param {object} schema
- * @returns {WeakMap<object, string>}
+ * @returns {{nodes: WeakMap<object, string>, secret: WeakSet<object>}}
  */
 function indexNodes(schema) {
+  /** @type {WeakMap<object, string>} */
   const nodes = new WeakMap();
+  /** @type {WeakSet<object>} */
   const secret = new WeakSet();
-  const escape = (k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1');
+  const escape = (/** @type {string} */ k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1');
   (function walk(node, pointer, inherited) {
     if (!node || typeof node !== 'object') return;
     // The mark travels DOWN. ajv reports a failure against the subschema that
@@ -128,7 +148,7 @@ function indexNodes(schema) {
     // refs `$defs/envKeyName`, which plain `env` shares, and marking a shared
     // definition would withhold values that are not secret. A failure there is
     // reported against the map, so it is an object, which is never echoed.
-    const marked = inherited || node['x-secret'] === true;
+    const marked = inherited || /** @type {Record<string, unknown>} */ (node)['x-secret'] === true;
     if (!Array.isArray(node)) {
       nodes.set(node, pointer);
       if (marked) secret.add(node);
@@ -147,7 +167,7 @@ function indexNodes(schema) {
  * Falls back to ajv's `schemaPath` for an error carrying no subschema — nothing
  * in these schemas produces one, and a wrong address is better than a throw.
  *
- * @param {import('ajv').ErrorObject} err
+ * @param {ErrorObject} err
  * @param {WeakMap<object, string>} nodes
  * @returns {string}
  */
@@ -160,9 +180,10 @@ function absolutePath(err, nodes) {
  * Read a rule's entry from a location-keyed table. `#/a/b/keyword` addresses one
  * keyword; `#/a/b/*` covers every keyword at that node.
  *
- * @param {Record<string,string>} table
+ * @template V
+ * @param {Record<string, V> | undefined} table
  * @param {string} path
- * @returns {string|undefined}
+ * @returns {V|undefined}
  */
 function lookup(table, path) {
   if (!table) return undefined;
@@ -175,7 +196,7 @@ function lookup(table, path) {
  * Get or compile both validators for a JSON Schema.
  *
  * @param {object} schema - JSON Schema 2020-12 document.
- * @returns {{strict: Function, verbose: Function}}
+ * @returns {CompiledSchema}
  */
 function getValidator(schema) {
   let validate = validatorCache.get(schema);
@@ -194,10 +215,14 @@ function getValidator(schema) {
 /**
  * Convert an ajv error to our standard error format.
  *
- * @param {import('ajv').ErrorObject} err
- * @param {Array<string|number>} prefix - Optional path segments to prepend.
- * @param {object} data - The original data object (for value lookup).
- * @returns {{ path: Array<string|number>, field: string, code: string, message: string, meta?: object, value?: *, redacted?: true }}
+ * @param {ErrorObject} err
+ * @param {import('./types.js').PathSegment[]} prefix - Optional path segments to prepend.
+ * @param {unknown} data - The original data object (for value lookup).
+ * @param {Record<string, string> | undefined} messages - the schema's message table
+ * @param {Record<string, CodeEntry> | undefined} codes - the schema's code table
+ * @param {WeakMap<object, string>} nodes
+ * @param {WeakSet<object>} secret
+ * @returns {import('./types.js').ErrorEntry}
  */
 function mapError(err, prefix, data, messages, codes, nodes, secret) {
   const { segments, value } = resolvePointer(data, err.instancePath);
@@ -217,9 +242,10 @@ function mapError(err, prefix, data, messages, codes, nodes, secret) {
   // keyword mapping is the answer for everything else. An entry is a code, or a
   // code and the meta that separates two rules sharing one.
   const declared = lookup(codes, rule);
-  const { code: declaredCode, meta: declaredMeta } = typeof declared === 'string'
-    ? { code: declared } : (declared || {});
+  const { code: declaredCode, meta: declaredMeta } = /** @type {{code?: string, meta?: Record<string, unknown>}} */ (
+    typeof declared === 'string' ? { code: declared } : (declared || {}));
 
+  /** @type {import('./types.js').ErrorEntry} */
   const result = {
     path,
     field: renderPath(path),
@@ -254,7 +280,9 @@ function mapError(err, prefix, data, messages, codes, nodes, secret) {
 /**
  * Produce a human-readable message from an ajv error.
  *
- * @param {import('ajv').ErrorObject} err
+ * @param {ErrorObject} err
+ * @param {Record<string, string> | undefined} messages - the schema's message table
+ * @param {string} rule - the failing rule's address (absolutePath)
  * @returns {string}
  */
 function formatMessage(err, messages, rule) {
@@ -317,17 +345,6 @@ function formatMessage(err, messages, rule) {
   }
 }
 
-/**
- * Validate a plain object against a JSON Schema 2020-12 document.
- *
- * @param {object} blob - The object to validate.
- * @param {object} schema - JSON Schema 2020-12 document.
- * @param {Array<string|number>} [prefix=[]] - Path segments to prepend, for a
- *   caller validating a sub-document that knows where it sits in the whole.
- *   Segments, not a dotted string, for the same reason `path` is: a string
- *   prefix carrying a dot is indistinguishable from two segments.
- * @returns {Array<{ path: Array<string|number>, field: string, code: string, message: string, meta?: object, value?: *, redacted?: true }>}
- */
 // Keywords that prove the user picked an object branch and got its structure
 // wrong (the branch-picked-but-malformed case). When these appear at a oneOf
 // path, the user's intent was clear and the wrapper noise should be dropped.
@@ -344,10 +361,22 @@ const COMPLEX_BRANCH_KEYWORDS = new Set([
   'else',
 ]);
 
+/**
+ * Validate a plain object against a JSON Schema 2020-12 document.
+ *
+ * @param {unknown} blob - The object to validate.
+ * @param {{$id?: string}} schema - JSON Schema 2020-12 document.
+ * @param {import('./types.js').PathSegment[]} [prefix=[]] - Path segments to prepend, for a
+ *   caller validating a sub-document that knows where it sits in the whole.
+ *   Segments, not a dotted string, for the same reason `path` is: a string
+ *   prefix carrying a dot is indistinguishable from two segments.
+ * @param {number} [knownBytes] - the document's UTF-8 JSON size, when the caller has measured it
+ * @returns {import('./types.js').ErrorEntry[]} empty when the document is valid
+ */
 export function validateSchema(blob, schema, prefix, knownBytes) {
   const { strict, verbose, nodes, secret } = getValidator(schema);
-  const messages = SCHEMA_MESSAGES[schema.$id];
-  const codes = SCHEMA_CODES[schema.$id];
+  const messages = SCHEMA_MESSAGES[/** @type {string} */ (schema.$id)];
+  const codes = SCHEMA_CODES[/** @type {string} */ (schema.$id)];
 
   // Strict first, always. A valid document costs the same either way — it has
   // to be read in full — so this is free on the path that matters, and on an
@@ -369,7 +398,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // at 1.97MB, which would be the largest single cost in this function.
   const bytes = knownBytes ?? utf8ByteLength(JSON.stringify(blob));
   if (bytes > MAX_DETAILED_ERROR_BYTES) {
-    return strict.errors.map(
+    return /** @type {ErrorObject[]} */ (strict.errors).map(
       (err) => mapError(err, prefix || [], blob, messages, codes, nodes, secret),
     );
   }
@@ -401,7 +430,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // ("must be a Bitcoin P2PKH address (1...) or an Ethereum address") describes
   // the whole choice, so it supersedes the raw per-branch errors underneath it.
   const messagePaths = new Set();
-  for (const err of validate.errors) {
+  for (const err of /** @type {ErrorObject[]} */ (validate.errors)) {
     if (err.keyword === 'oneOf' || err.keyword === 'anyOf' || err.keyword === 'if') {
       oneOfPaths.add(err.instancePath);
       if (lookup(messages, absolutePath(err, nodes))) messagePaths.add(err.instancePath);
@@ -418,7 +447,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // errors x depth rather than errors x weak-keyword paths, both of which grow
   // with the document.
   const pathsWithBranchPicked = new Set();
-  for (const err of validate.errors) {
+  for (const err of /** @type {ErrorObject[]} */ (validate.errors)) {
     const path = err.instancePath;
 
     // Same path, complex branch keyword: the branch was picked here.
@@ -436,7 +465,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
     if (path !== '' && effectiveOneOfPaths.has('')) pathsWithBranchPicked.add('');
   }
 
-  const kept = validate.errors
+  const kept = /** @type {ErrorObject[]} */ (validate.errors)
     .filter((err) => {
       // Case 1: branch picked — drop wrapper noise, keep the branch's own errors
       if (pathsWithBranchPicked.has(err.instancePath)) {
@@ -473,7 +502,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // length, so a document ajv rejected but that reports no errors is reported
   // VALID. Falling back to the unfiltered errors makes an over-matching filter
   // ugly rather than invisible.
-  const all = kept.length > 0 ? kept : validate.errors;
+  const all = kept.length > 0 ? kept : /** @type {ErrorObject[]} */ (validate.errors);
   const reported = all
     .slice(0, MAX_REPORTED_ERRORS)
     .map((err) => mapError(err, prefix || [], blob, messages, codes, nodes, secret));

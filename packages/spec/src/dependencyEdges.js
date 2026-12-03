@@ -1,4 +1,13 @@
 /**
+ * What the edges are read from on one component: a component instance or a
+ * plain component object.
+ * @typedef {object} DependencySource
+ * @property {?Record<string, unknown>} [dependsOn] - the components it starts after, by name
+ * @property {?{referencedComponents?: () => Iterable<string>,
+ *   crossComponentMounts?: ?Record<string, {sourceComponent: string}>}} [persistentStorage]
+ */
+
+/**
  * The startup-ordering edges between an app's components.
  *
  * A component must start after everything it declares in `dependsOn` and after
@@ -20,7 +29,7 @@
  * Shared so the validator that rejects unorderable specs and the projection
  * that orders them cannot disagree about what an edge is.
  *
- * @param {Object<string, Object>} components - name → component (class instance
+ * @param {Record<string, DependencySource>} components - name → component (class instance
  *   or plain object) exposing `dependsOn` and `persistentStorage`.
  * @returns {Map<string, Set<string>>} name → the names it must start after.
  */

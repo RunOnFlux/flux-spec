@@ -23,7 +23,7 @@ export const MAX_DOCUMENT_DEPTH = 32;
  * Deliberately iterative. A recursive depth check overflows on exactly the
  * input it exists to reject, which is how a guard becomes the vulnerability.
  *
- * @param {*} value
+ * @param {unknown} value - any value
  * @param {number} [limit=MAX_DOCUMENT_DEPTH]
  * @param {string} [label='document'] - Names the subject in the error.
  * @throws {RangeError} If the limit is exceeded.
@@ -31,9 +31,10 @@ export const MAX_DOCUMENT_DEPTH = 32;
 export function assertMaxDepth(value, limit = MAX_DOCUMENT_DEPTH, label = 'document') {
   if (value === null || typeof value !== 'object') return;
 
+  /** @type {Array<[object, number]>} */
   const stack = [[value, 1]];
   while (stack.length > 0) {
-    const [node, depth] = stack.pop();
+    const [node, depth] = /** @type {[Record<string, unknown>, number]} */ (stack.pop());
     if (depth > limit) {
       throw new RangeError(`${label} nests deeper than the maximum of ${limit} levels`);
     }
@@ -48,7 +49,7 @@ export function assertMaxDepth(value, limit = MAX_DOCUMENT_DEPTH, label = 'docum
  * Whether `value` nests within `limit`. The predicate form, for callers that
  * collect errors rather than throw.
  *
- * @param {*} value
+ * @param {unknown} value - any value
  * @param {number} [limit=MAX_DOCUMENT_DEPTH]
  * @returns {boolean}
  */

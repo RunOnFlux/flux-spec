@@ -4,6 +4,12 @@ import { CODES } from './errorCodes.js';
 /** @typedef {import('./spec/FluxAppSpecV9.js').FluxAppSpecV9} FluxAppSpecV9 */
 
 /**
+ * A load balancer of any provider, with the fields only an HTTP balancer has.
+ * @typedef {import('./lb/LoadBalancerProvider.js').LoadBalancerProvider
+ *   & {managedCertificates?: unknown, backendTls?: unknown}} LoadBalancerEntry
+ */
+
+/**
  * What a v9 app uses beyond its resources, in the one shape every reader of it
  * shares.
  *
@@ -21,7 +27,7 @@ import { CODES } from './errorCodes.js';
  * A null answer means "I cannot tell from here" — a sealed v8 spec, whose
  * format carries no summary — and is not an answer of nothing used.
  *
- * @typedef {Object} FeatureSummary
+ * @typedef {object} FeatureSummary
  * @property {number} stdPortCount      - standard-tier host ports bound, across instances
  * @property {number} premPortCount     - premium-tier host ports bound, across instances
  * @property {number} customDomainCount - custom domain names across every load balancer
@@ -29,7 +35,19 @@ import { CODES } from './errorCodes.js';
  * @property {string[]} flags           - the FEATURE_FLAGS the app uses, sorted, each once
  */
 
-/** The counted fields, each a non-negative integer. */
+/**
+ * A component as port counting reads it: a constructed component, or any
+ * component-shaped object.
+ * @typedef {object} PortedComponent
+ * @property {?Record<string, ?{hostPort?: unknown}>} [ports] - the declared ports, by name
+ * @property {(replicaName: string) => PortedComponent} [effectiveForReplica] - a constructed
+ *   component's view for one named replica
+ */
+
+/**
+ * The counted fields, each a non-negative integer.
+ * @type {ReadonlyArray<Exclude<keyof FeatureSummary, 'flags'>>}
+ */
 export const FEATURE_COUNT_KEYS = Object.freeze([
   'stdPortCount', 'premPortCount', 'customDomainCount', 'managedCertCount',
 ]);
@@ -69,7 +87,7 @@ export function emptyFeatureSummary() {
  * The replica names a spec declares, read off its assignment. A spec that does
  * not name its replicas has none, and so does a sealed one: its assignment is
  * sealed, and so are the components that would bind the ports.
- * @param {object} spec
+ * @param {?{assignment?: ?{replicaNames?: () => string[]}} | undefined} spec - a spec of any version, readable or sealed
  * @returns {string[]}
  */
 export function replicaNamesOf(spec) {
@@ -77,8 +95,13 @@ export function replicaNamesOf(spec) {
   return assignment && typeof assignment.replicaNames === 'function' ? assignment.replicaNames() : [];
 }
 
+/**
+ * @param {?PortedComponent | undefined} comp
+ * @returns {number[]} the hostPort of each declared port that has one
+ */
 function declaredHostPorts(comp) {
   const ports = comp && comp.ports && typeof comp.ports === 'object' ? comp.ports : {};
+  /** @type {number[]} */
   const bound = [];
   for (const portEntry of Object.values(ports)) {
     if (portEntry && typeof portEntry.hostPort === 'number') bound.push(portEntry.hostPort);
@@ -92,7 +115,7 @@ function declaredHostPorts(comp) {
  * a port; that view is the one its container is built from. With no named
  * replicas every instance binds the declared ports, which are returned once
  * for the caller to scale by instance count.
- * @param {object} comp - a constructed AppComponentV9 when replicaNames is
+ * @param {?PortedComponent | undefined} comp - a constructed AppComponentV9 when replicaNames is
  *   non-empty; any component-shaped object otherwise
  * @param {string[]} replicaNames - the spec's named replicas, or []
  * @returns {number[]}
@@ -104,9 +127,10 @@ export function boundHostPorts(comp, replicaNames) {
       'boundHostPorts: a spec that names its replicas must be constructed; a plain component has no per-replica view',
     );
   }
-  return replicaNames.flatMap((name) => declaredHostPorts(comp.effectiveForReplica(name)));
+  return replicaNames.flatMap((name) => declaredHostPorts(/** @type {Required<PortedComponent>} */ (comp).effectiveForReplica(name)));
 }
 
+/** @type {(value: unknown) => boolean} */
 const isObject = (value) => value != null && typeof value === 'object';
 
 /**
@@ -146,7 +170,7 @@ export function featureSummary(spec) {
     }
 
     if (isObject(comp.loadBalancing)) {
-      for (const entry of Object.values(comp.loadBalancing)) {
+      for (const entry of Object.values(/** @type {Record<string, LoadBalancerEntry>} */ (comp.loadBalancing))) {
         if (!isObject(entry)) continue;
         if (entry.provider === 'powerdns') {
           // PowerDNS entries carry no HAProxy fields.
@@ -199,7 +223,7 @@ export function featureSummary(spec) {
  * each count a non-negative integer, and `flags` the FEATURE_FLAGS in use in
  * FEATURE_FLAGS order, each once — so one app has exactly one encoding.
  *
- * @param {*} summary
+ * @param {any} summary - any value
  * @returns {string|null} what is wrong with it, or null when it is well formed
  */
 export function featureSummaryShapeError(summary) {
@@ -231,13 +255,14 @@ export function featureSummaryShapeError(summary) {
  * it underpays; the unseal that can check does, and refuses the container.
  *
  * @param {FeatureSummary|null} stored - the summary carried in the clear
- * @param {Object} spec - the decrypted spec it describes
- * @returns {Array<{path: Array<string>, code: string, message: string,
- *   meta: {declared: *, actual: *}}>} empty when they agree
+ * @param {FluxAppSpecV9} spec - the decrypted spec it describes, constructed
+ * @returns {Array<{path: string[], code: string, message: string,
+ *   meta: {declared: number | string[], actual: number | string[]}}>} empty when they agree
  */
 export function featureSummaryMismatch(stored, spec) {
   if (!stored) return [];
   const actual = featureSummary(spec);
+  /** @type {Array<{path: string[], code: string, message: string, meta: {declared: number | string[], actual: number | string[]}}>} */
   const entries = FEATURE_COUNT_KEYS
     .filter((key) => stored[key] !== actual[key])
     .map((key) => ({

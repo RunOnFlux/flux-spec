@@ -16,8 +16,20 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
  * earlier owner signed, however large its generation.
  */
 
+/**
+ * An owner generation record.
+ * @typedef {object} OwnerGenerationRecord
+ * @property {string} identity - the app's identity: a v1-v8 app's name, or a v9 app's minted identity
+ * @property {string} role - the role whose committee it re-rolls
+ * @property {number} generation - from 1
+ * @property {number} height - the draw height
+ * @property {number} at - when it was signed
+ * @property {number} ownedFrom - the height at which its signer took the app
+ */
+
 export const GENERATION_RECORD_DOMAIN = 'fluxgrantgeneration';
 const FIELD_SEPARATOR = '|';
+/** @type {ReadonlyArray<keyof OwnerGenerationRecord>} */
 const FIELDS = ['identity', 'role', 'generation', 'height', 'at', 'ownedFrom'];
 
 /** An app identity: a v1-v8 app's name, or a v9 app's minted identity. */
@@ -31,7 +43,7 @@ export const GENERATION_ROLES = Object.freeze({ MASTER: 'master', FOUNDER: 'foun
  * The exact text the owner signs, or null when a field would corrupt the
  * framing.
  *
- * @param {{identity: string, role: string, generation: number, height: number, at: number, ownedFrom: number}} record
+ * @param {OwnerGenerationRecord} record
  * @returns {?string}
  */
 export function generationRecordText(record) {
@@ -50,7 +62,7 @@ export function generationRecordText(record) {
  * The hash a spec's `grants` block names a record by: SHA-256 of the signed
  * text, as `sha256:<64 hex>`. Null when the record has no signable text.
  *
- * @param {object} record
+ * @param {OwnerGenerationRecord} record
  * @returns {?string}
  */
 export function generationRecordHash(record) {
@@ -65,8 +77,8 @@ export function generationRecordHash(record) {
  * draw height and the signing time as safe integers, and an ownership height
  * from 1: a record is signed by an owner the chain already lists.
  *
- * @param {object} record
- * @returns {boolean}
+ * @param {any} record - any value; its shape is what this checks
+ * @returns {record is OwnerGenerationRecord}
  */
 export function generationRecordWellFormed(record) {
   return Boolean(

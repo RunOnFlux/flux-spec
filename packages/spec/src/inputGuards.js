@@ -19,6 +19,16 @@ const ATTRIBUTION_DEPTH = 3;
 /** Stop expanding a level this wide; the frontier is already finer than useful. */
 const ATTRIBUTION_MAX_FRONTIER = 4096;
 
+/**
+ * A place in a document and the value there.
+ * @typedef {{path: import('./types.js').PathSegment[], value: unknown}} DocumentNode
+ */
+
+/**
+ * @param {unknown} value
+ * @param {import('./types.js').PathSegment[]} path - where `value` sits
+ * @returns {?DocumentNode[]} each child of `value`, or null for a scalar or an empty container
+ */
 function childEntries(value, path) {
   if (value === null || typeof value !== 'object') return null;
   const entries = Array.isArray(value)
@@ -41,12 +51,14 @@ function childEntries(value, path) {
  * Only the surviving frontier is measured, so this costs one more pass over
  * the document, on a path that is already rejecting it.
  *
- * @param {*} blob
- * @returns {Array<{path: Array<string|number>, bytes: number}>}
+ * @param {unknown} blob - any JSON value
+ * @returns {Array<{path: import('./types.js').PathSegment[], bytes: number}>}
  */
 function largestContributors(blob) {
+  /** @type {DocumentNode[]} */
   let frontier = [{ path: [], value: blob }];
   for (let depth = 0; depth < ATTRIBUTION_DEPTH; depth += 1) {
+    /** @type {DocumentNode[]} */
     const next = [];
     let split = false;
     for (const node of frontier) {
@@ -80,7 +92,7 @@ function largestContributors(blob) {
  * Applied in the base, so a version cannot be capped at one door and open at
  * the other.
  *
- * @param {*} blob
+ * @param {unknown} blob - any JSON value
  * @param {number|null} maxBytes - null means this version declares no cap
  * @param {string} subject - what the input is, carried as `meta.subject` of a
  *   DOCUMENT_TOO_LARGE refusal: 'spec', 'encrypted spec', 'app message',
@@ -125,6 +137,10 @@ export function assertByteCap(blob, maxBytes, subject) {
  * because a caller decides what happened by asking `isValidationError()`: a raw
  * `RangeError` answers no, and the message is filed as a library fault instead
  * of a rejected document.
+ *
+ * @param {unknown} blob
+ * @param {number} maxDepth
+ * @throws {ValidationError}
  */
 function assertDepth(blob, maxDepth) {
   try {
@@ -133,7 +149,7 @@ function assertDepth(blob, maxDepth) {
     throw new ValidationError([{
       path: [],
       code: CODES.DOCUMENT_TOO_DEEP,
-      message: error.message,
+      message: /** @type {RangeError} */ (error).message,
       meta: { maxDepth },
     }]);
   }
@@ -151,6 +167,9 @@ function assertDepth(blob, maxDepth) {
  * `findReservedKeys` already answers in segments, and a reserved key can sit
  * under an attacker-chosen map key containing a dot — so the segments go
  * through untouched rather than being rendered and re-split.
+ *
+ * @param {unknown} blob
+ * @throws {ValidationError}
  */
 function assertNoReservedKeys(blob) {
   const reserved = findReservedKeys(blob);
@@ -183,7 +202,7 @@ function assertNoReservedKeys(blob) {
  * component fields, with no user-keyed map, and a legacy registration carrying
  * an unknown key is refused by `rejectUnknownKeys`.
  *
- * @param {*} blob - the document as received
+ * @param {unknown} blob - the document as received, any JSON value
  * @param {number|null} maxBytes - null means this version declares no cap
  * @param {string} subject - as assertByteCap takes it
  * @param {number} [maxDepth] - a wrapper around a document takes one level more than it
