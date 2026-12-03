@@ -18,12 +18,26 @@ import {
 } from './chainOrder.js';
 import { GROUP_ACTION, DEFAULT_GROUP_ID } from './PolicyGroupMessage.js';
 
+/**
+ * A definition at its position.
+ * @typedef {{chainHeight: number, txIndex: number, bitmap: number, actionByte: number}} DefinitionEntry
+ */
+
+/**
+ * A membership change at its position.
+ * @typedef {{chainHeight: number, txIndex: number, actionByte: number}} MembershipEntry
+ */
+
 // ── Helpers ────────────────────────────────────────────────────────────
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 function bytesToHex(bytes) {
   let hex = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    hex += bytes[i].toString(16).padStart(2, '0');
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, '0');
   }
   return hex;
 }
@@ -31,11 +45,17 @@ function bytesToHex(bytes) {
 /**
  * Walk a sorted list newest-first and return the first entry whose
  * effective height ≤ queryHeight, or null.
+ *
+ * @template {{chainHeight: number}} T
+ * @param {T[]} list
+ * @param {number} queryHeight
+ * @returns {T | null}
  */
 function findEffective(list, queryHeight) {
   for (let i = list.length - 1; i >= 0; i -= 1) {
-    if (list[i].chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight) {
-      return list[i];
+    const entry = /** @type {T} */ (list[i]);
+    if (entry.chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight) {
+      return entry;
     }
   }
   return null;
@@ -46,13 +66,13 @@ function findEffective(list, queryHeight) {
 export class PolicyGroupHistory {
   /**
    * Group definitions: groupId → [{chainHeight, bitmap, actionByte}]
-   * @type {Map<number, Array>}
+   * @type {Map<number, DefinitionEntry[]>}
    */
   #definitions = new Map();
 
   /**
    * Memberships: fluxidHex → Map<groupId, [{chainHeight, actionByte}]>
-   * @type {Map<string, Map<number, Array>>}
+   * @type {Map<string, Map<number, MembershipEntry[]>>}
    */
   #memberships = new Map();
 
@@ -62,7 +82,7 @@ export class PolicyGroupHistory {
    * Definition messages are indexed by groupId. Membership batch
    * messages are expanded — one entry per fluxid in the batch.
    *
-   * @param {import('./PolicyGroupMessage.js').ParsedDefinition | import('./PolicyGroupMessage.js').ParsedMembership} message
+   * @param {import('./types.js').ParsedDefinition | import('./types.js').ParsedMembership} message
    * @param {number} chainHeight
    * @param {number} txIndex - index of its transaction within that block
    */
@@ -79,10 +99,15 @@ export class PolicyGroupHistory {
     } else if (message.subtype === 'membership') {
       this.#addMembership(message, chainHeight, txIndex);
     } else {
-      throw new Error(`PolicyGroupHistory.add: unknown subtype "${message.subtype}"`);
+      throw new Error(`PolicyGroupHistory.add: unknown subtype "${/** @type {{subtype: string}} */ (message).subtype}"`);
     }
   }
 
+  /**
+   * @param {import('./types.js').ParsedDefinition} message
+   * @param {number} chainHeight
+   * @param {number} txIndex
+   */
   #addDefinition(message, chainHeight, txIndex) {
     const { groupId, bitmap, actionByte } = message;
     let list = this.#definitions.get(groupId);
@@ -93,6 +118,11 @@ export class PolicyGroupHistory {
     insertByChainPosition(list, { chainHeight, txIndex, bitmap, actionByte });
   }
 
+  /**
+   * @param {import('./types.js').ParsedMembership} message
+   * @param {number} chainHeight
+   * @param {number} txIndex
+   */
   #addMembership(message, chainHeight, txIndex) {
     const { groupId, actionByte, fluxids } = message;
     for (const fluxid of fluxids) {
@@ -219,14 +249,20 @@ export class PolicyGroupHistory {
 
   // ── Metrics ──────────────────────────────────────────────────────────
 
-  /** Total definition entries stored. */
+  /**
+   * Total definition entries stored.
+   * @returns {number}
+   */
   get definitionCount() {
     let total = 0;
     for (const list of this.#definitions.values()) total += list.length;
     return total;
   }
 
-  /** Total membership entries stored (across all fluxids and groups). */
+  /**
+   * Total membership entries stored (across all fluxids and groups).
+   * @returns {number}
+   */
   get membershipCount() {
     let total = 0;
     for (const groupMap of this.#memberships.values()) {
@@ -235,12 +271,18 @@ export class PolicyGroupHistory {
     return total;
   }
 
-  /** Number of distinct groups with at least one definition. */
+  /**
+   * Number of distinct groups with at least one definition.
+   * @returns {number}
+   */
   get groupCount() {
     return this.#definitions.size;
   }
 
-  /** Number of distinct fluxids with at least one membership entry. */
+  /**
+   * Number of distinct fluxids with at least one membership entry.
+   * @returns {number}
+   */
   get fluxidCount() {
     return this.#memberships.size;
   }

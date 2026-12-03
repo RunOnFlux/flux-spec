@@ -25,9 +25,8 @@ import { usedFeatures } from '../pricing/extractPricingInputs.js';
  * definition.
  */
 
-/**
- * @typedef {{ allowed: true } | { allowed: false, missing: string[], reason: string }} EntitlementCheckResult
- */
+/** @typedef {import('./types.js').EntitlementCheckResult} EntitlementCheckResult */
+/** @typedef {import('./types.js').RequiredGrants} RequiredGrants */
 
 /**
  * The grants a set of used features requires: each gated feature itself, its
@@ -40,11 +39,13 @@ import { usedFeatures } from '../pricing/extractPricingInputs.js';
  * through `check` the walk is never observable. The tree is stated here and must
  * hold whether or not the schema keeps it redundant.
  *
- * @param {Set<string>} used - feature names the spec references
- * @returns {{required: Set<string>, anyOfGroups: Array<{feature: string, hosts: string[]}>}}
+ * @param {Iterable<string>} used - feature names the spec references
+ * @returns {RequiredGrants}
  */
 export function requiredGrantsFor(used) {
+  /** @type {Set<string>} */
   const required = new Set();
+  /** @type {RequiredGrants['anyOfGroups']} */
   const anyOfGroups = [];
   for (const f of used) {
     if (!(f in FEATURE_BIT)) continue;
@@ -52,7 +53,7 @@ export function requiredGrantsFor(used) {
     // consensus: required-grants-ancestor-walk
     for (const ancestor of ancestorsOf(f)) required.add(ancestor);
     if (f in FEATURE_REQUIRES_ANY) {
-      anyOfGroups.push({ feature: f, hosts: FEATURE_REQUIRES_ANY[f] });
+      anyOfGroups.push({ feature: f, hosts: /** @type {readonly string[]} */ (FEATURE_REQUIRES_ANY[f]) });
     }
   }
   return { required, anyOfGroups };
@@ -91,6 +92,7 @@ export class FeatureEntitlements {
     }
     bitmap = bitmap >>> 0;
 
+    /** @type {Set<string>} */
     const granted = new Set();
     for (const [name, bit] of Object.entries(FEATURE_BIT)) {
       if (((bitmap >>> bit) & 1) !== 0) granted.add(name);
@@ -103,7 +105,7 @@ export class FeatureEntitlements {
    * Check whether a spec's feature usage is permitted for a fluxid.
    *
    * @param {Uint8Array} fluxid - raw address bytes
-   * @param {Object} spec - a constructed v9 spec
+   * @param {import('../pricing/types.js').PriceableSpec} spec - a constructed v9 spec
    * @param {number} height
    * @param {boolean} isEncrypted - whether the spec was submitted encrypted.
    *   The decrypted shape cannot show it, and an encryption-derived feature

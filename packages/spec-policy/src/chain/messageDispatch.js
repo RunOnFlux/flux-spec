@@ -49,14 +49,7 @@ import { ValidationError, CODES } from '@runonflux/flux-spec';
  */
 export const LEGACY_PRICE_MESSAGE_FIRST_BYTE = 0x70; // ASCII 'p'
 
-/**
- * Dispatched result envelope.
- *
- * @typedef {Object} DispatchResult
- * @property {'price' | 'rate' | 'price-modifier' | 'oracle-key' | 'unclaimed-payment' | 'policy-group' | 'legacy-price' | 'unknown'} kind
- * @property {Object | null} message
- * @property {number} firstByte
- */
+/** @typedef {import('./types.js').DispatchResult} DispatchResult */
 
 /**
  * Dispatch a raw OP_RETURN payload to the appropriate parser.
@@ -77,7 +70,7 @@ export function dispatch(bytes) {
     }]);
   }
 
-  const firstByte = bytes[0];
+  const firstByte = /** @type {number} */ (bytes[0]);
 
   if (firstByte === PriceMessage.PRICE_MESSAGE_VERSION_BYTE) {
     return {

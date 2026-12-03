@@ -11,8 +11,9 @@ import { SpecConstraintsV9 } from '@runonflux/flux-spec';
  * fees are additive feature fees layered on top of the port commodity,
  * not a substitute for it.
  *
- * @typedef {'standard' | 'premium'} PortTier
  */
+
+/** @typedef {import('./types.js').PortTier} PortTier */
 
 /**
  * Named tier values. Using a frozen object instead of a TypeScript
@@ -32,8 +33,8 @@ export const PORT_TIER = Object.freeze({
  * for "is this port in the privileged/scarce range." Keeping the
  * primitive in @runonflux/flux-spec means it's available to any caller doing
  * non-pricing work (e.g., the free-update check), while the pricing-
- * flavored wrapper (tier enum + classify function) lives here in
- * @runonflux/flux-spec-policy.
+ * flavored wrapper (tier enum + classify function) lives here, in
+ * `@runonflux/flux-spec-policy`.
  *
  * Banned ports should never reach this function — they're rejected at
  * schema validation before pricing runs. Passing one produces an

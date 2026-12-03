@@ -1,5 +1,5 @@
 /**
- * @runonflux/flux-spec-policy
+ * `@runonflux/flux-spec-policy`
  *
  * Policy layer for v9 Flux app specs. This package answers the question
  * "under what terms is a spec valid for registration" — which has two
@@ -133,3 +133,5 @@ export { checkFreeUpdate } from './pricing/freeUpdatePolicy.js';
 // Both packages throw these. Re-exported so a consumer that imports only this
 // package can classify what it catches without also depending on @runonflux/flux-spec.
 export { ValidationError, CanonicalInvariantError } from '@runonflux/flux-spec';
+
+export * from './types.js';

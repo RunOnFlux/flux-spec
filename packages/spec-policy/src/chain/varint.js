@@ -116,7 +116,8 @@ export function decodeVarint(bytes, offset = 0) {
   const MAX_BYTES = 9;
 
   while (offset + bytesRead < bytes.length && bytesRead < MAX_BYTES) {
-    const byte = bytes[offset + bytesRead];
+    // The loop condition keeps the index inside the buffer.
+    const byte = /** @type {number} */ (bytes[offset + bytesRead]);
     bytesRead += 1;
 
     // Low 7 bits carry data, multiplied by the current shift factor.

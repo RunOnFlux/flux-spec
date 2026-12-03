@@ -63,21 +63,22 @@ export const ROLE_NAME = Object.freeze({
   [ROLE.AVAILABILITY]: 'availability',
 });
 
+/** @type {ReadonlySet<number>} */
 const ROLE_BYTES = new Set(Object.values(ROLE));
 
 /**
  * Whether a value is a role byte.
- * @param {*} role
- * @returns {boolean}
+ * @param {unknown} role
+ * @returns {role is RoleByte}
  */
 export function isRole(role) {
-  return ROLE_BYTES.has(role);
+  return typeof role === 'number' && ROLE_BYTES.has(role);
 }
 
 /**
  * The role byte a role's name stands for.
  * @param {string} name 'oracle' or 'availability'
- * @returns {number}
+ * @returns {RoleByte}
  * @throws {TypeError} on a name that is no role
  */
 export function roleFromName(name) {
@@ -85,22 +86,11 @@ export function roleFromName(name) {
   if (!found) {
     throw new TypeError(`OracleKeyMessage.roleFromName: no role is named ${JSON.stringify(name)}`);
   }
-  return Number(found[0]);
+  return /** @type {RoleByte} */ (Number(found[0]));
 }
 
-/**
- * Parsed representation of an OracleKeyMessage.
- *
- * @typedef {Object} ParsedOracleKeyMessage
- * @property {number} role
- *   The role byte, a value of ROLE.
- * @property {Uint8Array} pubkey
- *   The 33-byte compressed secp256k1 pubkey. First byte is 0x02 or
- *   0x03 (Y-coordinate parity indicator). Remaining 32 bytes are the
- *   X coordinate.
- * @property {number} bytesConsumed
- *   Always 35. Exposed for caller symmetry with variable-length parsers.
- */
+/** @typedef {import('./types.js').ParsedOracleKeyMessage} ParsedOracleKeyMessage */
+/** @typedef {import('./types.js').RoleByte} RoleByte */
 
 /**
  * Parse an OracleKeyMessage from a byte buffer.
@@ -128,15 +118,17 @@ export function parse(bytes) {
       meta: { expected: ORACLE_KEY_MESSAGE_LENGTH, actual: bytes.length },
     }]);
   }
-  if (bytes[0] !== ORACLE_KEY_MESSAGE_VERSION_BYTE) {
+  const versionByte = /** @type {number} */ (bytes[0]);
+  if (versionByte !== ORACLE_KEY_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
       code: CODES.VERSION_MISMATCH,
-      message: `OracleKeyMessage.parse: expected version byte 0x${ORACLE_KEY_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${bytes[0].toString(16).padStart(2, '0')}`,
-      meta: { expected: ORACLE_KEY_MESSAGE_VERSION_BYTE, actual: bytes[0] },
+      message: `OracleKeyMessage.parse: expected version byte 0x${ORACLE_KEY_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${versionByte.toString(16).padStart(2, '0')}`,
+      meta: { expected: ORACLE_KEY_MESSAGE_VERSION_BYTE, actual: versionByte },
     }]);
   }
-  const role = bytes[1];
+  // The length check above holds every index read here.
+  const role = /** @type {number} */ (bytes[1]);
   if (!isRole(role)) {
     throw new ValidationError([{
       path: ['role'],
@@ -146,7 +138,7 @@ export function parse(bytes) {
       value: role,
     }]);
   }
-  const prefix = bytes[2];
+  const prefix = /** @type {number} */ (bytes[2]);
   if (prefix !== 0x02 && prefix !== 0x03) {
     throw new ValidationError([{
       path: ['pubkey', 0],
@@ -188,7 +180,7 @@ export function encode({ role, pubkey }) {
       `OracleKeyMessage.encode: pubkey must be ${COMPRESSED_PUBKEY_LENGTH} bytes (compressed secp256k1), got ${pubkey.length}`,
     );
   }
-  const prefix = pubkey[0];
+  const prefix = /** @type {number} */ (pubkey[0]);
   if (prefix !== 0x02 && prefix !== 0x03) {
     throw new Error(
       `OracleKeyMessage.encode: pubkey prefix must be 0x02 or 0x03, got 0x${prefix.toString(16).padStart(2, '0')}`,

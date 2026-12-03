@@ -5,36 +5,23 @@ import { fiatPrice } from './charmPrice.js';
 import { convertMicrodollarsToSats, convertSatsToMicrodollars } from '../chain/RateMessage.js';
 import { FEATURE_REGISTRY } from '../features/registry.js';
 
-/**
- * @typedef {Object} FreeUpdateResult
- * @property {boolean} free - true on a free update; false on a refused one
- * @property {boolean} [refused] - the update is free-shaped but its allowance is spent
- * @property {string} reason - human-readable explanation
- */
-
-/**
- * @typedef {Object} PricesInForce
- * @property {Object<string, number>} prices - the price message's values in
- *   force: commodity rates and feature fees
- * @property {number | null} fluxUsdPriceE4 - the FLUX/USD rate in force, or null
- * @property {Object<string, number>} modifiers - the price-modifier values in force
- */
-
-/**
- * @typedef {Object} PricingContext
- * @property {number} height - the height the price is computed at
- * @property {number} duration - the term in seconds (a v9 spec's ttl)
- * @property {number} [asOf] - the confirming block's time in ms; the free-update
- *   rate-limit windows end here, never at the reading node's clock
- * @property {boolean} isEncrypted - whether the spec was submitted encrypted,
- *   a fact the decrypted shape cannot show; drives the encryptedSpec fee
- * @property {Map<string, number>} [oldMetered] - update only: every quantity the
- *   pricer meters for the prior spec (meteredQuantities of its breakdown)
- * @property {Object[]} [recentEvents] - update only: the app's recent applied
- *   updates, which the free-update rate limit counts
- * @property {boolean} [extend] - update only: the event's signed `extend` flag;
- *   a renewal is never free
- */
+/** @typedef {import('./types.js').FreeUpdateCheckResult} FreeUpdateCheckResult */
+/** @typedef {import('./types.js').PricesInForce} PricesInForce */
+/** @typedef {import('./types.js').PriceHistories} PriceHistories */
+/** @typedef {import('./types.js').PricingContext} PricingContext */
+/** @typedef {import('./types.js').PricingEngineOptions} PricingEngineOptions */
+/** @typedef {import('./types.js').PriceableSpec} PriceableSpec */
+/** @typedef {import('./types.js').CommodityBreakdown} CommodityBreakdown */
+/** @typedef {import('./types.js').FeatureLeaf} FeatureLeaf */
+/** @typedef {import('./types.js').FeatureBreakdown} FeatureBreakdown */
+/** @typedef {import('./types.js').PriceBreakdown} PriceBreakdown */
+/** @typedef {import('./types.js').UpdatePriceBreakdown} UpdatePriceBreakdown */
+/** @typedef {import('./types.js').AdjustmentEntry} AdjustmentEntry */
+/** @typedef {import('../chain/types.js').PriceFields} PriceFields */
+/** @typedef {import('../chain/types.js').PriceFieldName} PriceFieldName */
+/** @typedef {import('../chain/types.js').ModifierFields} ModifierFields */
+/** @typedef {import('../chain/types.js').PriceMoment} PriceMoment */
+/** @typedef {import('../features/types.js').FeatureKey} FeatureKey */
 
 /**
  * Fallback time basis when a resolved PriceMessage omits standardPeriodSeconds
@@ -91,11 +78,11 @@ export const MIN_STANDARD_PERIOD_SECONDS = 1;
  * minPriceFluxSats is used as a flat floor.
  */
 export class PricingEngine {
-  /** @type {Object<string, number>} */
+  /** @type {PriceFields} */
   #rates;
-  /** @type {Object<string, number>} */
+  /** @type {PriceFields} */
   #fees;
-  /** @type {Object<string, number>} */
+  /** @type {ModifierFields} */
   #modifiers;
   /** @type {number | null} */
   #fluxUsdPriceE4;
@@ -108,11 +95,8 @@ export class PricingEngine {
    * Plain data, so a node can serve it and a client rebuild the same engine
    * with `from`.
    *
-   * @param {Object} histories
-   * @param {?{resolveAt: function(Object): Object}} histories.prices - PriceMessageHistory
-   * @param {?{resolveAt: function(Object): ?Object}} histories.rates - RateMessageHistory
-   * @param {?{resolveAt: function(Object): Object}} histories.modifiers - PriceModifierHistory
-   * @param {{time: number, height: number}} at - the price moment (see chain/priceMoment.js)
+   * @param {PriceHistories} histories
+   * @param {PriceMoment} at - the price moment (see chain/priceMoment.js)
    * @returns {PricesInForce}
    */
   static inForceAt({ prices, rates, modifiers }, at) {
@@ -145,8 +129,8 @@ export class PricingEngine {
   /**
    * The network's engine at a price moment: `from(inForceAt(histories, at))`.
    *
-   * @param {Object} histories - as `inForceAt`
-   * @param {{time: number, height: number}} at - the price moment (see chain/priceMoment.js)
+   * @param {PriceHistories} histories - as `inForceAt`
+   * @param {PriceMoment} at - the price moment (see chain/priceMoment.js)
    * @returns {PricingEngine}
    */
   static at(histories, at) {
@@ -154,32 +138,14 @@ export class PricingEngine {
   }
 
   /**
-   * @param {Object} opts
-   * @param {Object<string, number>} opts.commodityRates
-   *   Map of commodity field name → USD microdollar rate. Sourced
-   *   from PriceMessageHistory.resolveAt(at) in typical usage.
-   *   Missing keys default to 0.
-   * @param {Object<string, number>} opts.featureFees
-   *   Map of feature-fee field name → USD microdollar fee. Same
-   *   sourcing as commodityRates (both come from the same resolveAt
-   *   call). Separated here for clarity in the engine's math.
-   * @param {Object<string, number>} opts.modifiers
-   *   The price-modifier values in force (PriceModifierHistory.resolveAt):
-   *   the network's surcharges, discounts, update discount and fiat markup
-   *   are read from them. `{}` applies none.
-   * @param {number | null} [opts.fluxUsdPriceE4]
-   *   Current FLUX/USD rate in E4-scaled form (price × 10000), resolved
-   *   from RateMessageHistory.resolveAt(at).fluxUsdPriceE4. Required
-   *   for converting the USD-denominated subtotals to FLUX satoshis.
-   *   When null, commodity pricing returns 0 sats and only the FLUX
-   *   backstop floor (minPriceFluxSats) applies.
+   * @param {PricingEngineOptions} opts
    */
   constructor({
     commodityRates,
     featureFees,
     modifiers,
     fluxUsdPriceE4,
-  } = {}) {
+  } = /** @type {PricingEngineOptions} */ ({})) {
     if (commodityRates == null || typeof commodityRates !== 'object') {
       throw new TypeError('PricingEngine: commodityRates must be an object');
     }
@@ -219,7 +185,7 @@ export class PricingEngine {
   /**
    * Price a single spec at a given context (height, duration, fluxid).
    *
-   * @param {Object} spec - a constructed v9 spec
+   * @param {PriceableSpec} spec - a constructed v9 spec
    * @param {PricingContext} ctx
    * @returns {Promise<PriceBreakdown>}
    */
@@ -340,13 +306,13 @@ export class PricingEngine {
    * after the credit) is not expressible in the flat/percent AdjustmentEntry
    * model, so synthetic entries would mislead anyone re-applying them.
    *
-   * Returns the FreeUpdateResult as-is when the network's free-update rule
+   * Returns the FreeUpdateCheckResult as-is when the network's free-update rule
    * (networkAdjustments.js) rules the update free or refuses it, and a free
    * cancellation result when ttl=0. Two updates are never free, because each buys a new term: a renewal (`extend`), and an update to
    * an app whose term has ended (remainingSeconds 0).
    *
-   * @param {Object} oldSpec
-   * @param {Object} newSpec
+   * @param {PriceableSpec} oldSpec
+   * @param {PriceableSpec} newSpec
    * @param {PricingContext} ctx
    *   In addition to the price() ctx, an update reads:
    *     oldScaledPriceMicrodollars - a v9 old spec priced at prevHeight rates,
@@ -362,7 +328,7 @@ export class PricingEngine {
    *       (meteredQuantities of the old breakdown the caller already prices). The
    *       new spec's map is derived here from its own breakdown; the free-update
    *       rule compares them.
-   * @returns {Promise<FreeUpdateResult | PriceBreakdown>}
+   * @returns {Promise<FreeUpdateCheckResult | UpdatePriceBreakdown>}
    */
   async priceUpdate(oldSpec, newSpec, ctx) {
     // Price the new spec up front so the free-update check reads the quantities
@@ -496,7 +462,7 @@ export class PricingEngine {
 
   /**
    * Compute the commodity subtotal section of the breakdown.
-   * @param {import('./extractPricingInputs.js').PricingInputs} inputs
+   * @param {import('./types.js').PricingInputs} inputs
    * @returns {CommodityBreakdown}
    */
   #computeCommodity(inputs) {
@@ -565,11 +531,12 @@ export class PricingEngine {
    * one schema for every feature: flat features carry units 0|1, perUnit features
    * the count; subtotal is always units x unitFee.
    *
-   * @param {import('./extractPricingInputs.js').PricingInputs} inputs
+   * @param {import('./types.js').PricingInputs} inputs
    * @returns {FeatureBreakdown}
    */
   #computeFeatures(inputs) {
     const fees = this.#fees;
+    /** @type {Partial<Record<FeatureKey, FeatureLeaf>>} */
     const byKey = {};
     let subtotal = 0;
     for (const entry of FEATURE_REGISTRY) {
@@ -586,7 +553,8 @@ export class PricingEngine {
       };
       subtotal += leafSubtotal;
     }
-    return { byKey, subtotal };
+    // The loop above leaves a leaf under every registry key.
+    return { byKey: /** @type {Record<FeatureKey, FeatureLeaf>} */ (byKey), subtotal };
   }
 }
 
@@ -639,15 +607,16 @@ export function meteredQuantities(breakdown) {
  * spec, which would lose the encryption context.
  *
  * @param {FeatureBreakdown} features - the `features` field of a PriceBreakdown
- * @returns {Set<string>}
+ * @returns {Set<FeatureKey>}
  */
 export function usedFeatureKeys(features) {
   if (features == null || typeof features !== 'object' || features.byKey == null) {
     throw new TypeError('usedFeatureKeys: features must be a FeatureBreakdown with a byKey map');
   }
+  /** @type {Set<FeatureKey>} */
   const used = new Set();
   for (const [key, leaf] of Object.entries(features.byKey)) {
-    if (leaf && leaf.applies) used.add(key);
+    if (leaf && leaf.applies) used.add(/** @type {FeatureKey} */ (key));
   }
   return used;
 }
@@ -657,8 +626,8 @@ export function usedFeatureKeys(features) {
  * Rejects non-number values loudly so a corrupt fork history surfaces
  * immediately instead of silently contaminating subtotals.
  *
- * @param {Object<string, number>} map
- * @param {string} key
+ * @param {PriceFields} map
+ * @param {PriceFieldName} key
  * @returns {number}
  */
 function rateOrZero(map, key) {
@@ -693,7 +662,7 @@ function rateOrZero(map, key) {
  * at either door, so a map carrying one came from a caller, and it gets the class
  * every other bad rate map gets.
  *
- * @param {Object<string, number>} map
+ * @param {PriceFields} map
  * @returns {number}
  */
 function standardPeriodOrDefault(map) {
@@ -789,7 +758,7 @@ function wholeSecondsOrZero(value, name) {
  * passes it in ctx is refused: the value is the network's, not the caller's.
  *
  * @param {PricingContext} ctx
- * @param {Object<string, number>} modifiers - the price-modifier values in force
+ * @param {ModifierFields} modifiers - the price-modifier values in force
  * @returns {number} basis points (1000 = 10%)
  */
 function resolveUpdateDiscountBp(ctx, modifiers) {
@@ -813,7 +782,7 @@ function resolveUpdateDiscountBp(ctx, modifiers) {
  *
  * @param {number} commoditySubtotal
  * @param {number} featureSubtotal
- * @param {import('./AdjustmentEntry.js').AdjustmentEntry[]} surcharges
+ * @param {AdjustmentEntry[]} surcharges
  * @returns {{commodity: number, features: number}}
  */
 function applySurchargesDetailed(commoditySubtotal, featureSubtotal, surcharges) {
@@ -826,70 +795,3 @@ function applySurchargesDetailed(commoditySubtotal, featureSubtotal, surcharges)
   }
   return { commodity: c, features: f };
 }
-
-/**
- * @typedef {Object} CommodityBreakdown
- * @property {{units: number, rate: number, subtotal: number}} cpu
- * @property {{units: number, rate: number, subtotal: number}} memory
- * @property {{units: number, rate: number, subtotal: number}} storage
- * @property {Object} ports
- * @property {{present: boolean, rate: number, subtotal: number}} staticIp
- * @property {number} subtotal
- */
-
-/**
- * @typedef {Object} FeatureLeaf
- * @property {'flat'|'perUnit'} kind - pricing nature: flat fee vs count x rate
- * @property {string} group - billing/display bucket (loadBalancing, placement, …)
- * @property {boolean} applies - whether the feature is in use (units > 0)
- * @property {number} units - pricing quantity: flat -> 0|1, perUnit -> the count
- * @property {number} unitFee - on-chain fee per unit (USD microdollars)
- * @property {number} subtotal - units x unitFee
- */
-
-/**
- * @typedef {Object} FeatureBreakdown
- * @property {Object<string, FeatureLeaf>} byKey - one normalized leaf per feature,
- *   keyed by registry feature key; projected one-to-one from FEATURE_REGISTRY.
- * @property {number} subtotal - sum of every leaf subtotal (per-period microdollars)
- */
-
-/**
- * @typedef {Object} PriceBreakdown
- * @property {CommodityBreakdown} commodity
- * @property {FeatureBreakdown} features
- * @property {import('./AdjustmentEntry.js').AdjustmentEntry[]} surcharges
- * @property {import('./AdjustmentEntry.js').AdjustmentEntry[]} discounts
- * @property {number} grossMicrodollars
- *   commodity.subtotal + features.subtotal, per-period and pre-scaling/
- *   adjustments (USD × 10^6). Line-item breakdowns are also per-period.
- * @property {number} durationSeconds
- *   The ttl the spec was priced for (ctx.duration). 0 for a cancellation.
- * @property {number} standardPeriodSeconds
- *   The period the commodity/feature rates are quoted per (PriceMessage tag 9,
- *   or the launch default). The scale factor is durationSeconds/this.
- * @property {number} scaledCommodityMicrodollars
- *   commodity.subtotal scaled by durationSeconds/standardPeriodSeconds.
- * @property {number} scaledFeatureMicrodollars
- *   features.subtotal scaled by durationSeconds/standardPeriodSeconds.
- * @property {number} scaledGrossMicrodollars
- *   scaledCommodity + scaledFeature — the duration-scaled base the adjustment
- *   stages operate on.
- * @property {number} preFloorMicrodollars
- *   Total after surcharges and discounts, before the USD floor (microdollars).
- * @property {number} adjustedMicrodollars
- *   After surcharges, discounts, and USD floor (microdollars). This is the amount converted to satoshis via the oracle rate.
- * @property {number} minPriceMicrodollars
- *   USD-denominated floor from PriceMessage tag 7 (microdollars).
- * @property {number} total
- *   Final price in FLUX satoshis after oracle conversion and backstop.
- * @property {number} minPriceFluxSats
- *   FLUX-denominated backstop from PriceMessage tag 8 (satoshis).
- *   Applied when the oracle is unavailable or converts to too few sats.
- * @property {number | null} fluxUsdPriceE4
- *   The FLUX/USD E4-scaled rate used for conversion, or null if no
- *   rate was available. Echoed back for audit/UI transparency.
- * @property {number | null} ratesHeight
- *   Block height at which the rates were intended to apply
- *   (from ctx.height), or null if not specified.
- */

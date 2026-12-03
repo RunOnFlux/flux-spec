@@ -16,7 +16,7 @@ import { PRICE_NOTICE_SECONDS, SOFT_FORK_EFFECTIVE_DEPTH } from '../constants.js
  * Refuse a moment that cannot be priced at.
  *
  * @param {string} who - class and method, for the message
- * @param {{time: number, height: number}} at
+ * @param {import('./types.js').PriceMoment} at
  * @throws {TypeError}
  */
 export function assertPriceMoment(who, at) {
@@ -52,7 +52,7 @@ export function assertBlockTime(who, blockTime) {
  * least SOFT_FORK_EFFECTIVE_DEPTH below the moment's height.
  *
  * @param {{chainHeight: number, blockTime: number}} position
- * @param {{time: number, height: number}} at
+ * @param {import('./types.js').PriceMoment} at
  * @returns {boolean}
  */
 export function countsAt(position, at) {

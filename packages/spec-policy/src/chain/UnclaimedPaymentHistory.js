@@ -19,11 +19,14 @@ export class UnclaimedPaymentHistory {
   /**
    * Entries in ascending chain order — `(chainHeight, txIndex)`, the ordering
    * `chainOrder.js` owns for every fork history.
-   * @type {Array<{chainHeight: number, txIndex: number, message: import('./UnclaimedPaymentMessage.js').ParsedUnclaimedPaymentMessage}>}
+   * @type {Array<import('./types.js').UnclaimedPaymentEntry>}
    */
   #entries = [];
 
-  /** hashHex -> the entries naming it, in chain order */
+  /**
+   * hashHex -> the entries naming it, in chain order
+   * @type {Map<string, Array<import('./types.js').UnclaimedPaymentEntry>>}
+   */
   #byHash = new Map();
 
   /**
@@ -36,7 +39,7 @@ export class UnclaimedPaymentHistory {
   /**
    * Add a parsed UnclaimedPaymentMessage observed at a specific chain height.
    *
-   * @param {import('./UnclaimedPaymentMessage.js').ParsedUnclaimedPaymentMessage} message
+   * @param {import('./types.js').ParsedUnclaimedPaymentMessage} message
    * @param {number} chainHeight
    * @param {number} txIndex - index of its transaction within that block
    */
@@ -83,7 +86,7 @@ export class UnclaimedPaymentHistory {
    * Every void naming a hash, in chain order; empty when none does.
    *
    * @param {string} hashHex
-   * @returns {Array<{chainHeight: number, txIndex: number, message: import('./UnclaimedPaymentMessage.js').ParsedUnclaimedPaymentMessage}>}
+   * @returns {Array<import('./types.js').UnclaimedPaymentEntry>}
    */
   voidsNaming(hashHex) {
     return [...(this.#byHash.get(hashHex) ?? [])];
@@ -95,7 +98,7 @@ export class UnclaimedPaymentHistory {
    *
    * @param {string} hashHex the app message hash the payment carries
    * @param {number} paymentHeight the height the payment was mined at
-   * @returns {{chainHeight: number, txIndex: number, message: import('./UnclaimedPaymentMessage.js').ParsedUnclaimedPaymentMessage} | null}
+   * @returns {import('./types.js').UnclaimedPaymentEntry | null}
    */
   voidOf(hashHex, paymentHeight) {
     const named = this.#byHash.get(hashHex);
@@ -107,7 +110,7 @@ export class UnclaimedPaymentHistory {
    * Iterate stored entries in chain order (oldest first). Exposed
    * for diagnostics and testing.
    *
-   * @returns {Iterable<{chainHeight: number, txIndex: number, message: import('./UnclaimedPaymentMessage.js').ParsedUnclaimedPaymentMessage}>}
+   * @returns {Iterable<import('./types.js').UnclaimedPaymentEntry>}
    */
   entries() {
     return this.#entries[Symbol.iterator]();
