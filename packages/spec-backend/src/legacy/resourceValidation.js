@@ -56,6 +56,23 @@ import {
   toUnits, fromUnits, coresOf,
 } from './tierResourceModel.js';
 
+/** @typedef {import('@runonflux/flux-spec').AppComponent} AppComponent */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('@runonflux/flux-spec').PathSegment} PathSegment */
+
+/** @typedef {'cpu'|'ram'|'hdd'} Resource */
+/** @typedef {'cumulus'|'nimbus'|'stratus'} Tier */
+
+/**
+ * A component's cpu, ram and hdd as its document states them, which may not be numbers.
+ * @typedef {Record<Resource, unknown>} StatedTriple
+ */
+
+/**
+ * Totals, in the model's units.
+ * @typedef {Record<Resource, number>} UnitTriple
+ */
+
 /**
  * Each dimension's floor and step in model units, the decimals a submission
  * may state, and its prose.
@@ -101,13 +118,20 @@ export function resourceRules(resource, { quantized = false } = {}) {
 /**
  * A tier's available budget for one dimension, in model units; config states
  * the CPU one in tenths.
+ * @param {Resource} resource
+ * @param {Tier} tier
+ * @returns {number}
  */
 function capUnits(resource, tier) {
   const cap = TIER_AVAILABLE[tier][resource];
   return toUnits(resource === 'cpu' ? coresOf(cap) : cap);
 }
 
-/** A document-unit triple in the model's units, a non-number staying what it is. */
+/**
+ * A document-unit triple in the model's units, a non-number staying what it is.
+ * @param {StatedTriple} triple
+ * @returns {StatedTriple}
+ */
 const inUnits = (triple) => ({
   cpu: typeof triple.cpu === 'number' ? toUnits(triple.cpu) : triple.cpu,
   ram: typeof triple.ram === 'number' ? toUnits(triple.ram) : triple.ram,
@@ -124,8 +148,10 @@ const inUnits = (triple) => ({
  * name, which is unique within the app and is how every version's components
  * are keyed: `['compose', 'web', 'ram']`. The field keeps the name the document
  * gives it.
+ * @type {(name: string) => PathSegment[]}
  */
 export const flatComponentPath = () => [];
+/** @type {(name: string) => PathSegment[]} */
 export const composeComponentPath = (name) => ['compose', name];
 
 /**
@@ -135,12 +161,15 @@ export const composeComponentPath = (name) => ['compose', name];
  *
  * @param {string} name - the component's name
  * @param {number} index - its position in `compose`
- * @param {Array<string|number>} path - the entry's path within the component
- * @returns {Array<string|number>}
+ * @param {PathSegment[]} path - the entry's path within the component
+ * @returns {PathSegment[]}
  */
 export const composeEntryPath = (name, index, path) => ['compose', path[0] === 'name' ? index : name, ...path];
 
-/** The field names a plain, non-tiered check reports against. */
+/**
+ * The field names a plain, non-tiered check reports against.
+ * @type {Readonly<Record<Resource, string>>}
+ */
 const BASE_FIELDS = Object.freeze({ cpu: 'cpu', ram: 'ram', hdd: 'hdd' });
 
 /** The sub-field suffix and prose label each tier is checked through. */
@@ -155,6 +184,9 @@ const TIERS = Object.freeze({
  * Legacy sub-fields (cpubasic, rambasic, etc.) aren't in the base
  * interface; they live in the private `#fields` bag keyed with a
  * leading underscore.
+ * @param {AppComponent} component
+ * @param {string} name
+ * @returns {unknown}
  */
 function legacyField(component, name) {
   return component._field(`_${name}`);
@@ -163,6 +195,8 @@ function legacyField(component, name) {
 /**
  * Legacy hdd value of a component, in GB. Falls back to the raw
  * underscored field; components that don't expose it return undefined.
+ * @param {AppComponent} component
+ * @returns {unknown}
  */
 function legacyHdd(component) {
   return legacyField(component, 'hdd');
@@ -177,9 +211,17 @@ function legacyHdd(component) {
  * the field that failed is `cpu` — there is no `cpubasic` in the document to
  * blame — so the names travel with the values rather than being derived from
  * the tier.
+ * @param {AppComponent} comp
+ * @param {Tier} tier
+ * @param {unknown} compHdd
+ * @returns {{triple: StatedTriple, fields: Record<Resource, string>}}
  */
 function tierTriple(comp, tier, compHdd) {
   const { suffix } = TIERS[tier];
+  /**
+   * @param {Resource} base
+   * @param {unknown} fallback
+   */
   const pick = (base, fallback) => {
     const value = legacyField(comp, `${base}${suffix}`);
     return value === undefined || value === null
@@ -209,6 +251,12 @@ function tierTriple(comp, tier, compHdd) {
  * the predicate rather than implied by the crossing: a value stating more
  * decimals than the model unit resolves rounds onto the unit grid, and only
  * the value as stated can show it.
+ * @param {PathSegment[]} path
+ * @param {string} label
+ * @param {Resource} resource
+ * @param {unknown} value
+ * @param {{tier: Tier, quantized: boolean}} options
+ * @returns {?ErrorEntryInput}
  */
 function boundsEntry(path, label, resource, value, { tier, quantized }) {
   const {
@@ -229,6 +277,7 @@ function boundsEntry(path, label, resource, value, { tier, quantized }) {
   // consensus: legacy-resource-precision
   const tooPrecise = decimalsOf(value) > decimals;
   if (tooPrecise || units < min || units > max || offStep) {
+    /** @type {{minimum: number, maximum: number, decimals: number, tier: Tier, step?: number}} */
     const meta = {
       minimum: fromUnits(min), maximum: fromUnits(max), decimals, tier,
     };
@@ -247,7 +296,12 @@ function boundsEntry(path, label, resource, value, { tier, quantized }) {
   return null;
 }
 
-/** What is wrong with a resource value, in words, the first bound it breaks first. */
+/**
+ * What is wrong with a resource value, in words, the first bound it breaks first.
+ * @param {{prose: string, unit: string, label: string, value: number, tier: Tier, decimals: number,
+ *   tooPrecise: boolean, min: number, max: number, step: number, below: boolean, above: boolean}} facts
+ * @returns {string}
+ */
 function boundsMessage({
   prose, unit, label, value, tier, decimals, tooPrecise, min, max, step, below, above,
 }) {
@@ -270,24 +324,24 @@ function boundsMessage({
  * @param {string} label - "<name>" or "<name> Cumulus" etc. for error prose.
  *   Prose only: the component is addressed by `pathPrefix` and the tier is
  *   carried in `meta.tier`, so no consumer has to read either back out of it.
- * @param {object} triple - { cpu, ram, hdd } (ram in MB, hdd in GB)
- * @param {'cumulus'|'nimbus'|'stratus'} tier
+ * @param {StatedTriple} triple - { cpu, ram, hdd } (ram in MB, hdd in GB)
+ * @param {Tier} [tier]
  * @param {object} [options]
- * @param {Array<string|number>} [options.pathPrefix] - Where this component
+ * @param {PathSegment[]} [options.pathPrefix] - Where this component
  *   sits in the document; `[]` for the flat v1-v3 layout.
- * @param {{cpu: string, ram: string, hdd: string}} [options.fields] - The
+ * @param {Readonly<Record<Resource, string>>} [options.fields] - The
  *   real field names behind the triple, so a bad `cpubamf` is not reported
  *   as `cpu`.
  * @param {boolean} [options.quantized=false] - Hold each field to its step as
  *   well; the flat v1-v3 layout is, a compose component is not.
- * @returns {Array<{path: Array<string|number>, code: string, message: string,
- *   meta: object, value: *}>}
+ * @returns {ErrorEntryInput[]}
  */
 export function validateResourceTriple(label, triple, tier = 'stratus', options = {}) {
   const { pathPrefix = [], fields = BASE_FIELDS, quantized = false } = options;
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
 
-  for (const resource of ['cpu', 'ram', 'hdd']) {
+  for (const resource of /** @type {const} */ (['cpu', 'ram', 'hdd'])) {
     const entry = boundsEntry([...pathPrefix, fields[resource]], label, resource, triple[resource], {
       tier, quantized,
     });
@@ -309,11 +363,11 @@ export function validateResourceTriple(label, triple, tier = 'stratus', options 
  * none on a stored compose document. Called from each compose class's
  * `validateCapacity()`.
  *
- * @param {Object<string, AppComponentBase>} components - spec.components
- * @returns {Array<{path: Array<string|number>, code: string, message: string,
- *   meta: object, value: *}>}
+ * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @returns {ErrorEntryInput[]}
  */
 export function validateResourceCapacity(components) {
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
   const comps = Object.values(components || {});
   if (comps.length === 0) return errors;
@@ -337,12 +391,14 @@ export function validateResourceCapacity(components) {
     }
   }
 
+  // `comps` is not empty: an empty app returned above.
+  const appName = /** @type {AppComponent} */ (comps[0]).name;
   if (isTiered) {
-    errors.push(...checkTotalsAgainstTier(comps[0].name, totalBasic, 'cumulus', true));
-    errors.push(...checkTotalsAgainstTier(comps[0].name, totalSuper, 'nimbus', true));
-    errors.push(...checkTotalsAgainstTier(comps[0].name, totalBamf, 'stratus', true));
+    errors.push(...checkTotalsAgainstTier(appName, totalBasic, 'cumulus', true));
+    errors.push(...checkTotalsAgainstTier(appName, totalSuper, 'nimbus', true));
+    errors.push(...checkTotalsAgainstTier(appName, totalBamf, 'stratus', true));
   } else {
-    errors.push(...checkTotalsAgainstTier(comps[0].name, total, 'stratus', false));
+    errors.push(...checkTotalsAgainstTier(appName, total, 'stratus', false));
   }
 
   return errors;
@@ -351,12 +407,14 @@ export function validateResourceCapacity(components) {
 /**
  * Per-component bounds on every component, then the aggregate capacity.
  *
- * @param {Object<string, AppComponentBase>} components - spec.components
- * @param {(name: string) => Array<string|number>} componentPath - Where a
+ * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @param {(name: string) => PathSegment[]} componentPath - Where a
  *   component sits in the serialized document.
  * @param {boolean} quantized - Hold each field to its step as well.
+ * @returns {ErrorEntryInput[]}
  */
 function validateComponentResources(components, componentPath, quantized) {
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
   const comps = Object.entries(components || {});
   if (comps.length === 0) return errors;
@@ -374,7 +432,7 @@ function validateComponentResources(components, componentPath, quantized) {
     }, 'stratus', { pathPrefix, quantized }));
 
     if (isTiered) {
-      for (const tier of Object.keys(TIERS)) {
+      for (const tier of /** @type {Tier[]} */ (Object.keys(TIERS))) {
         const { triple, fields } = tierTriple(comp, tier, compHdd);
         errors.push(...validateResourceTriple(
           `${comp.name} ${TIERS[tier].label}`, triple, tier, { pathPrefix, fields, quantized },
@@ -395,9 +453,8 @@ function validateComponentResources(components, componentPath, quantized) {
  * so the flat classes run it from `validateCapacity()` as well as
  * `validateSemantics()`. Fields are addressed at the document root.
  *
- * @param {Object<string, AppComponentBase>} components - spec.components
- * @returns {Array<{path: Array<string|number>, code: string, message: string,
- *   meta: object, value: *}>}
+ * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @returns {ErrorEntryInput[]}
  */
 export function validateFlatResources(components) {
   // consensus: flat-resource-step
@@ -414,11 +471,10 @@ export function validateFlatResources(components) {
  * Called from each compose class's `validateSemantics()`, which is invoked by
  * `assertSemanticValid()` in the `fromSubmission` path.
  *
- * @param {Object<string, AppComponentBase>} components - spec.components
- * @param {(name: string) => Array<string|number>} componentPath - Where a
+ * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @param {(name: string) => PathSegment[]} componentPath - Where a
  *   component sits in the serialized document: `composeComponentPath`.
- * @returns {Array<{path: Array<string|number>, code: string, message: string,
- *   meta: object, value: *}>}
+ * @returns {ErrorEntryInput[]}
  */
 export function validateComposeResources(components, componentPath) {
   // consensus: compose-resource-no-step
@@ -436,13 +492,19 @@ export function validateComposeResources(components, componentPath) {
  * component's field: no single field is at fault, the sum is. Which tier's
  * budget it broke is in `meta.tier` — the three tiered passes otherwise
  * differ only in prose.
+ * @param {string} appName
+ * @param {UnitTriple} totals
+ * @param {Tier} tier
+ * @param {boolean} withTierLabel
+ * @returns {ErrorEntryInput[]}
  */
 function checkTotalsAgainstTier(appName, totals, tier, withTierLabel) {
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
   const tierLabel = TIERS[tier].label;
   const totalLabel = withTierLabel ? ` for ${tierLabel}` : '';
 
-  for (const resource of ['cpu', 'ram', 'hdd']) {
+  for (const resource of /** @type {const} */ (['cpu', 'ram', 'hdd'])) {
     const cap = capUnits(resource, tier);
     if (totals[resource] > cap) {
       const { prose } = UNITS[resource];
@@ -461,6 +523,11 @@ function checkTotalsAgainstTier(appName, totals, tier, withTierLabel) {
   return errors;
 }
 
+/**
+ * @param {UnitTriple} a
+ * @param {StatedTriple} b
+ * @returns {UnitTriple}
+ */
 function sumTriples(a, b) {
   return {
     cpu: (a.cpu || 0) + (typeof b.cpu === 'number' ? b.cpu : 0),

@@ -44,12 +44,14 @@ export const V8_SINGLE_INSTANCE = new Activation({ main: 2176519, labnet: 0 });
  *
  * Frozen with the versions it judges. v9 keeps its own list in
  * SpecConstraintsV9 and the two are not one fact.
+ *
+ * @type {Readonly<{ranges: ReadonlyArray<readonly [number, number]>, individual: readonly number[]}>}
  */
 export const BANNED_HOST_PORTS = Object.freeze({
   ranges: Object.freeze([
-    Object.freeze([16100, 16299]),
-    Object.freeze([26100, 26299]),
-    Object.freeze([30000, 30099]),
+    Object.freeze(/** @type {const} */ ([16100, 16299])),
+    Object.freeze(/** @type {const} */ ([26100, 26299])),
+    Object.freeze(/** @type {const} */ ([30000, 30099])),
   ]),
   // consensus: reserved-host-ports
   individual: Object.freeze([8384, 27017, 22, 23, 25, 3389, 5900, 5800, 161, 512, 513, 5901, 3388, 4444, 123, 53]),
