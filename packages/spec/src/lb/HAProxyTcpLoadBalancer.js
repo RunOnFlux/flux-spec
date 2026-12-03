@@ -2,6 +2,70 @@ import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
+/** @typedef {import('./LoadBalancerProvider.js').LbDrain} LbDrain */
+
+/** @typedef {'roundrobin'|'leastconn'|'source'|'random'} TcpBalancing */
+
+/**
+ * Source-address affinity.
+ * @typedef {Object} TcpStickySessions
+ * @property {string} expire - a duration, e.g. "30m"
+ * @property {number} tableSize - entries the stick table holds
+ */
+
+/**
+ * An application-level probe: bytes sent and a reply expected.
+ * @typedef {{send: string, expect: string}} TcpProbe
+ */
+
+/**
+ * A TCP check of each backend.
+ * @typedef {Object} TcpHealthCheck
+ * @property {string} interval - a duration, e.g. "5s"
+ * @property {string} timeout - a duration
+ * @property {number} rise - consecutive passes that mark a backend up
+ * @property {number} fall - consecutive failures that mark a backend down
+ * @property {TcpProbe|null} probe - null for a connect-only check
+ */
+
+/**
+ * Durations, e.g. "5s".
+ * @typedef {{connect: string, server: string, tunnel: string}} TcpTimeouts
+ */
+
+/** @typedef {{count: number, redispatch: boolean}} TcpRetries */
+
+/**
+ * A haproxy tcp entry's canonical form.
+ * @typedef {Object} HAProxyTcpEntry
+ * @property {'haproxy'} provider
+ * @property {'tcp'} mode
+ * @property {string[]|null} customDomains
+ * @property {TcpBalancing} balancing
+ * @property {number} maxConnectionsPerServer - concurrent connections per backend
+ * @property {TcpTimeouts} timeouts
+ * @property {TcpRetries} retries
+ * @property {TcpStickySessions|null} stickySessions - null when off
+ * @property {TcpHealthCheck|null} healthCheck - null when off
+ * @property {LbDrain|null} drain - null when off
+ */
+
+/**
+ * A haproxy tcp entry's sparse form: an absent field takes its default, and a
+ * toggle present as an object is on with its absent sub-fields at theirs.
+ * @typedef {Object} HAProxyTcpWire
+ * @property {'haproxy'} provider
+ * @property {'tcp'} mode
+ * @property {string[]|null} [customDomains]
+ * @property {TcpBalancing} [balancing]
+ * @property {number} [maxConnectionsPerServer]
+ * @property {Partial<TcpTimeouts>|null} [timeouts] - null reads as absent
+ * @property {Partial<TcpRetries>|null} [retries] - null reads as absent
+ * @property {Partial<TcpStickySessions>|null} [stickySessions]
+ * @property {Partial<TcpHealthCheck>|null} [healthCheck]
+ * @property {Partial<LbDrain>|null} [drain]
+ */
+
 /**
  * HAProxy TCP-mode load balancer (pure passthrough).
  *
@@ -35,6 +99,12 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
    * the same field limits concurrent REQUESTS, which multiplex over fewer
    * connections. Haproxy uses one `maxconn` keyword for both and documents
    * the difference, so the spec mirrors its vocabulary.
+   *
+   * @type {Readonly<Omit<HAProxyTcpEntry, 'provider'|'mode'> & {
+   *   stickySessionsInner: TcpStickySessions,
+   *   healthCheckInner: TcpHealthCheck,
+   *   drainInner: LbDrain,
+   * }>}
    */
   static DEFAULTS = deepFreeze({
     customDomains: null,
@@ -83,8 +153,8 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
    * cloned so the returned entry never holds a reference into frozen
    * DEFAULTS.
    *
-   * @param {Object} entry
-   * @returns {Object}
+   * @param {HAProxyTcpWire} entry
+   * @returns {HAProxyTcpEntry}
    */
   static fillDefaults(entry) {
     const d = HAProxyTcpLoadBalancer.DEFAULTS;
@@ -154,7 +224,7 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
       filled.drain = dr;
     }
 
-    return filled;
+    return /** @type {HAProxyTcpEntry} */ (filled);
   }
 
   // ── Sparse serialization ────────────────────────────────────────────
@@ -163,36 +233,36 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
    * Returns the sparse plain object — fields equal to their default are
    * omitted. Inverse of `fillDefaults`.
    *
-   * @returns {Object}
+   * @returns {HAProxyTcpWire}
    */
   serialize() {
     const d = HAProxyTcpLoadBalancer.DEFAULTS;
-    const out = {
+    const out = /** @type {HAProxyTcpWire} */ ({
       provider: this._field('provider'),
       mode: this._field('mode'),
-    };
+    });
 
     // Top-level scalars
     if (!deepEqual(this.customDomains, d.customDomains)) out.customDomains = this.customDomains;
-    if (!deepEqual(this.balancing, d.balancing)) out.balancing = this.balancing;
+    if (!deepEqual(this.balancing, d.balancing)) out.balancing = /** @type {TcpBalancing} */ (this.balancing);
     if (!deepEqual(this.maxConnectionsPerServer, d.maxConnectionsPerServer)) {
       out.maxConnectionsPerServer = this.maxConnectionsPerServer;
     }
 
     // Toggles: omit if null. Non-null, emit with sub-fields stripped.
     if (!deepEqual(this.stickySessions, d.stickySessions)) {
-      const ss = this.stickySessions;
+      const ss = /** @type {TcpStickySessions} */ (this.stickySessions);
       const ssd = d.stickySessionsInner;
-      const sss = {};
+      const sss = /** @type {Partial<TcpStickySessions>} */ ({});
       if (!deepEqual(ss.expire, ssd.expire)) sss.expire = ss.expire;
       if (!deepEqual(ss.tableSize, ssd.tableSize)) sss.tableSize = ss.tableSize;
       out.stickySessions = sss;
     }
 
     if (!deepEqual(this.healthCheck, d.healthCheck)) {
-      const hc = this.healthCheck;
+      const hc = /** @type {TcpHealthCheck} */ (this.healthCheck);
       const hcd = d.healthCheckInner;
-      const hcs = {};
+      const hcs = /** @type {Partial<TcpHealthCheck>} */ ({});
       if (!deepEqual(hc.interval, hcd.interval)) hcs.interval = hc.interval;
       if (!deepEqual(hc.timeout, hcd.timeout)) hcs.timeout = hc.timeout;
       if (!deepEqual(hc.rise, hcd.rise)) hcs.rise = hc.rise;
@@ -204,9 +274,9 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     // Tunables: emit only the sub-fields that differ, and omit the block
     // entirely when nothing does.
     if (!deepEqual(this.timeouts, d.timeouts)) {
-      const t = this.timeouts;
+      const t = /** @type {TcpTimeouts} */ (this.timeouts);
       const td = d.timeouts;
-      const ts = {};
+      const ts = /** @type {Partial<TcpTimeouts>} */ ({});
       if (!deepEqual(t.connect, td.connect)) ts.connect = t.connect;
       if (!deepEqual(t.server, td.server)) ts.server = t.server;
       if (!deepEqual(t.tunnel, td.tunnel)) ts.tunnel = t.tunnel;
@@ -214,17 +284,17 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     }
 
     if (!deepEqual(this.retries, d.retries)) {
-      const r = this.retries;
+      const r = /** @type {TcpRetries} */ (this.retries);
       const rd = d.retries;
-      const rs = {};
+      const rs = /** @type {Partial<TcpRetries>} */ ({});
       if (!deepEqual(r.count, rd.count)) rs.count = r.count;
       if (!deepEqual(r.redispatch, rd.redispatch)) rs.redispatch = r.redispatch;
       out.retries = rs;
     }
 
     if (!deepEqual(this.drain, d.drain)) {
-      const dr = this.drain;
-      const drs = {};
+      const dr = /** @type {LbDrain} */ (this.drain);
+      const drs = /** @type {Partial<LbDrain>} */ ({});
       if (!deepEqual(dr.timeout, d.drainInner.timeout)) drs.timeout = dr.timeout;
       if (!deepEqual(dr.waitForConnections, d.drainInner.waitForConnections)) {
         drs.waitForConnections = dr.waitForConnections;

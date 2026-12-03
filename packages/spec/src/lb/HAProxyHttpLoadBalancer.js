@@ -2,6 +2,94 @@ import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
+/** @typedef {import('./LoadBalancerProvider.js').LbDrain} LbDrain */
+
+/** @typedef {'roundrobin'|'leastconn'|'source'|'uri'|'random'} HttpBalancing */
+
+/** @typedef {'httpsRedirect'|'httpPassthrough'|'httpsOnly'|'httpOnly'} HttpScheme */
+
+/**
+ * Cookie-based session affinity.
+ * @typedef {Object} HttpStickySessions
+ * @property {string} cookieName
+ * @property {string} maxIdle - a duration, e.g. "30m"
+ * @property {string} maxLife - a duration, e.g. "8h"
+ */
+
+/**
+ * An HTTP probe of each backend.
+ * @typedef {Object} HttpHealthCheck
+ * @property {string} path
+ * @property {'GET'|'HEAD'|'OPTIONS'} method
+ * @property {string} expectedStatus - a status or a range, e.g. "200-399"
+ * @property {string|null} expectString - text the body must contain; null for no body check
+ * @property {string} interval - a duration, e.g. "5s"
+ * @property {string} timeout - a duration
+ * @property {number} rise - consecutive passes that mark a backend up
+ * @property {number} fall - consecutive failures that mark a backend down
+ */
+
+/**
+ * Durations, e.g. "5s".
+ * @typedef {{connect: string, server: string, httpRequest: string, tunnel: string}} HttpTimeouts
+ */
+
+/**
+ * @typedef {'conn-failure'|'empty-response'|'junk-response'|'response-timeout'|'0rtt-rejected'
+ *   |'500'|'502'|'503'|'504'} HttpRetryOn
+ */
+
+/** @typedef {{count: number, retryOn: HttpRetryOn[], redispatch: boolean}} HttpRetries */
+
+/**
+ * How the app is told a rotated managed certificate is in place.
+ * @typedef {{action: 'restart'|'signal', signal?: 'SIGHUP'|'SIGUSR1'|'SIGUSR2'}} BackendTlsReload
+ */
+
+/**
+ * TLS from the proxy to the backend.
+ * @typedef {Object} BackendTls
+ * @property {'none'|'required'} verify
+ * @property {BackendTlsReload|null} reload - null when the app watches the certificate itself, and always under verify none
+ */
+
+/**
+ * A haproxy http entry's canonical form.
+ * @typedef {Object} HAProxyHttpEntry
+ * @property {'haproxy'} provider
+ * @property {'http'} mode
+ * @property {string[]|null} customDomains
+ * @property {boolean} managedCertificates
+ * @property {HttpScheme} scheme
+ * @property {HttpBalancing} balancing
+ * @property {number} maxConnectionsPerServer - concurrent requests per backend
+ * @property {HttpTimeouts} timeouts
+ * @property {HttpRetries} retries
+ * @property {HttpStickySessions|null} stickySessions - null when off
+ * @property {HttpHealthCheck|null} healthCheck - null when off
+ * @property {BackendTls|null} backendTls - null when off
+ * @property {LbDrain|null} drain - null when off
+ */
+
+/**
+ * A haproxy http entry's sparse form: an absent field takes its default, and a
+ * toggle present as an object is on with its absent sub-fields at theirs.
+ * @typedef {Object} HAProxyHttpWire
+ * @property {'haproxy'} provider
+ * @property {'http'} mode
+ * @property {string[]|null} [customDomains]
+ * @property {boolean} [managedCertificates]
+ * @property {HttpScheme} [scheme]
+ * @property {HttpBalancing} [balancing]
+ * @property {number} [maxConnectionsPerServer] - 0 reads as absent
+ * @property {Partial<HttpTimeouts>|null} [timeouts] - null reads as absent
+ * @property {Partial<HttpRetries>|null} [retries] - null reads as absent
+ * @property {Partial<HttpStickySessions>|null} [stickySessions]
+ * @property {Partial<HttpHealthCheck>|null} [healthCheck]
+ * @property {Partial<BackendTls>|null} [backendTls]
+ * @property {Partial<LbDrain>|null} [drain]
+ */
+
 /**
  * HAProxy HTTP-mode load balancer.
  *
@@ -27,6 +115,13 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
    * equivalent defaults. Toggle fields (stickySessions, healthCheck,
    * backendTls, drain) stay nullable — null means feature off, populated
    * means feature on.
+   *
+   * @type {Readonly<Omit<HAProxyHttpEntry, 'provider'|'mode'> & {
+   *   stickySessionsInner: HttpStickySessions,
+   *   healthCheckInner: HttpHealthCheck,
+   *   backendTlsInner: {verify: 'none'|'required', reload: BackendTlsReload},
+   *   drainInner: LbDrain,
+   * }>}
    */
   static DEFAULTS = deepFreeze({
     customDomains: null,
@@ -87,10 +182,10 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
   /** @returns {boolean} */
   get managedCertificates() { return this._field('managedCertificates'); }
 
-  /** @returns {string} "httpsRedirect" | "httpPassthrough" | "httpsOnly" | "httpOnly" */
+  /** @returns {HttpScheme} */
   get scheme() { return this._field('scheme'); }
 
-  /** @returns {Object|null} */
+  /** @returns {BackendTls|null} null when off */
   get backendTls() { return this._field('backendTls'); }
 
   // ── Defaults ─────────────────────────────────────────────────────────
@@ -100,8 +195,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
    * (objects, arrays) are cloned so the returned entry never holds a
    * reference into frozen DEFAULTS.
    *
-   * @param {Object} entry
-   * @returns {Object}
+   * @param {HAProxyHttpWire} entry
+   * @returns {HAProxyHttpEntry}
    */
   static fillDefaults(entry) {
     const d = HAProxyHttpLoadBalancer.DEFAULTS;
@@ -192,7 +287,7 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
       filled.drain = dr;
     }
 
-    return filled;
+    return /** @type {HAProxyHttpEntry} */ (filled);
   }
 
   // ── Sparse serialization ────────────────────────────────────────────
@@ -206,14 +301,14 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
    * when the feature is enabled with all default sub-fields (that preserves
    * the "toggle on" intent vs `null` which means "toggle off").
    *
-   * @returns {Object}
+   * @returns {HAProxyHttpWire}
    */
   serialize() {
     const d = HAProxyHttpLoadBalancer.DEFAULTS;
-    const out = {
+    const out = /** @type {HAProxyHttpWire} */ ({
       provider: this._field('provider'),
       mode: this._field('mode'),
-    };
+    });
 
     // Top-level scalars
     if (!deepEqual(this.customDomains, d.customDomains)) out.customDomains = this.customDomains;
@@ -226,9 +321,9 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
 
     // Tunable sub-objects: omit entirely if all sub-fields match defaults;
     // otherwise emit with only the non-default sub-fields.
-    const t = this.timeouts;
+    const t = /** @type {HttpTimeouts} */ (this.timeouts);
     if (!deepEqual(t, d.timeouts)) {
-      const ts = {};
+      const ts = /** @type {Partial<HttpTimeouts>} */ ({});
       if (!deepEqual(t.connect, d.timeouts.connect)) ts.connect = t.connect;
       if (!deepEqual(t.server, d.timeouts.server)) ts.server = t.server;
       if (!deepEqual(t.httpRequest, d.timeouts.httpRequest)) ts.httpRequest = t.httpRequest;
@@ -236,9 +331,9 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
       out.timeouts = ts;
     }
 
-    const r = this.retries;
+    const r = /** @type {HttpRetries} */ (this.retries);
     if (!deepEqual(r, d.retries)) {
-      const rs = {};
+      const rs = /** @type {Partial<HttpRetries>} */ ({});
       if (!deepEqual(r.count, d.retries.count)) rs.count = r.count;
       if (!deepEqual(r.retryOn, d.retries.retryOn)) rs.retryOn = r.retryOn;
       if (!deepEqual(r.redispatch, d.retries.redispatch)) rs.redispatch = r.redispatch;
@@ -248,9 +343,9 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     // Toggles: omit if null (feature off). If non-null, emit — possibly as
     // an empty object if every inner field equals its default.
     if (!deepEqual(this.stickySessions, d.stickySessions)) {
-      const ss = this.stickySessions;
+      const ss = /** @type {HttpStickySessions} */ (this.stickySessions);
       const ssd = d.stickySessionsInner;
-      const sss = {};
+      const sss = /** @type {Partial<HttpStickySessions>} */ ({});
       if (!deepEqual(ss.cookieName, ssd.cookieName)) sss.cookieName = ss.cookieName;
       if (!deepEqual(ss.maxIdle, ssd.maxIdle)) sss.maxIdle = ss.maxIdle;
       if (!deepEqual(ss.maxLife, ssd.maxLife)) sss.maxLife = ss.maxLife;
@@ -258,9 +353,9 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     }
 
     if (!deepEqual(this.healthCheck, d.healthCheck)) {
-      const hc = this.healthCheck;
+      const hc = /** @type {HttpHealthCheck} */ (this.healthCheck);
       const hcd = d.healthCheckInner;
-      const hcs = {};
+      const hcs = /** @type {Partial<HttpHealthCheck>} */ ({});
       if (!deepEqual(hc.method, hcd.method)) hcs.method = hc.method;
       if (!deepEqual(hc.expectedStatus, hcd.expectedStatus)) hcs.expectedStatus = hc.expectedStatus;
       if (!deepEqual(hc.expectString, hcd.expectString)) hcs.expectString = hc.expectString;
@@ -273,8 +368,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     }
 
     if (!deepEqual(this.backendTls, d.backendTls)) {
-      const bt = this.backendTls;
-      const bts = {};
+      const bt = /** @type {BackendTls} */ (this.backendTls);
+      const bts = /** @type {Partial<BackendTls>} */ ({});
       if (!deepEqual(bt.verify, d.backendTlsInner.verify)) bts.verify = bt.verify;
       // What reload would be re-derived as, so the sparse form omits it: SIGHUP
       // under verify:required, null under verify:none.
@@ -284,8 +379,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     }
 
     if (!deepEqual(this.drain, d.drain)) {
-      const dr = this.drain;
-      const drs = {};
+      const dr = /** @type {LbDrain} */ (this.drain);
+      const drs = /** @type {Partial<LbDrain>} */ ({});
       if (!deepEqual(dr.timeout, d.drainInner.timeout)) drs.timeout = dr.timeout;
       if (!deepEqual(dr.waitForConnections, d.drainInner.waitForConnections)) {
         drs.waitForConnections = dr.waitForConnections;
