@@ -23,6 +23,23 @@
 import { encodeBase64 } from './base64.js';
 import { base64ToBytes } from './bytes.js';
 
+/** @typedef {number | string | Token | Uint8Array | boolean} BareItem */
+
+/** @typedef {Map<string, BareItem>} Params */
+
+/** @typedef {{value: BareItem, params?: ?Params}} Item */
+
+/** @typedef {{value: Item[], params?: ?Params}} InnerList */
+
+/** @typedef {{value: BareItem, params: Params}} ParsedItem */
+
+/** @typedef {{value: ParsedItem[], params: Params}} ParsedInnerList */
+
+/**
+ * A parsed Dictionary: key → Item or Inner List.
+ * @typedef {Map<string, ParsedItem | ParsedInnerList>} ParsedDictionary
+ */
+
 /** An RFC 8941 Token: an unquoted identifier, distinct from a String. */
 export class Token {
   /** @param {string} name */
@@ -39,6 +56,10 @@ const MAX_INTEGER = 999_999_999_999_999;
 
 class ParseFailure extends Error {}
 
+/**
+ * @param {string} why
+ * @returns {never}
+ */
 function fail(why) {
   throw new ParseFailure(why);
 }
@@ -79,7 +100,7 @@ export function serializeBareItem(value) {
 }
 
 /**
- * @param {Map<string, *>} params
+ * @param {?Params} [params]
  * @returns {string}
  */
 export function serializeParams(params) {
@@ -92,7 +113,7 @@ export function serializeParams(params) {
 }
 
 /**
- * @param {{value: *, params?: Map<string, *>}} item
+ * @param {Item} item
  * @returns {string}
  */
 export function serializeItem(item) {
@@ -100,7 +121,7 @@ export function serializeItem(item) {
 }
 
 /**
- * @param {{value: Array<{value: *, params?: Map<string, *>}>, params?: Map<string, *>}} innerList
+ * @param {InnerList} innerList
  * @returns {string}
  */
 export function serializeInnerList(innerList) {
@@ -108,18 +129,19 @@ export function serializeInnerList(innerList) {
 }
 
 /**
- * @param {Map<string, {value: *, params?: Map<string, *>}>} dictionary
+ * @param {Map<string, Item | InnerList>} dictionary - a member whose value is `true` is written
+ *   as its key and parameters alone
  * @returns {string}
  */
 export function serializeDictionary(dictionary) {
   const members = [];
   for (const [key, member] of dictionary) {
     if (Array.isArray(member.value)) {
-      members.push(`${serializeKey(key)}=${serializeInnerList(member)}`);
+      members.push(`${serializeKey(key)}=${serializeInnerList(/** @type {InnerList} */ (member))}`);
     } else if (member.value === true) {
       members.push(`${serializeKey(key)}${serializeParams(member.params)}`);
     } else {
-      members.push(`${serializeKey(key)}=${serializeItem(member)}`);
+      members.push(`${serializeKey(key)}=${serializeItem(/** @type {Item} */ (member))}`);
     }
   }
   return members.join(', ');
@@ -128,15 +150,19 @@ export function serializeDictionary(dictionary) {
 // ── Parsing (RFC 8941 §4.2) ──────────────────────────────────────────
 
 class Input {
+  /** @param {string} text */
   constructor(text) {
     this.text = text;
     this.pos = 0;
   }
 
+  /** @returns {boolean} */
   get empty() { return this.pos >= this.text.length; }
 
+  /** @returns {string} the next character, undefined at the end */
   get next() { return this.text[this.pos]; }
 
+  /** @returns {string} the next character, consumed */
   take() { return this.text[this.pos++]; }
 
   skipSP() { while (this.next === ' ') this.pos += 1; }
@@ -144,10 +170,16 @@ class Input {
   skipOWS() { while (this.next === ' ' || this.next === '\t') this.pos += 1; }
 }
 
+/** @param {string} c */
 function isDigit(c) { return c >= '0' && c <= '9'; }
 
+/** @param {string} c */
 function isAlpha(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 
+/**
+ * @param {Input} input
+ * @returns {string}
+ */
 function parseKey(input) {
   const c = input.next;
   if (!((c >= 'a' && c <= 'z') || c === '*')) fail('key');
@@ -156,6 +188,10 @@ function parseKey(input) {
   return out;
 }
 
+/**
+ * @param {Input} input
+ * @returns {number}
+ */
 function parseInteger(input) {
   let sign = 1;
   if (input.next === '-') { input.take(); sign = -1; }
@@ -169,6 +205,10 @@ function parseInteger(input) {
   return sign * Number(digits);
 }
 
+/**
+ * @param {Input} input
+ * @returns {string}
+ */
 function parseString(input) {
   if (input.take() !== '"') fail('string');
   let out = '';
@@ -190,6 +230,10 @@ function parseString(input) {
   return fail('unterminated string');
 }
 
+/**
+ * @param {Input} input
+ * @returns {Token}
+ */
 function parseToken(input) {
   const c = input.next;
   if (!(isAlpha(c) || c === '*')) fail('token');
@@ -198,6 +242,10 @@ function parseToken(input) {
   return new Token(out);
 }
 
+/**
+ * @param {Input} input
+ * @returns {Uint8Array}
+ */
 function parseByteSequence(input) {
   if (input.take() !== ':') fail('byte sequence');
   const end = input.text.indexOf(':', input.pos);
@@ -215,6 +263,10 @@ function parseByteSequence(input) {
   }
 }
 
+/**
+ * @param {Input} input
+ * @returns {boolean}
+ */
 function parseBoolean(input) {
   if (input.take() !== '?') fail('boolean');
   const c = input.take();
@@ -223,6 +275,10 @@ function parseBoolean(input) {
   return fail('boolean');
 }
 
+/**
+ * @param {Input} input
+ * @returns {BareItem}
+ */
 function parseBareItem(input) {
   const c = input.next;
   if (c === '-' || isDigit(c)) return parseInteger(input);
@@ -233,14 +289,21 @@ function parseBareItem(input) {
   return fail('item');
 }
 
+/**
+ * @param {Input} input
+ * @returns {Params}
+ */
 function parseParams(input) {
+  /** @type {Params} */
   const params = new Map();
   while (!input.empty && input.next === ';') {
     input.take();
     input.skipSP();
     const key = parseKey(input);
+    /** @type {BareItem} */
     let value = true;
-    if (input.next === '=') {
+    // `next` is read again after `take()` moved past the ';'.
+    if (/** @type {string} */ (input.next) === '=') {
       input.take();
       value = parseBareItem(input);
     }
@@ -249,13 +312,22 @@ function parseParams(input) {
   return params;
 }
 
+/**
+ * @param {Input} input
+ * @returns {ParsedItem}
+ */
 function parseItemFrom(input) {
   const value = parseBareItem(input);
   return { value, params: parseParams(input) };
 }
 
+/**
+ * @param {Input} input
+ * @returns {ParsedInnerList}
+ */
 function parseInnerList(input) {
   if (input.take() !== '(') fail('inner list');
+  /** @type {ParsedItem[]} */
   const items = [];
   while (!input.empty) {
     input.skipSP();
@@ -269,10 +341,20 @@ function parseInnerList(input) {
   return fail('unterminated inner list');
 }
 
+/**
+ * @param {Input} input
+ * @returns {ParsedItem | ParsedInnerList}
+ */
 function parseItemOrInnerList(input) {
   return input.next === '(' ? parseInnerList(input) : parseItemFrom(input);
 }
 
+/**
+ * @template T
+ * @param {unknown} text
+ * @param {(input: Input) => T} parse
+ * @returns {T | null} null for a value that is not ASCII text, does not parse, or has text left over
+ */
 function parseTop(text, parse) {
   if (typeof text !== 'string') return null;
   for (let i = 0; i < text.length; i += 1) {
@@ -292,13 +374,15 @@ function parseTop(text, parse) {
 
 /**
  * @param {string} text - a field value
- * @returns {Map<string, *>|null} the Dictionary, or null when parsing fails
+ * @returns {ParsedDictionary|null} the Dictionary, or null when parsing fails
  */
 export function parseDictionary(text) {
   return parseTop(text, (input) => {
+    /** @type {ParsedDictionary} */
     const dictionary = new Map();
     while (!input.empty) {
       const key = parseKey(input);
+      /** @type {ParsedItem | ParsedInnerList} */
       let member;
       if (input.next === '=') {
         input.take();
@@ -319,7 +403,7 @@ export function parseDictionary(text) {
 
 /**
  * @param {string} text - a field value
- * @returns {{value: *, params: Map<string, *>}|null} the Item, or null when parsing fails
+ * @returns {ParsedItem|null} the Item, or null when parsing fails
  */
 export function parseItem(text) {
   return parseTop(text, parseItemFrom);

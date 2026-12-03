@@ -47,8 +47,8 @@ export const platformEnvTokenRe = () => /\$\{(FLUX_[A-Za-z0-9_]+)\}/g;
  * `FLUX_PORT_<name>` for each port the owner named (carrying its effective
  * hostPort).
  *
- * @param {Object} component - a component view exposing `namedPorts`
- * @param {Object} [opts]
+ * @param {{namedPorts?: ?Record<string, unknown>}} component - a component view exposing `namedPorts`
+ * @param {object} [opts]
  * @param {boolean} [opts.namedReplica] - whether the app declares named replicas
  * @returns {Set<string>}
  */
@@ -67,7 +67,7 @@ export function platformEnvNames(component, { namedReplica = false } = {}) {
  * the container — rather than silently emptying.
  *
  * @param {string} entry - an env entry or value
- * @param {Object<string, string>} platformEnv - resolved variable map
+ * @param {Record<string, string>} platformEnv - resolved variable map
  * @returns {string}
  */
 export function substitutePlatformEnv(entry, platformEnv) {

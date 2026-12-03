@@ -35,7 +35,7 @@ export const ValidationPurpose = Object.freeze({
  * treated as a weaker question: every door that reads `context.purpose` asks
  * this before reading it.
  *
- * @param {*} purpose - `context.purpose`, or undefined for the default
+ * @param {*} purpose - any value: `context.purpose`, or undefined for the default
  * @throws {ValidationError} UNKNOWN_VALIDATION_PURPOSE
  */
 export function assertKnownPurpose(purpose) {

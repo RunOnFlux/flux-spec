@@ -10,7 +10,7 @@
  * node as the app's desired state. This module builds and
  * parses every line, the `Authorization: FluxGrant` value that carries them,
  * and the request signature's profile. Verification is
- * `@runonflux/flux-spec-backend`'s.
+ * `runonflux/flux-spec-backend`'s.
  *
  * Every line is one ASCII line: `<type> v1` and then `name=value` fields in a
  * fixed order, separated by single spaces. A parser refuses any other order, an
@@ -23,6 +23,32 @@ import { decodeBase64url, encodeBase64url } from './base64.js';
 import { parseContentDigest } from './contentDigest.js';
 import { component, signatureBase, serializeSignatureInput, serializeSignature, parseSignatureInput, parseSignature } from './httpMessageSignature.js';
 import { formDecode } from './formUrlencoded.js';
+
+/**
+ * A line's fields by name: timestamps, `created`, `targets` and `date` as
+ * numbers, `force` as true, every other field as its text.
+ * @typedef {Record<string, string | number | boolean>} LineFields
+ */
+
+/**
+ * The `Authorization` parameters of a FluxGrant credential, by lowercase name.
+ * @typedef {{grant: string, sig: string, key: string, delegation?: string, 'delegation-sig'?: string,
+ *   approval?: string, 'approval-sig'?: string, proof?: string}} AuthorizationParams
+ */
+
+/**
+ * The signature parameters of a session request.
+ * @typedef {object} RequestSignatureParams
+ * @property {number} created - whole seconds
+ * @property {string} nonce - 16 bytes as unpadded base64url
+ * @property {string} keyid - the session key's thumbprint
+ * @property {string} alg - `ed25519` or `ecdsa-p256-sha256`
+ */
+
+/**
+ * A signed URL's credential.
+ * @typedef {{grant: string, sig: string, key: string, signatureInput: string, signature: string}} UrlCredential
+ */
 
 export const GRANT_LINE = 'flux-session-grant';
 export const GRANT_REVOKE_LINE = 'flux-session-revoke';
@@ -96,13 +122,17 @@ export const SESSION_LIMITS = Object.freeze({
 
 const MS = /^(?:0|[1-9][0-9]{0,15})$/;
 const APP_NAME = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/;
-const isAppName = (v) => APP_NAME.test(v) && v.length <= 63;
+const isAppName = (/** @type {string} */ v) => APP_NAME.test(v) && v.length <= 63;
 const THUMBPRINT = /^[A-Za-z0-9_-]{43}$/;
 const HEX_DIGEST = /^[0-9a-f]{64}$/;
 const TARGET = /^[A-Za-z0-9.:[\]-]{1,255}$/;
 const NAMESPACE = /^\/[a-z0-9-]{0,63}$/;
 const REQUEST = /^"([A-Z]{1,16}) (\/[\x21\x23-\x5b\x5d-\x7e]*)"$/;
 
+/**
+ * @param {string} value
+ * @returns {boolean}
+ */
 function isTimestamp(value) {
   return MS.test(value) && Number(value) <= Number.MAX_SAFE_INTEGER;
 }
@@ -118,11 +148,20 @@ export function isNonce(value) {
   return bytes !== null && bytes.length === NONCE_BYTES;
 }
 
-/** A Flux ID as a line names it: a P2PKH address, or an Ethereum address in lowercase. */
+/**
+ * A Flux ID as a line names it: a P2PKH address, or an Ethereum address in lowercase.
+ *
+ * @param {string} value
+ * @returns {boolean}
+ */
 function isLineIdentity(value) {
   return isValidSigningIdentity(value) && (!value.startsWith('0x') || value === value.toLowerCase());
 }
 
+/**
+ * @param {string} value
+ * @returns {boolean}
+ */
 function isScope(value) {
   const scopes = value.split(',');
   if (scopes.some((s) => !DELEGATION_SCOPES.includes(s))) return false;
@@ -130,6 +169,7 @@ function isScope(value) {
   return ordered.length === scopes.length && ordered.join(',') === value;
 }
 
+/** @type {Readonly<Record<string, (value: string) => boolean>>} */
 const FORMS = {
   network: (v) => NETWORKS.includes(v),
   fluxid: isLineIdentity,
@@ -162,6 +202,11 @@ const BOOLEAN = new Set(['force']);
 
 // `force` qualifies only a stop. A remove takes the whole app off a node, to be placed
 // again elsewhere: an app's components run together, so none is removed alone.
+/**
+ * @param {string} type
+ * @param {Record<string, unknown>} fields
+ * @returns {boolean}
+ */
 function consistentFields(type, fields) {
   if (type !== APP_INSTRUCTION_LINE) return true;
   // consensus: instruction-remove-whole-app
@@ -170,6 +215,7 @@ function consistentFields(type, fields) {
 }
 
 // Each line's fields in order; a name ending "?" may be absent.
+/** @type {Readonly<Record<string, string[]>>} */
 const LINES = {
   [GRANT_LINE]: ['network', 'fluxid', 'key', 'issued', 'expires'],
   [GRANT_REVOKE_LINE]: ['network', 'fluxid', 'before'],
@@ -186,8 +232,8 @@ const LINES = {
  * Build a line.
  *
  * @param {string} type - one of the *_LINE constants
- * @param {object} fields - by name; timestamps, `created`, `targets` and `date` as
- *   numbers, `force` as a boolean (written only when true)
+ * @param {Record<string, string | number | boolean | undefined>} fields - by name; timestamps,
+ *   `created`, `targets` and `date` as numbers, `force` as a boolean (written only when true)
  * @returns {string}
  * @throws {TypeError} when a field is missing, unknown or outside its form
  */
@@ -222,7 +268,7 @@ export function buildLine(type, fields) {
  *
  * @param {string} text
  * @param {string} [expectedType] - refuse any other type
- * @returns {{type: string, fields: object}|null} timestamps, `created`,
+ * @returns {{type: string, fields: LineFields}|null} timestamps, `created`,
  *   `targets` and `date` as numbers, `force` as true when present,
  *   `request` without its quotes; null when the text is not exactly a line
  */
@@ -231,6 +277,7 @@ export function parseLine(text, expectedType) {
   const head = /^([a-z-]+) v1(?= |$)/.exec(text);
   if (!head || !LINES[head[1]] || (expectedType && head[1] !== expectedType)) return null;
   const type = head[1];
+  /** @type {Array<[string, string]>} */
   const tokens = [];
   const field = / ([a-z]+)=("[^"]*"|[^ "]+)/y;
   field.lastIndex = head[0].length;
@@ -239,6 +286,7 @@ export function parseLine(text, expectedType) {
     if (!m) return null;
     tokens.push([m[1], m[2]]);
   }
+  /** @type {LineFields} */
   const fields = {};
   let i = 0;
   for (const entry of LINES[type]) {
@@ -292,6 +340,7 @@ export function parseTargetProof(text) {
   if (!m) return null;
   const bytes = decodeBase64url(m[2]);
   if (bytes === null || bytes.length % 32 !== 0 || bytes.length > 64 * 32) return null;
+  /** @type {Uint8Array[]} */
   const path = [];
   for (let i = 0; i < bytes.length; i += 32) path.push(bytes.slice(i, i + 32));
   return { index: Number(m[1]), path };
@@ -299,6 +348,11 @@ export function parseTargetProof(text) {
 
 // ── Authorization (RFC 9110 §11.6.2, auth-param syntax §11.2) ─────────
 
+/**
+ * @param {unknown} value
+ * @returns {string} the value as a quoted-string
+ * @throws {TypeError} for a value that is not printable ASCII text
+ */
 function quote(value) {
   if (typeof value !== 'string' || !/^[\x20-\x7e]*$/.test(value)) throw new TypeError('an Authorization parameter is printable ASCII');
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -307,8 +361,7 @@ function quote(value) {
 /**
  * The `Authorization` field value.
  *
- * @param {{grant: string, sig: string, key: string, delegation?: string, 'delegation-sig'?: string,
- *   approval?: string, 'approval-sig'?: string, proof?: string}} params
+ * @param {AuthorizationParams} params
  * @returns {string}
  */
 export function buildAuthorization(params) {
@@ -316,9 +369,10 @@ export function buildAuthorization(params) {
     if (!AUTH_PARAMS.includes(name)) throw new TypeError(`Authorization has no parameter ${name}`);
   }
   for (const name of ['grant', 'sig', 'key']) {
-    if (params[name] === undefined) throw new TypeError(`Authorization needs ${name}`);
+    if (/** @type {Record<string, string | undefined>} */ (params)[name] === undefined) throw new TypeError(`Authorization needs ${name}`);
   }
-  const pairs = AUTH_PARAMS.filter((n) => params[n] !== undefined).map((n) => `${n}=${quote(params[n])}`);
+  const pairs = AUTH_PARAMS.filter((n) => /** @type {Record<string, string | undefined>} */ (params)[n] !== undefined)
+    .map((n) => `${n}=${quote(/** @type {Record<string, string | undefined>} */ (params)[n])}`);
   return `${AUTH_SCHEME} ${pairs.join(', ')}`;
 }
 
@@ -332,7 +386,7 @@ const TCHAR = /[!#$%&'*+\-.^_`|~0-9A-Za-z]/;
  * refuses the value; an unknown one is ignored (RFC 9110 §16.4.2).
  *
  * @param {string} fieldValue
- * @returns {object|null} the parameters by lowercase name; null when the value
+ * @returns {AuthorizationParams|null} the parameters by lowercase name; null when the value
  *   is not a FluxGrant credential carrying grant, sig and key
  */
 export function parseAuthorization(fieldValue) {
@@ -341,6 +395,7 @@ export function parseAuthorization(fieldValue) {
   if (!head || head[1].toLowerCase() !== AUTH_SCHEME.toLowerCase()) return null;
   let pos = head[0].length;
   const s = fieldValue;
+  /** @type {Record<string, string>} */
   const out = {};
   const ows = () => { while (s[pos] === ' ' || s[pos] === '\t') pos += 1; };
   for (;;) {
@@ -381,19 +436,29 @@ export function parseAuthorization(fieldValue) {
   for (const key of Object.keys(out)) {
     if (!AUTH_PARAMS.includes(key)) delete out[key];
   }
-  return out.grant !== undefined && out.sig !== undefined && out.key !== undefined ? out : null;
+  return out.grant !== undefined && out.sig !== undefined && out.key !== undefined ? /** @type {AuthorizationParams} */ (out) : null;
 }
 
 // ── Request signature profile (RFC 9421) ─────────────────────────────
 
+/**
+ * @param {RequestSignatureParams} params
+ * @returns {import('./structuredFields.js').Params} in the profile's order
+ * @throws {TypeError} for a parameter outside its form
+ */
 function signatureParams({ created, nonce, keyid, alg }) {
   if (!Number.isSafeInteger(created) || created < 0) throw new TypeError('created is a whole number of seconds');
   if (!isNonce(nonce)) throw new TypeError('nonce is 16 bytes as unpadded base64url');
   if (!THUMBPRINT.test(keyid)) throw new TypeError('keyid is the key\'s thumbprint');
   if (alg !== 'ed25519' && alg !== 'ecdsa-p256-sha256') throw new TypeError(`alg ${alg} is not a session key algorithm`);
-  return new Map([['created', created], ['nonce', nonce], ['keyid', keyid], ['alg', alg]]);
+  return new Map(/** @type {Array<[string, string | number]>} */ ([['created', created], ['nonce', nonce], ['keyid', keyid], ['alg', alg]]));
 }
 
+/**
+ * @param {string} form - `header` or `url`
+ * @returns {import('./httpMessageSignature.js').ComponentIdentifier[]}
+ * @throws {TypeError} for any other form
+ */
 function profileComponents(form) {
   if (form === 'header') return REQUEST_COMPONENTS.map((n) => component(n));
   if (form === 'url') return [component('@method'), component('@path'), component('@query'), component('@query-param', { name: URL_TARGET_PARAM })];
@@ -403,10 +468,10 @@ function profileComponents(form) {
 /**
  * The signature base of a session request (RFC 9421 §2.5).
  *
- * @param {{method: string, target: string, headers?: object}} request - for the
+ * @param {{method: string, target: string, headers?: Record<string, string | string[]>}} request - for the
  *   header form, `headers` holds `flux-target` and `content-digest`; for the URL
  *   form, `target` is the URL's path and query without the credential parameters
- * @param {{created: number, nonce: string, keyid: string, alg: string}} params
+ * @param {RequestSignatureParams} params
  * @param {'header'|'url'} [form]
  * @returns {string}
  */
@@ -417,7 +482,7 @@ export function requestSignatureBase(request, params, form = 'header') {
 /**
  * The `Signature-Input` and `Signature` values for a session request.
  *
- * @param {{created: number, nonce: string, keyid: string, alg: string}} params
+ * @param {RequestSignatureParams} params
  * @param {Uint8Array} signature - K's signature over `requestSignatureBase`
  * @param {'header'|'url'} [form]
  * @returns {{signatureInput: string, signature: string}}
@@ -438,7 +503,7 @@ export function requestSignatureFields(params, signature, form = 'header') {
  * @param {string} signatureInput
  * @param {string} signature
  * @param {'header'|'url'} [form]
- * @returns {{params: {created: number, nonce: string, keyid: string, alg: string}, signature: Uint8Array}|null}
+ * @returns {{params: RequestSignatureParams, signature: Uint8Array}|null}
  */
 export function parseRequestSignature(signatureInput, signature, form = 'header') {
   const inputs = parseSignatureInput(signatureInput);
@@ -453,12 +518,13 @@ export function parseRequestSignature(signatureInput, signature, form = 'header'
   if (typeof params.nonce !== 'string' || typeof params.keyid !== 'string' || typeof params.alg !== 'string') return null;
   let expected;
   try {
-    expected = requestSignatureFields(params, bytes, form);
+    // `created` is checked here: signatureParams refuses anything but a whole number.
+    expected = requestSignatureFields(/** @type {RequestSignatureParams} */ (params), bytes, form);
   } catch {
     return null;
   }
   if (expected.signatureInput !== signatureInput || expected.signature !== signature) return null;
-  return { params, signature: bytes };
+  return { params: /** @type {RequestSignatureParams} */ (params), signature: bytes };
 }
 
 // ── Signed URLs ──────────────────────────────────────────────────────
@@ -471,14 +537,15 @@ export function parseRequestSignature(signatureInput, signature, form = 'header'
  * removed and the remaining query is kept as sent, in order.
  *
  * @param {string} target - the request's path and query, as sent
- * @returns {{target: string, credential: {grant: string, sig: string, key: string,
- *   signatureInput: string, signature: string}}|null}
+ * @returns {{target: string, credential: UrlCredential}|null}
  */
 export function splitSignedUrl(target) {
   if (typeof target !== 'string' || !target.startsWith('/')) return null;
   const q = target.indexOf('?');
   if (q < 0) return null;
+  /** @type {string[]} */
   const kept = [];
+  /** @type {Record<string, string>} */
   const found = {};
   for (const part of target.slice(q + 1).split('&')) {
     const eq = part.indexOf('=');
@@ -508,7 +575,7 @@ export function splitSignedUrl(target) {
  * Append a credential to a request target the signature already covers.
  *
  * @param {string} target - path and query, including `flux-target`
- * @param {{grant: string, sig: string, key: string, signatureInput: string, signature: string}} credential
+ * @param {UrlCredential} credential
  * @returns {string}
  */
 export function signedUrl(target, credential) {

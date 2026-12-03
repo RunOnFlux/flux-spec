@@ -39,17 +39,22 @@ const MESSAGE_LIMIT = 5;
  * "there was one and it is not being handed over", so a reader is not left
  * wondering why one line quotes its value and the next does not.
  *
- * @param {*} value - The offending value, or undefined when there is none.
+ * @param {unknown} value - The offending value, or undefined when there is none.
  * @param {boolean} [secret=false] - The value is a credential.
- * @returns {{value?: *, redacted?: true}}
+ * @returns {{value?: string | number | boolean | null, redacted?: true}}
  */
 export function describeValue(value, secret = false) {
   if (value === undefined) return {};
   const scalar = value === null || ['string', 'number', 'boolean'].includes(typeof value);
   // consensus: error-entry-no-container
-  return secret || !scalar ? { redacted: true } : { value };
+  return secret || !scalar ? { redacted: true } : { value: /** @type {string | number | boolean | null} */ (value) };
 }
 
+/**
+ * @param {import('./types.js').ErrorEntryInput} entry
+ * @param {number} index
+ * @returns {import('./types.js').ErrorEntry}
+ */
 function normaliseEntry(entry, index) {
   if (!entry || typeof entry !== 'object') {
     throw new Error(`validation entry ${index} is not an object`);
@@ -80,9 +85,14 @@ function normaliseEntry(entry, index) {
   const { value, redacted } = describeValue(entry.value, entry.redacted === true);
   if (value !== undefined) out.value = value;
   if (redacted || entry.redacted === true) out.redacted = true;
-  return out;
+  return /** @type {import('./types.js').ErrorEntry} */ (out);
 }
 
+/**
+ * @param {import('./types.js').ErrorEntryInput[]} errors
+ * @returns {import('./types.js').ErrorEntry[]}
+ * @throws {Error} for an empty list or an entry without a path array or a known code
+ */
 export function normaliseEntries(errors) {
   if (!Array.isArray(errors) || errors.length === 0) {
     throw new Error('requires a non-empty errors array');
@@ -90,6 +100,7 @@ export function normaliseEntries(errors) {
   return errors.map(normaliseEntry);
 }
 
+/** @param {import('./types.js').ErrorEntry} entry */
 function describeEntry(entry) {
   const message = entry.message || 'Validation failed';
   return entry.field ? `${entry.field}: ${message}` : message;
@@ -106,6 +117,9 @@ function describeEntry(entry) {
  * its own description, and prefixing the class of problem onto it just says
  * the same thing twice ("required fields are missing - owner: Required").
  * The phrase stays available to any consumer that wants it, via PHRASES[code].
+ *
+ * @param {import('./types.js').ErrorEntry[]} entries
+ * @returns {string}
  */
 export function composeMessage(entries) {
   const shown = entries.slice(0, MESSAGE_LIMIT).map(describeEntry).join('; ');

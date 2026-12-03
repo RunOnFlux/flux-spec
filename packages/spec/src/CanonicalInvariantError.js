@@ -22,8 +22,7 @@ import { brandClass } from './identity.js';
  */
 export class CanonicalInvariantError extends Error {
   /**
-   * @param {Array<{path: Array<string|number>, code: string, message: string,
-   *   meta?: object, value?: *, redacted?: true}>} errors - At least one structured entry,
+   * @param {import('./types.js').ErrorEntryInput[]} errors - At least one structured entry,
    *   normally straight from `validateSchema`.
    */
   constructor(errors) {
@@ -31,19 +30,25 @@ export class CanonicalInvariantError extends Error {
     try {
       normalised = normaliseEntries(errors);
     } catch (err) {
-      throw new Error(`CanonicalInvariantError: ${err.message}`);
+      throw new Error(`CanonicalInvariantError: ${/** @type {Error} */ (err).message}`);
     }
     // The prefix is a statement about the class, not about any one entry, so
     // it belongs here rather than in an entry's prose.
     super(`fillDefaults() did not produce canonical form — ${composeMessage(normalised)}`);
     this.name = 'CanonicalInvariantError';
+    /** @type {import('./types.js').ErrorEntry[]} */
     this.errors = normalised;
   }
 
-  /** Prefer this over `instanceof` - see the note above the class. */
+  /**
+   * Prefer this over `instanceof` - see the note above the class.
+   *
+   * @param {unknown} err
+   * @returns {err is CanonicalInvariantError}
+   */
   static isCanonicalInvariantError(err) {
     return err instanceof CanonicalInvariantError
-      || (err instanceof Error && err.name === 'CanonicalInvariantError' && Array.isArray(err.errors));
+      || (err instanceof Error && err.name === 'CanonicalInvariantError' && Array.isArray(/** @type {Error & {errors?: unknown}} */ (err).errors));
   }
 }
 

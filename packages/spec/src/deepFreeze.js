@@ -16,7 +16,7 @@
 export function deepFreeze(value) {
   if (value === null || typeof value !== 'object') return value;
   for (const key of Object.keys(value)) {
-    deepFreeze(value[key]);
+    deepFreeze(/** @type {Record<string, unknown>} */ (value)[key]);
   }
   return Object.freeze(value);
 }

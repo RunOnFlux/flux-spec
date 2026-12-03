@@ -120,9 +120,9 @@ export const CURRENT_ERA_HEIGHT = Number.MAX_SAFE_INTEGER;
  * @param {number} params.height - the chain height the expire is judged at
  * @param {number} params.maxSeconds - the longest subscription sold
  * @param {import('./Chain.js').Chain} params.chain
- * @returns {object|null} an OUT_OF_RANGE entry at `['expire']`, or null
+ * @returns {?import('./types.js').ErrorEntryInput} an OUT_OF_RANGE entry at `['expire']`, or null
  */
-export function expireAllowanceEntry(expire, { height, maxSeconds, chain } = {}) {
+export function expireAllowanceEntry(expire, { height, maxSeconds, chain } = /** @type {{height: number, maxSeconds: number, chain: import('./Chain.js').Chain}} */ ({})) {
   const judgedAt = height === CURRENT_ERA_HEIGHT ? 'now' : `at height ${height}`;
   const heightMeta = height === CURRENT_ERA_HEIGHT ? {} : { height };
   requireChain(chain, 'expireAllowanceEntry');
@@ -170,6 +170,9 @@ export function expireAllowanceEntry(expire, { height, maxSeconds, chain } = {})
 
 /**
  * `expireAllowanceEntry`, thrown.
+ *
+ * @param {number} expire - blocks of subscription being bought
+ * @param {{height: number, maxSeconds: number, chain: import('./Chain.js').Chain}} context - as expireAllowanceEntry takes it
  * @throws {ValidationError} OUT_OF_RANGE
  */
 export function assertExpireWithinAllowance(expire, context) {
@@ -222,7 +225,7 @@ export function isExpiredByTtl({ registeredAt, ttl, tipBlockTime }) {
   if (!Number.isFinite(tipBlockTime)) {
     throw new Error(`isExpiredByTtl: tipBlockTime must be a number, got ${typeof tipBlockTime} (${tipBlockTime})`);
   }
-  return registeredAt + ttl < tipBlockTime;
+  return /** @type {number} */ (registeredAt) + /** @type {number} */ (ttl) < tipBlockTime;
 }
 
 /**
@@ -253,7 +256,7 @@ export function expiryByTtl({ registeredAt, ttl }) {
   if (!Number.isFinite(registeredAt)) {
     throw new Error(`expiryByTtl: registeredAt must be a number, got ${typeof registeredAt} (${registeredAt})`);
   }
-  return { time: registeredAt + ttl };
+  return { time: /** @type {number} */ (registeredAt) + ttl };
 }
 
 /**
@@ -288,7 +291,7 @@ export function termEndTimeByTtl({ registeredAt, ttl }) {
   if (!Number.isFinite(registeredAt)) {
     throw new Error('termEndTime: a v9 term is counted from registeredAt, which this state lacks');
   }
-  return registeredAt + ttl;
+  return /** @type {number} */ (registeredAt) + ttl;
 }
 
 /**
@@ -301,7 +304,7 @@ export function termEndTimeByTtl({ registeredAt, ttl }) {
  */
 export function isPastExpiry(expiry, clock) {
   if (expiry.height !== undefined) return clock.currentHeight >= expiry.height;
-  return expiry.time < clock.tipBlockTime;
+  return /** @type {number} */ (expiry.time) < clock.tipBlockTime;
 }
 
 /**
@@ -350,5 +353,5 @@ export function remainingSecondsAtTime({ registeredAt, termSeconds, time }) {
  */
 export function remainingSecondsByTtl({ registeredAt, ttl, tipBlockTime }) {
   if (isExpiredByTtl({ registeredAt, ttl, tipBlockTime })) return 0;
-  return Math.max(0, registeredAt + ttl - tipBlockTime);
+  return Math.max(0, /** @type {number} */ (registeredAt) + /** @type {number} */ (ttl) - tipBlockTime);
 }

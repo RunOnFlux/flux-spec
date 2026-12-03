@@ -16,7 +16,7 @@
  *
  * @param {string} type - "fluxappregister" or "fluxappupdate" (or "zelapp*" for v1)
  * @param {number} appEventVersion - Always 1 for v1-v8 specs
- * @param {Object} formattedSpec - The spec as a plain object in correct field order
+ * @param {Record<string, unknown>} formattedSpec - The spec as a plain object in correct field order
  * @param {number} timestamp - Milliseconds since epoch
  * @returns {string}
  */

@@ -34,7 +34,7 @@ const MESSAGE_HASH = /^[0-9a-f]{64}$/;
  */
 export function appPaymentAddress(chain, height) {
   requireChain(chain, 'appPaymentAddress');
-  return APP_PAYMENT_ADDRESSES.at(chain, height).at(-1);
+  return /** @type {string} */ (APP_PAYMENT_ADDRESSES.at(chain, height).at(-1));
 }
 
 /**
@@ -63,9 +63,10 @@ export function appPaymentOutputs({
   if (!Number.isSafeInteger(valueSat) || valueSat <= 0) {
     throw new TypeError(`appPaymentOutputs: valueSat must be a positive integer, got ${valueSat}`);
   }
-  if (height < APP_PAYMENTS_FROM.heightOn(chain)) {
+  if (height < /** @type {number} */ (APP_PAYMENTS_FROM.heightOn(chain))) {
     throw new Error(`appPaymentOutputs: app payments count from height ${APP_PAYMENTS_FROM.heightOn(chain)}, got ${height}`);
   }
+  /** @type {Array<{address: string, valueSat: number}|{opReturn: string}>} */
   const outputs = [{ address: appPaymentAddress(chain, height), valueSat }];
   if (change !== null) {
     if (typeof change?.address !== 'string' || !Number.isSafeInteger(change.valueSat) || change.valueSat <= 0) {

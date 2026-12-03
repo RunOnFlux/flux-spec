@@ -1,7 +1,7 @@
 import { HeightSchedule } from './Activation.js';
 import { isValidSigningIdentity } from './signingIdentity.js';
 
-const signerList = (value) => (Array.isArray(value) && Object.isFrozen(value) && value.every(isValidSigningIdentity)
+const signerList = (/** @type {unknown} */ value) => (Array.isArray(value) && Object.isFrozen(value) && value.every(isValidSigningIdentity)
   ? null
   : 'a frozen list of Flux IDs or Ethereum addresses');
 

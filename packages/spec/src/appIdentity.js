@@ -62,8 +62,8 @@ export function appIdentityFromUuid(uuid) {
 /**
  * Whether a string is a v9 app identity.
  *
- * @param {*} value
- * @returns {boolean}
+ * @param {unknown} value
+ * @returns {value is string}
  */
 export function isAppIdentity(value) {
   return typeof value === 'string' && IDENTITY_PATTERN.test(value);

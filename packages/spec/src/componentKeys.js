@@ -38,19 +38,33 @@ const MESSAGE_HASH_PATTERN = /^[a-f0-9]{64}$/;
 /**
  * Whether a string is a minted component key.
  *
- * @param {*} value
- * @returns {boolean}
+ * @param {unknown} value
+ * @returns {value is string}
  */
 export function isComponentKey(value) {
   return typeof value === 'string' && KEY_PATTERN.test(value);
 }
 
+/**
+ * @param {string} appIdentity
+ * @param {string} messageHash
+ * @param {string} name
+ * @param {number} attempt
+ * @returns {string}
+ */
 function mint(appIdentity, messageHash, name, attempt) {
   // consensus: component-key-mint-message
   const text = `${KEY_TAG}\n${appIdentity}\n${messageHash}\n${name}${attempt === 0 ? '' : `\n${attempt}`}`;
   return `c${base32Encode(sha256(utf8ToBytes(text)))}`;
 }
 
+/**
+ * @param {string} name
+ * @param {string} message
+ * @param {string} code
+ * @param {string} value
+ * @returns {import('./types.js').ErrorEntryInput}
+ */
 function renamedFromEntry(name, message, code, value) {
   return {
     path: ['components', name, 'renamedFrom'], code, message, value,
@@ -81,7 +95,7 @@ export function componentContinuations(spec, previousNames) {
   const continued = new Map();
   const claimedBy = new Map();
   for (const name of names) {
-    const from = spec.getComponent(name).renamedFrom ?? null;
+    const from = /** @type {{renamedFrom?: ?string}} */ (spec.getComponent(name)).renamedFrom ?? null;
     if (from === null) continue;
     if (previous === null) {
       errors.push(renamedFromEntry(name, 'a registration continues no component', CODES.UNKNOWN_REFERENCE, from));
@@ -129,7 +143,7 @@ export function componentContinuations(spec, previousNames) {
  *   continuing components whose keys give one mesh address, or one whose key
  *   gives the node's
  */
-export function componentKeysFor(spec, { previous, appIdentity, messageHash } = {}) {
+export function componentKeysFor(spec, { previous, appIdentity, messageHash } = /** @type {{previous: ?Map<string, string>}} */ ({})) {
   if (previous !== null && !(previous instanceof Map)) {
     throw new TypeError('componentKeysFor: previous must be a Map of name to key, or null for a registration');
   }
@@ -146,12 +160,13 @@ export function componentKeysFor(spec, { previous, appIdentity, messageHash } = 
   const continuations = componentContinuations(spec, previous === null ? null : [...previous.keys()]);
   const keys = new Map();
   // mesh address -> the component holding it, null for the node's own
+  /** @type {Map<number, ?string>} */
   const holders = new Map([[MESH_NODE_SLOT, null]]);
   const errors = [];
   for (const name of names) {
-    const from = continuations.get(name);
+    const from = /** @type {?string} */ (continuations.get(name));
     if (from === null) continue;
-    const key = previous.get(from);
+    const key = /** @type {string} */ (/** @type {Map<string, string>} */ (previous).get(from));
     const slot = meshComponentSlot(spec.name, key);
     if (holders.has(slot)) {
       const holder = holders.get(slot);

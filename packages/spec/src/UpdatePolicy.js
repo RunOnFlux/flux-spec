@@ -6,6 +6,11 @@ import { mapsEqual } from './component/partMaps.js';
 /** @typedef {import('./spec/FluxAppSpecBase.js').FluxAppSpecBase} FluxAppSpecBase */
 
 /**
+ * A spec of a version that has components.
+ * @typedef {FluxAppSpecBase & {components: Record<string, import('./types.js').AppComponent>}} WithComponents
+ */
+
+/**
  * Top-level fields to ignore when asking "did everything except the
  * expiry-clock change?" — the v9 TTL field, its v1-v8 cousin `expire`,
  * and any legacy fields that carry when-it-happened rather than what-it-is.
@@ -20,7 +25,7 @@ const TTL_RELATED_FIELDS = ['ttl', 'expire'];
  * implement the base interface with normalized getters.
  *
  * Business rules needing AppEvent context (free-update policy, rate
- * limiting) live in @runonflux/flux-spec-policy.
+ * limiting) live in runonflux/flux-spec-policy.
  */
 export const UpdatePolicy = {
   /**
@@ -42,8 +47,9 @@ export const UpdatePolicy = {
     if (oldSpec.instances !== newSpec.instances) return false;
     if (!oldSpec.placement.equals(newSpec.placement)) return false;
 
-    const oldComponents = oldSpec.components;
-    const newComponents = newSpec.components;
+    // Every version class defines `components`; the base declares no getter for it.
+    const oldComponents = /** @type {WithComponents} */ (oldSpec).components;
+    const newComponents = /** @type {WithComponents} */ (newSpec).components;
     const oldNames = Object.keys(oldComponents).sort();
     const newNames = Object.keys(newComponents).sort();
 
@@ -204,6 +210,9 @@ export const UpdatePolicy = {
  *
  * The fallback covers a plain object — a decrypted blob, a `deepMerge` product —
  * that carries the fields but no methods, and reads the same formula off it.
+ *
+ * @param {import('./resourceTotals.js').ComponentResources & {reservableHostDiskGb?: () => number}} comp
+ * @returns {number}
  */
 function totalStorage(comp) {
   if (typeof comp.reservableHostDiskGb === 'function') return comp.reservableHostDiskGb();
