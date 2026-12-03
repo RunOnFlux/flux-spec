@@ -13,7 +13,16 @@ import { privateKeyFromWif, p2pkhAddressOf } from './messageSigning.js';
  * here, the user's wallet in a browser).
  */
 
-const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+/** @typedef {import('./types.js').Network} Network */
+/** @typedef {import('./types.js').DelegationScope} DelegationScope */
+/** @typedef {import('./types.js').AppChange} AppChange */
+/** @typedef {import('./types.js').GrantLine} GrantLine */
+/** @typedef {import('./types.js').DelegationLine} DelegationLine */
+/** @typedef {import('./types.js').ApprovalLine} ApprovalLine */
+/** @typedef {import('./types.js').ApprovalCredential} ApprovalCredential */
+/** @typedef {import('./types.js').WifWallet} WifWallet */
+
+const hex = (/** @type {Uint8Array} */ bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
  * A nonce or line id: 16 random bytes as unpadded base64url.
@@ -24,6 +33,11 @@ export function newNonce() {
   return encodeBase64url(globalThis.crypto.getRandomValues(new Uint8Array(NONCE_BYTES)));
 }
 
+/**
+ * @param {number} lifetimeMs
+ * @param {number} cap
+ * @param {string} what
+ */
 function assertLifetime(lifetimeMs, cap, what) {
   if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs <= 0 || lifetimeMs > cap) {
     throw new RangeError(`${what} lasts more than 0 and at most ${cap} ms`);
@@ -33,9 +47,9 @@ function assertLifetime(lifetimeMs, cap, what) {
 /**
  * A grant: key K is this Flux ID until `now + lifetimeMs`.
  *
- * @param {{network: string, fluxid: string, keyid: string, lifetimeMs: number, now?: number}} options -
+ * @param {{network: Network, fluxid: string, keyid: string, lifetimeMs: number, now?: number}} options -
  *   `keyid` is K's thumbprint (a signer's `keyid`)
- * @returns {{line: string, issued: number, expires: number}}
+ * @returns {GrantLine}
  */
 export function buildGrant({ network, fluxid, keyid, lifetimeMs, now = Date.now() }) {
   assertLifetime(lifetimeMs, SESSION_LIMITS.grantLifetime, 'a grant');
@@ -46,7 +60,7 @@ export function buildGrant({ network, fluxid, keyid, lifetimeMs, now = Date.now(
 /**
  * "Log out everywhere": every grant this Flux ID issued before now is refused.
  *
- * @param {{network: string, fluxid: string, now?: number}} options
+ * @param {{network: Network, fluxid: string, now?: number}} options
  * @returns {string}
  */
 export function buildGrantRevocation({ network, fluxid, now = Date.now() }) {
@@ -56,16 +70,16 @@ export function buildGrantRevocation({ network, fluxid, now = Date.now() }) {
 /**
  * A delegation: `to` may act on `app` within `scopes` until `now + lifetimeMs`.
  *
- * @param {{network: string, fluxid: string, to: string, app: string, scopes: string[],
+ * @param {{network: Network, fluxid: string, to: string, app: string, scopes: DelegationScope[],
  *   lifetimeMs: number, now?: number, id?: string}} options - `fluxid` is the app's owner
- * @returns {{line: string, id: string, expires: number}}
+ * @returns {DelegationLine}
  */
 export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, now = Date.now(), id = newNonce() }) {
   assertLifetime(lifetimeMs, SESSION_LIMITS.delegationLifetime, 'a delegation');
   if (!Array.isArray(scopes) || scopes.length === 0 || scopes.some((s) => !DELEGATION_SCOPES.includes(s))) {
     throw new TypeError(`scopes are one or more of ${DELEGATION_SCOPES.join(', ')}`);
   }
-  const scope = DELEGATION_SCOPES.filter((s) => scopes.includes(s)).join(',');
+  const scope = DELEGATION_SCOPES.filter((s) => /** @type {readonly string[]} */ (scopes).includes(s)).join(',');
   const expires = now + lifetimeMs;
   return { line: buildLine(DELEGATION_LINE, { network, fluxid, to, app, scope, id, issued: now, expires }), id, expires };
 }
@@ -73,7 +87,7 @@ export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, 
 /**
  * The revocation of one delegation, held by nodes until it would have expired.
  *
- * @param {{network: string, fluxid: string, id: string, expires: number}} options - the
+ * @param {{network: Network, fluxid: string, id: string, expires: number}} options - the
  *   delegation's owner, id and expiry
  * @returns {string}
  */
@@ -103,8 +117,8 @@ export function instructionDate(nodeTime, latestDate) {
  * wallet - the app's owner, a flux team Flux ID, or a delegate with `control`,
  * who sends the owner's delegation beside it.
  *
- * @param {{network: string, fluxid: string, app: string, registration: string,
- *   component?: string, change: string, force?: boolean,
+ * @param {{network: Network, fluxid: string, app: string, registration: string,
+ *   component?: string, change: AppChange, force?: boolean,
  *   date: number}} options - `fluxid` is the signer; `registration` the hash of
  *   the app's registration message; no `component` addresses the whole app;
  *   `date` from instructionDate
@@ -121,12 +135,11 @@ export function buildAppInstruction({
 /**
  * A team approval: one request, sent by K, on each of a set of nodes, once each.
  *
- * @param {{network: string, fluxid: string, keyid: string, method: string, target: string,
+ * @param {{network: Network, fluxid: string, keyid: string, method: string, target: string,
  *   body?: Uint8Array, contentDigest?: string, targets: string[], lifetimeMs?: number,
  *   now?: number, id?: string}} options - `target` is the request's path and query;
  *   `targets` the canonical addresses of the nodes it is sent to
- * @returns {{line: string, id: string, expires: number, proofs: Map<string, string>}} the
- *   line to sign, and each node's encoded inclusion proof
+ * @returns {ApprovalLine} the line to sign, and each node's encoded inclusion proof
  */
 export function buildApproval({
   network, fluxid, keyid, method, target, body, contentDigest: digest, targets,
@@ -147,10 +160,10 @@ export function buildApproval({
 /**
  * The `Authorization` parameters an approval adds to the request sent to one node.
  *
- * @param {{line: string, proofs: Map<string, string>}} approval - from `buildApproval`
+ * @param {Pick<ApprovalLine, 'line' | 'proofs'>} approval - from `buildApproval`
  * @param {string} signature - the wallet's signature over the line
  * @param {string} node - the node's canonical address
- * @returns {{approval: string, 'approval-sig': string, proof: string}}
+ * @returns {ApprovalCredential}
  */
 export function approvalFor(approval, signature, node) {
   const proof = approval.proofs.get(node);
@@ -162,7 +175,7 @@ export function approvalFor(approval, signature, node) {
  * A wallet for `signLine` from a WIF private key.
  *
  * @param {string} wif
- * @returns {{kind: 'btc', privateKey: Uint8Array, compressed: boolean, address: string}}
+ * @returns {WifWallet}
  */
 export function walletFromWif(wif) {
   const { privateKey, compressed } = privateKeyFromWif(wif);

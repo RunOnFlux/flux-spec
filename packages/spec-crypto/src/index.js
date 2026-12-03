@@ -27,3 +27,4 @@ export {
   approvalFor, walletFromWif, instructionDate, buildAppInstruction,
 } from './sessionLines.js';
 export { SessionClient } from './sessionClient.js';
+export * from './types.js';

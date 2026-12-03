@@ -3,6 +3,19 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { signSessionRequest, signSessionUrl } from './sessionGrantSigning.js';
 import { newNonce } from './sessionLines.js';
 
+/** @typedef {import('./types.js').SessionSigner} SessionSigner */
+/** @typedef {import('./types.js').GrantCredential} GrantCredential */
+/** @typedef {import('./types.js').DelegationCredential} DelegationCredential */
+/** @typedef {import('./types.js').ApprovalCredential} ApprovalCredential */
+/** @typedef {import('./types.js').SocketAuth} SocketAuth */
+
+/**
+ * A grant line's fields, as parsing it against GRANT_LINE guarantees them.
+ * @typedef {{network: import('./types.js').Network, fluxid: string, key: string, issued: number, expires: number}} GrantFields
+ */
+
+/** @typedef {{grant: string, sig: string, fields: GrantFields}} HeldGrant */
+
 /**
  * A client that sends grant-authenticated requests: each one signed by the
  * session key K for the node it names, with a fresh nonce.
@@ -14,69 +27,83 @@ import { newNonce } from './sessionLines.js';
  * one renewal.
  */
 export class SessionClient {
+  /** @type {SessionSigner} */
   #signer;
 
-  #grant;
+  /** @type {HeldGrant} */
+  #held;
 
-  #sig;
-
-  #fields;
-
+  /** @type {(() => Promise<GrantCredential>) | undefined} */
   #renew;
 
+  /** @type {Promise<void> | null} */
   #renewing = null;
 
+  /** @type {typeof fetch} */
   #fetch;
 
+  /** @type {() => number} */
   #now;
 
+  /** @type {number} */
   #renewBeforeMs;
 
   /**
    * @param {object} options
-   * @param {object} options.signer - K's signer (`webCryptoSessionSigner`, `rawSessionSigner`)
+   * @param {SessionSigner} options.signer - K's signer (`webCryptoSessionSigner`, `rawSessionSigner`)
    * @param {string} options.grant - the grant line, naming K
    * @param {string} options.sig - the wallet's signature over it
-   * @param {() => Promise<{grant: string, sig: string}>} [options.renew]
+   * @param {() => Promise<GrantCredential>} [options.renew]
    * @param {typeof fetch} [options.fetch]
    * @param {() => number} [options.now] - the clock, ms
    * @param {number} [options.renewBeforeMs]
    */
   constructor({ signer, grant, sig, renew, fetch: fetchImpl, now = Date.now, renewBeforeMs = 5 * 60 * 1000 }) {
     this.#signer = signer;
-    this.#setGrant(grant, sig);
+    this.#held = this.#hold(grant, sig);
     this.#renew = renew;
     this.#fetch = fetchImpl ?? globalThis.fetch?.bind(globalThis);
     this.#now = now;
     this.#renewBeforeMs = renewBeforeMs;
   }
 
-  #setGrant(grant, sig) {
+  /**
+   * @param {string} grant
+   * @param {string} sig
+   * @returns {HeldGrant}
+   */
+  #hold(grant, sig) {
     const parsed = parseLine(grant, GRANT_LINE);
     if (!parsed) throw new TypeError('not a grant line');
     if (parsed.fields.key !== this.#signer.keyid) throw new TypeError('the grant names another session key');
-    this.#grant = grant;
-    this.#sig = sig;
-    this.#fields = parsed.fields;
+    return { grant, sig, fields: /** @type {GrantFields} */ (parsed.fields) };
   }
 
-  /** The Flux ID the grant is for. */
+  /**
+   * The Flux ID the grant is for.
+   * @returns {string}
+   */
   get fluxid() {
-    return this.#fields.fluxid;
+    return this.#held.fields.fluxid;
   }
 
-  /** When the grant expires, ms. */
+  /**
+   * When the grant expires, ms.
+   * @returns {number}
+   */
   get expires() {
-    return this.#fields.expires;
+    return this.#held.fields.expires;
   }
 
+  /** @returns {Promise<GrantCredential>} */
   async #credential() {
-    if (this.#renew && this.#fields.expires - this.#now() <= this.#renewBeforeMs) {
+    const renew = this.#renew;
+    if (renew && this.#held.fields.expires - this.#now() <= this.#renewBeforeMs) {
       if (!this.#renewing) {
         this.#renewing = (async () => {
           try {
-            const next = await this.#renew();
-            this.#setGrant(next.grant, next.sig);
+            const next = await renew();
+            this.#held = this.#hold(next.grant, next.sig);
           } finally {
             this.#renewing = null;
           }
@@ -84,7 +111,7 @@ export class SessionClient {
       }
       await this.#renewing;
     }
-    return { grant: this.#grant, sig: this.#sig };
+    return { grant: this.#held.grant, sig: this.#held.sig };
   }
 
   #created() {
@@ -99,11 +126,11 @@ export class SessionClient {
    * @param {object} options
    * @param {string} options.target - the canonical address of the node the request is for, or the service's name
    * @param {string} [options.contentDigest] - for a body hashed by the caller, e.g. a file hashed in a worker
-   * @param {{delegation: string, 'delegation-sig': string}} [options.delegation]
-   * @param {{approval: string, 'approval-sig': string, proof: string}} [options.approval] - from `approvalFor`
+   * @param {DelegationCredential} [options.delegation]
+   * @param {ApprovalCredential} [options.approval] - from `approvalFor`
    * @returns {Promise<Response>}
    */
-  async fetch(input, init = {}, { target, contentDigest, delegation, approval } = {}) {
+  async fetch(input, init = {}, { target, contentDigest, delegation, approval } = /** @type {{target: string}} */ ({})) {
     if (typeof target !== 'string' || target === '') throw new TypeError('a session request names its target');
     const url = new URL(input, globalThis.location?.href);
     const method = (init.method ?? 'GET').toUpperCase();
@@ -147,8 +174,8 @@ export class SessionClient {
    * The socket.io handshake `auth` payload for a namespace on one node.
    *
    * @param {string} namespace
-   * @param {{target: string, delegation?: {delegation: string, 'delegation-sig': string}}} options
-   * @returns {Promise<object>}
+   * @param {{target: string, delegation?: DelegationCredential}} options
+   * @returns {Promise<SocketAuth>}
    */
   async socketAuth(namespace, { target, delegation }) {
     const connect = buildLine(SOCKET_LINE, { target, namespace, created: this.#created(), nonce: newNonce() });
