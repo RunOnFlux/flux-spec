@@ -4,17 +4,8 @@ import { parseDuration } from '../duration.js';
 import { utf8ByteLength } from '../bytes.js';
 import { PLATFORM_VOLUME_ENTRIES } from '../platformVolumeEntries.js';
 
-/**
- * Validation constants for v9 specs.
- *
- * Two kinds: the limits `validateSemantics` enforces, and the published lists
- * behind a schema rule a reader outside the schema needs (banned host ports,
- * reserved mount sources, blocked domains), each held equal to the schema by
- * limitConsistency.test.js. Every other schema limit lives in the schema alone.
- *
- * Bound to FluxAppSpecV9. Changing any value requires a new SpecConstraintsV10
- * + FluxAppSpecV10 — these constants are locked into v9 signatures.
- */
+/** @typedef {import('../component/AppComponentV9.js').AppComponentV9} AppComponentV9 */
+
 /**
  * Whitespace at either end of a line, as Go's unicode.IsSpace reads it and
  * syncthing trims it. The schema's `stignorePattern` states the same class.
@@ -50,7 +41,7 @@ function globRangeError(text) {
       if (i >= runes.length) return 'unexpected end of input';
       hi = runes[i];
       i += 1;
-      if (hi.codePointAt(0) < lo.codePointAt(0)) return `hi character '${hi}' should be greater than lo '${lo}'`;
+      if (/** @type {number} */ (hi.codePointAt(0)) < /** @type {number} */ (lo.codePointAt(0))) return `hi character '${hi}' should be greater than lo '${lo}'`;
     } else {
       while (i < runes.length && runes[i] !== ']') {
         if (runes[i] === '\\') {
@@ -71,6 +62,17 @@ function globRangeError(text) {
   return null;
 }
 
+/**
+ * Validation constants for v9 specs.
+ *
+ * Two kinds: the limits `validateSemantics` enforces, and the published lists
+ * behind a schema rule a reader outside the schema needs (banned host ports,
+ * reserved mount sources, blocked domains), each held equal to the schema by
+ * limitConsistency.test.js. Every other schema limit lives in the schema alone.
+ *
+ * Bound to FluxAppSpecV9. Changing any value requires a new SpecConstraintsV10
+ * + FluxAppSpecV10 — these constants are locked into v9 signatures.
+ */
 export class SpecConstraintsV9 extends SpecConstraintsBase {
   /**
    * Maximum app resources allowed across all components.
@@ -123,7 +125,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * privileged range (0-1023) and a small set of individually-named
    * ports that are memorable or protocol-significant.
    *
-   * Used by @runonflux/flux-spec-policy for pricing tier classification and
+   * Used by runonflux/flux-spec-policy for pricing tier classification and
    * free-update policy checks. NOT used for schema validation —
    * premium ports are allowed in specs, they just cost more.
    */
@@ -148,7 +150,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
   /**
    * Check whether a hostPort is a premium port (privileged or scarce
    * numeric range). Premium ports carry a higher commodity rate than
-   * standard ports; the distinction is used by @runonflux/flux-spec-policy at
+   * standard ports; the distinction is used by runonflux/flux-spec-policy at
    * pricing time. Schema validation does not reject premium ports.
    *
    * @param {number} port
@@ -340,6 +342,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * Duration ranges for load balancer config fields (in seconds).
    * Keys match the dot-path within the LB entry (e.g. "healthCheck.interval").
    * Used by FluxAppSpecV9.validateSemantics() LB duration validation.
+   * @returns {Record<string, {min: number, max: number}>}
    */
   static get durationRanges() {
     return {
@@ -440,7 +443,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * directly comparable and a spec cannot pass one by being measured in units
    * the other does not use.
    *
-   * @param {Object} component - v9 component
+   * @param {AppComponentV9} component - v9 component
    * @returns {number} bytes
    */
   static componentReplicaOverrideBytes(component) {
@@ -497,7 +500,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * and the blank line are the schema's alone.
    *
    * @param {string} pattern - one entry from sync.exclude
-   * @returns {{ valid: boolean, error?: string }}
+   * @returns {{valid: true}|{valid: false, error: string}}
    */
   static validateStignorePattern(pattern) {
     // consensus: exclude-no-edge-whitespace
@@ -567,7 +570,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * Used by FluxAppSpecV9.validateSemantics() to enforce the app-wide
    * sum ≤ shutdownBudgetAppWideS rule.
    *
-   * @param {Object} component - v9 component
+   * @param {AppComponentV9} component - v9 component
    * @returns {number} seconds
    */
   static componentShutdownBudget(component) {
