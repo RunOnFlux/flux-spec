@@ -416,7 +416,7 @@ console.log('the published bootstrap schema loads and validates both ways');
  * lines fail the compile when a declaration has fallen back to `any`.
  */
 const TYPESCRIPT_CONSUMER = `
-import { Chain, FluxAppSpecBase, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
+import { Chain, FluxAppSpecBase, FluxAppSpecV9, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
 import { computeMessageHash, deserializeSpec, type StoredSpec } from '@runonflux/flux-spec-backend';
 import { TestNodeKey } from '@runonflux/flux-spec-backend/testing';
 import { EnterpriseSealProvider } from '@runonflux/flux-spec-crypto';
@@ -437,9 +437,12 @@ const built: Promise<AppMessage> = appEventFor({ type: 'fluxappregister', spec, 
 deserializeSpec({}, { chain: 5 });
 // @ts-expect-error a message's signature payload is a string
 const notAPayload: number = message.signaturePayload;
+declare const v9: FluxAppSpecV9;
+// @ts-expect-error a v9 document's contacts are an object
+const notContacts: string = v9.toCanonical().contacts;
 
 export {
-  stored, versionClass, hash, payload, built, notAPayload,
+  stored, versionClass, hash, payload, built, notAPayload, notContacts,
   TestNodeKey, EnterpriseSealProvider, InsecureTestCryptoProvider, PricingEngine, regionCodeFor,
 };
 `;

@@ -34,6 +34,14 @@ jobs:
       - name: Type declarations
         run: npm run build:types
 
+      # The declarations are as true as the JSDoc they come from: the JavaScript is
+      # type-checked against its JSDoc, and what ships may not hand a consumer `any`.
+      - name: JavaScript matches its JSDoc
+        run: npm run check:types
+
+      - name: Shipped declarations carry no any
+        run: npm run check:declarations
+
       # Mocha swallows a SyntaxError raised while loading a test file: the file
       # contributes no tests and the run still exits 0.
       - name: Every test file loads
