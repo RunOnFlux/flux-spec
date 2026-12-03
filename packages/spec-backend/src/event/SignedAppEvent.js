@@ -8,6 +8,20 @@ import { deserializeSpec } from '../domain/deserializeSpec.js';
 import { assessV2Renewal } from './renewal.js';
 import { assertMessageBounds } from './eventBounds.js';
 
+/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
+/** @typedef {import('@runonflux/flux-spec').OpenedSpec} OpenedSpec */
+/** @typedef {import('@runonflux/flux-spec').CryptoProvider} CryptoProvider */
+/** @typedef {import('@runonflux/flux-spec').ContentManifest} ContentManifest */
+/** @typedef {import('../types.js').StoredSpec} StoredSpec */
+/** @typedef {import('./types.js').StoredMessage} StoredMessage */
+/** @typedef {import('./types.js').SignedMessage} SignedMessage */
+/** @typedef {import('./types.js').SignedEventFields} SignedEventFields */
+/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
+/** @typedef {import('./types.js').SignatureVerdict} SignatureVerdict */
+/** @typedef {import('./types.js').HashVerdict} HashVerdict */
+/** @typedef {import('./types.js').PriorState} PriorState */
+/** @typedef {import('./types.js').RenewalVerdictName} RenewalVerdictName */
+
 /**
  * SignedAppEvent — signed app event (stage 2 of the three-stage lifecycle).
  *
@@ -19,28 +33,38 @@ import { assertMessageBounds } from './eventBounds.js';
  *   AppEvent → sign → SignedAppEvent → chain confirms → ConfirmedAppEvent
  */
 export class SignedAppEvent {
+  /** @type {string} */
   #type;
+  /** @type {StoredSpec} */
   #spec;
+  /** @type {number} */
   #version;
+  /** @type {string} */
   #contentHash;
+  /** @type {number} */
   #timestamp;
+  /** @type {boolean} */
   #extend;
+  /** @type {string} */
   #signature;
+  /** @type {string} */
   #hash;
+  /** @type {?string|undefined} */
   #arcaneAttestation;
+  /** @type {?ContentManifest} */
   #contentManifest;
 
   /**
    * Construct from a network message or temporary storage document.
    *
-   * @param {Object} doc
+   * @param {StoredMessage} doc
    * @returns {SignedAppEvent}
    */
   static deserialize(doc) {
     assertMessageBounds(doc);
     const specBlob = doc.appSpecifications;
 
-    if (!specBlob || specBlob.version < 9) {
+    if (!specBlob || /** @type {number} */ (specBlob.version) < 9) {
       throw new Error('SignedAppEvent: requires a v9+ spec');
     }
 
@@ -60,6 +84,7 @@ export class SignedAppEvent {
     });
   }
 
+  /** @param {SignedEventFields} fields */
   constructor(fields) {
     this.#type = fields.type;
     this.#spec = fields.spec;
@@ -158,12 +183,16 @@ export class SignedAppEvent {
   get signature() { return this.#signature; }
   get hash() { return this.#hash; }
   get arcaneAttestation() { return this.#arcaneAttestation; }
-  /** The manifest the update carries, or null. */
+  /**
+   * The manifest the update carries, or null.
+   * @returns {?ContentManifest}
+   */
   get contentManifest() { return this.#contentManifest; }
 
   get isRegistration() { return this.#type === 'fluxappregister'; }
   get isUpdate() { return this.#type === 'fluxappupdate'; }
 
+  /** @returns {boolean} */
   get isEncrypted() { return this.#spec instanceof SealedSpecBase; }
 
   /**
@@ -171,8 +200,8 @@ export class SignedAppEvent {
    * usersToExtend signer may authorize it — see UpdatePolicy.extensionSignerPermitted).
    * v9: the explicit extend flag + cleartext-canonical contentHash, no decryption.
    *
-   * @param {import('../domain/RegisteredSpec.js').RegisteredSpec} previousState - prior confirmed state
-   * @returns {Promise<string>} a RenewalVerdict
+   * @param {?PriorState} previousState - prior confirmed state
+   * @returns {Promise<RenewalVerdictName>}
    */
   async assessRenewal(previousState) {
     return assessV2Renewal(this.#extend, this.#contentHash, previousState ? previousState.contentHash : null);
@@ -181,6 +210,7 @@ export class SignedAppEvent {
   /**
    * Build the signature payload.
    * type + "2" + contentHash + timestamp + (extend ? "1" : "0")
+   * @returns {string}
    */
   get signaturePayload() {
     return buildSignaturePayloadV2(
@@ -211,7 +241,7 @@ export class SignedAppEvent {
    * catch it. The opposite mistake is loud, because `.valid` on a boolean is
    * undefined and everything fails at once.
    *
-   * @returns {{ valid: boolean }}
+   * @returns {HashVerdict}
    */
   verifyHash() {
     // A signature that does not decode to 65 bytes cannot have produced this
@@ -234,9 +264,9 @@ export class SignedAppEvent {
   /**
    * Verify the signature against authorized signers.
    *
-   * @param {function(string, string, string): Promise<boolean>} verifyFn
+   * @param {SignatureVerifier} verifyFn
    * @param {string[]} signers
-   * @returns {Promise<{ valid: boolean, signer: string|null }>}
+   * @returns {Promise<SignatureVerdict>}
    */
   async verifySignature(verifyFn, signers) {
     if (!signers || signers.length === 0) {
@@ -290,8 +320,8 @@ export class SignedAppEvent {
    * enforced here instead, in one call, so that the safe path is also the
    * convenient one.
    *
-   * @param {Object} cryptoProvider - Version-specific decrypt interface
-   * @returns {Promise<import('../domain/OpenedSpec.js').OpenedSpec>}
+   * @param {CryptoProvider} cryptoProvider - Version-specific decrypt interface
+   * @returns {Promise<OpenedSpec>}
    * @throws {ValidationError} CONTENT_HASH_MISMATCH if the content is not what was signed
    */
   async decryptAndVerify(cryptoProvider) {
@@ -318,7 +348,7 @@ export class SignedAppEvent {
 
   /**
    * Verify contentHash against a decrypted spec.
-   * @param {import('@runonflux/flux-spec').FluxAppSpecBase} cleartextSpec
+   * @param {FluxAppSpecBase|OpenedSpec} cleartextSpec
    * @returns {boolean}
    */
   verifyContentHashFromDecrypted(cleartextSpec) {
@@ -375,7 +405,7 @@ export class SignedAppEvent {
 
   /**
    * Serialize for broadcast or temporary storage.
-   * @returns {Object}
+   * @returns {SignedMessage}
    */
   serialize() {
     return {

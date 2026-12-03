@@ -1,7 +1,11 @@
 import { SignedAppEventLegacy, signedLegacyFields } from './SignedAppEventLegacy.js';
 import { assertLegacyMessageBounds } from './eventBounds.js';
 
-/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
+/** @typedef {import('../spec/types.js').LegacyReadContext} LegacyReadContext */
+/** @typedef {import('./types.js').StoredLegacyMessage} StoredLegacyMessage */
+/** @typedef {import('./types.js').ConfirmedLegacyMessage} ConfirmedLegacyMessage */
+/** @typedef {import('./types.js').ConfirmedLegacyFields} ConfirmedLegacyFields */
+/** @typedef {import('./types.js').RegistrationFields} RegistrationFields */
 
 /**
  * ConfirmedAppEventLegacy — a v1-v8 message whose payment the chain confirmed:
@@ -10,16 +14,20 @@ import { assertLegacyMessageBounds } from './eventBounds.js';
  * state. Frozen and read-only.
  */
 export class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
+  /** @type {string} */
   #txid;
+  /** @type {number} */
   #height;
+  /** @type {number} */
   #valueSat;
 
   /**
    * Construct from a permanent message document. The spec is judged at the
    * message's own height, on the chain given.
    *
-   * @param {Object} doc - the message document with its txid, height and valueSat
-   * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain the message is on
+   * @param {StoredLegacyMessage & {txid: string, height: number, valueSat: number}} doc - the
+   *   message document with its txid, height and valueSat
+   * @param {LegacyReadContext} [context] - the chain the message is on, required
    * @returns {ConfirmedAppEventLegacy}
    */
   static deserialize(doc, context = {}) {
@@ -32,6 +40,7 @@ export class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
     });
   }
 
+  /** @param {ConfirmedLegacyFields} fields */
   constructor({ txid, height, valueSat, ...signed }) {
     super(signed);
     this.#txid = txid;
@@ -48,7 +57,7 @@ export class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
    * Project to a RegisteredSpec (the "current state" of this app).
    * Used when replaying events to rebuild globalAppsInformation.
    *
-   * @returns {{ spec: FluxAppSpecBase, hash: string, height: number }}
+   * @returns {RegistrationFields}
    */
   toRegisteredSpec() {
     return {
@@ -60,7 +69,7 @@ export class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
 
   /**
    * The message with the chain facts of its payment, for permanent storage.
-   * @returns {Object}
+   * @returns {ConfirmedLegacyMessage}
    */
   serialize() {
     return {

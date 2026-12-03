@@ -24,7 +24,7 @@ const MESSAGE_DEPTH = MAX_DOCUMENT_DEPTH + 1;
 
 /**
  * Bound a v9 app message as received, before anything reads it.
- * @param {*} doc
+ * @param {unknown} doc
  * @throws {ValidationError} DOCUMENT_TOO_DEEP, a reserved property name, or SPEC_TOO_LARGE
  */
 export function assertMessageBounds(doc) {
@@ -33,7 +33,7 @@ export function assertMessageBounds(doc) {
 
 /**
  * Bound a v1-v8 app message as received, before anything reads it.
- * @param {*} doc
+ * @param {unknown} doc
  * @throws {ValidationError} DOCUMENT_TOO_DEEP, a reserved property name, or SPEC_TOO_LARGE
  */
 export function assertLegacyMessageBounds(doc) {

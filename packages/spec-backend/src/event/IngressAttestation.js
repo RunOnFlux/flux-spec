@@ -6,6 +6,10 @@ import {
 import { assertSealedEnvelope } from '../signature/ingressSeal.js';
 import { openIngressNote } from '../signature/ingressNote.js';
 
+/** @typedef {import('@runonflux/flux-spec').SealProvider} SealProvider */
+/** @typedef {import('./types.js').IngressAttestationFields} IngressAttestationFields */
+/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
+
 /**
  * IngressAttestation — a node's signed record of where an app register/update
  * entered the network.
@@ -22,16 +26,21 @@ import { openIngressNote } from '../signature/ingressNote.js';
  * source. See signature/ingressSeal.js for the sealing scheme.
  */
 export class IngressAttestation {
+  /** @type {string} */
   #hash;
+  /** @type {number} */
   #observedAt;
+  /** @type {string} */
   #node;
+  /** @type {Readonly<IngressAttestationFields['sealed']>} */
   #sealed;
+  /** @type {string} */
   #signature;
 
   /**
    * Construct from a network message or storage document.
    *
-   * @param {Object} doc
+   * @param {IngressAttestationFields} doc
    * @returns {IngressAttestation}
    */
   static deserialize(doc) {
@@ -48,6 +57,7 @@ export class IngressAttestation {
     });
   }
 
+  /** @param {IngressAttestationFields} fields */
   constructor(fields) {
     this.#hash = fields.hash;
     this.#observedAt = fields.observedAt;
@@ -63,6 +73,7 @@ export class IngressAttestation {
   }
 
   #validate() {
+    /** @param {unknown} v */
     const nonEmptyString = (v) => typeof v === 'string' && v.length > 0;
 
     if (!nonEmptyString(this.#hash)) {
@@ -103,7 +114,7 @@ export class IngressAttestation {
   /**
    * Verify the attestation signature against the attesting node's public key.
    *
-   * @param {function(string, string, string): Promise<boolean>} verifyFn - (message, publicKey, signature) => boolean
+   * @param {SignatureVerifier} verifyFn - (message, publicKey, signature) => boolean
    * @returns {Promise<boolean>}
    */
   async verify(verifyFn) {
@@ -118,18 +129,18 @@ export class IngressAttestation {
    * message it attests to are this record's own signed fields.
    *
    * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
-   * @param {{provider: import('@runonflux/flux-spec').SealProvider}} opts
-   * @returns {Promise<{observed: {ip: string, port: number|null}, asserted: {userAgent: string|null, forwardedFor: string|null}}>}
+   * @param {{provider: SealProvider}} opts
+   * @returns {ReturnType<typeof openIngressNote>}
    * @throws {Error} when the envelope does not open under this key
    * @throws {ValidationError} when what it holds is not an ingress note
    */
-  async open(recipientPrivateKey, { provider } = {}) {
+  async open(recipientPrivateKey, { provider } = /** @type {{provider: SealProvider}} */ ({})) {
     return openIngressNote(this.#sealed, recipientPrivateKey, { provider });
   }
 
   /**
    * Serialize for broadcast or storage.
-   * @returns {Object}
+   * @returns {IngressAttestationFields}
    */
   serialize() {
     return {
