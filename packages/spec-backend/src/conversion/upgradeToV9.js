@@ -6,11 +6,13 @@ import { inlineStorageRefs } from './storageRefs.js';
  * registers it as its upgrade, and `upgradeDraft()` reaches it from there.
  *
  * @param {import('@runonflux/flux-spec').FluxAppSpecBase} spec - a readable v1-v8 spec
- * @param {{confirmationHeight?: number, resolveStorageRef?: function(string): Promise<*>}} options
- * @returns {Promise<{document: Object, warnings: string[], unresolvedRegions: Array<Object>, inlinedSecrets: boolean}>}
+ * @param {import('@runonflux/flux-spec').UpgradeOptions} options
+ * @returns {Promise<import('@runonflux/flux-spec').UpgradeResult>}
  */
 export async function upgradeToV9(spec, { confirmationHeight, resolveStorageRef }) {
-  const { spec: document, warnings, unresolvedRegions } = fromLegacy(spec, { confirmationHeight });
+  // Only the v1-v8 versions register this upgrade.
+  const legacy = /** @type {import('./fromLegacy.js').LegacySpec} */ (spec);
+  const { spec: document, warnings, unresolvedRegions } = fromLegacy(legacy, { confirmationHeight });
   const inlinedSecrets = await inlineStorageRefs(document.components, resolveStorageRef);
   return {
     document, warnings, unresolvedRegions, inlinedSecrets,

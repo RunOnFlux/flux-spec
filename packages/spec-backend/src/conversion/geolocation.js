@@ -1,6 +1,9 @@
 import { regionCodeFor } from '@runonflux/flux-region-map';
 import { COUNTRY_CONTINENTS } from './countryContinents.js';
 
+/** @typedef {import('@runonflux/flux-spec').GeoEntry} GeoEntry */
+/** @typedef {import('@runonflux/flux-spec').UnresolvedRegion} UnresolvedRegion */
+
 /**
  * Convert v1-v8 geolocation DSL strings to v9 placement.geoAllow/geoDeny arrays.
  *
@@ -39,15 +42,15 @@ import { COUNTRY_CONTINENTS } from './countryContinents.js';
  * location. Every deny shape install time cannot prove is dropped rather than
  * narrowed to the continent or country it mentions.
  *
- * @param {string[]} geoArray - Array of geolocation DSL strings
- * @returns {{ geoAllow: Array|null, geoDeny: Array|null, warnings: string[],
- *   unresolved: Array<{entry: string, list: 'allow'|'deny', country?: string, region?: string}> }}
+ * @param {string[]|null|undefined} geoArray - Array of geolocation DSL strings
+ * @returns {import('./types.js').GeolocationConversion}
  *   `unresolved` lists every entry dropped from a list that the owner has to
  *   restate, each saying which list it came from: with `country` and `region`
  *   for a region the vocabulary cannot spell, with `entry` alone for an entry
  *   that names no location at all.
  */
 export function convertGeolocation(geoArray) {
+  /** @type {string[]} */
   const warnings = [];
 
   if (!geoArray || geoArray.length === 0) {
@@ -61,16 +64,22 @@ export function convertGeolocation(geoArray) {
   const hasAllowEntries = entries.some((e) => e.startsWith('ac'));
   const hasDenyEntries = entries.some((e) => e.startsWith('a!c'));
 
+  /** @type {GeoEntry[]} */
   const allow = [];
+  /** @type {GeoEntry[]} */
   const deny = [];
+  /** @type {UnresolvedRegion[]} */
   const unresolved = [];
   let allowEverywhere = false;
   // First of each wins, matching install time's find()
+  /** @type {string|null} */
   let continentPin = null;
+  /** @type {string|null} */
   let countryPin = null;
 
   for (const entry of entries) {
     let isDeny = false;
+    /** @type {string} */
     let remainder;
 
     if (entry.startsWith('a!c')) {
@@ -121,16 +130,17 @@ export function convertGeolocation(geoArray) {
       continue;
     }
 
-    const continent = filtered[0];
+    const [continent] = filtered;
     if (!isContinentCode(continent)) {
       warnings.push(`'${entry}' names no known continent; dropped`);
       unresolved.push({ entry, list: 'allow' });
       continue;
     }
 
+    /** @type {GeoEntry} */
     const geoEntry = { continent };
     if (filtered.length >= 2) {
-      const country = filtered[1];
+      const country = /** @type {string} */ (filtered[1]);
       if (!/^[A-Z]{2}$/.test(country)) {
         // A malformed country never matched a node at install time; widening an
         // allow to its continent is bounded.
@@ -142,7 +152,8 @@ export function convertGeolocation(geoArray) {
     }
     if (filtered.length >= 3) {
       const slot = filtered.slice(2).join('_');
-      const regionCode = resolveRegionCode(filtered.slice(2), geoEntry.country);
+      // Set: a malformed country slot continues the loop above.
+      const regionCode = resolveRegionCode(filtered.slice(2), /** @type {string} */ (geoEntry.country));
       if (regionCode) {
         geoEntry.region = regionCode;
       } else {
@@ -167,6 +178,7 @@ export function convertGeolocation(geoArray) {
     allow.length = 0;
   }
 
+  /** @type {Array<GeoEntry|typeof NOWHERE>} */
   const pins = [];
   if (countryPin !== null) pins.push(countryPinTerm(countryPin, warnings));
   if (continentPin !== null) {
@@ -198,8 +210,13 @@ export function convertGeolocation(geoArray) {
   };
 }
 
+/** @type {ReadonlySet<string|undefined>} */
 const CONTINENT_CODES = new Set(['AF', 'AN', 'AS', 'EU', 'NA', 'OC', 'SA']);
 
+/**
+ * @param {string|undefined} value
+ * @returns {value is GeoEntry['continent']}
+ */
 function isContinentCode(value) {
   return CONTINENT_CODES.has(value);
 }
@@ -261,10 +278,11 @@ function resolveRegionCode(tailParts, country) {
  * @param {string[]} parts - The entry's `_`-separated parts, unstripped
  * @param {string} entry - The original DSL string, for warnings
  * @param {string[]} warnings - Collected warnings, appended to
- * @returns {{continent: string, country?: string, region?: string}|null}
+ * @param {UnresolvedRegion[]} unresolved - Entries to restate, appended to
+ * @returns {GeoEntry|null}
  */
 function convertDenyEntry(parts, entry, warnings, unresolved) {
-  const continent = parts[0];
+  const [continent] = parts;
   if (continent === 'ALL') {
     warnings.push(`'${entry}' would deny every location and was never honored at install time; dropped`);
     return null;
@@ -275,7 +293,7 @@ function convertDenyEntry(parts, entry, warnings, unresolved) {
   }
   if (parts.length === 1) return { continent };
 
-  const country = parts[1];
+  const country = /** @type {string} */ (parts[1]);
   if (!/^[A-Z]{2}$/.test(country)) {
     // Covers ALL and NONE in the country slot as well as a malformed name:
     // none of them matched a node at install time, and a ban that could not be
@@ -323,22 +341,24 @@ const NOWHERE = Symbol('nowhere');
  * terms name a level they must agree, and where one is silent the other
  * stands. A continent term meeting a country term therefore narrows to the
  * country by the same rule that narrows a country term to a region.
- * @param {{continent?: string, country?: string, region?: string}} a
- * @param {{continent?: string, country?: string, region?: string}} b
- * @returns {{continent?: string, country?: string, region?: string}|null}
+ * @param {GeoEntry} a
+ * @param {GeoEntry} b
+ * @returns {GeoEntry|null}
  */
 function intersectTerms(a, b) {
+  /** @type {Partial<Record<'continent'|'country'|'region', string>>} */
   const out = {};
   // Ordered coarse to fine, which is also the key order every other allow
   // entry is built in and the one the content hash covers.
-  for (const level of ['continent', 'country', 'region']) {
+  for (const level of /** @type {const} */ (['continent', 'country', 'region'])) {
     const av = a[level];
     const bv = b[level];
     if (av !== undefined && bv !== undefined && av !== bv) return null;
     const value = av !== undefined ? av : bv;
     if (value !== undefined) out[level] = value;
   }
-  return out;
+  // Both terms name a continent, and where they both name one it is the same.
+  return /** @type {GeoEntry} */ (out);
 }
 
 /**
@@ -346,9 +366,9 @@ function intersectTerms(a, b) {
  * survives. `null` is the universal list, which the pin alone then describes.
  * An empty result is the honest answer and is returned as such — the pin
  * contradicts every alternative the list offered.
- * @param {Array|null} list
- * @param {{continent?: string, country?: string, region?: string}} pin
- * @returns {Array}
+ * @param {GeoEntry[]|null} list
+ * @param {GeoEntry} pin
+ * @returns {GeoEntry[]}
  */
 function narrowBy(list, pin) {
   if (list === null) return [pin];
@@ -360,11 +380,13 @@ function narrowBy(list, pin) {
  * the country, so the continent derived here can only refuse a node install
  * time would have taken — the safe direction — and a term without one would
  * match nothing at all.
- * @returns {{continent: string, country: string}|symbol}
+ * @param {string} entry - the `b<COUNTRY>` pin
+ * @param {string[]} warnings - Collected warnings, appended to
+ * @returns {GeoEntry|typeof NOWHERE}
  */
 function countryPinTerm(entry, warnings) {
   const country = entry.slice(1);
-  const continent = COUNTRY_CONTINENTS[country];
+  const continent = Object.hasOwn(COUNTRY_CONTINENTS, country) ? COUNTRY_CONTINENTS[country] : undefined;
   if (!continent) {
     warnings.push(
       `Legacy country pin '${entry}' names no known country, so install time matched no node `
@@ -377,7 +399,9 @@ function countryPinTerm(entry, warnings) {
 
 /**
  * An oldest-style aCONTINENT pin as an allow term.
- * @returns {{continent: string}|symbol}
+ * @param {string} entry - the `a<CONTINENT>` pin
+ * @param {string[]} warnings - Collected warnings, appended to
+ * @returns {GeoEntry|typeof NOWHERE}
  */
 function continentPinTerm(entry, warnings) {
   const continent = entry.slice(1);
