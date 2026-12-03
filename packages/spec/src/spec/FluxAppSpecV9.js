@@ -37,6 +37,48 @@ import v9SubmissionSchema from '../../schemas/v9/submission.schema.js';
 import v9CanonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { AppEvent } from '../event/AppEvent.js';
 
+/** @typedef {import('./FluxAppSpecBase.js').SpecBlob} SpecBlob */
+/** @typedef {import('./FluxAppSpecBase.js').ErrorEntry} ErrorEntry */
+/** @typedef {import('./FluxAppSpecBase.js').DependencyEdge} DependencyEdge */
+/** @typedef {import('./privateSubmission.js').ValidationContext} ValidationContext */
+
+/**
+ * A v9 app's network: its mode and whether its instances form a mesh.
+ * @typedef {{mode: string, mesh: boolean}} V9Network
+ */
+
+/**
+ * A v9 app's contacts: email addresses, or a Flux Storage link holding them.
+ * @typedef {{email: ?string[], storageRef: ?string}} V9Contacts
+ */
+
+/**
+ * The marketplace template a v9 app was deployed from; `configId` is null for a
+ * non-tiered template.
+ * @typedef {{templateId: string, templateVersion: number, configId: ?string}} V9Marketplace
+ */
+
+/**
+ * Whether a v9 app runs on its own, and whether it is stopped when nothing needs it.
+ * @typedef {{standalone: boolean, stopWhenUnneeded: boolean}} V9Activation
+ */
+
+/**
+ * The content manifest a v9 spec stands on, as `sha256:<hex>`.
+ * @typedef {{manifest: string}} V9Content
+ */
+
+/**
+ * The owner generation records a v9 spec stands on, by role, each as `sha256:<hex>`.
+ * @typedef {{master?: string, founder?: string}} V9Grants
+ */
+
+/**
+ * A feature a rule is kept for, and the occurrences of it `collect` finds in a
+ * spec, each as the validation entry it would produce.
+ * @typedef {{field: string, reason?: 'secret'|'mechanism', collect: function(FluxAppSpecV9): ErrorEntry[]}} FeatureRule
+ */
+
 // The /io.runonflux/tls/ sub-tree is further reserved for platform-injected
 // backend-TLS certificates. Unlike the rest of /io.runonflux/, which owners may
 // fill with their own atomic content slots, no owner mount — atomic or not —
@@ -65,6 +107,7 @@ export const RESERVED_PLATFORM_TLS_PREFIX = '/io.runonflux/tls';
  * @returns {Array<{path: Array<string|number>, kind: 'contentRef'|'contentSlot'}>}
  */
 function collectContentMountOccurrences(spec) {
+  /** @type {Array<{path: Array<string|number>, kind: 'contentRef'|'contentSlot'}>} */
   const occurrences = [];
   for (const [key, comp] of Object.entries(spec.components || {})) {
     const ps = comp.persistentStorage;
@@ -102,6 +145,7 @@ function collectContentMountOccurrences(spec) {
  *
  * Each entry's collect(spec) returns the per-occurrence validation errors.
  */
+/** @type {ReadonlyArray<FeatureRule>} */
 const ENCRYPTION_FORCING_FIELDS = Object.freeze([
   {
     field: 'imageAuth',
@@ -165,6 +209,7 @@ const ENCRYPTION_FORCING_FIELDS = Object.freeze([
       // contentRef/contentSlot hashes are plaintext (harmless to expose), but
       // content delivery — locator derivation — operates only on the encrypted
       // path, so any content mount forces encryption.
+      /** @type {ErrorEntry[]} */
       const errors = collectContentMountOccurrences(spec).map(({ path, kind }) => ({
         path,
         code: CODES.ENCRYPTION_REQUIRED,
@@ -207,6 +252,7 @@ export const ENCRYPTION_FORCING_FEATURES = Object.freeze(
  *
  * Each entry's collect(spec) returns the per-occurrence [{path, code, message}].
  */
+/** @type {ReadonlyArray<FeatureRule>} */
 const ARCANE_REQUIRING_FIELDS = Object.freeze([
   {
     field: 'telemetry',
@@ -331,6 +377,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @type {TelemetryProvider|null} */
   #telemetry;
 
+  /** @param {SpecBlob} fields - the document, every field present */
   constructor(fields) {
     // Strip complex fields that V9 promotes into richer wrapper objects.
     // The base #fields bag only needs the scalars that base getters serve
@@ -347,6 +394,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     super(scalarFields);
 
     // Build AppComponentV9 instances from plain component objects
+    /** @type {Object<string, AppComponentV9>} */
     const built = {};
     for (const [key, blob] of Object.entries(rawComponents || {})) {
       built[key] = AppComponentV9.fromBlob(blob);
@@ -387,8 +435,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * is this method's own output — so a document arriving off the wire is only
    * measured at all because this door measures it first.
    *
-   * @param {Object} doc - Plain object (e.g. from storage or deserialization)
-   * @param {Object} [context] - forwarded to fromSubmission; `purpose` defaults
+   * @param {SpecBlob} doc - Plain object (e.g. from storage or deserialization)
+   * @param {ValidationContext} [context] - forwarded to fromSubmission; `purpose` defaults
    *   to INSPECTION and a caller may override it.
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
@@ -396,6 +444,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   static deserialize(doc, context = {}) {
     assertWireBounds(doc, this.maxInputBytes, 'spec');
 
+    /** @type {SpecBlob} */
     const specFields = {
       version: doc.version,
       name: doc.name,
@@ -447,6 +496,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     contactsStorageRef: null,
   });
 
+  /**
+   * @param {SpecBlob} blob - Cloned user input.
+   * @returns {Object<string, *>}
+   */
   static fillDefaults(blob) {
     const d = FluxAppSpecV9.DEFAULTS;
 
@@ -557,8 +610,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * the author left it absent — an authored value is left in place so
    * validateSemantics can reject it if it disagrees with the assignment.
    *
-   * @param {Object} blob - Cloned, defaulted blob.
-   * @returns {Object}
+   * @param {SpecBlob} blob - Cloned, defaulted blob.
+   * @returns {Object<string, *>}
    */
   static derive(blob) {
     const assignment = Assignment.from(blob.assignment);
@@ -589,17 +642,29 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   get placement() { return this.#placement; }
   /** @returns {Assignment} */
   get assignment() { return this.#assignment; }
+  /** @returns {V9Network} */
   get network() { return this._field('network'); }
+  /** @returns {V9Contacts} */
   get contacts() { return this._field('contacts'); }
+  /** @returns {?V9Marketplace} */
   get marketplace() { return this._field('marketplace'); }
+  /** @returns {?string} the referral code */
   get referral() { return this._field('referral'); }
+  /** @returns {V9Activation} */
   get activation() { return this._field('activation'); }
+  /** @returns {?Object<string, DependencyEdge>} by target app name */
   get dependencies() { return this._field('dependencies'); }
   /** @returns {TelemetryProvider|null} */
   get telemetry() { return this.#telemetry; }
-  /** The content manifest the spec stands on: null, or `{ manifest }`. */
+  /**
+   * The content manifest the spec stands on: null, or `{ manifest }`.
+   * @returns {?V9Content}
+   */
   get content() { return this._field('content'); }
-  /** The owner generation records the spec stands on: null, or the roles set. */
+  /**
+   * The owner generation records the spec stands on: null, or the roles set.
+   * @returns {?V9Grants}
+   */
   get grants() { return this._field('grants'); }
 
   /**
@@ -608,7 +673,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * document carrying it is invalid wherever it is read, not only at
    * submission.
    *
-   * @returns {Array<{path: Array<string|number>, code: string, message: string, meta: object}>}
+   * @returns {ErrorEntry[]}
    */
   clearContentErrors() {
     return ENCRYPTION_FORCING_FIELDS
@@ -616,7 +681,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       .flatMap((f) => f.collect(this));
   }
 
-  /** @returns {AppComponentV9|undefined} */
+  /**
+   * @param {string} name
+   * @returns {AppComponentV9|undefined}
+   */
   getComponent(name) {
     return this.#components[name];
   }
@@ -633,9 +701,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * not normalised (nothing is thrown), so there is no `field`: render one
    * with `renderPath(entry.path)` if a consumer wants the dotted form.
    *
-   * @returns {Array<{path: Array<string|number>, code: string, message: string, meta?: object}>}
+   * @returns {ErrorEntry[]}
    */
   arcaneRequiredFeatures() {
+    /** @type {ErrorEntry[]} */
     const occurrences = [];
     for (const req of ARCANE_REQUIRING_FIELDS) {
       occurrences.push(...req.collect(this));
@@ -668,7 +737,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /**
    * The edge to one target app, or undefined when none is declared.
    * @param {string} appName
-   * @returns {{strength: string, after: boolean, condition: string, network: boolean, onRemove: string}|undefined}
+   * @returns {DependencyEdge|undefined}
    */
   getDependency(appName) {
     const deps = this.dependencies;
@@ -680,7 +749,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     return this.dependencies ? Object.keys(this.dependencies) : [];
   }
 
-  /** @returns {Array<[string, Object]>} [appName, edge] pairs */
+  /** @returns {Array<[string, DependencyEdge]>} [appName, edge] pairs */
   dependencyEntries() {
     return this.dependencies ? Object.entries(this.dependencies) : [];
   }
@@ -701,7 +770,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * Returns the canonical plain object — every field present. Key order is
    * not significant; `signingPayload()` imposes the canonical order when it
    * serializes.
-   * @returns {Object}
+   * @returns {Object<string, *>}
    */
   toCanonical() {
     return {
@@ -731,18 +800,6 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     };
   }
 
-  /**
-   * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
-   *
-   * Always emits: version, name, description, owner, instances, ttl,
-   * components, contacts (all required, no defaults).
-   *
-   * placement, marketplace are omitted when at their defaults.
-   * Component-level sparse projection happens in AppComponentV9.serialize().
-   *
-   * @returns {Object}
-   */
   /**
    * v9 expiry is time-based: seconds from the confirming block's time, not blocks.
    * `ttl === 0` is a cancellation. Overrides the base's block-based rule.
@@ -823,8 +880,21 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     return featureSummary(this);
   }
 
+  /**
+   * Returns the sparse plain object — fields equal to their default are
+   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
+   *
+   * Always emits: version, name, description, owner, instances, ttl,
+   * components, contacts (all required, no defaults).
+   *
+   * placement, marketplace are omitted when at their defaults.
+   * Component-level sparse projection happens in AppComponentV9.serialize().
+   *
+   * @returns {Object<string, *>}
+   */
   serialize() {
     const d = FluxAppSpecV9.DEFAULTS;
+    /** @type {SpecBlob} */
     const out = {
       version: this.version,
       name: this.name,
@@ -852,6 +922,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // network: omit the whole field if both sub-fields are at defaults.
     // Otherwise emit a sparse object containing only the sub-fields that
     // differ from defaults — mirrors the contacts pattern.
+    /** @type {Partial<V9Network>} */
     const ns = {};
     if (!deepEqual(this.network.mode, d.networkMode)) ns.mode = this.network.mode;
     if (!deepEqual(this.network.mesh, d.networkMesh)) ns.mesh = this.network.mesh;
@@ -861,6 +932,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
     // contacts: required (schema-guaranteed post-fromSubmission). Strip
     // sub-fields equal to default.
+    /** @type {Partial<V9Contacts>} */
     const cs = {};
     if (!deepEqual(this.contacts.email, d.contactsEmail)) cs.email = this.contacts.email;
     if (!deepEqual(this.contacts.storageRef, d.contactsStorageRef)) cs.storageRef = this.contacts.storageRef;
@@ -903,6 +975,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     if (this.dependencies !== null) {
       out.dependencies = Object.fromEntries(
         Object.entries(this.dependencies).map(([appName, edge]) => {
+          /** @type {Partial<DependencyEdge>} */
           const e = {};
           if (edge.strength !== 'requires') e.strength = edge.strength;
           if (edge.after !== (edge.strength === 'boundTo')) e.after = edge.after;
@@ -953,6 +1026,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   matchesTemplate(templateSpec, userConfigurable = []) {
     const deployed = this.toCanonical();
     const template = templateSpec.toCanonical();
+    /** @type {string[]} */
     const mismatches = [];
 
     const templateNames = Object.keys(template.components || {}).sort();
@@ -986,10 +1060,16 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   // in the schemas, where every implementation validating our published
   // contract enforces it.
 
+  /**
+   * @param {ValidationContext} [context]
+   * @returns {ErrorEntry[]}
+   */
   validateSemantics(context = {}) {
     assertKnownPurpose(context.purpose);
     const purpose = context.purpose ?? ValidationPurpose.REGISTRATION;
+    /** @type {ErrorEntry[]} */
     const errors = [];
+    /** @type {Object<string, AppComponentV9>} */
     const components = this.components || {};
 
     // Owner: an identity a signature can be verified against. Both schemas
@@ -1077,10 +1157,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // Geo entries: the schema enforces the ISO 3166-2 shape of a region; the
     // prefix relationship — a region code belongs to its own country — is
     // semantic and lives here.
-    for (const [geoField, geoList] of [
+    for (const [geoField, geoList] of /** @type {Array<[string, ?Array<{country: string, region?: string}>]>} */ ([
       ['geoAllow', this.placement.geoAllow],
       ['geoDeny', this.placement.geoDeny],
-    ]) {
+    ])) {
       // Indexed: the list can hold many entries and only one of them is wrong,
       // so the path has to say which.
       for (const [index, entry] of (geoList ?? []).entries()) {
@@ -1965,7 +2045,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // telemetry (otlp): collector references must resolve statelessly where
     // they can. hasOwnProperty rather than truthy-lookup: schema component
     // names ("constructor", "toString", …) can shadow prototype keys.
-    const telemetry = this.telemetry;
+    const telemetry = /** @type {?import('../telemetry/OtlpTelemetry.js').OtlpTelemetry} */ (this.telemetry);
     if (telemetry && telemetry.provider === 'otlp') {
       if (telemetry.app !== undefined) {
         // Inter-app collector: the hosting app must be the target of a
@@ -2050,8 +2130,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * Detect cycles in the combined dependsOn + crossComponentMounts graph
    * using DFS. Both edge types create startup/mount ordering dependencies
    * that would deadlock if circular.
-   * @param {Object} components
-   * @returns {Array<{path: Array<string|number>, code: string, message: string, meta: object}>}
+   * @param {Object<string, AppComponentV9>} components
+   * @returns {ErrorEntry[]}
    */
   _detectDependencyCycles(components) {
     // Shared with the deployment projection that orders components, so the
@@ -2059,10 +2139,15 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // one cannot disagree about what an edge is.
     const edges = componentDependencyEdges(components);
 
+    /** @type {ErrorEntry[]} */
     const errors = [];
     const visited = new Set();
     const inStack = new Set();
 
+    /**
+     * @param {string} name
+     * @param {string[]} path - the names walked to reach it
+     */
     const dfs = (name, path) => {
       if (inStack.has(name)) {
         const cycle = [...path.slice(path.indexOf(name)), name];
@@ -2097,7 +2182,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 FluxAppSpecBase.registerVersion(FluxAppSpecV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV9.specVersion, {
   build: (fields) => AppEvent.of(fields),
-  seal: (fields, { provider, recipient }) => AppEvent.of(fields).sealedTo(provider, recipient),
+  seal: (fields, /** @type {{provider: import('../transport/TransportCryptoProvider.js').TransportCryptoProvider, recipient: import('../transport/recipient.js').AttestedTransportKey}} */ { provider, recipient }) => AppEvent.of(fields).sealedTo(provider, recipient),
 });
 
 // ── matchesTemplate helpers ─────────────────────────────────────────────
@@ -2113,6 +2198,10 @@ const TEMPLATE_TOP_LEVEL_KEYS = new Set(Object.keys(v9CanonicalSchema.properties
 
 const EVERY_COMPONENT = 'components.*.';
 
+/**
+ * @param {unknown} value
+ * @returns {value is Object<string, unknown>}
+ */
 const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
@@ -2121,13 +2210,15 @@ const isPlainObject = (value) => typeof value === 'object' && value !== null && 
  * component of the template.
  *
  * @param {string[]} entries
- * @param {object} template - canonical
- * @param {object} deployed - canonical
+ * @param {SpecBlob} template - canonical
+ * @param {SpecBlob} deployed - canonical
  * @param {string[]} componentNames - the template's
  * @returns {{ locations: Array<string[]>, unresolved: string[] }}
  */
 function resolveConfigurable(entries, template, deployed, componentNames) {
+  /** @type {Array<string[]>} */
   const locations = [];
+  /** @type {string[]} */
   const unresolved = [];
   for (const entry of entries) {
     const texts = entry.startsWith(EVERY_COMPONENT)
@@ -2143,7 +2234,13 @@ function resolveConfigurable(entries, template, deployed, componentNames) {
   return { locations, unresolved };
 }
 
-/** An entry that starts outside the document's vocabulary, or in a component the template lacks. */
+/**
+ * An entry that starts outside the document's vocabulary, or in a component the template lacks.
+ *
+ * @param {string[]} segments
+ * @param {string[]} componentNames - the template's
+ * @returns {boolean}
+ */
 function namesNothing(segments, componentNames) {
   if (!TEMPLATE_TOP_LEVEL_KEYS.has(segments[0])) return true;
   return segments[0] === 'components' && segments.length > 1 && !componentNames.includes(segments[1]);
@@ -2153,8 +2250,13 @@ function namesNothing(segments, componentNames) {
  * The segments a dotted text names, read against the documents it addresses:
  * at each level the longest key either carries is the segment, dots and all;
  * where neither carries one, the text splits at the next dot.
+ *
+ * @param {string} text
+ * @param {unknown[]} documents
+ * @returns {string[]}
  */
 function segmentsOf(text, documents) {
+  /** @type {string[]} */
   const segments = [];
   let nodes = documents;
   let remaining = text;
@@ -2168,8 +2270,15 @@ function segmentsOf(text, documents) {
   return segments;
 }
 
-/** The longest own key of any node that the text starts with as a whole segment, or null. */
+/**
+ * The longest own key of any node that the text starts with as a whole segment, or null.
+ *
+ * @param {unknown[]} nodes
+ * @param {string} text
+ * @returns {?string}
+ */
 function longestKeyOf(nodes, text) {
+  /** @type {?string} */
   let longest = null;
   for (const node of nodes) {
     if (!isPlainObject(node)) continue;
@@ -2181,7 +2290,13 @@ function longestKeyOf(nodes, text) {
   return longest;
 }
 
-/** Whether one of the configurable locations is the path or an ancestor of it. */
+/**
+ * Whether one of the configurable locations is the path or an ancestor of it.
+ *
+ * @param {string[]} path
+ * @param {Array<string[]>} locations
+ * @returns {boolean}
+ */
 function covered(path, locations) {
   // consensus: configurable-location-segments
   return locations.some((loc) => loc.length <= path.length && loc.every((segment, i) => segment === path[i]));
@@ -2191,8 +2306,8 @@ function covered(path, locations) {
  * Compare a template value with the deployed one at a location, recording
  * each differing leaf, and skipping any location a configurable one covers.
  *
- * @param {*} template
- * @param {*} deployed
+ * @param {unknown} template - the template's value there, any JSON value
+ * @param {unknown} deployed - the deployed value there, any JSON value
  * @param {string[]} path
  * @param {Array<string[]>} locations
  * @param {string[]} mismatches
@@ -2236,10 +2351,11 @@ const LB_DURATION_FIELDS = Object.freeze([
  * has a whole address with no string splicing anywhere in it. `range` is the
  * `SpecConstraintsV9.durationRanges` key.
  *
- * @param {Object} lb - Load balancer canonical object.
+ * @param {Object<string, *>} lb - Load balancer canonical object, any JSON object.
  * @returns {Array<{path: string[], range: string, value: string}>}
  */
 function extractDurationFields(lb) {
+  /** @type {Array<{path: string[], range: string, value: string}>} */
   const fields = [];
 
   for (const [group, key] of LB_DURATION_FIELDS) {

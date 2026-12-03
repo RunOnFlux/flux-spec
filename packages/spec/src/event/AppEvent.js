@@ -3,6 +3,21 @@ import { buildTransportAad } from '../transport/aad.js';
 import { assertContentHashDigest } from '../digest.js';
 import { assertSignature } from './assertSignature.js';
 
+/** @typedef {import('../types.js').AppSpec} AppSpec */
+/** @typedef {import('../spec/FluxAppSpecBase.js').SpecBlob} SpecBlob */
+
+/**
+ * The spec an event holds, read for the transport seal only an OpenedSpec has.
+ * @typedef {(import('../spec/FluxAppSpecBase.js').FluxAppSpecBase & {sealForTransport?: undefined})
+ *   | import('../spec/OpenedSpec.js').OpenedSpec} EventSpec
+ */
+
+/**
+ * A private spec as its sealed message carries it.
+ * @typedef {Readonly<{name: string, owner: string,
+ *   transportEncrypted: ReturnType<import('../transport/TransportEnvelope.js').TransportEnvelope['toJSON']>}>} SealedSpecification
+ */
+
 /**
  * AppEvent — unsigned app event (stage 1 of the three-stage lifecycle).
  *
@@ -15,17 +30,19 @@ import { assertSignature } from './assertSignature.js';
  */
 export class AppEvent {
   #type;
+  /** @type {EventSpec} */
   #spec;
   #version;
   #contentHash;
   #timestamp;
   #extend;
+  /** @type {?SealedSpecification} */
   #sealedSpecification = null;
 
   /**
    * @param {Object} fields
    * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - a cleartext FluxAppSpecV9, or the OpenedSpec of a private one
+   * @param {AppSpec} fields.spec - a cleartext FluxAppSpecV9, or the OpenedSpec of a private one
    * @param {number} fields.version - Envelope version (2 for v9)
    * @param {string} fields.contentHash - SHA-256 of canonical spec JSON
    * @param {number} fields.timestamp - Milliseconds since epoch
@@ -65,7 +82,7 @@ export class AppEvent {
    *
    * @param {Object} fields
    * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - a cleartext spec, or the OpenedSpec of a private one
+   * @param {AppSpec} fields.spec - a cleartext spec, or the OpenedSpec of a private one
    * @param {number} fields.timestamp - milliseconds since epoch
    * @param {boolean} [fields.extend]
    * @returns {AppEvent}
@@ -90,6 +107,7 @@ export class AppEvent {
 
   get type() { return this.#type; }
   get version() { return this.#version; }
+  /** @returns {AppSpec} */
   get spec() { return this.#spec; }
   get contentHash() { return this.#contentHash; }
   get timestamp() { return this.#timestamp; }
@@ -116,7 +134,7 @@ export class AppEvent {
    * a submission carries.
    *
    * @param {string} signature - the owner's signature, base64
-   * @returns {{type: string, version: number, appSpecification: Object,
+   * @returns {{type: string, version: number, appSpecification: SpecBlob,
    *   contentHash: string, timestamp: number, extend: boolean, signature: string}}
    */
   submission(signature) {
@@ -128,7 +146,7 @@ export class AppEvent {
    * What a node's verify route takes to check this message before it is
    * signed: the submission without its signature.
    *
-   * @returns {{type: string, version: number, appSpecification: Object,
+   * @returns {{type: string, version: number, appSpecification: SpecBlob,
    *   contentHash: string, timestamp: number, extend: boolean}}
    */
   verifyRequest() {
@@ -178,12 +196,15 @@ export class AppEvent {
     return sealed;
   }
 
-  /** The spec as this message carries it: sparse in the clear, or sealed for a private app. */
+  /**
+   * The spec as this message carries it: sparse in the clear, or sealed for a private app.
+   * @returns {SpecBlob}
+   */
   #wireSpecification() {
     if (this.#sealedSpecification !== null) return this.#sealedSpecification;
     if (this.#spec.isEncrypted) {
       throw new Error('AppEvent: a private spec is carried sealed; build its message with appEventFor and a seal');
     }
-    return this.#spec.serialize();
+    return /** @type {import('../spec/FluxAppSpecBase.js').FluxAppSpecBase} */ (this.#spec).serialize();
   }
 }
