@@ -8,6 +8,13 @@ import { cannotCancel } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
+/** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
+/** @typedef {import('./types.js').SpecDocumentV2} SpecDocumentV2 */
+
 /**
  * v2 app spec. Flat single-container, no instances.
  *
@@ -37,6 +44,7 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
   static get submissionSchema() { return null; }
   static get canonicalSchema() { return null; }
 
+  /** @type {Set<string>} */
   static knownKeys = new Set([
     'version', 'name', 'description', 'owner',
     'repotag', 'ports', 'domains', 'enviromentParameters', 'commands',
@@ -48,9 +56,15 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     'hddbasic', 'hddsuper', 'hddbamf',
   ]);
 
+  /** @type {Set<string>} */
   static deprecatedKeys = DEPRECATED_TIERED_KEYS;
 
-  /** The bounds the network holds a v2 spec to. Its container's own are on AppComponentFlat. */
+  /**
+   * The bounds the network holds a v2 spec to. Its container's own are on AppComponentFlat.
+   * @type {Readonly<{nameMaxLength: number, namePattern: RegExp, reservedNamePrefixes: readonly string[],
+   *   reservedNames: readonly string[], descriptionMaxLength: number, portsMaxCount: number,
+   *   containerPortMin: number, containerPortMax: number, domainMaxLength: number}>}
+   */
   static limits = Object.freeze({
     nameMaxLength: 32,
     namePattern: /^[a-zA-Z0-9]+$/,
@@ -63,8 +77,17 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     domainMaxLength: 253,
   });
 
+  /** @type {AppComponentFlat} */
   #component;
 
+  /**
+   * @template {FluxAppSpecBase} T
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & typeof FluxAppSpecV2}
+   * @param {SpecBlob} blob - the document as its owner wrote it
+   * @param {ValidationContext} [context] - `chain` is required
+   * @returns {T}
+   * @throws {ValidationError}
+   */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV2.fromSubmission');
     assertLegacyWireBounds(blob);
@@ -102,9 +125,16 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     }, blob, chain);
     assertRestrictionsValid(instance, context.height);
     assertSemanticValid(instance, context);
-    return instance;
+    return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
   }
 
+  /**
+   * Construct from a stored or gossiped document, judged at its own height.
+   * @param {SpecBlob} doc
+   * @param {LegacyReadContext} [context] - `chain` is required
+   * @returns {FluxAppSpecV2}
+   * @throws {ValidationError}
+   */
   static deserialize(doc, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV2.deserialize');
     assertLegacyWireBounds(doc);
@@ -144,15 +174,27 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     return instance;
   }
 
+  /**
+   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {SpecBlob} doc - the document its container is read from
+   * @param {Chain} chain - the chain the spec was checked against
+   */
   constructor(fields, doc, chain) {
     super(fields, chain);
-    this.#component = AppComponentFlat.fromFlatSpec(fields.name, 2, doc);
+    this.#component = AppComponentFlat.fromFlatSpec(/** @type {string} */ (fields.name), 2, doc);
   }
 
+  /** @returns {Record<string, AppComponentFlat>} the one container, under the spec's name */
   get components() { return { [this.name]: this.#component }; }
+  /**
+   * @param {string} name
+   * @returns {AppComponentFlat|undefined}
+   */
   getComponent(name) { return name === this.name ? this.#component : undefined; }
 
+  /** @returns {undefined} */
   get ttl() { return undefined; }
+  /** @returns {undefined} */
   get expire() { return undefined; }
 
   /**
@@ -161,16 +203,23 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
    */
   cancellation() { throw cannotCancel(this); }
 
+  /** @returns {string[]} */
   get contacts() { return []; }
   get placement() { return Placement.none(); }
+  /** @returns {undefined} */
   get nodes() { return undefined; }
+  /** @returns {undefined} */
   get enterprise() { return undefined; }
+  /** @returns {undefined} */
   get network() { return undefined; }
+  /** @returns {undefined} */
   get marketplace() { return undefined; }
 
+  /** @returns {SpecDocumentV2} */
   serialize() {
+    /** @type {SpecDocumentV2} */
     const doc = {
-      version: this.version,
+      version: /** @type {2} */ (this.version),
       name: this.name,
       description: this.description,
       owner: this.owner,
@@ -202,8 +251,10 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     return doc;
   }
 
+  /** @returns {SpecDocumentV2} */
   toCanonical() { return this.serialize(); }
 
+  /** @returns {SpecDocumentV2[]} */
   allSerializations() {
     return [
       this.serialize(),
@@ -211,9 +262,11 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     ];
   }
 
+  /** @returns {SpecDocumentV2} */
   #buildWithRepotagBeforeOwner() {
+    /** @type {SpecDocumentV2} */
     const doc = {
-      version: this.version,
+      version: /** @type {2} */ (this.version),
       name: this.name,
       description: this.description,
       repotag: this._field('_repotag'),
@@ -252,12 +305,18 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
    * one domain per host port, and the container's own bounds.
    *
    * @param {number} height - a finite chain height
-   * @returns {Array<object>} error entries
+   * @returns {ErrorEntryInput[]}
    */
   validateRestrictions(height) {
     const { limits } = FluxAppSpecV2;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {?ErrorEntryInput} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
+    /**
+     * @param {unknown} value
+     * @returns {unknown[]}
+     */
     const list = (value) => (Array.isArray(value) ? value : []);
     push(lengthEntry(['name'], this.name, { max: limits.nameMaxLength }));
     push(patternEntry(['name'], this.name, limits.namePattern, 'letters and digits'));
@@ -265,7 +324,7 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const range = hostPortRangeAt(this.chain, height);
+    const range = hostPortRangeAt(/** @type {Chain} */ (this.chain), height);
     const ports = list(this._field('_ports'));
     const containerPorts = list(this._field('_containerPorts'));
     const domains = list(this._field('_domains'));
@@ -285,11 +344,15 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     return errors;
   }
 
-  /** A flat document's fields are held to their bounds on every message, as the network holds them, not only their totals. */
+  /**
+   * A flat document's fields are held to their bounds on every message, as the network holds them, not only their totals.
+   * @returns {ErrorEntryInput[]}
+   */
   validateCapacity() {
     return validateFlatResources(this.components);
   }
 
+  /** @returns {ErrorEntryInput[]} */
   validateSemantics() {
     return [
       ...validateFlatResources(this.components),
@@ -298,6 +361,8 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
   }
 }
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV2);
+// A legacy version is built through its own doors, never by the registry, so the
+// registry is not handed its constructor.
+FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV2)));
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV2.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV2.specVersion, LEGACY_MESSAGE);
