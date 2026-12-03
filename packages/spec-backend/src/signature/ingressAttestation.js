@@ -56,11 +56,7 @@ export const MAX_INGRESS_ATTESTATION_BYTES = 4096;
  * this identically. The signature covers the sealed envelope's fields, binding
  * the attestation to that specific ciphertext without needing to decrypt it.
  *
- * @param {Object} fields
- * @param {string} fields.hash - the app-message hash this attests to
- * @param {number} fields.observedAt - ingress node clock (ms epoch)
- * @param {string} fields.node - ingress node public key (the attestor)
- * @param {Object} [fields.sealed] - the sealed envelope { v, alg, kid, epk, n, ct }
+ * @param {import('./types.js').IngressAttestFields} fields
  * @returns {string}
  */
 export function buildIngressAttestMessage(fields) {

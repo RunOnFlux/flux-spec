@@ -72,6 +72,10 @@ export const SECP256K1_N = BigInt('0xfffffffffffffffffffffffffffffffebaaedce6af4
 /** Signatures with S above this are the malleable twin of a low-S signature. */
 export const SECP256K1_HALF_N = SECP256K1_N / 2n;
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {bigint}
+ */
 function toBigInt(bytes) {
   let value = 0n;
   for (const byte of bytes) value = (value << 8n) | BigInt(byte);
@@ -187,15 +191,17 @@ export function isCanonicalSignature(signature, kind) {
     if (kind === 'eth') {
       const hex = signature.startsWith('0x') ? signature.slice(2) : signature;
       if (!/^[0-9a-fA-F]{130}$/.test(hex)) return false;
-      const bytes = Uint8Array.from(hex.match(/../g).map((b) => parseInt(b, 16)));
-      decodeEthV(bytes[64]);
+      // 130 hex digits, checked above: 65 pairs.
+      const pairs = /** @type {RegExpMatchArray} */ (hex.match(/../g));
+      const bytes = Uint8Array.from(pairs.map((b) => parseInt(b, 16)));
+      decodeEthV(/** @type {number} */ (bytes[64]));
       assertCanonicalRS(bytes.subarray(0, 32), bytes.subarray(32, 64));
       assertCanonicalText(signature, bytes, 'eth');
       return true;
     }
     const bytes = Uint8Array.from(Buffer.from(signature, 'base64'));
     if (bytes.length !== 65) return false;
-    decodeP2pkhHeader(bytes[0]);
+    decodeP2pkhHeader(/** @type {number} */ (bytes[0]));
     assertCanonicalRS(bytes.subarray(1, 33), bytes.subarray(33, 65));
     assertCanonicalText(signature, bytes, 'btc');
     return true;

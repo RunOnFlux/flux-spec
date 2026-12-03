@@ -72,7 +72,7 @@ export const ARCANE_ATTEST_PURPOSE = 'app';
  * decrypting — so they are the fields that most need to be verifiable by a
  * node that cannot.
  *
- * @param {Object} wireDoc - the encrypted spec's serialized wire form
+ * @param {Record<string, unknown>} wireDoc - the encrypted spec's serialized wire form
  * @returns {string} hex-encoded SHA-256
  */
 export function envelopeHash(wireDoc) {
@@ -118,8 +118,8 @@ export function buildArcaneAttestMessage(contentHash, envelopeDigest) {
  * @param {Object} args
  * @param {string} args.message - the signed message, as buildArcaneAttestMessage builds it
  * @param {string} args.attestation - the signature, base64
- * @param {import('@runonflux/flux-spec').Chain} args.chain
- * @param {function(Uint8Array, Uint8Array, Uint8Array): (boolean|Promise<boolean>)} [args.verify]
+ * @param {import('@runonflux/flux-spec').Chain|null} args.chain - refused by name when absent
+ * @param {(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) => (boolean|Promise<boolean>)} [args.verify]
  *   (signature, message, publicKey); defaults to verifyEd25519, and must otherwise have
  *   passed assertEd25519Agrees
  * @returns {Promise<boolean>}

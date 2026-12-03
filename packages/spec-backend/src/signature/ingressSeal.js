@@ -26,6 +26,9 @@ import { SealProvider } from '@runonflux/flux-spec';
  * readable only by fluxteam.
  */
 
+/** @typedef {import('./types.js').SealPurpose} SealPurpose */
+/** @typedef {import('./types.js').SealedEnvelope} SealedEnvelope */
+
 const SEAL_DOMAIN = 'FLUX_INGRESS_SEAL_v1';
 
 /**
@@ -33,6 +36,7 @@ const SEAL_DOMAIN = 'FLUX_INGRESS_SEAL_v1';
  * whatever it carries, so the purpose is bound into the authenticated data: an
  * envelope sealed for one purpose does not open as another, whatever its
  * plaintext looks like. The opener names the purpose it expects.
+ * @type {Readonly<{INGRESS_NOTE: 'ingress-note', PLAYGROUND_AUDIT: 'playground-audit'}>}
  */
 export const SEAL_PURPOSE = Object.freeze({
   /** An ingress attestation's note: the observed source and asserted headers. */
@@ -41,23 +45,38 @@ export const SEAL_PURPOSE = Object.freeze({
   PLAYGROUND_AUDIT: 'playground-audit',
 });
 
+/** @type {Set<unknown>} */
 const PURPOSES = new Set(Object.values(SEAL_PURPOSE));
 
+/**
+ * @param {unknown} purpose
+ * @returns {asserts purpose is SealPurpose}
+ */
 function assertPurpose(purpose) {
   if (!PURPOSES.has(purpose)) {
     throw new Error(`ingress seal: purpose must be one of ${[...PURPOSES].join(', ')}, got ${purpose}`);
   }
 }
 
-/** Algorithm tag stamped into every envelope; drives crypto agility on the read side. */
+/**
+ * Algorithm tag stamped into every envelope; drives crypto agility on the read side.
+ * @type {'x25519-xchacha20poly1305'}
+ */
 export const INGRESS_SEAL_ALG = 'x25519-xchacha20poly1305';
 
-/** Current envelope version. */
+/**
+ * Current envelope version.
+ * @type {1}
+ */
 export const INGRESS_SEAL_VERSION = 1;
 
 const X25519_KEY_LEN = 32;
 const NONCE_LEN = 24;
 
+/**
+ * @param {unknown} provider
+ * @returns {asserts provider is SealProvider}
+ */
 function assertProvider(provider) {
   if (!(provider instanceof SealProvider)) {
     throw new Error('ingress seal: provider must be a SealProvider');
@@ -67,10 +86,18 @@ function assertProvider(provider) {
   }
 }
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 function toBase64(bytes) {
   return Buffer.from(bytes).toString('base64');
 }
 
+/**
+ * @param {string} str
+ * @returns {Uint8Array}
+ */
 function fromBase64(str) {
   return new Uint8Array(Buffer.from(str, 'base64'));
 }
@@ -78,11 +105,19 @@ function fromBase64(str) {
 /**
  * The key-derivation context: the domain and the recipient's public key, so a
  * ciphertext cannot be reinterpreted under a different recipient or protocol.
+ * @param {Uint8Array} recipientPublicKey
+ * @returns {Uint8Array}
  */
 function derivationInfo(recipientPublicKey) {
   return concatBytes(utf8ToBytes(SEAL_DOMAIN), recipientPublicKey);
 }
 
+/**
+ * @param {SealPurpose} purpose
+ * @param {string} alg
+ * @param {string} kid
+ * @returns {Uint8Array}
+ */
 function additionalData(purpose, alg, kid) {
   return utf8ToBytes(`${SEAL_DOMAIN}|${purpose}|${alg}|${kid}`);
 }
@@ -93,7 +128,7 @@ function additionalData(purpose, alg, kid) {
  * envelope (a node relaying an attestation it cannot decrypt) use this to reject
  * malformed records without holding any key.
  *
- * @param {*} sealed
+ * @param {unknown} sealed - judged whatever its shape
  * @throws {Error} when the envelope is malformed or the algorithm is unknown
  * @returns {true}
  */
@@ -101,14 +136,16 @@ export function assertSealedEnvelope(sealed) {
   if (!sealed || typeof sealed !== 'object') {
     throw new Error('ingress seal: sealed must be an object');
   }
-  if (sealed.v !== INGRESS_SEAL_VERSION) {
-    throw new Error(`ingress seal: unsupported envelope version ${sealed.v}`);
+  const envelope = /** @type {Record<string, unknown>} */ (sealed);
+  if (envelope.v !== INGRESS_SEAL_VERSION) {
+    throw new Error(`ingress seal: unsupported envelope version ${envelope.v}`);
   }
-  if (sealed.alg !== INGRESS_SEAL_ALG) {
-    throw new Error(`ingress seal: unsupported algorithm ${sealed.alg}`);
+  if (envelope.alg !== INGRESS_SEAL_ALG) {
+    throw new Error(`ingress seal: unsupported algorithm ${envelope.alg}`);
   }
   for (const field of ['kid', 'epk', 'n', 'ct']) {
-    if (typeof sealed[field] !== 'string' || sealed[field].length === 0) {
+    const value = envelope[field];
+    if (typeof value !== 'string' || value.length === 0) {
       throw new Error(`ingress seal: ${field} must be a non-empty string`);
     }
   }
@@ -120,11 +157,11 @@ export function assertSealedEnvelope(sealed) {
  *
  * @param {string|Uint8Array} plaintext - the bytes to protect (JSON string in practice)
  * @param {Uint8Array} recipientPublicKey - 32-byte x25519 public key
- * @param {Object} opts
- * @param {string} opts.kid - identifier of the recipient key, carried in the envelope
- * @param {string} opts.purpose - a SEAL_PURPOSE value, bound into the authenticated data
- * @param {SealProvider} opts.provider - seals `x25519-xchacha20poly1305`
- * @returns {Promise<{v: number, alg: string, kid: string, epk: string, n: string, ct: string}>}
+ * @param {Object} [opts]
+ * @param {string} [opts.kid] - identifier of the recipient key, carried in the envelope; required
+ * @param {SealPurpose} [opts.purpose] - bound into the authenticated data; required
+ * @param {SealProvider} [opts.provider] - seals `x25519-xchacha20poly1305`; required
+ * @returns {Promise<SealedEnvelope>}
  */
 export async function seal(plaintext, recipientPublicKey, { kid, purpose, provider } = {}) {
   assertProvider(provider);
@@ -163,10 +200,10 @@ export async function seal(plaintext, recipientPublicKey, { kid, purpose, provid
  * malformed or the ciphertext fails authentication (tamper, wrong key, or an
  * envelope sealed for a different purpose).
  *
- * @param {Object} sealed - the envelope produced by seal()
+ * @param {SealedEnvelope} sealed - the envelope produced by seal(); its shape is checked
  * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
- * @param {{purpose: string, provider: SealProvider}} opts - the SEAL_PURPOSE the
- *   envelope must have been sealed for, and the provider that opens it
+ * @param {{purpose?: SealPurpose, provider?: SealProvider}} [opts] - the purpose the
+ *   envelope must have been sealed for, and the provider that opens it; both required
  * @returns {Promise<Uint8Array>} the recovered plaintext bytes
  */
 export async function unseal(sealed, recipientPrivateKey, { purpose, provider } = {}) {
