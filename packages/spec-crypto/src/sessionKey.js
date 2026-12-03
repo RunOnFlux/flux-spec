@@ -11,10 +11,17 @@ import { lowSP256Signature } from './sessionGrantSigning.js';
  * `webCryptoSessionSigner`.
  */
 
+/** @typedef {import('./types.js').SessionSigner} SessionSigner */
+
+/** @type {{name: 'Ed25519'}} */
 const ED25519 = { name: 'Ed25519' };
 const P256 = { name: 'ECDSA', namedCurve: 'P-256' };
 const P256_SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 
+/**
+ * @param {SubtleCrypto} [subtle]
+ * @returns {SubtleCrypto}
+ */
 function subtleOf(subtle) {
   const s = subtle ?? globalThis.crypto?.subtle;
   if (!s) throw new Error('WebCrypto is not available');
@@ -43,23 +50,28 @@ export async function generateSessionKey({ subtle } = {}) {
  *
  * @param {CryptoKeyPair} keyPair
  * @param {{subtle?: SubtleCrypto}} [options]
- * @returns {Promise<{alg: string, key: string, keyid: string, publicKey: Uint8Array, sign: (bytes: Uint8Array) => Promise<Uint8Array>}>}
+ * @returns {Promise<SessionSigner>}
  */
 export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
   const s = subtleOf(subtle);
+  // WebCrypto exports a public key's coordinates, in their one canonical base64url spelling.
   const jwk = await s.exportKey('jwk', keyPair.publicKey);
   if (jwk.kty === 'OKP' && jwk.crv === 'Ed25519') {
-    const x = decodeBase64url(jwk.x);
+    const x = /** @type {Uint8Array} */ (decodeBase64url(/** @type {string} */ (jwk.x)));
     return {
       alg: 'ed25519',
       key: encodeSessionKey({ crv: 'Ed25519', x }),
       keyid: jwkThumbprint(canonicalJwk({ crv: 'Ed25519', x })),
       publicKey: x,
-      sign: async (bytes) => new Uint8Array(await s.sign(ED25519, keyPair.privateKey, bytes)),
+      sign: async (bytes) => new Uint8Array(await s.sign(ED25519, keyPair.privateKey, /** @type {Uint8Array<ArrayBuffer>} */ (bytes))),
     };
   }
   if (jwk.kty === 'EC' && jwk.crv === 'P-256') {
-    const coords = { crv: 'P-256', x: decodeBase64url(jwk.x), y: decodeBase64url(jwk.y) };
+    const coords = {
+      crv: 'P-256',
+      x: /** @type {Uint8Array} */ (decodeBase64url(/** @type {string} */ (jwk.x))),
+      y: /** @type {Uint8Array} */ (decodeBase64url(/** @type {string} */ (jwk.y))),
+    };
     const publicKey = new Uint8Array(65);
     publicKey[0] = 4;
     publicKey.set(coords.x, 1);
@@ -69,7 +81,7 @@ export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
       key: encodeSessionKey(coords),
       keyid: jwkThumbprint(canonicalJwk(coords)),
       publicKey,
-      sign: async (bytes) => lowSP256Signature(new Uint8Array(await s.sign(P256_SIGN, keyPair.privateKey, bytes))),
+      sign: async (bytes) => lowSP256Signature(new Uint8Array(await s.sign(P256_SIGN, keyPair.privateKey, /** @type {Uint8Array<ArrayBuffer>} */ (bytes)))),
     };
   }
   throw new TypeError(`a session key is Ed25519 or P-256, not ${jwk.kty} ${jwk.crv}`);

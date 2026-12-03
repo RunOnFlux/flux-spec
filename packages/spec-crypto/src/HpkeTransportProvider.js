@@ -11,8 +11,10 @@ import {
   AES_GCM_NONCE_BYTES,
 } from '@runonflux/flux-spec';
 
+/** @typedef {import('./types.js').TransportSealArgs} TransportSealArgs */
+
 const EXPORT_KEY_BYTES = 32;
-const encode = (text) => new TextEncoder().encode(text);
+const encode = (/** @type {string} */ text) => new TextEncoder().encode(text);
 
 /**
  * HpkeTransportProvider — a client's side of the v9 transport channel, both
@@ -34,8 +36,13 @@ const encode = (text) => new TextEncoder().encode(text);
  * one provider is one viewing session.
  */
 export class HpkeTransportProvider extends TransportCryptoProvider {
+  /** @type {CipherSuite} */
   #suite;
+
+  /** @type {CryptoKey} */
   #privateKey;
+
+  /** @type {Uint8Array} */
   #publicKey;
 
   /**
@@ -51,6 +58,12 @@ export class HpkeTransportProvider extends TransportCryptoProvider {
     return new HpkeTransportProvider(suite, keyPair.privateKey, publicKey);
   }
 
+  /**
+   * @private
+   * @param {CipherSuite} suite
+   * @param {CryptoKey} privateKey
+   * @param {Uint8Array} publicKey
+   */
   constructor(suite, privateKey, publicKey) {
     super();
     if (!suite || !privateKey || !(publicKey instanceof Uint8Array)) {
@@ -71,6 +84,10 @@ export class HpkeTransportProvider extends TransportCryptoProvider {
     return Uint8Array.from(this.#publicKey);
   }
 
+  /**
+   * @param {TransportSealArgs} args
+   * @returns {Promise<TransportEnvelope>}
+   */
   async sealToKey({ plaintext, aad, publicKey, info }) {
     assertBytes({ plaintext, aad });
     const recipientPublicKey = await this.#suite.kem.deserializePublicKey(publicKey);
@@ -117,6 +134,7 @@ export class HpkeTransportProvider extends TransportCryptoProvider {
   }
 }
 
+/** @param {Record<string, unknown>} fields */
 function assertBytes(fields) {
   for (const [name, value] of Object.entries(fields)) {
     if (!(value instanceof Uint8Array)) {

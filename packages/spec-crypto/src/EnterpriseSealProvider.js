@@ -1,5 +1,7 @@
 import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-spec';
 
+/** @typedef {import('./types.js').EnterpriseBlob} EnterpriseBlob */
+
 const RSA_BLOCK_BYTES = 256;
 const NONCE_BYTES = 12;
 
@@ -27,6 +29,7 @@ const NONCE_BYTES = 12;
  * WebCrypto only: runs in Node and in browsers.
  */
 export class EnterpriseSealProvider extends CryptoProvider {
+  /** @type {CryptoKey} */
   #publicKey;
 
   /**
@@ -54,11 +57,16 @@ export class EnterpriseSealProvider extends CryptoProvider {
     }
     const body = key.replace(/-----(BEGIN|END) PUBLIC KEY-----/g, '').replace(/\s+/g, '');
     const publicKey = await globalThis.crypto.subtle.importKey(
-      'spki', base64ToBytes(body), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt'],
+      'spki', /** @type {Uint8Array<ArrayBuffer>} */ (base64ToBytes(body)), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt'],
     );
     return new EnterpriseSealProvider(publicKey);
   }
 
+  /**
+   * @param {Uint8Array} plaintext
+   * @param {undefined} [aad] - refused: a v8 blob binds none
+   * @returns {Promise<EnterpriseBlob>}
+   */
   async encrypt(plaintext, aad) {
     if (aad !== undefined) {
       throw new Error('EnterpriseSealProvider: a v8 enterprise blob binds no authenticated data');
@@ -77,7 +85,7 @@ export class EnterpriseSealProvider extends CryptoProvider {
       throw new Error(`EnterpriseSealProvider: expected a ${RSA_BLOCK_BYTES}-byte RSA block (RSA-2048), got ${wrapped.length}`);
     }
     const gcmKey = await subtle.importKey('raw', aesKey, 'AES-GCM', false, ['encrypt']);
-    const sealed = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: nonce }, gcmKey, plaintext));
+    const sealed = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: nonce }, gcmKey, /** @type {Uint8Array<ArrayBuffer>} */ (plaintext)));
 
     const blob = new Uint8Array(wrapped.length + nonce.length + sealed.length);
     blob.set(wrapped);

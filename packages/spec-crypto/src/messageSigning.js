@@ -16,6 +16,8 @@ import {
  * the signature is the canonical encoding a node accepts.
  */
 
+/** @typedef {import('./types.js').WifPrivateKey} WifPrivateKey */
+
 /** The WIF version byte of a mainnet private key, the one Flux owner keys use. */
 const WIF_VERSION = 0x80;
 
@@ -24,7 +26,7 @@ const WIF_VERSION = 0x80;
  * public key.
  *
  * @param {string} wif
- * @returns {{privateKey: Uint8Array, compressed: boolean}}
+ * @returns {WifPrivateKey}
  * @throws {Error} when the string is not a mainnet WIF private key
  */
 export function privateKeyFromWif(wif) {
@@ -62,7 +64,7 @@ export function signBtcMessage(message, privateKey, { compressed = true } = {}) 
     format: 'recovered',
   });
   const signature = new Uint8Array(65);
-  signature[0] = 27 + recovered[0] + (compressed ? 4 : 0);
+  signature[0] = 27 + /** @type {number} */ (recovered[0]) + (compressed ? 4 : 0);
   signature.set(recovered.subarray(1), 1);
   let binary = '';
   for (const byte of signature) binary += String.fromCharCode(byte);
@@ -91,7 +93,7 @@ export function signEthMessage(message, privateKey) {
   const recovered = secp256k1.sign(digest, privateKey, { prehash: false, lowS: true, format: 'recovered' });
   const out = new Uint8Array(65);
   out.set(recovered.subarray(1), 0);
-  out[64] = 27 + recovered[0];
+  out[64] = 27 + /** @type {number} */ (recovered[0]);
   return `0x${Array.from(out, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 

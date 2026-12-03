@@ -18,6 +18,12 @@ import { signBtcMessage, signEthMessage } from './messageSigning.js';
  * key bytes held in memory.
  */
 
+/** @typedef {import('./types.js').SessionSigner} SessionSigner */
+/** @typedef {import('./types.js').Wallet} Wallet */
+/** @typedef {import('./types.js').GrantCredential} GrantCredential */
+/** @typedef {import('./types.js').SessionRequestHeaders} SessionRequestHeaders */
+/** @typedef {import('@runonflux/flux-spec').AuthorizationParams} AuthorizationParams */
+
 // P-256 group order: a low-S signature has s <= n/2.
 const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 
@@ -48,7 +54,7 @@ export function lowSP256Signature(signature) {
  *
  * @param {'Ed25519'|'P-256'} crv
  * @param {Uint8Array} secretKey - 32 bytes
- * @returns {{alg: string, key: string, keyid: string, publicKey: Uint8Array, sign: (bytes: Uint8Array) => Promise<Uint8Array>}}
+ * @returns {SessionSigner}
  */
 export function rawSessionSigner(crv, secretKey) {
   if (crv === 'Ed25519') {
@@ -80,13 +86,13 @@ export function rawSessionSigner(crv, secretKey) {
  * key, `personal_sign` for an Ethereum key.
  *
  * @param {string} line
- * @param {{kind: 'btc', privateKey: Uint8Array, compressed?: boolean}|{kind: 'eth', privateKey: Uint8Array}} wallet
+ * @param {Wallet} wallet
  * @returns {string}
  */
 export function signLine(line, wallet) {
   if (wallet.kind === 'btc') return signBtcMessage(line, wallet.privateKey, { compressed: wallet.compressed ?? true });
   if (wallet.kind === 'eth') return signEthMessage(line, wallet.privateKey);
-  throw new TypeError(`a wallet is btc or eth, not ${wallet.kind}`);
+  throw new TypeError(`a wallet is btc or eth, not ${/** @type {{kind?: unknown}} */ (wallet).kind}`);
 }
 
 /**
@@ -96,10 +102,10 @@ export function signLine(line, wallet) {
  *
  * @param {{method: string, target: string, body?: Uint8Array, contentDigest?: string, fluxTarget: string}} request -
  *   `contentDigest` for a body hashed incrementally; neither for no body
- * @param {{signer: object, created: number, nonce: string, credential: object}} signing - `credential`
- *   holds the Authorization parameters other than the key: grant, sig, and any
+ * @param {{signer: SessionSigner, created: number, nonce: string, credential: Omit<AuthorizationParams, 'key'>}} signing -
+ *   `credential` holds the Authorization parameters other than the key: grant, sig, and any
  *   delegation or approval
- * @returns {Promise<object>} the headers, by lowercase name
+ * @returns {Promise<SessionRequestHeaders>}
  */
 export async function signSessionRequest(request, { signer, created, nonce, credential }) {
   const digest = request.contentDigest ?? (request.body ? contentDigest(request.body) : EMPTY_CONTENT_DIGEST);
@@ -121,7 +127,7 @@ export async function signSessionRequest(request, { signer, created, nonce, cred
  * `flux-target` and the five credential parameters added.
  *
  * @param {{method?: string, target: string, fluxTarget: string}} request - `target` is the path and query
- * @param {{signer: object, created: number, nonce: string, credential: {grant: string, sig: string}}} signing
+ * @param {{signer: SessionSigner, created: number, nonce: string, credential: GrantCredential}} signing
  * @returns {Promise<string>} the signed request target
  */
 export async function signSessionUrl(request, { signer, created, nonce, credential }) {

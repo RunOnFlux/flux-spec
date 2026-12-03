@@ -9,8 +9,10 @@ import {
   TRANSPORT_EXPORT_LABEL,
 } from '@runonflux/flux-spec';
 
+/** @typedef {import('./types.js').TransportSealArgs} TransportSealArgs */
+
 const EXPORT_KEY_BYTES = 32;
-const encode = (text) => new TextEncoder().encode(text);
+const encode = (/** @type {string} */ text) => new TextEncoder().encode(text);
 const suite = () => new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes256Gcm() });
 
 /**
@@ -75,11 +77,9 @@ export function openSubmission({ envelope, aad, key }) {
 /**
  * Seal a node's answer to a viewer's X25519 key: the view direction.
  *
- * @param {Object} args
- * @param {Uint8Array} args.plaintext
- * @param {Uint8Array} args.aad - buildSpecViewAad of the answer's appName and timestamp
- * @param {Uint8Array} args.publicKey - the viewer's 32-byte key, as its owner signed it
- * @param {string} args.info - SPEC_VIEW_INFO
+ * @param {TransportSealArgs} args - `aad` is buildSpecViewAad of the
+ *   answer's appName and timestamp; `publicKey` the viewer's key, as its owner signed it;
+ *   `info` SPEC_VIEW_INFO
  * @returns {Promise<TransportEnvelope>} with no nonce
  */
 export async function sealView({ plaintext, aad, publicKey, info }) {
