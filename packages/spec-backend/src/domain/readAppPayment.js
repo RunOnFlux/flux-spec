@@ -31,7 +31,7 @@ function scriptMessage(asm) {
  * covers that message's price, and whether an earlier payment of the same hash
  * stands, are judged elsewhere.
  *
- * @param {object} tx - a verbose transaction: `txid`, `version`, and `vout`
+ * @param {import('./types.js').VerboseTransaction} tx - a verbose transaction: `txid`, `version`, and `vout`
  *   entries with `valueSat` and `scriptPubKey` (`addresses`, `asm`)
  * @param {object} block
  * @param {import('@runonflux/flux-spec').Chain} block.chain
@@ -40,8 +40,7 @@ function scriptMessage(asm) {
  * @param {?number} block.blockTime - that block's time, in seconds
  * @param {ReadonlyArray<{height: number, minPrice: number}>} block.priceCards - the v1-v8
  *   rate cards, oldest first; the card in force is the last one below the height
- * @returns {{txid: string, height: number, txIndex: number, hash: string, value: number,
- *   blockTime: ?number}|null}
+ * @returns {?Required<Omit<import('./types.js').ScannedPayment, 'voided'>>}
  */
 export function readAppPayment(tx, {
   chain, height, txIndex, blockTime, priceCards,
@@ -57,7 +56,7 @@ export function readAppPayment(tx, {
   let hash = '';
   for (const output of tx.vout) {
     const script = output.scriptPubKey;
-    if (script.addresses && receivers.includes(script.addresses[0])) value += output.valueSat;
+    if (script.addresses && receivers.includes(/** @type {string} */ (script.addresses[0]))) value += output.valueSat;
     // consensus: app-payment-hash-last-output
     if (script.asm) hash = scriptMessage(script.asm);
   }

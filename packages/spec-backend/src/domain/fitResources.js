@@ -2,6 +2,21 @@ import { FluxAppSpecV9, SpecConstraintsV9 } from '@runonflux/flux-spec';
 import { resourceRules } from '../legacy/resourceValidation.js';
 import { toUnits, fromUnits } from '../legacy/tierResourceModel.js';
 
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('./types.js').ResourceChange} ResourceChange */
+
+/**
+ * The rules a resource value is held to: its floor, the decimals it may state,
+ * and the step it must sit on, if any.
+ * @typedef {{min: number, decimals: number, step: ?number}} ResourceRules
+ */
+
+/**
+ * Where one resource value is stored, and the rules it is held to.
+ * @typedef {{component: string, resource: ResourceChange['resource'], holder: Record<string, unknown>,
+ *   field: string, rules: ResourceRules}} ResourceSlot
+ */
+
 /**
  * fitResources — a spec document with each component's resources raised to the
  * nearest values its version accepts.
@@ -19,7 +34,12 @@ import { toUnits, fromUnits } from '../legacy/tierResourceModel.js';
  * answer them — whatever fields the version's document stores them in.
  */
 
-/** The nearest value at or above `value` with at most `decimals` decimals, at least `min` and, when given, on `step`. */
+/**
+ * The nearest value at or above `value` with at most `decimals` decimals, at least `min` and, when given, on `step`.
+ * @param {number} value
+ * @param {ResourceRules} rules
+ * @returns {number}
+ */
 function raised(value, { min, decimals, step }) {
   const grid = toUnits(10 ** -decimals);
   let units = Math.ceil(toUnits(value) / grid) * grid;
@@ -31,7 +51,13 @@ function raised(value, { min, decimals, step }) {
   return fromUnits(Math.max(units, toUnits(min)));
 }
 
-/** Where each resource of a v1-v8 component is stored, and the rules it is held to. */
+/**
+ * Where each resource of a v1-v8 component is stored, and the rules it is held to.
+ * @param {Record<string, unknown>} component
+ * @param {string} name
+ * @param {boolean} quantized
+ * @returns {ResourceSlot[]}
+ */
 function legacySlots(component, name, quantized) {
   return [
     { component: name, resource: 'cpu', holder: component, field: 'cpu', rules: resourceRules('cpu', { quantized }) },
@@ -40,12 +66,17 @@ function legacySlots(component, name, quantized) {
   ];
 }
 
-/** Where each resource of a v9 component is stored, and the rules its schema and constraints hold it to. */
+/**
+ * Where each resource of a v9 component is stored, and the rules its schema and constraints hold it to.
+ * @param {SpecBlob} doc
+ * @returns {ResourceSlot[]}
+ */
 function v9Slots(doc) {
   const defs = FluxAppSpecV9.submissionSchema.$defs;
   const { cpu, memory } = defs.component.properties;
   const { sizeGb } = defs.persistentStorage.properties;
-  return Object.entries(doc.components ?? {}).flatMap(([name, component]) => [
+  const components = /** @type {Record<string, Record<string, unknown> & {persistentStorage?: ?Record<string, unknown>}>} */ (doc.components ?? {});
+  return Object.entries(components).flatMap(([name, component]) => /** @type {ResourceSlot[]} */ ([
     {
       component: name, resource: 'cpu', holder: component, field: 'cpu',
       rules: { min: cpu.minimum, decimals: SpecConstraintsV9.cpuMaxDecimals, step: null },
@@ -58,28 +89,35 @@ function v9Slots(doc) {
       component: name, resource: 'persistentStorage', holder: component.persistentStorage, field: 'sizeGb',
       rules: { min: sizeGb.minimum, decimals: 0, step: null },
     }] : []),
-  ]);
+  ]));
 }
 
-/** Every resource value a document states, by document layout: flat v1-v3, `compose` v4-v8, `components` v9. */
+/**
+ * Every resource value a document states, by document layout: flat v1-v3, `compose` v4-v8, `components` v9.
+ * @param {SpecBlob} doc
+ * @returns {ResourceSlot[]}
+ */
 function resourceSlots(doc) {
-  const { version } = doc;
+  const version = /** @type {number} */ (doc.version);
   if (version === 9) return v9Slots(doc);
   if (version >= 4 && version <= 8) {
-    return (Array.isArray(doc.compose) ? doc.compose : []).flatMap((component) => legacySlots(component, component.name, false));
+    return (Array.isArray(doc.compose) ? doc.compose : []).flatMap(
+      (/** @type {Record<string, unknown> & {name: string}} */ component) => legacySlots(component, component.name, false),
+    );
   }
-  if (version >= 1 && version <= 3) return legacySlots(doc, doc.name, true);
+  if (version >= 1 && version <= 3) return legacySlots(doc, /** @type {string} */ (doc.name), true);
   throw new Error(`fitResources: no resource layout for version ${version}`);
 }
 
 /**
- * @param {Object} doc - a spec document of any version, as it would be submitted
- * @returns {{doc: Object, changes: Array<{component: string, resource: 'cpu'|'memory'|'persistentStorage', from: number, to: number}>}}
+ * @param {SpecBlob} doc - a spec document of any version, as it would be submitted
+ * @returns {{doc: SpecBlob, changes: ResourceChange[]}}
  *   a copy of `doc` with its resources raised, and one entry per value raised; `doc` is not modified
  * @throws {Error} for a version none of the layouts here is
  */
 export function fitResources(doc) {
   const fitted = structuredClone(doc);
+  /** @type {ResourceChange[]} */
   const changes = [];
   for (const {
     component, resource, holder, field, rules,

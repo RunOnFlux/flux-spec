@@ -3,6 +3,29 @@ import { sumResourceTotals, componentDependencyEdges, appNetworkNameFor } from '
 import { DeploymentComponent } from './DeploymentComponent.js';
 import { CONTAINER_TLS_DIR, hostTlsDir, requiresBackendTls } from './platformTls.js';
 
+/** @typedef {import('./types.js').DeployableSpec} DeployableSpec */
+/** @typedef {import('./types.js').DeploymentOptions} DeploymentOptions */
+/** @typedef {import('./types.js').DeploymentSpecFields} DeploymentSpecFields */
+/** @typedef {import('./types.js').DeploymentComponentFields} DeploymentComponentFields */
+/** @typedef {import('./types.js').DeploymentMount} DeploymentMount */
+/** @typedef {import('./types.js').DeploymentLbEntry} DeploymentLbEntry */
+/** @typedef {import('./types.js').DeploymentRoute} DeploymentRoute */
+/** @typedef {import('./types.js').HostPortBinding} HostPortBinding */
+/** @typedef {import('./types.js').MountPerms} MountPerms */
+/** @typedef {import('./types.js').ResolvedLbEntry} ResolvedLbEntry */
+/** @typedef {import('./types.js').RecordedNames} RecordedNames */
+/** @typedef {import('@runonflux/flux-spec').AppComponent} AppComponent */
+/** @typedef {import('@runonflux/flux-spec').ComponentPersistentStorage} ComponentPersistentStorage */
+/** @typedef {import('@runonflux/flux-spec').DependencyEdge} DependencyEdge */
+
+/**
+ * One component's fields, normalized from the spec before its mounts, ports
+ * and load balancing are resolved.
+ * @typedef {Omit<DeploymentComponentFields, 'name'|'appName'|'dir'|'storage'|'mounts'|'contentBlobs'|'contentSlots'
+ *   |'injectedSyncExcludes'|'injectedContentFiles'|'portBindings'|'hostPortBindings'|'hostPorts'|'loadBalancing'|'sync'>
+ *   & {persistentStorage: ?ComponentPersistentStorage, loadBalancing: Record<string, DeploymentLbEntry>}} NormalizedComponent
+ */
+
 /**
  * DeploymentSpec — Docker-relevant projection from a CanonicalSpec.
  *
@@ -11,15 +34,24 @@ import { CONTAINER_TLS_DIR, hostTlsDir, requiresBackendTls } from './platformTls
  * Always decrypted, read-only, never persisted.
  */
 export class DeploymentSpec {
+  /** @type {string} */
   #appName;
+  /** @type {string} */
   #identity;
+  /** @type {Readonly<Record<string, DeploymentComponent>>} */
   #components;
+  /** @type {readonly string[]} */
   #startupOrder;
+  /** @type {?Readonly<import('@runonflux/flux-spec').TelemetryEntry>} */
   #telemetry;
+  /** @type {readonly string[]} */
   #linkedApps;
 
+  /** @type {ReadonlyArray<Readonly<[string, Readonly<DependencyEdge>]>>} */
   #appDependencies;
+  /** @type {boolean} */
   #meshEnabled;
+  /** @type {?string} */
   #replica;
 
   /**
@@ -28,58 +60,9 @@ export class DeploymentSpec {
    * read-through delegates; the inner spec is never extracted). A sealed
    * (still-encrypted) spec refuses with an actionable error.
    *
-   * @param {import('@runonflux/flux-spec').FluxAppSpecBase} spec - The spec instance
+   * @param {DeployableSpec} spec - The spec instance
    * @param {string} appsFolder - Host apps folder (e.g. /dat/var/lib/fluxos/flux-apps)
-   * @param {Object} opts
-   * @param {string|null} opts.replica - Named replica to deploy: each
-   *   component resolves to its effective view (per-replica hostPort/env
-   *   overrides deep-merged) before projection. null = the components as
-   *   declared — a loose instance, or a deliberate spec-level view (pricing,
-   *   which every node must agree on).
-   *
-   *   REQUIRED, and nullable rather than optional: the declared view is right
-   *   for a spec-level read and wrong for anything addressing a deployed
-   *   container: on a co-located node
-   *   the declared view carries a sibling's ports and unqualified identifiers.
-   *   Callers state which they mean.
-   * @param {string} [opts.identity] - The app-identity segment container
-   *   identifiers are built from, defaulting to the app's name.
-   *
-   *   A name is a LEASE: it says which app holds it right now, and it can be
-   *   released on expiry and taken by someone else. An identity is what one
-   *   registration IS, for its whole life and never again after. Container
-   *   names, host dirs and everything else that can outlive the app need the
-   *   second, and taking them from the name silently makes a lease do an
-   *   identity's job — which is how a re-registered name inherits the previous
-   *   holder's volumes and leftovers.
-   *
-   *   So identity is stated rather than derived. `appName` is untouched by it
-   *   and still means the name, because consumers that ask "which app is this"
-   *   (cert provisioning, teardown lookups, registry auth) are asking the lease
-   *   question.
-   * @param {number} [opts.registrationVersion] - The version of the message
-   *   that registered the app, which decides each component's syncthing folder
-   *   id: a folder is shared by every node running the app for the app's whole
-   *   life, so its id is fixed by the registration and never moves with an
-   *   update or a transfer. An app registered before v9 keeps the 8.x container
-   *   name, `flux` and the name form, because 8.x nodes running the same app
-   *   name their folder so; a v9 registration's is the container identifier.
-   *   An app registered before v9 also keeps that name among its network
-   *   aliases. Left out, the view carries no folder id, reading one throws,
-   *   and no alias is kept.
-   * @param {Object<string, {syncFolderId: string|null, aliases: string[]}>} [opts.names]
-   *   The names recorded for the components the node has started on, by
-   *   component key (its name until it first takes one): the syncthing folder id the component's data is shared
-   *   under, null for one that shares none, and the network aliases its
-   *   container was created with. A component named here takes them as they
-   *   are and the registration names nothing about it; one not named here is
-   *   named by `registrationVersion`, and where the view states names and no
-   *   version it holds no folder id: the node has not started on it.
-   * @param {Map<string, string>} [opts.componentKeys] - each component's key, by
-   *   name (componentKeysFor): its container identifier, data directory and
-   *   folder id are built from the key, its addressing from the name, so a
-   *   renamed component keeps its container and data. Left out, each component
-   *   is keyed by its name, which suits a view that addresses no container.
+   * @param {DeploymentOptions} opts
    * @returns {DeploymentSpec}
    */
   static fromSpec(spec, appsFolder, opts) {
@@ -112,14 +95,16 @@ export class DeploymentSpec {
     // Build normalized component data from class getters.
     // loadBalancing entries may be class instances (v9 LoadBalancerProvider)
     // or plain objects (legacy) — normalize via toCanonical() when available.
+    /** @type {Record<string, NormalizedComponent>} */
     const normalized = {};
     for (const [compName, comp] of Object.entries(specComponents)) {
       const rawLb = comp.loadBalancing || {};
+      /** @type {Record<string, DeploymentLbEntry>} */
       const lb = {};
       for (const [portName, lbEntry] of Object.entries(rawLb)) {
         lb[portName] = typeof lbEntry.toCanonical === 'function'
           ? lbEntry.toCanonical()
-          : { ...lbEntry };
+          : /** @type {DeploymentLbEntry} */ ({ .../** @type {object} */ (lbEntry) });
       }
 
       // A replica deploys the component's EFFECTIVE view — the component with
@@ -133,7 +118,8 @@ export class DeploymentSpec {
       // The names recorded for a component the node has started on are its
       // names; the registration names a component it has not.
       const componentKey = componentKeys?.get(compName) ?? compName;
-      const recorded = names?.[componentKey] ?? null;
+      const recorded = names && Object.hasOwn(names, componentKey) ? names[componentKey] ?? null : null;
+      /** @type {?string|undefined} */
       let syncFolderId;
       if (recorded) syncFolderId = recorded.syncFolderId;
       else if (registrationVersion !== undefined) syncFolderId = syncFolderIdFor(comp, appName, replica, identity ?? null, registrationVersion, componentKey);
@@ -144,9 +130,10 @@ export class DeploymentSpec {
       // with it goes on resolving it. The 8.x name is the folder id, fixed by the
       // same registration, so a recorded component keeps it where its recorded
       // aliases hold the folder id.
+      /** @type {string[]} */
       let keptAliases = [];
       if (recorded) keptAliases = recorded.syncFolderId !== null && recorded.aliases.includes(recorded.syncFolderId) ? [recorded.syncFolderId] : [];
-      else if (registrationVersion !== undefined && registrationVersion < 9) keptAliases = [syncFolderId];
+      else if (registrationVersion !== undefined && registrationVersion < 9) keptAliases = [/** @type {string} */ (syncFolderId)];
 
       normalized[compName] = {
         // A bound replica qualifies the identifier (compName_identity_replica) -
@@ -201,10 +188,8 @@ export class DeploymentSpec {
     // Resolve each component. The identifier map lets cross-component
     // mounts resolve their source dir through the sibling's identifier
     // instead of re-deriving the naming rule.
-    const identifiers = {};
-    for (const [compName, comp] of Object.entries(normalized)) {
-      identifiers[compName] = comp.identifier;
-    }
+    const identifiers = new Map(Object.entries(normalized).map(([compName, comp]) => [compName, comp.identifier]));
+    /** @type {Record<string, DeploymentComponent>} */
     const components = {};
     for (const [compName, comp] of Object.entries(normalized)) {
       components[compName] = resolveComponent(compName, comp, appName, appsFolder, identifiers);
@@ -218,7 +203,7 @@ export class DeploymentSpec {
       ? null
       : (typeof spec.telemetry.toCanonical === 'function'
         ? spec.telemetry.toCanonical()
-        : { ...spec.telemetry });
+        : /** @type {import('@runonflux/flux-spec').TelemetryEntry} */ ({ .../** @type {object} */ (spec.telemetry) }));
 
     // The apps this app shares a docker network with — its network-bearing
     // dependencies edges, an app-level concern like telemetry: each maps to a
@@ -245,6 +230,9 @@ export class DeploymentSpec {
     });
   }
 
+  /**
+   * @param {DeploymentSpecFields} fields
+   */
   constructor({
     appName, components, startupOrder, telemetry = null, linkedApps = [], appDependencies = [],
     meshEnabled = false, replica = null, identity = null,
@@ -256,7 +244,7 @@ export class DeploymentSpec {
     this.#telemetry = telemetry === null ? null : Object.freeze({ ...telemetry });
     this.#linkedApps = Object.freeze([...linkedApps]);
     this.#appDependencies = Object.freeze(appDependencies.map(
-      ([target, edge]) => Object.freeze([target, Object.freeze({ ...edge })]),
+      ([target, edge]) => /** @type {Readonly<[string, Readonly<DependencyEdge>]>} */ (Object.freeze([target, Object.freeze({ ...edge })])),
     ));
     this.#meshEnabled = meshEnabled === true;
     this.#replica = replica;
@@ -298,7 +286,7 @@ export class DeploymentSpec {
   /**
    * Telemetry sink configuration (plain object, discriminated by
    * `provider`) or null. FluxOS routes it per app.
-   * @returns {Object|null}
+   * @returns {?Readonly<import('@runonflux/flux-spec').TelemetryEntry>}
    */
   get telemetry() { return this.#telemetry; }
 
@@ -307,7 +295,7 @@ export class DeploymentSpec {
    * network-bearing dependencies edges (normalized: deduped, self-reference
    * excluded). Each maps to a docker network `fluxDockerNetwork_<name>` the
    * app's containers should be attached to.
-   * @returns {string[]}
+   * @returns {readonly string[]}
    */
   get linkedApps() { return this.#linkedApps; }
 
@@ -316,7 +304,7 @@ export class DeploymentSpec {
    * (empty for spec versions without them). linkedApps is this list's
    * network-bearing projection; consumers needing strength, ordering, or
    * onRemove read the edges here.
-   * @returns {ReadonlyArray<[string, object]>}
+   * @returns {ReadonlyArray<Readonly<[string, Readonly<DependencyEdge>]>>}
    */
   get appDependencies() { return this.#appDependencies; }
 
@@ -327,7 +315,11 @@ export class DeploymentSpec {
    */
   get meshEnabled() { return this.#meshEnabled; }
 
-  getComponent(name) { return this.#components[name]; }
+  /**
+   * @param {string} name
+   * @returns {DeploymentComponent|undefined}
+   */
+  getComponent(name) { return Object.hasOwn(this.#components, name) ? this.#components[name] : undefined; }
 
   /**
    * The component whose container identifier matches, or undefined — the exact
@@ -353,10 +345,14 @@ export class DeploymentSpec {
    */
   static identityFromIdentifier(identifier) {
     const parts = identifier.split('_');
-    return parts.length <= 1 ? identifier : parts[1];
+    return parts.length <= 1 ? identifier : /** @type {string} */ (parts[1]);
   }
 
-  /** The identity segment, under the name its callers still use. See identityFromIdentifier. */
+  /**
+   * The identity segment, under the name its callers still use. See identityFromIdentifier.
+   * @param {string} identifier
+   * @returns {string}
+   */
   static appNameFromIdentifier(identifier) {
     return DeploymentSpec.identityFromIdentifier(identifier);
   }
@@ -371,7 +367,7 @@ export class DeploymentSpec {
    */
   static replicaFromIdentifier(identifier) {
     const parts = identifier.split('_');
-    return parts.length >= 3 ? parts[2] : null;
+    return parts.length >= 3 ? /** @type {string} */ (parts[2]) : null;
   }
 
   /** @returns {number} */
@@ -383,7 +379,7 @@ export class DeploymentSpec {
    */
   componentEntries({ reverse = false } = {}) {
     const order = reverse ? [...this.#startupOrder].reverse() : this.#startupOrder;
-    return order.map((name) => [name, this.#components[name]]);
+    return order.map((name) => [name, /** @type {DeploymentComponent} */ (this.#components[name])]);
   }
 
   /**
@@ -393,6 +389,7 @@ export class DeploymentSpec {
    * @returns {string[]}
    */
   dependentsOf(name) {
+    /** @type {string[]} */
     const dependents = [];
     for (const [compName, comp] of Object.entries(this.#components)) {
       if (comp.dependencyEntries().some(([depName]) => depName === name)) {
@@ -428,6 +425,11 @@ export class DeploymentSpec {
     return this.resourceTotals().hostDiskGb;
   }
 
+  /** @returns {string[]} every component's image */
+  allImages() {
+    return Object.values(this.#components).map((c) => c.image);
+  }
+
   /**
    * Unique set of host port numbers across all components — used for
    * port-collision detection and "is this port in use" queries. Legacy
@@ -436,11 +438,8 @@ export class DeploymentSpec {
    *
    * @returns {number[]} Host port numbers, unique, sorted ascending.
    */
-  allImages() {
-    return Object.values(this.#components).map((c) => c.image);
-  }
-
   allHostPorts() {
+    /** @type {Set<number>} */
     const seen = new Set();
     for (const c of Object.values(this.#components)) {
       for (const b of c.hostPortBindings) seen.add(b.hostPort);
@@ -481,9 +480,10 @@ export class DeploymentSpec {
    * historical platform behavior); v9 yields what the user declared.
    *
    * @param {{protocol?: 'tcp'|'udp'}} [opts]
-   * @returns {{hostPort: number, protocol: string}[]}
+   * @returns {HostPortBinding[]}
    */
   allHostPortBindings({ protocol } = {}) {
+    /** @type {HostPortBinding[]} */
     const out = [];
     for (const c of Object.values(this.#components)) {
       for (const b of c.hostPortBindings) {
@@ -513,7 +513,7 @@ export class DeploymentSpec {
    * report it. Naming the provider makes that a decision rather than an omission.
    *
    * @param {string} provider the provider whose routes the caller serves, e.g. 'haproxy'
-   * @returns {Array<{componentName: string, portKey: string, hostPort: (number|undefined), customDomains: (string[]|null), provider: string, mode: string, managedCertificates: boolean}>}
+   * @returns {DeploymentRoute[]}
    */
   routes(provider) {
     if (!provider) {
@@ -522,6 +522,7 @@ export class DeploymentSpec {
         + "(e.g. 'haproxy'). Rendering every provider's routes serves an app twice.",
       );
     }
+    /** @type {DeploymentRoute[]} */
     const out = [];
     for (const [componentName, component] of Object.entries(this.#components)) {
       const lb = component.loadBalancing || {};
@@ -555,6 +556,10 @@ export class DeploymentSpec {
 // Shared (cross-mounted) sources can't take a pinned uid (flux-spec rejects it) —
 // they stay world-accessible (the data-mount default) so any consuming component
 // reaches them regardless of the uid its image runs as.
+/**
+ * @param {Pick<import('@runonflux/flux-spec').MountData, 'uid'|'gid'|'mode'|'contentRef'|'contentSlot'>} mount
+ * @returns {?MountPerms}
+ */
 function resolveMountPerms(mount) {
   if (mount.uid != null || mount.gid != null || mount.mode != null) {
     return { uid: mount.uid ?? 0, gid: mount.gid ?? 0, mode: mount.mode ?? '0644' };
@@ -571,22 +576,30 @@ function resolveMountPerms(mount) {
 /**
  * The recorded names are a record per component: a folder id or null, and
  * the aliases as names.
+ * @param {unknown} names
+ * @returns {asserts names is RecordedNames}
  */
 function assertRecordedNames(names) {
   if (names === null || typeof names !== 'object' || Array.isArray(names)) {
     throw new Error('DeploymentSpec.fromSpec: names is a record per component');
   }
-  for (const [component, recorded] of Object.entries(names)) {
+  for (const [component, value] of Object.entries(names)) {
+    const recorded = /** @type {?{syncFolderId?: unknown, aliases?: unknown}} */ (value);
     const folderIdOk = recorded && typeof recorded === 'object'
       && (recorded.syncFolderId === null || (typeof recorded.syncFolderId === 'string' && recorded.syncFolderId !== ''));
     const aliasesOk = folderIdOk && Array.isArray(recorded.aliases)
-      && recorded.aliases.every((alias) => typeof alias === 'string' && alias !== '');
+      && recorded.aliases.every((/** @type {unknown} */ alias) => typeof alias === 'string' && alias !== '');
     if (!aliasesOk) {
       throw new Error(`DeploymentSpec.fromSpec: names.${component} is { syncFolderId: string | null, aliases: string[] }`);
     }
   }
 }
 
+/**
+ * @param {unknown} componentKeys
+ * @param {string[]} componentNames
+ * @returns {asserts componentKeys is Map<string, string>}
+ */
 function assertComponentKeys(componentKeys, componentNames) {
   if (!(componentKeys instanceof Map)) {
     throw new Error('DeploymentSpec.fromSpec: componentKeys is a Map of component name to key');
@@ -604,6 +617,13 @@ function assertComponentKeys(componentKeys, componentNames) {
  * A component's syncthing folder id, fixed by the app's registration: the 8.x
  * container name for an app registered before v9, the container identifier
  * for a v9 registration. Both are built from the component's key.
+ * @param {AppComponent} comp
+ * @param {string} appName
+ * @param {?string} replica
+ * @param {?string} identity
+ * @param {number} registrationVersion
+ * @param {string} key
+ * @returns {string}
  */
 function syncFolderIdFor(comp, appName, replica, identity, registrationVersion, key) {
   // consensus: v9-syncthing-folder-from-key
@@ -611,9 +631,17 @@ function syncFolderIdFor(comp, appName, replica, identity, registrationVersion, 
   return `flux${comp.containerIdentifier(appName, replica, null, key)}`;
 }
 
+/**
+ * @param {string} compName
+ * @param {NormalizedComponent} comp
+ * @param {string} appName
+ * @param {string} appsFolder
+ * @param {Map<string, string>} identifiers - each component's container identifier, by name
+ * @returns {DeploymentComponent}
+ */
 function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   const compDir = path.join(appsFolder, comp.identifier);
-  const ps = comp.persistentStorage || {};
+  const ps = /** @type {Partial<ComponentPersistentStorage>} */ (comp.persistentStorage || {});
 
   // Resolve mounts. Atomic content slots are special: a single-file bind pins the
   // inode, so the only atomic+visible update (an in-dir rename) would never reach
@@ -622,8 +650,10 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   // guarantees atomic destinations sit under the reserved /io.runonflux/
   // namespace, so the managed dir shadows nothing.
   const rawMounts = ps.mountEntries ? ps.mountEntries() : [];
+  /** @param {{contentSlot: ?string, atomic: boolean}} m */
   const isAtomicSlot = (m) => m.contentSlot != null && m.atomic === true;
 
+  /** @type {DeploymentMount[]} */
   const mounts = rawMounts
     .filter(([, mount]) => !isAtomicSlot(mount))
     .map(([, mount]) => ({
@@ -643,6 +673,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   // bind is read-only only when EVERY sibling slot on it is readOnly — one
   // writable sibling forces the whole dir writable, so a readOnly sibling's
   // enforcement is only as strong as its neighbors (they share the bind).
+  /** @type {Map<string, DeploymentMount>} */
   const atomicSlotParents = new Map();
   for (const [, mount] of rawMounts) {
     if (!isAtomicSlot(mount)) continue;
@@ -685,24 +716,27 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   }
 
   // Resolve cross-component mounts
+  /** @type {DeploymentMount[]} */
   const crossMounts = ps.crossMountEntries
     ? ps.crossMountEntries().map(([, xMount]) => {
-      const sourceDir = path.join(appsFolder, identifiers[xMount.sourceComponent]);
+      const sourceDir = path.join(appsFolder, /** @type {string} */ (identifiers.get(xMount.sourceComponent)));
       return {
         Type: 'bind',
         Source: path.join(sourceDir, xMount.source),
         Target: xMount.destination,
         ReadOnly: false,
         BindOptions: { Propagation: 'rprivate' },
-        sourceType: xMount.type || 'directory',
+        sourceType: /** @type {{type?: string}} */ (xMount).type || 'directory',
       };
     })
     : [];
 
   // Merge loadBalancing with hostPort from ports. Collapse empty → null so
   // FluxOS never has to distinguish "{}"" from "no LB entries".
+  /** @type {?Record<string, ResolvedLbEntry>} */
   let loadBalancing = null;
   if (comp.loadBalancing) {
+    /** @type {Record<string, ResolvedLbEntry>} */
     const merged = {};
     for (const [portName, lbEntry] of Object.entries(comp.loadBalancing)) {
       const portEntry = comp.ports && comp.ports[portName];
@@ -744,7 +778,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   const contentBlobs = ps.getMountsWithContentRef
     ? ps.getMountsWithContentRef().map((m) => ({
       source: path.join(compDir, m.source),
-      hash: m.contentRef.hash,
+      hash: /** @type {{hash: string}} */ (m.contentRef).hash,
     }))
     : [];
 
@@ -754,7 +788,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   // apply time rather than the signed spec (the blob/slot asymmetry).
   const contentSlots = ps.getMountsWithContentSlot
     ? ps.getMountsWithContentSlot().map((m) => ({
-      slot: m.contentSlot,
+      slot: /** @type {string} */ (m.contentSlot),
       // Atomic slots write into the managed parent-dir mount, so the host path
       // mirrors the in-container destination (compDir + destination). Non-atomic
       // slots are the single-file bind at the declared source.
@@ -766,7 +800,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
       // Resolved ownership/mode for the injected file (declared per-mount uid/gid/mode,
       // else root-owned 0644) — so content delivery applies the same perms the volume
       // layer would, instead of a blanket chmod that drops a declared mode.
-      perms: resolveMountPerms(m),
+      perms: /** @type {MountPerms} */ (resolveMountPerms(m)),
     }))
     : [];
 
@@ -858,11 +892,15 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
  * refuses, and `componentEntries()` iterates this order, so a component missing
  * from it never starts at all.
  *
+ * @param {Map<string, Set<string>>} graph - name → the names it must start after
+ * @param {string[]} allNames
+ * @returns {string[]}
  * @throws {Error} if the graph cannot be fully ordered.
  */
 function topologicalSort(graph, allNames) {
   // In-degree is how many dependencies a node is still waiting on; it enters
   // the queue when that reaches zero.
+  /** @type {Map<string, number>} */
   const inDegree = new Map();
   for (const name of allNames) {
     inDegree.set(name, 0);
@@ -872,15 +910,16 @@ function topologicalSort(graph, allNames) {
   }
 
   const queue = [...inDegree.keys()].filter((k) => inDegree.get(k) === 0);
+  /** @type {string[]} */
   const order = [];
 
   while (queue.length > 0) {
-    const current = queue.shift();
+    const current = /** @type {string} */ (queue.shift());
     order.push(current);
 
     for (const [node, deps] of graph) {
       if (deps.has(current)) {
-        const newDegree = inDegree.get(node) - 1;
+        const newDegree = /** @type {number} */ (inDegree.get(node)) - 1;
         inDegree.set(node, newDegree);
         if (newDegree === 0) queue.push(node);
       }

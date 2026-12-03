@@ -26,5 +26,5 @@ export async function sealForStorage(opened) {
     );
   }
   const provider = await SealedSpecV9.createProviderFor(opened.name, opened.owner);
-  return opened.seal(provider);
+  return /** @type {Promise<import('./SealedSpecBase.js').SealedSpecBase>} */ (opened.seal(provider));
 }

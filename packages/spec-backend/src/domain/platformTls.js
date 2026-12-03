@@ -30,12 +30,12 @@ export const CONTAINER_KEY_PATH = `${CONTAINER_TLS_DIR}/${TLS_KEY_FILE}`;
  * backend TLS on any port? verify:none means the owner brings their own cert,
  * so the platform provisions nothing.
  *
- * @param {Object|null|undefined} loadBalancing resolved loadBalancing map
+ * @param {?Readonly<Record<string, ?object>>|undefined} loadBalancing resolved loadBalancing map
  * @returns {boolean}
  */
 export function requiresBackendTls(loadBalancing) {
   return Object.values(loadBalancing || {}).some(
-    (entry) => entry && entry.backendTls && entry.backendTls.verify === 'required',
+    (/** @type {?{backendTls?: ?{verify?: string}}} */ entry) => entry && entry.backendTls && entry.backendTls.verify === 'required',
   );
 }
 

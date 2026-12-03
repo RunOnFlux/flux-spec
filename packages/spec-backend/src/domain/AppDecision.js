@@ -1,16 +1,23 @@
 /**
  * The fields of a decision, in its stored order.
  */
-export const DECISION_FIELDS = Object.freeze([
+export const DECISION_FIELDS = Object.freeze(/** @type {const} */ ([
   'hash', 'name', 'height', 'txIndex', 'txid', 'valueSat', 'blockTime', 'type',
   'decision', 'reason', 'fee', 'uuid', 'identity', 'termStart', 'ruleVersion',
-]);
+]));
 
+/** @typedef {import('./types.js').AppDecisionFields} AppDecisionFields */
+
+/** @type {ReadonlySet<unknown>} */
 const DECISIONS = new Set(['applied', 'refused']);
+/** @type {ReadonlySet<unknown>} */
 const TYPES = new Set(['registration', 'update']);
 
+/** @param {unknown} value @returns {value is string} */
 const isText = (value) => typeof value === 'string' && value.length > 0;
+/** @param {unknown} value @returns {value is ?string} */
 const isTextOrNull = (value) => value === null || isText(value);
+/** @param {unknown} value @returns {value is ?number} */
 const isNumberOrNull = (value) => value === null || Number.isFinite(value);
 
 /**
@@ -34,22 +41,26 @@ const isNumberOrNull = (value) => value === null || Number.isFinite(value);
  *   ruleVersion         the rule version it was made under
  */
 export class AppDecision {
+  /** @type {Readonly<AppDecisionFields>} */
   #fields;
 
   /**
    * The decision a stored form holds.
-   * @param {Object} doc
+   * @param {object} doc
    * @returns {AppDecision}
    */
   static deserialize(doc) {
     if (!doc || typeof doc !== 'object') throw new Error('AppDecision: a decision is an object');
-    return new AppDecision(Object.fromEntries(DECISION_FIELDS.map((field) => [field, doc[field] ?? null])));
+    const stored = /** @type {Record<string, unknown>} */ (doc);
+    const fields = Object.fromEntries(DECISION_FIELDS.map((field) => [field, stored[field] ?? null]));
+    return new AppDecision(/** @type {AppDecisionFields} */ (fields));
   }
 
   /**
-   * @param {Object} fields - every field in DECISION_FIELDS
+   * @param {AppDecisionFields} fields - every field in DECISION_FIELDS
    */
   constructor(fields) {
+    /** @type {Record<string, unknown>} */
     const f = Object.fromEntries(DECISION_FIELDS.map((field) => [field, fields?.[field] ?? null]));
     const at = isText(f.hash) ? `AppDecision ${f.hash}` : 'AppDecision';
     if (!isText(f.hash)) throw new Error(`${at}: a decision names its message's hash`);
@@ -71,7 +82,7 @@ export class AppDecision {
         throw new Error(`${at}: a refused decision names no app and starts no term`);
       }
     }
-    this.#fields = Object.freeze(f);
+    this.#fields = Object.freeze(/** @type {AppDecisionFields} */ (f));
     Object.freeze(this);
   }
 
@@ -110,7 +121,7 @@ export class AppDecision {
 
   /**
    * The stored form: every field, in DECISION_FIELDS order.
-   * @returns {Object}
+   * @returns {AppDecisionFields}
    */
   serialize() {
     return { ...this.#fields };
