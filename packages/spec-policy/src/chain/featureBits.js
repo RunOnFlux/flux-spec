@@ -108,13 +108,21 @@ export const UNGATED_FEATURES = buildUngatedFeatures();
 export function ancestorsOf(feature) {
   const chain = [];
   const seen = new Set([feature]);
-  let parent = FEATURE_PARENT[feature];
+  let parent = parentOf(feature);
   while (parent != null && !seen.has(parent)) {
     chain.push(parent);
     seen.add(parent);
-    parent = FEATURE_PARENT[parent];
+    parent = parentOf(parent);
   }
   return chain;
+}
+
+/**
+ * @param {string} feature
+ * @returns {string|null|undefined} the parent FEATURE_PARENT lists for it; undefined for a name it does not list
+ */
+function parentOf(feature) {
+  return Object.hasOwn(FEATURE_PARENT, feature) ? FEATURE_PARENT[/** @type {keyof typeof FEATURE_PARENT} */ (feature)] : undefined;
 }
 
 /**

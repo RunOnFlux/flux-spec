@@ -48,11 +48,11 @@ export function requiredGrantsFor(used) {
   /** @type {RequiredGrants['anyOfGroups']} */
   const anyOfGroups = [];
   for (const f of used) {
-    if (!(f in FEATURE_BIT)) continue;
+    if (!Object.hasOwn(FEATURE_BIT, f)) continue;
     required.add(f);
     // consensus: required-grants-ancestor-walk
     for (const ancestor of ancestorsOf(f)) required.add(ancestor);
-    if (f in FEATURE_REQUIRES_ANY) {
+    if (Object.hasOwn(FEATURE_REQUIRES_ANY, f)) {
       anyOfGroups.push({ feature: f, hosts: /** @type {readonly string[]} */ (FEATURE_REQUIRES_ANY[f]) });
     }
   }

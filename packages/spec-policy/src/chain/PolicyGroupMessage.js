@@ -389,7 +389,7 @@ function assertByte(value, label) {
  */
 function resolveAction(action) {
   if (typeof action === 'string') {
-    if (!(action in GROUP_ACTION)) {
+    if (!Object.hasOwn(GROUP_ACTION, action)) {
       throw new Error(`unknown action name "${action}"`);
     }
     return GROUP_ACTION[action];

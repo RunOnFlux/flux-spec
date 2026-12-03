@@ -24,6 +24,12 @@ const FIXTURE_ETH_FLUXID = new Uint8Array([
 ]);
 
 describe('PolicyGroupMessage', () => {
+  it('refuses an action named for something every object carries, as any unknown action', () => {
+    for (const action of ['toString', 'constructor', '__proto__']) {
+      expect(() => encodeDefinition({ groupId: 1, bitmap: 0, action }), action).to.throw(/unknown action name/);
+    }
+  });
+
   describe('definition round-trip', () => {
     it('encodes and parses a group definition', () => {
       // bits 18 (contentBlobs) + 19 (telemetry) — parentless features, so the

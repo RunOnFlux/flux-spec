@@ -302,6 +302,17 @@ describe('FeatureEntitlements (policy-group based)', () => {
   });
 });
 
+describe('a name every object carries', () => {
+  it('is no feature: it has no ancestors and needs no grant', () => {
+    for (const name of ['toString', 'constructor', '__proto__']) {
+      expect(ancestorsOf(name), name).to.deep.equal([]);
+      const { required, anyOfGroups } = requiredGrantsFor(new Set([name]));
+      expect([...required], name).to.deep.equal([]);
+      expect(anyOfGroups, name).to.deep.equal([]);
+    }
+  });
+});
+
 describe('recursive feature tree gating', () => {
   const H = 1 + DEPTH;
 
