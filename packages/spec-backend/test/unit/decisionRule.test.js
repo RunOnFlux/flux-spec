@@ -815,6 +815,16 @@ describe('decisionRule', () => {
   });
 
   describe('block times', () => {
+    it('asks for one to check a v9 message\'s payment window when its record has none', async () => {
+      const { chain, calls } = makeChain();
+      const result = await decide([
+        entry({ label: 'r', height: H, spec: v9Spec(), blockTime: null, timestamp: stamp(H) * 1000 - 60_000 }),
+      ], chain);
+      expect(result.blocked).to.equal(null);
+      expect(verdicts(result)).to.deep.equal(['applied']);
+      expect(calls.blockTime).to.deep.equal([hashOf('r')]);
+    });
+
     it('asks for none on a legacy term: a record without one decides by height', async () => {
       const { chain, calls } = makeChain();
       const result = await decide([

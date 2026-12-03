@@ -306,7 +306,7 @@ async function decideOne(entries, i, name, chain) {
   if (spec.version >= 9) {
     // The chain's clock is the block's stamp: a payment mined more than the
     // window after the signing is not this message's payment.
-    const paidAt = await blockTimeAgainst(entry, entry, chain);
+    const paidAt = entry.record.blockTime ?? await chain.blockTime(entry);
     if (paidAt * 1000 - entry.timestamp > PAYMENT_WINDOW_MS) return refused(entry, name, 'paid-late');
     if (entry.timestamp > paidAt * 1000 + SIGNED_AHEAD_MS) return refused(entry, name, 'dated-ahead');
   }
