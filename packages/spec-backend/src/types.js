@@ -4,3 +4,7 @@
  */
 
 export {};
+
+export * from './component/types.js';
+export * from './conversion/types.js';
+export * from './signature/types.js';

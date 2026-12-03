@@ -9,6 +9,10 @@
 // Trimming drops incidental whitespace ("a.com, b.com") that would otherwise survive
 // into a host-header match and never fire. Lowercasing states the hostname the way
 // v9 requires it; a hostname is case-insensitive, so it resolves to the same place.
+/**
+ * @param {string|null|undefined} domain - one port's legacy `domains` value
+ * @returns {string[]|null}
+ */
 export function customDomainsFromLegacy(domain) {
   if (!domain) return null;
   const domains = String(domain)

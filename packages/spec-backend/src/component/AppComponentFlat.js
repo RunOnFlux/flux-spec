@@ -6,6 +6,8 @@ import { CODES } from '@runonflux/flux-spec';
 import { lengthEntry, countEntry, asPort } from '../validation/documentValidator.js';
 
 /** @typedef {import('@runonflux/flux-spec').Port} Port */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('@runonflux/flux-spec').ComponentPersistentStorage} ComponentPersistentStorage */
 
 /**
  * Synthetic component wrapper for v1-v3 flat specs.
@@ -22,6 +24,7 @@ export class AppComponentFlat extends AppComponentBase {
    * The bounds the network holds a v1-v3 container to. The ports and domains
    * are the spec's own fields, shaped differently in each of the three
    * versions, so their bounds are on the spec classes.
+   * @type {Readonly<import('./types.js').FlatContainerLimits>}
    */
   static limits = Object.freeze({
     repotagMaxLength: 200,
@@ -35,8 +38,9 @@ export class AppComponentFlat extends AppComponentBase {
 
   /**
    * @param {string} name - The app/component name
-   * @param {number} version - Spec version (1, 2, or 3)
-   * @param {Object} fields - The raw flat spec fields
+   * @param {1|2|3} version - Spec version
+   * @param {import('./types.js').FlatContainerFields} fields - The raw flat spec fields
+   * @returns {AppComponentFlat}
    */
   static fromFlatSpec(name, version, fields) {
     return new AppComponentFlat({
@@ -92,6 +96,13 @@ export class AppComponentFlat extends AppComponentBase {
   // component segment here to qualify, and the point of an identity is that
   // the name is not what the container is addressed by. A key has no segment
   // to name either: a flat component's key is the app's name.
+  /**
+   * @param {string} appName
+   * @param {string|null} [replica]
+   * @param {string|null} [identity]
+   * @param {string|null} [key]
+   * @returns {string}
+   */
   // eslint-disable-next-line no-unused-vars
   containerIdentifier(appName, replica = null, identity = null, key = null) {
     return identity ?? this.name;
@@ -105,25 +116,35 @@ export class AppComponentFlat extends AppComponentBase {
   get rootFsGb() { return 10; }
   get init() { return true; }
   get autoUpdate() { return true; }
+  /** @returns {'always'|'onFailure'|'never'} */
   get restartPolicy() { return 'always'; }
+  /** @returns {null} */
   get dependsOn() { return null; }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
-  /** @returns {Object<string, Port>} each host port on both protocols, frozen */
+  /** @returns {Readonly<Record<string, Port>>} each host port on both protocols, frozen */
   get ports() {
     if (this._field('_version') === 1) {
-      return legacyPorts([this._field('_port')], [this._field('_containerPort')]);
+      /** @type {number|string} */
+      const port = this._field('_port');
+      /** @type {number|string} */
+      const containerPort = this._field('_containerPort');
+      return legacyPorts([port], [containerPort]);
     }
     return legacyPorts(this._field('_ports') || [], this._field('_containerPorts') || []);
   }
 
+  /** @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports` */
   get loadBalancing() {
     const version = this._field('_version');
     if (version === 1) return {}; // v1 has no domains
+    /** @type {Array<number|string>} */
     const rawPorts = this._field('_ports') || [];
     const rawCPorts = this._field('_containerPorts') || [];
+    /** @type {string[]} */
     const domains = this._field('_domains') || [];
+    /** @type {Record<string, LegacyHttpRoute>} */
     const result = {};
     for (let i = 0; i < rawPorts.length; i++) {
       const hp = Number(rawPorts[i]);
@@ -143,32 +164,42 @@ export class AppComponentFlat extends AppComponentBase {
 
   // Legacy specs have no per-port opt-in: an entry is synthesized for every declared
   // port, so its presence says nothing about whether the owner wanted it published.
+  /** @returns {boolean} */
   routesEveryPort() {
     return true;
   }
 
+  /** @returns {Readonly<Record<string, string>>} */
   get env() {
+    /** @type {string[]} */
     const raw = this._field('_enviromentParameters') || [];
-    const result = {};
+    /** @type {Array<[string, string]>} */
+    const entries = [];
     for (const entry of raw) {
       const idx = entry.indexOf('=');
       if (idx > 0) {
-        result[entry.substring(0, idx)] = entry.substring(idx + 1);
+        entries.push([entry.substring(0, idx), entry.substring(idx + 1)]);
       }
     }
-    return result;
+    return Object.fromEntries(entries);
   }
 
   /**
    * Every restriction the network holds a v1-v3 container to. Paths are the
    * document's own: a flat spec's container fields sit at its root.
    *
-   * @returns {Array<object>} error entries
+   * @returns {ErrorEntryInput[]} error entries
    */
   validateRestrictions() {
     const { limits } = AppComponentFlat;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {ErrorEntryInput|null} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
+    /**
+     * @param {unknown} value
+     * @returns {unknown[]}
+     */
     const list = (value) => (Array.isArray(value) ? value : []);
     const env = list(this._field('_enviromentParameters'));
     const commands = list(this._field('_commands'));
@@ -209,9 +240,13 @@ export class AppComponentFlat extends AppComponentBase {
     return errors;
   }
 
+  /** @returns {ComponentPersistentStorage} */
   get persistentStorage() {
+    /** @type {string} */
     const name = this._field('_name');
+    /** @type {string} */
     const containerData = this._field('_containerData') || '';
+    /** @type {number} */
     const hdd = this._field('_hdd');
 
     // Flat specs are single-component — compose context is just this component

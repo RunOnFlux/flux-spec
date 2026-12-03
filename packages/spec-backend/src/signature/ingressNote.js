@@ -16,13 +16,28 @@ import { seal, unseal, SEAL_PURPOSE } from './ingressSeal.js';
  * the tool that reads one cannot disagree about what it holds.
  */
 
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('./types.js').IngressNote} IngressNote */
+
 const NOTE_FIELDS = ['observed', 'asserted'];
 const OBSERVED_FIELDS = ['ip', 'port'];
-const ASSERTED_FIELDS = ['userAgent', 'forwardedFor'];
+const ASSERTED_FIELDS = /** @type {const} */ (['userAgent', 'forwardedFor']);
 const ASSERTED_CAPS = { userAgent: USER_AGENT_MAX, forwardedFor: FORWARDED_FOR_MAX };
 
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, unknown>}
+ */
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+/**
+ * Report a value that is not an object holding exactly `allowed`.
+ * @param {unknown} value
+ * @param {readonly string[]} allowed
+ * @param {string[]} path
+ * @param {ErrorEntryInput[]} errors - appended to
+ * @returns {value is Record<string, unknown>} whether it is an object, so its fields can be read
+ */
 function checkFields(value, allowed, path, errors) {
   if (!isPlainObject(value)) {
     errors.push({
@@ -50,11 +65,12 @@ function checkFields(value, allowed, path, errors) {
 /**
  * An ingress note, checked: a frozen copy holding exactly the note's fields.
  *
- * @param {*} value
- * @returns {{observed: {ip: string, port: number|null}, asserted: {userAgent: string|null, forwardedFor: string|null}}}
+ * @param {unknown} value - judged whatever its shape
+ * @returns {Readonly<IngressNote>}
  * @throws {ValidationError} when value is not an ingress note
  */
 export function ingressNote(value) {
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
   if (checkFields(value, NOTE_FIELDS, [], errors)) {
     const { observed, asserted } = value;
@@ -65,7 +81,7 @@ export function ingressNote(value) {
         });
       }
       const { port } = observed;
-      if (port !== null && !(Number.isInteger(port) && port >= 0 && port <= 65535)) {
+      if (port !== null && !(Number.isInteger(port) && /** @type {number} */ (port) >= 0 && /** @type {number} */ (port) <= 65535)) {
         errors.push({
           path: ['observed', 'port'], code: CODES.OUT_OF_RANGE, message: 'observed.port must be null or an integer 0-65535', value: port,
         });
@@ -85,19 +101,21 @@ export function ingressNote(value) {
     }
   }
   if (errors.length > 0) throw new ValidationError(errors);
+  // No error: every field above is present and in its form.
+  const { observed, asserted } = /** @type {IngressNote} */ (value);
   return Object.freeze({
-    observed: Object.freeze({ ip: value.observed.ip, port: value.observed.port }),
-    asserted: Object.freeze({ userAgent: value.asserted.userAgent, forwardedFor: value.asserted.forwardedFor }),
+    observed: Object.freeze({ ip: observed.ip, port: observed.port }),
+    asserted: Object.freeze({ userAgent: asserted.userAgent, forwardedFor: asserted.forwardedFor }),
   });
 }
 
 /**
  * Seal an ingress note to the fluxteam key.
  *
- * @param {Object} note - the note (checked; see ingressNote)
+ * @param {IngressNote} note - the note (checked; see ingressNote)
  * @param {Uint8Array} recipientPublicKey - 32-byte x25519 public key
- * @param {{kid: string, provider: import('@runonflux/flux-spec').SealProvider}} opts
- * @returns {Promise<{v: number, alg: string, kid: string, epk: string, n: string, ct: string}>}
+ * @param {{kid?: string, provider?: import('@runonflux/flux-spec').SealProvider}} [opts] - both required
+ * @returns {Promise<import('./types.js').SealedEnvelope>}
  */
 export async function sealIngressNote(note, recipientPublicKey, { kid, provider } = {}) {
   return seal(JSON.stringify(ingressNote(note)), recipientPublicKey, { kid, purpose: SEAL_PURPOSE.INGRESS_NOTE, provider });
@@ -106,10 +124,10 @@ export async function sealIngressNote(note, recipientPublicKey, { kid, provider 
 /**
  * Open a sealed ingress note.
  *
- * @param {Object} sealed - the envelope sealIngressNote produced
+ * @param {import('./types.js').SealedEnvelope} sealed - the envelope sealIngressNote produced
  * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
- * @param {{provider: import('@runonflux/flux-spec').SealProvider}} opts
- * @returns {Promise<ReturnType<typeof ingressNote>>}
+ * @param {{provider?: import('@runonflux/flux-spec').SealProvider}} [opts] - the provider is required
+ * @returns {Promise<Readonly<IngressNote>>}
  * @throws {Error} when the envelope does not open under this key as an ingress note
  * @throws {ValidationError} when what it holds is not an ingress note
  */
@@ -121,7 +139,7 @@ export async function openIngressNote(sealed, recipientPrivateKey, { provider } 
     parsed = JSON.parse(text);
   } catch (e) {
     throw new ValidationError([{
-      path: [], code: CODES.MALFORMED_ENCODING, message: `the sealed note is not JSON: ${e.message}`,
+      path: [], code: CODES.MALFORMED_ENCODING, message: `the sealed note is not JSON: ${/** @type {Error} */ (e).message}`,
     }]);
   }
   return ingressNote(parsed);

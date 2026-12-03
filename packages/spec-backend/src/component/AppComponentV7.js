@@ -8,6 +8,11 @@ import {
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 
 /** @typedef {import('@runonflux/flux-spec').Port} Port */
+/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('./types.js').ComposeComponentV7} ComposeComponentV7 */
+/** @typedef {import('./types.js').ComposeComponentV7Stored} ComposeComponentV7Stored */
+/** @typedef {import('./types.js').ComposeContext} ComposeContext */
 
 /**
  * v7 compose component.
@@ -27,7 +32,10 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
  * Both orderings need to be tried during verification.
  */
 export class AppComponentV7 extends AppComponentBase {
-  /** The bounds the network holds a v7 component to. */
+  /**
+   * The bounds the network holds a v7 component to.
+   * @type {Readonly<import('./types.js').ComposeComponentV7Limits>}
+   */
   static limits = Object.freeze({
     nameMaxLength: 32,
     namePattern: /^[a-zA-Z0-9]+$/,
@@ -47,8 +55,9 @@ export class AppComponentV7 extends AppComponentBase {
   });
 
   /**
-   * @param {Object} blob - Raw compose element from DB
-   * @param {{ composeNames: string[] }} [context]
+   * @param {ComposeComponentV7Stored} blob - Raw compose element from DB
+   * @param {ComposeContext} [context]
+   * @returns {AppComponentV7}
    */
   static deserialize(blob, context) {
     return new AppComponentV7({
@@ -102,20 +111,26 @@ export class AppComponentV7 extends AppComponentBase {
   get rootFsGb() { return 10; }
   get init() { return true; }
   get autoUpdate() { return true; }
+  /** @returns {'always'|'onFailure'|'never'} */
   get restartPolicy() { return 'always'; }
+  /** @returns {null} */
   get dependsOn() { return null; }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
-  /** @returns {Object<string, Port>} each host port on both protocols, frozen */
+  /** @returns {Readonly<Record<string, Port>>} each host port on both protocols, frozen */
   get ports() {
     return legacyPorts(this._field('_ports') || [], this._field('_containerPorts') || []);
   }
 
+  /** @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports` */
   get loadBalancing() {
+    /** @type {Array<number|string>} */
     const raw = this._field('_ports') || [];
     const cPorts = this._field('_containerPorts') || [];
+    /** @type {string[]} */
     const domains = this._field('_domains') || [];
+    /** @type {Record<string, LegacyHttpRoute>} */
     const result = {};
     for (let i = 0; i < raw.length; i++) {
       const hp = Number(raw[i]);
@@ -135,25 +150,33 @@ export class AppComponentV7 extends AppComponentBase {
 
   // Legacy specs have no per-port opt-in: an entry is synthesized for every declared
   // port, so its presence says nothing about whether the owner wanted it published.
+  /** @returns {boolean} */
   routesEveryPort() {
     return true;
   }
 
+  /** @returns {Readonly<Record<string, string>>} */
   get env() {
+    /** @type {string[]} */
     const raw = this._field('_environmentParameters') || [];
-    const result = {};
+    /** @type {Array<[string, string]>} */
+    const entries = [];
     for (const entry of raw) {
       const idx = entry.indexOf('=');
       if (idx > 0) {
-        result[entry.substring(0, idx)] = entry.substring(idx + 1);
+        entries.push([entry.substring(0, idx), entry.substring(idx + 1)]);
       }
     }
-    return result;
+    return Object.fromEntries(entries);
   }
 
+  /** @returns {ComponentPersistentStorage} */
   get persistentStorage() {
+    /** @type {ComposeContext|null} */
     const ctx = this._field('_composeContext');
+    /** @type {string} */
     const containerData = this._field('_containerData') || '';
+    /** @type {number} */
     const hdd = this._field('_hdd');
 
     if (ctx) {
@@ -186,13 +209,21 @@ export class AppComponentV7 extends AppComponentBase {
    * component may carry neither, with some it is bounded on each.
    *
    * @param {number} height - a finite chain height
-   * @param {{nodesSelected: boolean, chain: import('@runonflux/flux-spec').Chain}} facts - what the owning spec knows, and the chain the height is on
-   * @returns {Array<object>} error entries
+   * @param {{nodesSelected?: boolean, chain?: Chain|null}} [facts] - what the owning spec
+   *   knows, and the chain the height is on, which the port range is read from and
+   *   without which it is refused
+   * @returns {ErrorEntryInput[]} error entries
    */
   validateRestrictions(height, { nodesSelected = false, chain } = {}) {
-    const { limits } = this.constructor;
+    const { limits } = /** @type {typeof AppComponentV7} */ (this.constructor);
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {ErrorEntryInput|null} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
+    /**
+     * @param {unknown} value
+     * @returns {unknown[]}
+     */
     const list = (value) => (Array.isArray(value) ? value : []);
     const name = this._field('_name');
     const ports = list(this._field('_ports'));
@@ -208,7 +239,7 @@ export class AppComponentV7 extends AppComponentBase {
       max: limits.descriptionMaxLength, echo: false,
     }));
 
-    const range = hostPortRangeAt(chain, height);
+    const range = hostPortRangeAt(/** @type {Chain} */ (chain), height);
     ports.forEach((raw, i) => {
       const port = asPort(raw);
       push(rangeEntry(['ports', i], port, { ...range, meta: { height } })
@@ -232,10 +263,11 @@ export class AppComponentV7 extends AppComponentBase {
       max: limits.commandEntryMaxLength, echo: false,
     })));
 
-    for (const field of ['secrets', 'repoauth']) {
+    for (const field of /** @type {const} */ (['secrets', 'repoauth'])) {
+      /** @type {string} */
       const value = this._field(`_${field}`) || '';
       if (nodesSelected) {
-        push(lengthEntry([field], value, { max: limits[`${field}MaxLength`], echo: false }));
+        push(lengthEntry([field], value, { max: limits[/** @type {const} */ (`${field}MaxLength`)], echo: false }));
       } else if (value.length > 0) {
         push({
           path: [field],
@@ -250,7 +282,10 @@ export class AppComponentV7 extends AppComponentBase {
 
   // ── Serialization ─────────────────────────────────────────────────
 
-  /** Tail fields that differ between orderings. */
+  /**
+   * Tail fields that differ between orderings.
+   * @type {[import('./types.js').ComposeComponentV7TailOrder, import('./types.js').ComposeComponentV7TailOrder]}
+   */
   static componentFieldOrderings = [
     ['repoauth', 'secrets'],   // current formatter order
     ['secrets', 'repoauth'],   // pre-1750273721000 order
@@ -258,10 +293,11 @@ export class AppComponentV7 extends AppComponentBase {
 
   /**
    * Serialize to plain object using the given tail field order.
-   * @param {string[]} tailFields - ordering of repoauth/secrets
-   * @returns {Object}
+   * @param {import('./types.js').ComposeComponentV7TailOrder} tailFields - ordering of repoauth/secrets
+   * @returns {ComposeComponentV7}
    */
   toOrdered(tailFields) {
+    /** @type {Omit<ComposeComponentV7, 'repoauth'|'secrets'> & Partial<Pick<ComposeComponentV7, 'repoauth'|'secrets'>>} */
     const obj = {
       name: this._field('_name'),
       description: this._field('_description'),
@@ -294,9 +330,11 @@ export class AppComponentV7 extends AppComponentBase {
       obj[field] = this._field(`_${field}`);
     }
 
-    return obj;
+    // Both tail fields are written: a tail order names each once.
+    return /** @type {ComposeComponentV7} */ (obj);
   }
 
+  /** @returns {ComposeComponentV7} the stored form, in the current formatter's field order */
   toCanonical() {
     return this.toOrdered(AppComponentV7.componentFieldOrderings[0]);
   }

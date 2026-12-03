@@ -3,6 +3,7 @@
  * self-report ip-api continents and legacy geolocation DSL strings were
  * written against them, so conversion must use the same convention.
  */
+/** @type {Readonly<Record<string, import('@runonflux/flux-spec').GeoEntry['continent']>>} */
 export const COUNTRY_CONTINENTS = Object.freeze({
   AF: 'AS', AL: 'EU', DZ: 'AF', AS: 'OC', AD: 'EU', AO: 'AF', AI: 'NA', AQ: 'AN', AG: 'NA', AR: 'SA',
   AM: 'AS', AW: 'NA', AU: 'OC', AT: 'EU', AZ: 'AS', BS: 'NA', BH: 'AS', BD: 'AS', BB: 'NA', BY: 'EU',
