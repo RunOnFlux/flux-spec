@@ -27,33 +27,11 @@ import { GENERATION_ROLES } from './ownerGenerationRecord.js';
  * the frontend calls standingNames to fill both blocks.
  */
 
-/**
- * The parts of an update's spec these rules read, of any spec version.
- * @typedef {object} StandingSpec
- * @property {number} version
- * @property {string} [owner]
- * @property {?Record<string, {persistentStorage?: ?{getMountsWithContentSlot?: () => Array<{contentSlot: string}>}}>} [components]
- * @property {?{manifest?: ?string}} [content]
- * @property {?Record<string, string>} [grants] - generation record hash by role
- */
+/** @typedef {import('./types.js').StandingSpec} StandingSpec */
 
-/**
- * Something the owner signed that stands: a manifest or a generation record.
- * @typedef {object} StandingSigned
- * @property {string} hash
- * @property {number} ownedFrom - the ownership height it was signed under
- * @property {boolean} specOwnerSigned - its signature verifies against the owner the spec names
- */
+/** @typedef {import('./types.js').StandingSigned} StandingSigned */
 
-/**
- * What stands for the app, as the node knows it.
- * @typedef {object} Standing
- * @property {?{owner: string, from: number, original: boolean}} [listed] - the owner the app's
- *   row names and the ownership they hold
- * @property {?(StandingSigned & {slots?: string[]})} [manifest] - the manifest the update stands on,
- *   `slots` the names of the slots it holds
- * @property {Record<string, ?StandingSigned>} [records] - the standing generation record of each role, by role
- */
+/** @typedef {import('./types.js').Standing} Standing */
 
 const ROLES = [GENERATION_ROLES.MASTER, GENERATION_ROLES.FOUNDER];
 
@@ -145,8 +123,7 @@ export function standingNamesRefusal(spec, standing) {
     return refusal(`content names ${named}, not the manifest the update stands on, ${want}`, { reason: 'content-wrong', expected: want, named });
   }
 
-  for (let i = 0; i < ROLES.length; i += 1) {
-    const role = ROLES[i];
+  for (const role of ROLES) {
     const namedGrant = spec.grants?.[role] ?? null;
     const wantGrant = expected.grants?.[role] ?? null;
     if (wantGrant !== namedGrant) {

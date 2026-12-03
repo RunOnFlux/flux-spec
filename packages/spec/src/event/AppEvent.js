@@ -29,26 +29,24 @@ import { assertSignature } from './assertSignature.js';
  *   AppEvent → sign → SignedAppEvent → chain confirms → ConfirmedAppEvent
  */
 export class AppEvent {
+  /** @type {'fluxappregister'|'fluxappupdate'} */
   #type;
   /** @type {EventSpec} */
   #spec;
+  /** @type {number} */
   #version;
+  /** @type {string} */
   #contentHash;
+  /** @type {number} */
   #timestamp;
+  /** @type {boolean} */
   #extend;
   /** @type {?SealedSpecification} */
   #sealedSpecification = null;
 
   /**
-   * @param {Object} fields
-   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {AppSpec} fields.spec - a cleartext FluxAppSpecV9, or the OpenedSpec of a private one
-   * @param {number} fields.version - Envelope version (2 for v9)
-   * @param {string} fields.contentHash - SHA-256 of canonical spec JSON
-   * @param {number} fields.timestamp - Milliseconds since epoch
-   * @param {boolean} [fields.extend] - True = pay for TTL, false = config only.
-   *   Required to be true on a registration, which always pays TTL; defaults
-   *   to false on an update.
+   * @param {import('../spec/types.js').MessageFields & {version: number, contentHash: string}} fields -
+   *   the message's fields, its envelope version (2 for v9) and the SHA-256 of its canonical spec
    */
   constructor(fields) {
     // The event carries the spec its signature authorises; a value that cannot
@@ -80,11 +78,7 @@ export class AppEvent {
    *
    * @throws {TypeError} for a sealed container, which has no content hash an owner can sign
    *
-   * @param {Object} fields
-   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {AppSpec} fields.spec - a cleartext spec, or the OpenedSpec of a private one
-   * @param {number} fields.timestamp - milliseconds since epoch
-   * @param {boolean} [fields.extend]
+   * @param {import('../spec/types.js').MessageFields} fields
    * @returns {AppEvent}
    */
   static of({

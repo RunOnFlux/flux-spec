@@ -136,10 +136,9 @@ export class AppComponentBase extends DomainObject {
   /** @returns {Readonly<Record<string, import('./Port.js').MeshPort>>|undefined} */
   get meshPorts() { return this._field('meshPorts'); }
   /**
-   * The load-balancing entries by port key: provider instances on v9, the
-   * entries' sparse plain forms on a legacy component.
-   * @returns {Readonly<Record<string, import('../lb/LoadBalancerProvider.js').LoadBalancerProvider
-   *   | import('../lb/LoadBalancerProvider.js').LoadBalancingEntryWire>>|null} null when none
+   * The load-balancing entries by port key: v9 load balancers on v9, legacy routes on
+   * a legacy component.
+   * @returns {Readonly<Record<string, import('../lb/LoadBalancerProvider.js').LoadBalancerProvider>>|null} null when none
    */
   get loadBalancing() { return this._field('loadBalancing'); }
   /** @returns {Readonly<Record<string, string>>} */

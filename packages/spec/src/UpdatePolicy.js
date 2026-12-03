@@ -58,9 +58,8 @@ export const UpdatePolicy = {
       if (oldNames[i] !== newNames[i]) return false;
     }
 
-    for (const name of oldNames) {
-      const oldComp = oldComponents[name];
-      const newComp = newComponents[name];
+    for (const [name, oldComp] of Object.entries(oldComponents)) {
+      const newComp = /** @type {import('./types.js').AppComponent} */ (newComponents[name]);
 
       if (oldComp.image !== newComp.image) return false;
       if (oldComp.cpu !== newComp.cpu) return false;

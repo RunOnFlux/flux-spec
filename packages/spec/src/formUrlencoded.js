@@ -22,8 +22,8 @@ function percentDecode(text) {
   const bytes = utf8ToBytes(text);
   const out = [];
   for (let i = 0; i < bytes.length; i += 1) {
-    if (bytes[i] === 0x25 && i + 2 < bytes.length && isHex(bytes[i + 1]) && isHex(bytes[i + 2])) {
-      out.push(parseInt(String.fromCharCode(bytes[i + 1], bytes[i + 2]), 16));
+    if (bytes[i] === 0x25 && i + 2 < bytes.length && isHex(/** @type {number} */ (bytes[i + 1])) && isHex(/** @type {number} */ (bytes[i + 2]))) {
+      out.push(parseInt(String.fromCharCode(/** @type {number} */ (bytes[i + 1]), /** @type {number} */ (bytes[i + 2])), 16));
       i += 2;
     } else {
       out.push(bytes[i]);

@@ -28,6 +28,11 @@ describe('HAProxyTcpLoadBalancer', () => {
   });
 
   describe('fillDefaults', () => {
+    it('reads maxConnectionsPerServer 0 as unset, as the http variant does', () => {
+      expect(HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp', maxConnectionsPerServer: 0 }).maxConnectionsPerServer)
+        .to.equal(2000);
+    });
+
     it('fills all top-level scalars', () => {
       const filled = HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp' });
       expect(filled.customDomains).to.be.null;

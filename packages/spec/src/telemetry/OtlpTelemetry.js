@@ -2,11 +2,7 @@ import { TelemetryProvider } from './TelemetryProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/**
- * An OTLP telemetry entry; `port` is absent from a sparse one, and `app` and
- * `components` are absent when unset.
- * @typedef {{provider: string, component: string, app?: string, components?: string[], port?: number}} OtlpEntry
- */
+/** @typedef {import('./types.js').OtlpEntry} OtlpEntry */
 
 /**
  * OTLP telemetry provider — route via the customer's own observability agent.
@@ -51,6 +47,7 @@ export class OtlpTelemetry extends TelemetryProvider {
    * `port` is a tunable (materialized to 4318, the standard OTLP/HTTP
    * receiver port). `component` has no default — it is required when
    * telemetry is populated.
+   * @type {Readonly<{ port: number; }>}
    */
   static DEFAULTS = deepFreeze({
     port: 4318,

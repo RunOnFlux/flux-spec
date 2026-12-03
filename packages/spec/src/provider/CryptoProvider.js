@@ -1,9 +1,6 @@
 import { brandClass } from '../identity.js';
 
-/**
- * An encrypted payload as a provider seals it; `algorithm` names how.
- * @typedef {{algorithm: string, ciphertext: string, nonce?: string, tag?: string}} EncryptedPayload
- */
+/** @typedef {import('./types.js').EncryptedPayload} EncryptedPayload */
 
 /**
  * CryptoProvider — abstract base for encryption/decryption operations.

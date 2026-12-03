@@ -4,31 +4,11 @@ import { deepEqual } from '../compare.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/**
- * How a container is told its content slot changed: restarted, or sent a signal.
- * @typedef {{action: 'restart'|'signal', signal?: 'SIGHUP'|'SIGUSR1'|'SIGUSR2'}} MountOnUpdate
- */
+/** @typedef {import('./types.js').MountOnUpdate} MountOnUpdate */
 
-/**
- * A mount's canonical form: every field present, null where unset.
- * @typedef {Object} MountData
- * @property {string} source - a path on the component's volume
- * @property {string} destination - an absolute path in the container
- * @property {'directory'|'file'} type
- * @property {{hash: string}|null} contentRef
- * @property {string|null} contentSlot
- * @property {MountOnUpdate|null} onUpdate
- * @property {boolean} atomic
- * @property {boolean} readOnly
- * @property {number|null} uid
- * @property {number|null} gid
- * @property {string|null} mode - octal permission digits
- */
+/** @typedef {import('./types.js').MountData} MountData */
 
-/**
- * A mount's sparse form: source and destination, and each field off its default.
- * @typedef {Pick<MountData, 'source'|'destination'> & Partial<MountData>} MountWire
- */
+/** @typedef {import('./types.js').MountWire} MountWire */
 
 /**
  * The fields of a mount's canonical form whose values are scalars.
@@ -55,6 +35,7 @@ export class Mount extends DomainObject {
   /**
    * Default values for a mount's fields. Single source of truth: `fillDefaults`
    * applies them and `serialize` omits them. Deeply frozen.
+   * @type {Readonly<Pick<import('./types.js').MountData, 'type'|'contentRef'|'contentSlot'|'onUpdate'|'atomic'|'readOnly'|'uid'|'gid'|'mode'>>}
    */
   static DEFAULTS = deepFreeze({
     type: 'directory',
@@ -162,7 +143,7 @@ export class Mount extends DomainObject {
 
 brandClass(Mount, 'Mount');
 
-/** @typedef {{sourceComponent: string, source: string, destination: string}} CrossComponentMountData */
+/** @typedef {import('./types.js').CrossComponentMountData} CrossComponentMountData */
 
 /** @type {readonly (keyof CrossComponentMountData)[]} */
 const CROSS_FIELDS = Object.freeze(['sourceComponent', 'source', 'destination']);

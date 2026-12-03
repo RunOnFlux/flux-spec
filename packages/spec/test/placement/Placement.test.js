@@ -72,6 +72,14 @@ describe('Placement', () => {
       expect(() => Placement.from({ targetIps: { '1.2.3.4': null } }), 'from() is the same door')
         .to.throw(TypeError, /targetIps must be an array/);
     });
+
+    it('refuses a targeting field left out, rather than failing on first use', () => {
+      const base = { staticIp: false, dataCenter: false, geoAllow: null, geoDeny: null, targetIps: [], targetOutpoints: [], targetOperators: [], mode: /** @type {const} */ ('none') };
+      for (const field of /** @type {const} */ (['targetIps', 'targetOutpoints', 'targetOperators'])) {
+        const { [field]: _left, ...without } = base;
+        expect(() => new Placement(/** @type {any} */ (without)), field).to.throw(TypeError, new RegExp(`${field} must be an array`));
+      }
+    });
   });
 
   describe('mode', () => {

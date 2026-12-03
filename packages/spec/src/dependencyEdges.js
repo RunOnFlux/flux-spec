@@ -1,11 +1,4 @@
-/**
- * What the edges are read from on one component: a component instance or a
- * plain component object.
- * @typedef {object} DependencySource
- * @property {?Record<string, unknown>} [dependsOn] - the components it starts after, by name
- * @property {?{referencedComponents?: () => Iterable<string>,
- *   crossComponentMounts?: ?Record<string, {sourceComponent: string}>}} [persistentStorage]
- */
+/** @typedef {import('./types.js').DependencySource} DependencySource */
 
 /**
  * The startup-ordering edges between an app's components.

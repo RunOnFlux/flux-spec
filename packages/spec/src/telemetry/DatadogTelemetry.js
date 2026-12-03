@@ -2,10 +2,7 @@ import { TelemetryProvider } from './TelemetryProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/**
- * A Datadog telemetry entry; `site` is absent from a sparse one.
- * @typedef {{provider: string, apiKey: string, site?: string}} DatadogEntry
- */
+/** @typedef {import('./types.js').DatadogEntry} DatadogEntry */
 
 /**
  * Datadog telemetry provider.
@@ -27,6 +24,7 @@ export class DatadogTelemetry extends TelemetryProvider {
    * `site` is a tunable (materialized to "datadoghq.com" when unset).
    * `apiKey` has no default — it is required when telemetry is
    * populated, and enforced via the encrypted-spec constraint.
+   * @type {Readonly<{ site: string; }>}
    */
   static DEFAULTS = deepFreeze({
     site: 'datadoghq.com',

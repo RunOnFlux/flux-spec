@@ -22,29 +22,20 @@ import { DomainObject } from '../DomainObject.js';
  * alongside the provider-specific fields.
  */
 
-/**
- * A load-balancing entry's canonical form: every field of its variant present.
- * @typedef {import('./HAProxyHttpLoadBalancer.js').HAProxyHttpEntry
- *   | import('./HAProxyTcpLoadBalancer.js').HAProxyTcpEntry
- *   | import('./PowerDnsLoadBalancer.js').PowerDnsEntry} LoadBalancingEntryData
- */
+/** @typedef {import('./types.js').LoadBalancingEntryData} LoadBalancingEntryData */
+
+/** @typedef {import('./types.js').LoadBalancingEntryWire} LoadBalancingEntryWire */
+
+/** @typedef {import('./types.js').LbDrain} LbDrain */
 
 /**
- * A load-balancing entry's sparse form: its provider and mode, and the fields
- * its variant fills when absent.
- * @typedef {import('./HAProxyHttpLoadBalancer.js').HAProxyHttpWire
- *   | import('./HAProxyTcpLoadBalancer.js').HAProxyTcpWire
- *   | import('./PowerDnsLoadBalancer.js').PowerDnsWire} LoadBalancingEntryWire
+ * A registered variant: the class for one (provider, mode), built from that
+ * variant's canonical entry.
+ * @typedef {{new (entry: never): import('./types.js').V9LoadBalancer,
+ *   fillDefaults(entry: LoadBalancingEntryWire): LoadBalancingEntryWire}} VariantClass
  */
 
-/**
- * How long a draining backend keeps its connections before it is stopped.
- * @typedef {Object} LbDrain
- * @property {number} timeout - seconds
- * @property {boolean} waitForConnections - whether the drain ends early once no connection is open
- */
-
-/** @type {Map<string, typeof LoadBalancerProvider>} */
+/** @type {Map<string, VariantClass>} */
 const variants = new Map();
 
 /**
@@ -56,12 +47,15 @@ function variantKey(provider, mode) {
   return `${provider}/${mode}`;
 }
 
+/**
+ * @template {LoadBalancingEntryData | import('./types.js').LegacyRouteEntry} [E=LoadBalancingEntryData | import('./types.js').LegacyRouteEntry]
+ */
 export class LoadBalancerProvider extends DomainObject {
-  /** @type {Readonly<LoadBalancingEntryData>} */
+  /** @type {Readonly<E>} */
   #entry;
 
   /**
-   * @param {LoadBalancingEntryData} entry - The full LB entry (includes provider, mode, and provider+mode-specific fields)
+   * @param {E} entry - The full LB entry (includes provider, mode, and provider+mode-specific fields)
    */
   constructor(entry) {
     super();
@@ -76,10 +70,10 @@ export class LoadBalancerProvider extends DomainObject {
 
   // ── Discriminators (the only fields the base knows about) ───────────
 
-  /** @returns {LoadBalancingEntryData['provider']} Provider name (e.g. "haproxy") */
+  /** @returns {E['provider']} Provider name (e.g. "haproxy") */
   get provider() { return this.#entry.provider; }
 
-  /** @returns {LoadBalancingEntryData['mode']} Mode (e.g. "http", "tcp") */
+  /** @returns {E['mode']} Mode (e.g. "http", "tcp") */
   get mode() { return this.#entry.mode; }
 
   // ── Internal field access for subclasses ────────────────────────────
@@ -153,10 +147,10 @@ export class LoadBalancerProvider extends DomainObject {
   /**
    * Serialize to canonical form for signing/storage. Every field present.
    * Subclasses may override for field-ordering or filtering concerns.
-   * @returns {LoadBalancingEntryData}
+   * @returns {E}
    */
   toCanonical() {
-    return { ...this.#entry };
+    return /** @type {E} */ ({ ...this.#entry });
   }
 
   /**
@@ -191,7 +185,7 @@ export class LoadBalancerProvider extends DomainObject {
    * Register a (provider, mode) variant class.
    * @param {string} provider
    * @param {string} mode
-   * @param {typeof LoadBalancerProvider} VariantClass
+   * @param {VariantClass} VariantClass
    */
   static registerVariant(provider, mode, VariantClass) {
     variants.set(variantKey(provider, mode), VariantClass);
@@ -201,7 +195,7 @@ export class LoadBalancerProvider extends DomainObject {
    * Get the variant class for a (provider, mode) pair.
    * @param {string} provider
    * @param {string} mode
-   * @returns {typeof LoadBalancerProvider | undefined}
+   * @returns {VariantClass | undefined}
    */
   static getVariantClass(provider, mode) {
     return variants.get(variantKey(provider, mode));
@@ -235,7 +229,7 @@ export class LoadBalancerProvider extends DomainObject {
         if (p === entry.provider) candidates.push(m);
       }
       if (candidates.length !== 1) return entry;
-      mode = candidates[0];
+      mode = /** @type {string} */ (candidates[0]);
     }
 
     const VariantClass = variants.get(variantKey(entry.provider, mode));
@@ -246,7 +240,7 @@ export class LoadBalancerProvider extends DomainObject {
   /**
    * Construct the appropriate variant from a loadBalancing entry.
    * @param {LoadBalancingEntryData} entry - its canonical form
-   * @returns {LoadBalancerProvider}
+   * @returns {import('./types.js').V9LoadBalancer}
    * @throws {Error} when the provider or mode is missing, or names no registered variant
    */
   static from(entry) {
@@ -262,6 +256,7 @@ export class LoadBalancerProvider extends DomainObject {
         `LoadBalancerProvider: unknown variant (provider="${entry.provider}", mode="${entry.mode}")`,
       );
     }
-    return new VariantClass(entry);
+    // The variant is the one registered for this entry's provider and mode.
+    return new VariantClass(/** @type {never} */ (entry));
   }
 }

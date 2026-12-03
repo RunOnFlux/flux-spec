@@ -41,10 +41,5 @@ export function deepEqual(a, b) {
 export function omit(obj, keys) {
   if (!keys || keys.length === 0) return obj;
   const skip = new Set(keys);
-  /** @type {Record<string, unknown>} */
-  const out = {};
-  for (const key of Object.keys(obj)) {
-    if (!skip.has(key)) out[key] = /** @type {Record<string, unknown>} */ (obj)[key];
-  }
-  return /** @type {Partial<T>} */ (out);
+  return /** @type {Partial<T>} */ (Object.fromEntries(Object.entries(obj).filter(([key]) => !skip.has(key))));
 }

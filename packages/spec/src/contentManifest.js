@@ -6,39 +6,16 @@ import { withinMaxDepth, MAX_DOCUMENT_DEPTH } from './depth.js';
 import { ValidationError } from './ValidationError.js';
 import { CODES } from './errorCodes.js';
 import { renderPath } from './errorPath.js';
+import { describeValue } from './errorEntry.js';
 import { utf8ByteLength } from './bytes.js';
 
-/**
- * A content manifest: the content an app's slots hold, signed by its owner.
- * @typedef {object} ContentManifest
- * @property {string} appName
- * @property {string} identity - the app's identity, so the manifest is never valid for a later app of the same name
- * @property {number} version - from 1
- * @property {number} ownedFrom - the height the signer took the app; 0 for a registration's first manifest
- * @property {number} timestamp - unix epoch milliseconds
- * @property {string} ownerSignature
- * @property {Record<string, {hash: string}> | {sealed: Record<string, unknown>}} slots - slot name → content
- *   hash, or the sealed form (SEALED_SLOTS_KEY)
- * @property {ContentRollout} rollout
- */
+/** @typedef {import('./types.js').ContentManifest} ContentManifest */
 
-/**
- * When a manifest's content goes live. `activateAt` is unix epoch milliseconds.
- * @typedef {{strategy: 'immediate'}
- *   | {strategy: 'scheduled', activateAt: number}
- *   | {strategy: 'staggered', activateAt: number, staggerSeconds: number}} ContentRollout
- */
+/** @typedef {import('./types.js').ContentRollout} ContentRollout */
 
-/**
- * A manifest, with or without its owner's signature.
- * @typedef {Omit<ContentManifest, 'ownerSignature'> & {ownerSignature?: string}} UnsignedContentManifest
- */
+/** @typedef {import('./types.js').UnsignedContentManifest} UnsignedContentManifest */
 
-/**
- * A validation failure as validateContentManifest reports it: the shared entry
- * contract, with `field` rendered and `value` not yet withheld.
- * @typedef {import('./types.js').ErrorEntryInput & {field: string}} ContentManifestEntry
- */
+/** @typedef {import('./types.js').ContentManifestEntry} ContentManifestEntry */
 
 /**
  * @callback PushManifestEntry
@@ -223,14 +200,10 @@ export function validateContentManifest(manifest) {
   const errors = [];
   /** @type {PushManifestEntry} */
   const push = (path, code, message, extra) => {
-    const entry = {
-      path, field: renderPath(path), code, message, ...extra,
-    };
-    // A field that is absent has no offending value to echo, and a `value`
-    // key holding `undefined` is one a consumer has to special-case for
-    // nothing — it disappears on the first JSON round-trip anyway.
-    if (entry.value === undefined) delete entry.value;
-    errors.push(entry);
+    const { value, ...rest } = extra ?? {};
+    errors.push({
+      path, field: renderPath(path), code, message, ...rest, ...describeValue(value),
+    });
   };
 
   if (manifest == null || typeof manifest !== 'object' || Array.isArray(manifest)) {

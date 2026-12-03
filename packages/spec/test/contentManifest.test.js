@@ -128,6 +128,13 @@ describe('ownedFrom and the manifest hash', () => {
 });
 
 describe('validateContentManifest', () => {
+  it('echoes an offending scalar, and withholds an offending container', () => {
+    const [appName] = at(validManifest({ appName: { nested: 'secret' } }), 'appName');
+    expect(appName).to.include({ code: 'INVALID_VALUE', redacted: true });
+    expect(appName).to.not.have.property('value');
+    expect(at(validManifest({ appName: '' }), 'appName')[0]).to.include({ value: '' });
+  });
+
   it('accepts a valid immediate manifest', () => {
     expect(validateContentManifest(validManifest())).to.deep.equal([]);
   });

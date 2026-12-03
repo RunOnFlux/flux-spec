@@ -2,23 +2,9 @@ import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/**
- * A powerdns entry's canonical form.
- * @typedef {Object} PowerDnsEntry
- * @property {'powerdns'} provider
- * @property {'dns'} mode
- * @property {'failover'|'roundRobin'} strategy
- * @property {number} ttl - seconds
- */
+/** @typedef {import('./types.js').PowerDnsEntry} PowerDnsEntry */
 
-/**
- * A powerdns entry's sparse form: an absent field takes its default.
- * @typedef {Object} PowerDnsWire
- * @property {'powerdns'} provider
- * @property {'dns'} [mode]
- * @property {'failover'|'roundRobin'} [strategy]
- * @property {number} [ttl] - seconds
- */
+/** @typedef {import('./types.js').PowerDnsWire} PowerDnsWire */
 
 /**
  * PowerDNS DNS-based load balancer.
@@ -100,6 +86,7 @@ import { deepEqual } from '../compare.js';
  *       around.
  *
  * Schema branch: `$defs/powerdnsDns` in v9/{submission,canonical}.schema.js.
+ * @extends {LoadBalancerProvider<import('./types.js').PowerDnsEntry>}
  */
 export class PowerDnsLoadBalancer extends LoadBalancerProvider {
   /**

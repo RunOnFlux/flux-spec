@@ -68,7 +68,6 @@ export {
   componentContinuations, componentKeysFor, formerNamesFor, isComponentKey,
 } from './componentKeys.js';
 export { meshComponentSlot, MESH_NODE_SLOT } from './mesh.js';
-export { deepMerge } from './deepMerge.js';
 export { platformEnvTokenRe, platformEnvNames, substitutePlatformEnv } from './platformEnv.js';
 export {
   buildSignaturePayload, buildSignaturePayloadV2,
@@ -85,6 +84,7 @@ export { FluxAppSpecBase } from './spec/FluxAppSpecBase.js';
 export {
   FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES, RESERVED_PLATFORM_TLS_PREFIX,
 } from './spec/FluxAppSpecV9.js';
+export { MarketplaceTemplate } from './spec/MarketplaceTemplate.js';
 export {
   GENERATION_RECORD_DOMAIN, GENERATION_ROLES, generationRecordText, generationRecordHash, generationRecordWellFormed,
 } from './ownerGenerationRecord.js';
@@ -132,6 +132,7 @@ export {
 export { submissionContext } from './spec/privateSubmission.js';
 export { UpdatePolicy } from './UpdatePolicy.js';
 export { LoadBalancerProvider } from './lb/LoadBalancerProvider.js';
+export { LegacyHttpRoute } from './lb/LegacyHttpRoute.js';
 export { HAProxyHttpLoadBalancer } from './lb/HAProxyHttpLoadBalancer.js';
 export { HAProxyTcpLoadBalancer } from './lb/HAProxyTcpLoadBalancer.js';
 export { PowerDnsLoadBalancer } from './lb/PowerDnsLoadBalancer.js';

@@ -21,66 +21,9 @@ import { utf8ByteLength } from '../bytes.js';
 /** @typedef {import('./ReplicaOverride.js').ReplicaOverrideData} ReplicaOverrideData */
 /** @typedef {import('./lifecycle.js').LivenessProbeData} LivenessProbeData */
 
-/**
- * A v9 component's canonical form: every field present, null where unset.
- * @typedef {Object} AppComponentV9Data
- * @property {string} name
- * @property {string|null} renamedFrom
- * @property {string|null} description
- * @property {string} image
- * @property {string|null} imageAuth - credentials for a private registry
- * @property {number} cpu - cores
- * @property {number} memory - MB
- * @property {number} swapGb
- * @property {number} rootFsGb
- * @property {import('./ComponentPersistentStorage.js').PersistentStorageData} persistentStorage
- * @property {Record<string, import('./Port.js').PortData>} ports - by name
- * @property {Record<string, import('./Port.js').MeshPortData>} meshPorts - by name
- * @property {Record<string, LoadBalancingEntryData>|null} loadBalancing - by port name
- * @property {Record<string, string>} env
- * @property {Record<string, string>} secretEnvironment
- * @property {Record<string, ReplicaOverrideData>} replicaOverrides - by replica name
- * @property {string[]} cmd
- * @property {string[]} entrypoint
- * @property {boolean} init
- * @property {boolean} autoUpdate
- * @property {'always'|'onFailure'|'never'} restartPolicy
- * @property {import('./lifecycle.js').ShutdownData|null} shutdown
- * @property {import('./lifecycle.js').PreStopHookData|null} preStop
- * @property {LivenessProbeData|null} livenessProbe
- * @property {Record<string, {condition: DependencyCondition}>|null} dependsOn - by sibling name
- */
+/** @typedef {import('./types.js').AppComponentV9Data} AppComponentV9Data */
 
-/**
- * A v9 component's sparse form: name, image, cpu, memory and persistentStorage,
- * and each field off its default.
- * @typedef {Object} AppComponentV9Wire
- * @property {string} name
- * @property {string} image
- * @property {number} cpu
- * @property {number} memory
- * @property {import('./ComponentPersistentStorage.js').PersistentStorageWire} [persistentStorage]
- * @property {string|null} [renamedFrom]
- * @property {string|null} [description]
- * @property {string|null} [imageAuth]
- * @property {number} [swapGb]
- * @property {number} [rootFsGb]
- * @property {Record<string, import('./Port.js').PortWire>} [ports]
- * @property {Record<string, import('./Port.js').MeshPortWire>} [meshPorts]
- * @property {Record<string, LoadBalancingEntryWire>|null} [loadBalancing]
- * @property {Record<string, string>} [env]
- * @property {Record<string, string>} [secretEnvironment]
- * @property {Record<string, ReplicaOverrideData>} [replicaOverrides]
- * @property {string[]} [cmd]
- * @property {string[]} [entrypoint]
- * @property {boolean} [init]
- * @property {boolean} [autoUpdate]
- * @property {'always'|'onFailure'|'never'} [restartPolicy]
- * @property {import('./lifecycle.js').ShutdownData|null} [shutdown]
- * @property {import('./lifecycle.js').PreStopHookData|null} [preStop]
- * @property {({cmd: string[]} & Partial<Record<'interval'|'timeout'|'retries'|'startPeriod', number>>)|null} [livenessProbe]
- * @property {Record<string, {condition: DependencyCondition}>|null} [dependsOn]
- */
+/** @typedef {import('./types.js').AppComponentV9Wire} AppComponentV9Wire */
 
 /**
  * v9 app component. Constructed from a plain object (the value in the
@@ -96,6 +39,7 @@ export class AppComponentV9 extends AppComponentBase {
    * structured fields use an `*Inner` key carrying a nested object with
    * the per-field defaults. A part's own defaults are its class's: `Port`,
    * `MeshPort` and `LivenessProbe` each carry `DEFAULTS`.
+   * @type {Readonly<Pick<import('./types.js').AppComponentV9Data, 'renamedFrom'|'description'|'imageAuth'|'swapGb'|'rootFsGb'|'ports'|'meshPorts'|'loadBalancing'|'env'|'secretEnvironment'|'replicaOverrides'|'cmd'|'entrypoint'|'init'|'autoUpdate'|'restartPolicy'|'shutdown'|'preStop'|'livenessProbe'|'dependsOn'>>}
    */
   static DEFAULTS = deepFreeze({
     renamedFrom: null,
@@ -183,14 +127,23 @@ export class AppComponentV9 extends AppComponentBase {
     return /** @type {AppComponentV9Data} */ (blob);
   }
 
+  /** @type {ComponentPersistentStorage} */
   #persistentStorage;
+  /** @type {Readonly<Record<string, import('../lb/types.js').V9LoadBalancer>>|null} */
   #loadBalancing;
+  /** @type {Readonly<Record<string, Port>>} */
   #ports;
+  /** @type {Readonly<Record<string, MeshPort>>} */
   #meshPorts;
+  /** @type {ShutdownSettings | null} */
   #shutdown;
+  /** @type {PreStopHook | null} */
   #preStop;
+  /** @type {LivenessProbe | null} */
   #livenessProbe;
+  /** @type {Readonly<Record<string, Dependency>> | null} */
   #dependsOn;
+  /** @type {Readonly<Record<string, ReplicaOverride>>} */
   #replicaOverrides;
 
   /**
@@ -201,7 +154,7 @@ export class AppComponentV9 extends AppComponentBase {
    */
   static fromBlob(blob) {
     // Convert loadBalancing entries to provider instances
-    /** @type {Record<string, LoadBalancerProvider>|null} */
+    /** @type {Record<string, import('../lb/types.js').V9LoadBalancer>|null} */
     let lbEntries = null;
     if (blob.loadBalancing !== null && blob.loadBalancing !== undefined) {
       lbEntries = {};
@@ -241,8 +194,8 @@ export class AppComponentV9 extends AppComponentBase {
 
   /**
    * @param {AppComponentV9Data} fields - the canonical form
-   * @param {Readonly<Record<string, LoadBalancerProvider>>|null} [lbEntries] - the
-   *   loadBalancing entries as providers, by port name; `fields.loadBalancing` is not read
+   * @param {Readonly<Record<string, import('../lb/types.js').V9LoadBalancer>>|null} [lbEntries] - the
+   *   loadBalancing entries as v9 load balancers, by port name; `fields.loadBalancing` is not read
    */
   constructor(fields, lbEntries = null) {
     // Strip complex fields that V9 promotes into wrapper objects.
@@ -298,8 +251,8 @@ export class AppComponentV9 extends AppComponentBase {
   }
 
   /**
-   * Returns loadBalancing as { [portName]: LoadBalancerProvider } or null.
-   * @returns {Readonly<Record<string, LoadBalancerProvider>>|null}
+   * Returns loadBalancing as { [portName]: V9LoadBalancer } or null.
+   * @returns {Readonly<Record<string, import('../lb/types.js').V9LoadBalancer>>|null}
    */
   get loadBalancing() {
     return this.#loadBalancing;

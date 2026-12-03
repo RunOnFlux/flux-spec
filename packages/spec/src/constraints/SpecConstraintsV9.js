@@ -36,10 +36,10 @@ function globRangeError(text) {
     let hi = null;
     let chars = '';
     if (runes[i + 1] === '-') {
-      lo = runes[i];
+      lo = /** @type {string} */ (runes[i]);
       i += 2;
       if (i >= runes.length) return 'unexpected end of input';
-      hi = runes[i];
+      hi = /** @type {string} */ (runes[i]);
       i += 1;
       if (/** @type {number} */ (hi.codePointAt(0)) < /** @type {number} */ (lo.codePointAt(0))) return `hi character '${hi}' should be greater than lo '${lo}'`;
     } else {
@@ -111,6 +111,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * The hostPorts an app cannot claim: FluxOS's own services and the host's
    * management ports. The schema's `hostPort` refuses them; this is the list
    * it states, for a reader outside the schema.
+   * @returns {{ranges: Array<[number, number]>, individual: number[]}} each range inclusive at both ends
    */
   static get bannedPorts() {
     return {
@@ -128,6 +129,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * Used by @runonflux/flux-spec-policy for pricing tier classification and
    * free-update policy checks. NOT used for schema validation —
    * premium ports are allowed in specs, they just cost more.
+   * @returns {{ranges: Array<[number, number]>, individual: number[]}} each range inclusive at both ends
    */
   static get premiumPorts() {
     return {

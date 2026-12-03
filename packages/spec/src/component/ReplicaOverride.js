@@ -3,10 +3,7 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 import { DomainObject } from '../DomainObject.js';
 
-/**
- * A replica's overrides: the host port of a named port, and environment values.
- * @typedef {{ports?: Record<string, {hostPort: number}>, env?: Record<string, string>}} ReplicaOverrideData
- */
+/** @typedef {import('./types.js').ReplicaOverrideData} ReplicaOverrideData */
 
 /**
  * One named replica's override of its component: a sparse delta the schema
@@ -23,8 +20,10 @@ export class ReplicaOverride extends DomainObject {
     return new ReplicaOverride(data);
   }
 
+  /** @type {Readonly<Record<string, { hostPort: number; }>> | undefined} */
   #ports;
 
+  /** @type {Readonly<Record<string, string>> | undefined} */
   #env;
 
   /** @param {ReplicaOverrideData} data */

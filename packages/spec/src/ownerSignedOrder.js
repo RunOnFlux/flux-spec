@@ -7,11 +7,7 @@
  * replay what they signed the first time.
  */
 
-/**
- * What one signed thing ranks by: the height its signer took the app from, and
- * its number within that ownership.
- * @typedef {{ownedFrom: number, number: number}} OwnerSignedRank
- */
+/** @typedef {import('./types.js').OwnerSignedRank} OwnerSignedRank */
 
 /**
  * @param {OwnerSignedRank} a

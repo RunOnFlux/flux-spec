@@ -17,25 +17,9 @@ import { CODES } from './errorCodes.js';
  * messages. One function serves the submission door and the decider.
  */
 
-/**
- * A use of a sealed field by an app: what the app carries, or carried.
- * @typedef {object} SealedFieldUse
- * @property {string} [appName] - the app carrying it; every live use names one
- * @property {string} owner - the owner of that app when it carried it
- * @property {string} [secrets]
- * @property {string} [repoauth]
- */
+/** @typedef {import('./types.js').SealedFieldUse} SealedFieldUse */
 
-/**
- * A submission carrying a sealed field.
- * @typedef {object} SealedFieldSubmission
- * @property {string} appName
- * @property {string} owner - the owner the submission names
- * @property {string} [componentName]
- * @property {boolean} isRegistration
- * @property {string} [secrets]
- * @property {string} [repoauth]
- */
+/** @typedef {import('./types.js').SealedFieldSubmission} SealedFieldSubmission */
 
 /**
  * One spelling of a PGP message: no whitespace, no escaped newlines.
@@ -63,11 +47,10 @@ function dearmor(armored) {
   const begin = lines.findIndex((line) => line.startsWith('-----BEGIN PGP MESSAGE'));
   if (begin === -1) return null;
   let i = begin + 1;
-  while (i < lines.length && lines[i] && lines[i].includes(': ')) i += 1;
+  while (i < lines.length && lines[i]?.includes(': ')) i += 1;
   /** @type {string[]} */
   const body = [];
-  for (; i < lines.length; i += 1) {
-    const line = lines[i];
+  for (const line of lines.slice(i)) {
     if (line.startsWith('-----END') || /^=[A-Za-z0-9+/]{4}$/.test(line)) break;
     if (line) body.push(line);
   }
@@ -114,7 +97,7 @@ function packetsOf(data) {
     } else {
       tag = (header >> 2) & 0x0f;
       const lengthType = header & 3;
-      chunks.push(take(lengthType === 3 ? data.length - p : number([1, 2, 4][lengthType])));
+      chunks.push(take(lengthType === 3 ? data.length - p : number(/** @type {number} */ ([1, 2, 4][lengthType]))));
     }
     const body = new Uint8Array(chunks.reduce((n, chunk) => n + chunk.length, 0));
     chunks.reduce((at, chunk) => { body.set(chunk, at); return at + chunk.length; }, 0);

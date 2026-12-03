@@ -73,6 +73,9 @@ describe('the texts signed for FluxDrive writes', () => {
     expect(arcaneSignedMessage('keep', 'abc')).to.equal('FLUX_BLOB_KEEP_v1:abc');
     expect(() => arcaneSignedMessage('delete', 'abc')).to.throw(/unknown write kind/);
     expect(() => arcaneSignedMessage('reconcile', 'abc')).to.throw(/unknown write kind/);
+    for (const kind of ['constructor', 'toString', '__proto__']) {
+      expect(() => arcaneSignedMessage(/** @type {any} */ (kind), 'abc'), kind).to.throw(/unknown write kind/);
+    }
   });
 
   it('refuses a field that is empty or would corrupt the framing', () => {

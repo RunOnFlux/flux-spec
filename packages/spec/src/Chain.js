@@ -40,8 +40,8 @@ export class Chain {
   #name;
 
   /**
-   * Every change to the block time, oldest first.
-   * @type {ReadonlyArray<Readonly<{fromHeight: number, seconds: number}>>}
+   * The block time: proof of work from height 0, then proof of node from its activation.
+   * @type {readonly [Readonly<{fromHeight: number, seconds: number}>, Readonly<{fromHeight: number, seconds: number}>]}
    */
   #blockTimes;
 
@@ -65,7 +65,7 @@ export class Chain {
 
   /**
    * Suppliable schedule name → the entries this chain's deployment supplied.
-   * @type {Readonly<Record<string, ReadonlyArray<Readonly<import('./Activation.js').ScheduleEntry<unknown>>>>>}
+   * @type {Readonly<Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>>>}
    */
   #schedules = Object.freeze({});
 
@@ -117,10 +117,10 @@ export class Chain {
     }
     this.#activationHeights = Object.freeze({ ...activationHeights });
     this.#attestationKeys = Object.freeze({ ...attestationKeys });
-    this.#blockTimes = Object.freeze([
+    this.#blockTimes = Object.freeze(/** @type {const} */ ([
       Object.freeze({ fromHeight: 0, seconds: powBlockSeconds }),
       Object.freeze({ fromHeight: ponActivationHeight, seconds: ponBlockSeconds }),
-    ]);
+    ]));
     Object.freeze(this);
   }
 
@@ -142,7 +142,7 @@ export class Chain {
     if (!Object.hasOwn(this.#attestationKeys, purpose)) {
       throw new Error(`Chain.attestationKey: chain "${this.#name}" holds no ${purpose} attestation key`);
     }
-    return base64ToBytes(this.#attestationKeys[purpose]);
+    return base64ToBytes(/** @type {string} */ (this.#attestationKeys[purpose]));
   }
 
   /**
@@ -194,7 +194,7 @@ export class Chain {
    * result `equals` this chain. A schedule that defines the network keeps its
    * own values, so no deployment can change what a defined network follows.
    *
-   * @param {Record<string, Array<import('./Activation.js').ScheduleEntry<unknown>>>} schedules - schedule name → entries, oldest first
+   * @param {Record<string, Array<import('./types.js').ScheduleEntry<unknown>>>} schedules - schedule name → entries, oldest first
    * @returns {Chain}
    * @throws {TypeError} for a name that is not a suppliable schedule, a schedule that defines this
    *   network, one this chain already carries, or entries the schedule refuses
@@ -204,7 +204,7 @@ export class Chain {
       throw new TypeError('Chain.withSchedules: schedules is an object of schedule name → entries');
     }
     const network = this.rulesNetwork;
-    /** @type {Record<string, ReadonlyArray<Readonly<import('./Activation.js').ScheduleEntry<unknown>>>>} */
+    /** @type {Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>>} */
     const supplied = { ...this.#schedules };
     for (const [name, entries] of Object.entries(schedules)) {
       const schedule = suppliableSchedule(name);
@@ -223,7 +223,7 @@ export class Chain {
 
   /**
    * @param {string} name - a suppliable schedule's name
-   * @returns {ReadonlyArray<Readonly<import('./Activation.js').ScheduleEntry<unknown>>>|undefined} the entries this
+   * @returns {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>|undefined} the entries this
    *   chain's deployment supplied
    */
   suppliedEntries(name) {
@@ -293,11 +293,12 @@ export class Chain {
 
     let seconds = 0;
     let cursor = fromHeight;
-    for (let i = 0; i < this.#blockTimes.length && cursor < toHeight; i += 1) {
+    for (const [i, change] of this.#blockTimes.entries()) {
+      if (cursor >= toHeight) break;
       const next = this.#blockTimes[i + 1];
       const segmentEnd = next ? Math.min(next.fromHeight, toHeight) : toHeight;
       if (segmentEnd > cursor) {
-        seconds += (segmentEnd - cursor) * this.#blockTimes[i].seconds;
+        seconds += (segmentEnd - cursor) * change.seconds;
         cursor = segmentEnd;
       }
     }

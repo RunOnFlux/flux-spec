@@ -128,6 +128,13 @@ describe('session grant lines', () => {
     expect(approvalRequest('GET', '/a?b=c')).to.equal('GET /a?b=c');
   });
 
+  it('knows a line type only as one of its own, never as a name every object carries', () => {
+    for (const text of ['constructor v1', 'constructor v1 network=mainnet']) expect(parseLine(text), text).to.equal(null);
+    for (const type of ['constructor', 'toString', '__proto__']) {
+      expect(() => buildLine(type, {}), type).to.throw(TypeError, `unknown line type ${type}`);
+    }
+  });
+
   it('names mainnet, testnet or labnet, and no other network', () => {
     for (const network of ['mainnet', 'testnet', 'labnet']) {
       expect(parseLine(cases[0][2].replace('network=mainnet', `network=${network}`)).fields.network).to.equal(network);

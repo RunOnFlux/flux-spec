@@ -2,7 +2,7 @@ import { brandClass } from '../identity.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {'started'|'healthy'|'completed'} DependencyCondition */
+/** @typedef {import('./types.js').DependencyCondition} DependencyCondition */
 
 /**
  * A component's dependency on a sibling: the condition the sibling must reach
@@ -20,6 +20,7 @@ export class Dependency extends DomainObject {
     return new Dependency(data);
   }
 
+  /** @type {DependencyCondition} */
   #condition;
 
   /** @param {{condition: DependencyCondition}} data */

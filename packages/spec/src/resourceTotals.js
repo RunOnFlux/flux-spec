@@ -1,57 +1,10 @@
 import { CODES } from './errorCodes.js';
 
-/**
- * The one shape for "how big is this app", and the one computation behind it.
- *
- * A node asks this question from two different vantages. Holding a readable
- * spec it can add the components up itself; holding a sealed one it can only
- * read the cleartext summary the owner attached. Both answer in the shape
- * below, in these field names, so a caller screens candidates without knowing
- * which kind of spec it is holding — which is what lets the cheap sealed check
- * run across every candidate and a decrypt happen only for the one selected.
- *
- * A null answer means "I cannot tell from here" — a sealed v8 spec, whose
- * format carries no summary at all — and is not an answer of zero.
- *
- * Units are in the field names on purpose: `memory` that is silently megabytes
- * next to `storage` that is silently gigabytes is how two callers come to
- * disagree.
- *
- * `hostDiskGb` is included rather than left to the caller for the same reason.
- * The node's real constraint is persistent storage plus the container root
- * filesystem plus swap, and a caller that forgets one of the three admits an
- * app the node cannot hold.
- *
- * @typedef {object} ResourceTotals
- * @property {number} cpu            - cores
- * @property {number} memoryMb       - megabytes of RAM
- * @property {number} storageGb      - declared persistent storage
- * @property {number} rootFsGb       - container root filesystem budget
- * @property {number} swapGb         - swap
- * @property {number} hostDiskGb     - storageGb + rootFsGb + swapGb, the disk
- *                                     the node must actually reserve
- * @property {number} componentCount - number of components
- */
+/** @typedef {import('./types.js').ResourceTotals} ResourceTotals */
 
-/**
- * The fields a sealed container stores in the clear: every total but the derived `hostDiskGb`.
- * @typedef {Omit<ResourceTotals, 'hostDiskGb'>} StoredResourceTotals
- */
+/** @typedef {import('./types.js').StoredResourceTotals} StoredResourceTotals */
 
-/**
- * The resource fields read off one component: a component instance, a decrypted
- * blob, a deployment component, or a fixture. Spec components declare persistent
- * storage as an object (`persistentStorage.sizeGb`); deployment components
- * flatten it to `storage`. Each reader decides what it does with a field that is
- * absent or not a number.
- * @typedef {object} ComponentResources
- * @property {unknown} [cpu] - cores
- * @property {unknown} [memory] - megabytes of RAM
- * @property {unknown} [rootFsGb]
- * @property {unknown} [swapGb]
- * @property {unknown} [storage] - a deployment component's persistent storage, GB
- * @property {?{sizeGb?: unknown}} [persistentStorage] - a spec component's persistent storage
- */
+/** @typedef {import('./types.js').ComponentResources} ComponentResources */
 
 /**
  * The one formula for host disk, in GB: persistent storage plus the container

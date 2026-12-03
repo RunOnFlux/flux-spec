@@ -10,13 +10,14 @@ import { DomainObject } from '../DomainObject.js';
  * settings reach a signed form only through `toCanonical()`.
  */
 export class SyncSettings extends DomainObject {
+  /** @type {import('../types.js').SyncModeName} */
   #mode;
 
   /** @type {readonly string[]|undefined} */
   #exclude;
 
   /**
-   * @param {{mode: string, exclude: string[]}} data - the canonical form, as
+   * @param {{mode: import('../types.js').SyncModeName, exclude: string[]}} data - the canonical form, as
    *   `ComponentPersistentStorage.fillDefaults` leaves it
    * @returns {SyncSettings}
    * @throws {TypeError} when `exclude` is not an array
@@ -29,7 +30,7 @@ export class SyncSettings extends DomainObject {
   }
 
   /**
-   * @param {string} mode - a SyncMode value
+   * @param {import('../types.js').SyncModeName} mode
    * @param {readonly string[]} [exclude] - the excluded sources; a subclass that derives
    *   them passes none and answers `exclude` itself
    */
@@ -39,7 +40,7 @@ export class SyncSettings extends DomainObject {
     if (exclude !== undefined) this.#exclude = Object.freeze([...exclude]);
   }
 
-  /** @returns {string} a SyncMode value */
+  /** @returns {import('../types.js').SyncModeName} */
   get mode() { return this.#mode; }
 
   /** @returns {readonly string[]} the sources kept out of sync, in their declared order, frozen */
@@ -60,7 +61,7 @@ export class SyncSettings extends DomainObject {
 
   /**
    * Every field present. Used for signing and the content hash.
-   * @returns {{mode: string, exclude: string[]}}
+   * @returns {{mode: import('../types.js').SyncModeName, exclude: string[]}}
    */
   toCanonical() {
     return { mode: this.mode, exclude: [...this.exclude] };

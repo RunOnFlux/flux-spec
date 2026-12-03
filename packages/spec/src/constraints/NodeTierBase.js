@@ -15,10 +15,7 @@
  *   - Runtime: available(tier) checks specific node capacity (called by
  *     the spawner, not by the spec class)
  */
-/**
- * A quantity of each resource a node offers or reserves.
- * @typedef {{cpu: number, memoryMb: number, diskGb: number}} NodeTierResources
- */
+/** @typedef {import('./types.js').NodeTierResources} NodeTierResources */
 
 export class NodeTierBase {
   /**

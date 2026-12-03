@@ -24,31 +24,13 @@ import { parseContentDigest } from './contentDigest.js';
 import { component, signatureBase, serializeSignatureInput, serializeSignature, parseSignatureInput, parseSignature } from './httpMessageSignature.js';
 import { formDecode } from './formUrlencoded.js';
 
-/**
- * A line's fields by name: timestamps, `created`, `targets` and `date` as
- * numbers, `force` as true, every other field as its text.
- * @typedef {Record<string, string | number | boolean>} LineFields
- */
+/** @typedef {import('./types.js').LineFields} LineFields */
 
-/**
- * The `Authorization` parameters of a FluxGrant credential, by lowercase name.
- * @typedef {{grant: string, sig: string, key: string, delegation?: string, 'delegation-sig'?: string,
- *   approval?: string, 'approval-sig'?: string, proof?: string}} AuthorizationParams
- */
+/** @typedef {import('./types.js').AuthorizationParams} AuthorizationParams */
 
-/**
- * The signature parameters of a session request.
- * @typedef {object} RequestSignatureParams
- * @property {number} created - whole seconds
- * @property {string} nonce - 16 bytes as unpadded base64url
- * @property {string} keyid - the session key's thumbprint
- * @property {string} alg - `ed25519` or `ecdsa-p256-sha256`
- */
+/** @typedef {import('./types.js').RequestSignatureParams} RequestSignatureParams */
 
-/**
- * A signed URL's credential.
- * @typedef {{grant: string, sig: string, key: string, signatureInput: string, signature: string}} UrlCredential
- */
+/** @typedef {import('./types.js').UrlCredential} UrlCredential */
 
 export const GRANT_LINE = 'flux-session-grant';
 export const GRANT_REVOKE_LINE = 'flux-session-revoke';
@@ -169,7 +151,7 @@ function isScope(value) {
   return ordered.length === scopes.length && ordered.join(',') === value;
 }
 
-/** @type {Readonly<Record<string, (value: string) => boolean>>} */
+/** @satisfies {Record<string, (value: string) => boolean>} */
 const FORMS = {
   network: (v) => NETWORKS.includes(v),
   fluxid: isLineIdentity,
@@ -214,17 +196,20 @@ function consistentFields(type, fields) {
     && (fields.component === undefined || fields.change !== 'remove');
 }
 
-// Each line's fields in order; a name ending "?" may be absent.
-/** @type {Readonly<Record<string, string[]>>} */
-const LINES = {
-  [GRANT_LINE]: ['network', 'fluxid', 'key', 'issued', 'expires'],
-  [GRANT_REVOKE_LINE]: ['network', 'fluxid', 'before'],
-  [TEAM_APPROVAL_LINE]: ['network', 'fluxid', 'key', 'id', 'request', 'digest?', 'targets', 'root', 'issued', 'expires'],
-  [DELEGATION_LINE]: ['network', 'fluxid', 'to', 'app', 'scope', 'id', 'issued', 'expires'],
-  [DELEGATION_REVOKE_LINE]: ['network', 'fluxid', 'id', 'expires'],
-  [SOCKET_LINE]: ['target', 'namespace', 'created', 'nonce'],
-  [APP_INSTRUCTION_LINE]: ['network', 'fluxid', 'app', 'registration', 'component?', 'change', 'force?', 'date'],
-};
+/** @typedef {keyof typeof FORMS} FieldName */
+
+// Each line's fields in order; a name ending "?" may be absent. A Map, so a line type is
+// only one listed here: a type read from a line is untrusted text.
+/** @type {ReadonlyMap<string, ReadonlyArray<FieldName | `${FieldName}?`>>} */
+const LINES = new Map([
+  [GRANT_LINE, ['network', 'fluxid', 'key', 'issued', 'expires']],
+  [GRANT_REVOKE_LINE, ['network', 'fluxid', 'before']],
+  [TEAM_APPROVAL_LINE, ['network', 'fluxid', 'key', 'id', 'request', 'digest?', 'targets', 'root', 'issued', 'expires']],
+  [DELEGATION_LINE, ['network', 'fluxid', 'to', 'app', 'scope', 'id', 'issued', 'expires']],
+  [DELEGATION_REVOKE_LINE, ['network', 'fluxid', 'id', 'expires']],
+  [SOCKET_LINE, ['target', 'namespace', 'created', 'nonce']],
+  [APP_INSTRUCTION_LINE, ['network', 'fluxid', 'app', 'registration', 'component?', 'change', 'force?', 'date']],
+]);
 
 // ── Lines ────────────────────────────────────────────────────────────
 
@@ -238,7 +223,7 @@ const LINES = {
  * @throws {TypeError} when a field is missing, unknown or outside its form
  */
 export function buildLine(type, fields) {
-  const spec = LINES[type];
+  const spec = LINES.get(type);
   if (!spec) throw new TypeError(`unknown line type ${type}`);
   const names = spec.map((n) => n.replace('?', ''));
   for (const name of Object.keys(fields)) {
@@ -246,7 +231,7 @@ export function buildLine(type, fields) {
   }
   const parts = [`${type} v1`];
   for (const entry of spec) {
-    const name = entry.replace('?', '');
+    const name = /** @type {FieldName} */ (entry.replace('?', ''));
     const value = BOOLEAN.has(name) && fields[name] === false ? undefined : fields[name];
     if (BOOLEAN.has(name) && value !== undefined && value !== true) throw new TypeError(`${type} ${name} is true or absent`);
     if (value === undefined) {
@@ -275,8 +260,10 @@ export function buildLine(type, fields) {
 export function parseLine(text, expectedType) {
   if (typeof text !== 'string' || !/^[\x20-\x7e]+$/.test(text)) return null;
   const head = /^([a-z-]+) v1(?= |$)/.exec(text);
-  if (!head || !LINES[head[1]] || (expectedType && head[1] !== expectedType)) return null;
-  const type = head[1];
+  if (!head) return null;
+  const type = /** @type {string} */ (head[1]);
+  const spec = LINES.get(type);
+  if (!spec || (expectedType && type !== expectedType)) return null;
   /** @type {Array<[string, string]>} */
   const tokens = [];
   const field = / ([a-z]+)=("[^"]*"|[^ "]+)/y;
@@ -284,15 +271,16 @@ export function parseLine(text, expectedType) {
   while (field.lastIndex < text.length) {
     const m = field.exec(text);
     if (!m) return null;
-    tokens.push([m[1], m[2]]);
+    tokens.push(/** @type {[string, string]} */ ([m[1], m[2]]));
   }
   /** @type {LineFields} */
   const fields = {};
   let i = 0;
-  for (const entry of LINES[type]) {
-    const name = entry.replace('?', '');
-    if (i < tokens.length && tokens[i][0] === name) {
-      const value = tokens[i][1];
+  for (const entry of spec) {
+    const name = /** @type {FieldName} */ (entry.replace('?', ''));
+    const token = tokens[i];
+    if (token && token[0] === name) {
+      const value = token[1];
       if (!FORMS[name](value)) return null;
       if (NUMERIC.has(name)) fields[name] = Number(value);
       else if (BOOLEAN.has(name)) fields[name] = true;
@@ -338,7 +326,7 @@ export function encodeTargetProof({ index, path }) {
 export function parseTargetProof(text) {
   const m = /^(0|[1-9][0-9]{0,6}):([A-Za-z0-9_-]*)$/.exec(String(text));
   if (!m) return null;
-  const bytes = decodeBase64url(m[2]);
+  const bytes = decodeBase64url(/** @type {string} */ (m[2]));
   if (bytes === null || bytes.length % 32 !== 0 || bytes.length > 64 * 32) return null;
   /** @type {Uint8Array[]} */
   const path = [];
@@ -392,7 +380,7 @@ const TCHAR = /[!#$%&'*+\-.^_`|~0-9A-Za-z]/;
 export function parseAuthorization(fieldValue) {
   if (typeof fieldValue !== 'string' || !/^[\x20-\x7e\t]*$/.test(fieldValue)) return null;
   const head = /^([!#$%&'*+\-.^_`|~0-9A-Za-z]+) +/.exec(fieldValue);
-  if (!head || head[1].toLowerCase() !== AUTH_SCHEME.toLowerCase()) return null;
+  if (!head || /** @type {string} */ (head[1]).toLowerCase() !== AUTH_SCHEME.toLowerCase()) return null;
   let pos = head[0].length;
   const s = fieldValue;
   /** @type {Record<string, string>} */
@@ -400,7 +388,7 @@ export function parseAuthorization(fieldValue) {
   const ows = () => { while (s[pos] === ' ' || s[pos] === '\t') pos += 1; };
   for (;;) {
     let name = '';
-    while (pos < s.length && TCHAR.test(s[pos])) name += s[pos++];
+    while (pos < s.length && TCHAR.test(/** @type {string} */ (s[pos]))) name += s[pos++];
     if (name === '') return null;
     ows();
     if (s[pos] !== '=') return null;
@@ -421,7 +409,7 @@ export function parseAuthorization(fieldValue) {
         }
       }
     } else {
-      while (pos < s.length && TCHAR.test(s[pos])) value += s[pos++];
+      while (pos < s.length && TCHAR.test(/** @type {string} */ (s[pos]))) value += s[pos++];
       if (value === '') return null;
     }
     const key = name.toLowerCase();
@@ -559,14 +547,15 @@ export function splitSignedUrl(target) {
   }
   if (URL_CREDENTIAL_PARAMS.some((n) => !Object.hasOwn(found, n))) return null;
   const path = target.slice(0, q);
+  const present = /** @type {Record<'flux-grant'|'flux-grant-sig'|'flux-key'|'flux-sig-input'|'flux-sig', string>} */ (found);
   return {
     target: kept.length > 0 ? `${path}?${kept.join('&')}` : path,
     credential: {
-      grant: found['flux-grant'],
-      sig: found['flux-grant-sig'],
-      key: found['flux-key'],
-      signatureInput: found['flux-sig-input'],
-      signature: found['flux-sig'],
+      grant: present['flux-grant'],
+      sig: present['flux-grant-sig'],
+      key: present['flux-key'],
+      signatureInput: present['flux-sig-input'],
+      signature: present['flux-sig'],
     },
   };
 }
@@ -580,6 +569,6 @@ export function splitSignedUrl(target) {
  */
 export function signedUrl(target, credential) {
   const values = [credential.grant, credential.sig, credential.key, credential.signatureInput, credential.signature];
-  const query = URL_CREDENTIAL_PARAMS.map((name, i) => `${name}=${encodeURIComponent(values[i])}`).join('&');
+  const query = URL_CREDENTIAL_PARAMS.map((name, i) => `${name}=${encodeURIComponent(/** @type {string} */ (values[i]))}`).join('&');
   return `${target}${target.includes('?') ? '&' : '?'}${query}`;
 }

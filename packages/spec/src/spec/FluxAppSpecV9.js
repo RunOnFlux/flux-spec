@@ -42,36 +42,17 @@ import { AppEvent } from '../event/AppEvent.js';
 /** @typedef {import('./FluxAppSpecBase.js').DependencyEdge} DependencyEdge */
 /** @typedef {import('./privateSubmission.js').ValidationContext} ValidationContext */
 
-/**
- * A v9 app's network: its mode and whether its instances form a mesh.
- * @typedef {{mode: string, mesh: boolean}} V9Network
- */
+/** @typedef {import('./types.js').V9Network} V9Network */
 
-/**
- * A v9 app's contacts: email addresses, or a Flux Storage link holding them.
- * @typedef {{email: ?string[], storageRef: ?string}} V9Contacts
- */
+/** @typedef {import('./types.js').V9Contacts} V9Contacts */
 
-/**
- * The marketplace template a v9 app was deployed from; `configId` is null for a
- * non-tiered template.
- * @typedef {{templateId: string, templateVersion: number, configId: ?string}} V9Marketplace
- */
+/** @typedef {import('./types.js').V9Marketplace} V9Marketplace */
 
-/**
- * Whether a v9 app runs on its own, and whether it is stopped when nothing needs it.
- * @typedef {{standalone: boolean, stopWhenUnneeded: boolean}} V9Activation
- */
+/** @typedef {import('./types.js').V9Activation} V9Activation */
 
-/**
- * The content manifest a v9 spec stands on, as `sha256:<hex>`.
- * @typedef {{manifest: string}} V9Content
- */
+/** @typedef {import('./types.js').V9Content} V9Content */
 
-/**
- * The owner generation records a v9 spec stands on, by role, each as `sha256:<hex>`.
- * @typedef {{master?: string, founder?: string}} V9Grants
- */
+/** @typedef {import('./types.js').V9Grants} V9Grants */
 
 /** @typedef {import('../types.js').V9Document} V9Document */
 /** @typedef {import('../types.js').V9Submission} V9Submission */
@@ -484,6 +465,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    *
    * Flat shape with parent-prefixed sub-field keys (`contactsEmail`,
    * `contactsStorageRef`) matches the pattern used by `AppComponentV9`.
+   * @type {Readonly<{networkMode: V9Network['mode'], networkMesh: boolean, marketplace: null, telemetry: null, content: null, grants: null, referral: null, activation: V9Activation, dependencies: null, contactsEmail: null, contactsStorageRef: null}>}
    */
   static DEFAULTS = deepFreeze({
     networkMode: 'isolated',
@@ -1025,7 +1007,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    *
    * @param {FluxAppSpecV9} templateSpec - The template's canonical spec.
    * @param {string[]} userConfigurable - The locations the user may change.
-   * @returns {{ matches: boolean, mismatches: string[], unresolved: string[] }}
+   * @returns {import('./types.js').TemplateVerdict}
    */
   matchesTemplate(templateSpec, userConfigurable = []) {
     const deployed = this.toCanonical();
@@ -1538,7 +1520,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       for (const [envPath, envMap] of envSurfaces) {
         for (const [envKey, envValue] of Object.entries(envMap || {})) {
           for (const match of String(envValue).matchAll(platformEnvTokenRe())) {
-            if (!resolvableNames.has(match[1])) {
+            if (!resolvableNames.has(/** @type {string} */ (match[1]))) {
               errors.push({
                 path: [...envPath, envKey],
                 code: CODES.UNKNOWN_REFERENCE,
@@ -1666,7 +1648,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
       // dependsOn must reference existing components (not self)
       if (comp.dependsOn) {
-        for (const depName of Object.keys(comp.dependsOn)) {
+        for (const [depName, dependency] of Object.entries(comp.dependsOn)) {
+          const target = components[depName];
           if (depName === key) {
             errors.push({
               path: ['components', key, 'dependsOn', depName],
@@ -1674,7 +1657,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
               message: 'Component cannot depend on itself',
               meta: { component: key },
             });
-          } else if (!components[depName]) {
+          } else if (!target) {
             errors.push({
               path: ['components', key, 'dependsOn', depName],
               code: CODES.UNKNOWN_REFERENCE,
@@ -1682,7 +1665,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
               meta: { component: depName },
             });
           } else {
-            if (comp.dependsOn[depName].condition === 'healthy' && !components[depName].livenessProbe) {
+            if (dependency.condition === 'healthy' && !target.livenessProbe) {
               errors.push({
                 path: ['components', key, 'dependsOn', depName],
                 code: CODES.UNSUPPORTED_COMBINATION,
@@ -1699,7 +1682,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
             // target whose restartPolicy is "always" is auto-restarted on every exit and never
             // reaches a terminal completed state, so the dependent would wait forever. Reject it.
             // ("never" and "onFailure" targets do terminate, so they stay allowed.)
-            if (comp.dependsOn[depName].condition === 'completed' && components[depName].restartPolicy === 'always') {
+            if (dependency.condition === 'completed' && target.restartPolicy === 'always') {
               errors.push({
                 path: ['components', key, 'dependsOn', depName],
                 code: CODES.UNSUPPORTED_COMBINATION,
@@ -1761,7 +1744,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
             });
           }
 
-          if (!components[xMount.sourceComponent]) {
+          const sourceComponent = components[xMount.sourceComponent];
+          if (!sourceComponent) {
             errors.push({
               path: [...xMountPath, 'sourceComponent'],
               code: CODES.UNKNOWN_REFERENCE,
@@ -1779,7 +1763,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
             });
           } else {
             // Verify the source mount name exists in the target component
-            const targetPS = components[xMount.sourceComponent].persistentStorage;
+            const targetPS = sourceComponent.persistentStorage;
             if (!targetPS || !targetPS.getMountBySource(xMount.source)) {
               errors.push({
                 path: [...xMountPath, 'source'],
@@ -1800,10 +1784,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
           ...comp.persistentStorage.mountDestinations(),
           ...comp.persistentStorage.crossMountDestinations(),
         ];
-        for (let i = 0; i < allDests.length; i++) {
-          for (let j = i + 1; j < allDests.length; j++) {
-            const a = allDests[i];
-            const b = allDests[j];
+        for (const [i, a] of allDests.entries()) {
+          for (const b of allDests.slice(i + 1)) {
             if (a === b) continue; // duplicate check handles exact matches
             const aSlash = a === '/' ? a : a + '/';
             const bSlash = b === '/' ? b : b + '/';
@@ -2247,8 +2229,9 @@ function resolveConfigurable(entries, template, deployed, componentNames) {
  * @returns {boolean}
  */
 function namesNothing(segments, componentNames) {
-  if (!TEMPLATE_TOP_LEVEL_KEYS.has(segments[0])) return true;
-  return segments[0] === 'components' && segments.length > 1 && !componentNames.includes(segments[1]);
+  const [top, component] = segments;
+  if (top === undefined || !TEMPLATE_TOP_LEVEL_KEYS.has(top)) return true;
+  return top === 'components' && component !== undefined && !componentNames.includes(component);
 }
 
 /**
@@ -2267,7 +2250,7 @@ function segmentsOf(text, documents) {
   let remaining = text;
   while (remaining !== '') {
     // consensus: template-entry-documents
-    const key = longestKeyOf(nodes, remaining) ?? remaining.split('.', 1)[0];
+    const key = longestKeyOf(nodes, remaining) ?? /** @type {string} */ (remaining.split('.', 1)[0]);
     segments.push(key);
     remaining = remaining.slice(key.length + 1);
     nodes = nodes.map((node) => (isPlainObject(node) ? node[key] : undefined));
@@ -2337,7 +2320,7 @@ function compareValue(template, deployed, path, locations, mismatches) {
  * `SpecConstraintsV9.durationRanges` key the bound is looked up under (which
  * is a dotted lookup key, not a path).
  */
-const LB_DURATION_FIELDS = Object.freeze([
+const LB_DURATION_FIELDS = Object.freeze(/** @type {Array<[string, string]>} */ ([
   ['healthCheck', 'interval'],
   ['healthCheck', 'timeout'],
   ['timeouts', 'connect'],
@@ -2347,7 +2330,7 @@ const LB_DURATION_FIELDS = Object.freeze([
   ['stickySessions', 'maxIdle'],
   ['stickySessions', 'maxLife'],
   ['stickySessions', 'expire'],
-]);
+]));
 
 /**
  * Extract duration fields from a load balancer canonical object.

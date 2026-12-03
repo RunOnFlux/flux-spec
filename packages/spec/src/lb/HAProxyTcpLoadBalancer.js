@@ -4,67 +4,21 @@ import { deepEqual } from '../compare.js';
 
 /** @typedef {import('./LoadBalancerProvider.js').LbDrain} LbDrain */
 
-/** @typedef {'roundrobin'|'leastconn'|'source'|'random'} TcpBalancing */
+/** @typedef {import('./types.js').TcpBalancing} TcpBalancing */
 
-/**
- * Source-address affinity.
- * @typedef {Object} TcpStickySessions
- * @property {string} expire - a duration, e.g. "30m"
- * @property {number} tableSize - entries the stick table holds
- */
+/** @typedef {import('./types.js').TcpStickySessions} TcpStickySessions */
 
-/**
- * An application-level probe: bytes sent and a reply expected.
- * @typedef {{send: string, expect: string}} TcpProbe
- */
+/** @typedef {import('./types.js').TcpProbe} TcpProbe */
 
-/**
- * A TCP check of each backend.
- * @typedef {Object} TcpHealthCheck
- * @property {string} interval - a duration, e.g. "5s"
- * @property {string} timeout - a duration
- * @property {number} rise - consecutive passes that mark a backend up
- * @property {number} fall - consecutive failures that mark a backend down
- * @property {TcpProbe|null} probe - null for a connect-only check
- */
+/** @typedef {import('./types.js').TcpHealthCheck} TcpHealthCheck */
 
-/**
- * Durations, e.g. "5s".
- * @typedef {{connect: string, server: string, tunnel: string}} TcpTimeouts
- */
+/** @typedef {import('./types.js').TcpTimeouts} TcpTimeouts */
 
-/** @typedef {{count: number, redispatch: boolean}} TcpRetries */
+/** @typedef {import('./types.js').TcpRetries} TcpRetries */
 
-/**
- * A haproxy tcp entry's canonical form.
- * @typedef {Object} HAProxyTcpEntry
- * @property {'haproxy'} provider
- * @property {'tcp'} mode
- * @property {string[]|null} customDomains
- * @property {TcpBalancing} balancing
- * @property {number} maxConnectionsPerServer - concurrent connections per backend
- * @property {TcpTimeouts} timeouts
- * @property {TcpRetries} retries
- * @property {TcpStickySessions|null} stickySessions - null when off
- * @property {TcpHealthCheck|null} healthCheck - null when off
- * @property {LbDrain|null} drain - null when off
- */
+/** @typedef {import('./types.js').HAProxyTcpEntry} HAProxyTcpEntry */
 
-/**
- * A haproxy tcp entry's sparse form: an absent field takes its default, and a
- * toggle present as an object is on with its absent sub-fields at theirs.
- * @typedef {Object} HAProxyTcpWire
- * @property {'haproxy'} provider
- * @property {'tcp'} mode
- * @property {string[]|null} [customDomains]
- * @property {TcpBalancing} [balancing]
- * @property {number} [maxConnectionsPerServer]
- * @property {Partial<TcpTimeouts>|null} [timeouts] - null reads as absent
- * @property {Partial<TcpRetries>|null} [retries] - null reads as absent
- * @property {Partial<TcpStickySessions>|null} [stickySessions]
- * @property {Partial<TcpHealthCheck>|null} [healthCheck]
- * @property {Partial<LbDrain>|null} [drain]
- */
+/** @typedef {import('./types.js').HAProxyTcpWire} HAProxyTcpWire */
 
 /**
  * HAProxy TCP-mode load balancer (pure passthrough).
@@ -88,6 +42,7 @@ import { deepEqual } from '../compare.js';
  *   - `maxConnectionsPerServer` counts connections, not multiplexed requests
  *
  * Schema branch: `$defs/haproxyTcp` in v9/{submission,canonical}.schema.js.
+ * @extends {LoadBalancerProvider<import('./types.js').HAProxyTcpEntry>}
  */
 export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
   /**
@@ -163,7 +118,8 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     // Top-level scalars
     if (filled.customDomains === undefined) filled.customDomains = d.customDomains;
     if (filled.balancing === undefined) filled.balancing = d.balancing;
-    if (filled.maxConnectionsPerServer === undefined) {
+    // 0 is "unset", as the http variant reads it.
+    if (filled.maxConnectionsPerServer === undefined || filled.maxConnectionsPerServer === 0) {
       filled.maxConnectionsPerServer = d.maxConnectionsPerServer;
     }
 

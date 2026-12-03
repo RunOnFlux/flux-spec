@@ -39,9 +39,13 @@ import { bytesToBase64, base64ToBytes } from '../bytes.js';
  * class only owns shape, not operations.
  */
 export class TransportEnvelope {
+  /** @type {typeof import('./constants.js').TRANSPORT_ALGORITHM} */
   #algorithm;
+  /** @type {Uint8Array} */
   #encapsulatedKey;
+  /** @type {Uint8Array | null} */
   #nonce;
+  /** @type {Uint8Array} */
   #ciphertext;
 
   /**

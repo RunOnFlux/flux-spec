@@ -4,91 +4,27 @@ import { deepEqual } from '../compare.js';
 
 /** @typedef {import('./LoadBalancerProvider.js').LbDrain} LbDrain */
 
-/** @typedef {'roundrobin'|'leastconn'|'source'|'uri'|'random'} HttpBalancing */
+/** @typedef {import('./types.js').HttpBalancing} HttpBalancing */
 
-/** @typedef {'httpsRedirect'|'httpPassthrough'|'httpsOnly'|'httpOnly'} HttpScheme */
+/** @typedef {import('./types.js').HttpScheme} HttpScheme */
 
-/**
- * Cookie-based session affinity.
- * @typedef {Object} HttpStickySessions
- * @property {string} cookieName
- * @property {string} maxIdle - a duration, e.g. "30m"
- * @property {string} maxLife - a duration, e.g. "8h"
- */
+/** @typedef {import('./types.js').HttpStickySessions} HttpStickySessions */
 
-/**
- * An HTTP probe of each backend.
- * @typedef {Object} HttpHealthCheck
- * @property {string} path
- * @property {'GET'|'HEAD'|'OPTIONS'} method
- * @property {string} expectedStatus - a status or a range, e.g. "200-399"
- * @property {string|null} expectString - text the body must contain; null for no body check
- * @property {string} interval - a duration, e.g. "5s"
- * @property {string} timeout - a duration
- * @property {number} rise - consecutive passes that mark a backend up
- * @property {number} fall - consecutive failures that mark a backend down
- */
+/** @typedef {import('./types.js').HttpHealthCheck} HttpHealthCheck */
 
-/**
- * Durations, e.g. "5s".
- * @typedef {{connect: string, server: string, httpRequest: string, tunnel: string}} HttpTimeouts
- */
+/** @typedef {import('./types.js').HttpTimeouts} HttpTimeouts */
 
-/**
- * @typedef {'conn-failure'|'empty-response'|'junk-response'|'response-timeout'|'0rtt-rejected'
- *   |'500'|'502'|'503'|'504'} HttpRetryOn
- */
+/** @typedef {import('./types.js').HttpRetryOn} HttpRetryOn */
 
-/** @typedef {{count: number, retryOn: HttpRetryOn[], redispatch: boolean}} HttpRetries */
+/** @typedef {import('./types.js').HttpRetries} HttpRetries */
 
-/**
- * How the app is told a rotated managed certificate is in place.
- * @typedef {{action: 'restart'|'signal', signal?: 'SIGHUP'|'SIGUSR1'|'SIGUSR2'}} BackendTlsReload
- */
+/** @typedef {import('./types.js').BackendTlsReload} BackendTlsReload */
 
-/**
- * TLS from the proxy to the backend.
- * @typedef {Object} BackendTls
- * @property {'none'|'required'} verify
- * @property {BackendTlsReload|null} reload - null when the app watches the certificate itself, and always under verify none
- */
+/** @typedef {import('./types.js').BackendTls} BackendTls */
 
-/**
- * A haproxy http entry's canonical form.
- * @typedef {Object} HAProxyHttpEntry
- * @property {'haproxy'} provider
- * @property {'http'} mode
- * @property {string[]|null} customDomains
- * @property {boolean} managedCertificates
- * @property {HttpScheme} scheme
- * @property {HttpBalancing} balancing
- * @property {number} maxConnectionsPerServer - concurrent requests per backend
- * @property {HttpTimeouts} timeouts
- * @property {HttpRetries} retries
- * @property {HttpStickySessions|null} stickySessions - null when off
- * @property {HttpHealthCheck|null} healthCheck - null when off
- * @property {BackendTls|null} backendTls - null when off
- * @property {LbDrain|null} drain - null when off
- */
+/** @typedef {import('./types.js').HAProxyHttpEntry} HAProxyHttpEntry */
 
-/**
- * A haproxy http entry's sparse form: an absent field takes its default, and a
- * toggle present as an object is on with its absent sub-fields at theirs.
- * @typedef {Object} HAProxyHttpWire
- * @property {'haproxy'} provider
- * @property {'http'} mode
- * @property {string[]|null} [customDomains]
- * @property {boolean} [managedCertificates]
- * @property {HttpScheme} [scheme]
- * @property {HttpBalancing} [balancing]
- * @property {number} [maxConnectionsPerServer] - 0 reads as absent
- * @property {Partial<HttpTimeouts>|null} [timeouts] - null reads as absent
- * @property {Partial<HttpRetries>|null} [retries] - null reads as absent
- * @property {Partial<HttpStickySessions>|null} [stickySessions]
- * @property {Partial<HttpHealthCheck>|null} [healthCheck]
- * @property {Partial<BackendTls>|null} [backendTls]
- * @property {Partial<LbDrain>|null} [drain]
- */
+/** @typedef {import('./types.js').HAProxyHttpWire} HAProxyHttpWire */
 
 /**
  * HAProxy HTTP-mode load balancer.
@@ -99,6 +35,7 @@ import { deepEqual } from '../compare.js';
  * injection requires the spec to be encrypted with Arcane).
  *
  * Schema branch: `$defs/haproxyHttp` in v9/{submission,canonical}.schema.js.
+ * @extends {LoadBalancerProvider<import('./types.js').HAProxyHttpEntry>}
  */
 export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
   /**

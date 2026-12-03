@@ -7,18 +7,7 @@
  */
 export const PRIVATE_SUBMISSION = Symbol('flux-spec private submission');
 
-/**
- * The context a spec door and `validateSemantics` take.
- *
- * - `purpose`: a ValidationPurpose value; REGISTRATION when absent.
- * - `encrypted`: whether the spec will be broadcast sealed; set only by a door,
- *   from PRIVATE_SUBMISSION.
- * - `height`: the chain height a submission is judged at; the frozen versions
- *   gate some rules by it.
- * - `chain`: the chain a frozen version reads heights against.
- * @typedef {{purpose?: string, encrypted?: boolean, height?: number,
- *   chain?: ?import('../Chain.js').Chain, [PRIVATE_SUBMISSION]?: boolean}} ValidationContext
- */
+/** @typedef {import('./types.js').ValidationContext} ValidationContext */
 
 /**
  * The context a door runs semantic validation under. `encrypted` is true only

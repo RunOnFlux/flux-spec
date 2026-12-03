@@ -2,12 +2,6 @@ import { requireChain } from './Chain.js';
 import { registerSuppliable } from './suppliableSchedules.js';
 
 /**
- * One value of a height schedule and the height it takes effect from.
- * @template T
- * @typedef {{from: number, value: T}} ScheduleEntry
- */
-
-/**
  * @param {string} owner - the caller, for the message
  * @param {unknown} byNetwork
  */
@@ -32,7 +26,7 @@ function entryFor(owner, byNetwork, chain) {
     const follows = network === chain.name ? '' : ` (which follows "${network}")`;
     throw new Error(`${owner}: no entry for chain "${chain.name}"${follows}`);
   }
-  return byNetwork[network];
+  return /** @type {V} */ (byNetwork[network]);
 }
 
 /**
@@ -142,7 +136,7 @@ function assertNotBelow(predecessor, network, height, predecessorHeight) {
  * @template T - the type of the scheduled value
  */
 export class HeightSchedule {
-  /** @type {Readonly<Record<string, ReadonlyArray<Readonly<ScheduleEntry<T>>>>>} */
+  /** @type {Readonly<Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>>>} */
   #schedules;
 
   /** @type {?string} */
@@ -155,12 +149,13 @@ export class HeightSchedule {
   #otherwise;
 
   /**
-   * @param {Record<string, Array<ScheduleEntry<T>>>} schedules - fluxd chain name → entries, oldest first
+   * @param {Record<string, Array<import('./types.js').ScheduleEntry<T>>>} schedules - fluxd chain name → entries, oldest first
    * @param {object} [options]
    * @param {?string} [options.name] - a suppliable schedule's name, as `Chain.withSchedules` keys it
    * @param {boolean} [options.suppliable] - a deployment may supply values for a network not defined here
    * @param {(value: unknown) => (string|null)} [options.validateValue] - what is wrong with a value, or null
-   * @param {T} [options.otherwise] - a suppliable schedule's value on a network neither defined nor supplied
+   * @param {T} [options.otherwise] - a suppliable schedule's value on a network neither defined nor
+   *   supplied; required for a suppliable schedule
    */
   constructor(schedules, {
     name = null, suppliable = false, validateValue = () => null, otherwise,
@@ -169,10 +164,13 @@ export class HeightSchedule {
     if (suppliable && (typeof name !== 'string' || name === '')) {
       throw new TypeError('HeightSchedule: a suppliable schedule has a name');
     }
+    if (suppliable && otherwise === undefined) {
+      throw new TypeError('HeightSchedule: a suppliable schedule has an otherwise');
+    }
     this.#name = suppliable ? name : null;
     this.#validateValue = validateValue;
     this.#otherwise = otherwise;
-    /** @type {Record<string, ReadonlyArray<Readonly<ScheduleEntry<T>>>>} */
+    /** @type {Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>>} */
     const frozen = {};
     for (const [network, entries] of Object.entries(schedules)) {
       frozen[network] = this.checkEntries(network, entries);
@@ -198,18 +196,20 @@ export class HeightSchedule {
    * height 0, heights rising, each value one this schedule accepts.
    *
    * @param {string} network
-   * @param {Array<ScheduleEntry<T>>} entries
-   * @returns {ReadonlyArray<Readonly<ScheduleEntry<T>>>}
+   * @param {Array<import('./types.js').ScheduleEntry<T>>} entries
+   * @returns {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>}
    * @throws {TypeError}
    */
   checkEntries(network, entries) {
     if (!Array.isArray(entries) || entries.length === 0 || entries[0]?.from !== 0) {
       throw new TypeError(`HeightSchedule: "${network}" needs entries, oldest first, the first from height 0`);
     }
-    for (let i = 1; i < entries.length; i += 1) {
-      if (!Number.isSafeInteger(entries[i].from) || entries[i].from <= entries[i - 1].from) {
+    let previous = 0;
+    for (const entry of entries.slice(1)) {
+      if (!Number.isSafeInteger(entry.from) || entry.from <= previous) {
         throw new TypeError(`HeightSchedule: "${network}" entries must rise in height`);
       }
+      previous = entry.from;
     }
     for (const entry of entries) {
       const problem = this.#validateValue(entry.value);
@@ -229,12 +229,12 @@ export class HeightSchedule {
     requireChain(chain, 'HeightSchedule');
     let entries;
     if (this.#name !== null && !this.defines(chain.rulesNetwork)) {
-      entries = /** @type {ReadonlyArray<Readonly<ScheduleEntry<T>>> | undefined} */ (chain.suppliedEntries(this.#name));
+      entries = /** @type {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>> | undefined} */ (chain.suppliedEntries(this.#name));
       if (entries === undefined) return /** @type {T} */ (this.#otherwise);
     } else {
       entries = entryFor('HeightSchedule', this.#schedules, chain);
     }
-    let { value } = entries[0];
+    let { value } = /** @type {Readonly<import('./types.js').ScheduleEntry<T>>} */ (entries[0]);
     for (const entry of entries) {
       if (height >= entry.from) ({ value } = entry);
     }

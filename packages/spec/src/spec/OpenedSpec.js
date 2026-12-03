@@ -39,16 +39,9 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * @typedef {typeof FluxAppSpecBase & {deserialize(doc: SpecBlob, context?: ValidationContext): FluxAppSpecBase}} DeserializingClass
  */
 
-/**
- * The sealed spec a private spec was opened from: a SealedSpecV8 or SealedSpecV9,
- * which flux-spec-backend defines.
- * @typedef {{reencryptFrom(spec: FluxAppSpecBase, cryptoProvider: CryptoProvider, doc?: SpecBlob): Promise<SealedSpec>}} SealedSpec
- */
+/** @typedef {import('./types.js').SealedSpec} SealedSpec */
 
-/**
- * The sealed class a private channel stores a spec as.
- * @typedef {{fromSpec(spec: FluxAppSpecBase, cryptoProvider: CryptoProvider): Promise<SealedSpec>}} SealedForm
- */
+/** @typedef {import('./types.js').SealedForm} SealedForm */
 
 /**
  * The sealed class each private channel stores a spec as, registered by the package that holds it.
@@ -249,14 +242,19 @@ export class OpenedSpec {
 
   /**
    * Whether this spec conforms to a marketplace template. Delegated: the
-   * marketplace gate runs on every submission, encrypted or not.
+   * marketplace gate runs on every submission, encrypted or not. Only a v9 spec
+   * can be a marketplace deployment; a spec of any other version does not match.
    *
    * @param {FluxAppSpecV9} templateSpec - The template's canonical spec.
    * @param {string[]} [userConfigurable] - The locations the user may change.
-   * @returns {{ matches: boolean, mismatches: string[], unresolved: string[] }}
+   * @returns {import('./types.js').TemplateVerdict}
    */
   matchesTemplate(templateSpec, userConfigurable = []) {
-    return /** @type {V9HeldSpec} */ (this.#spec).matchesTemplate(templateSpec, userConfigurable);
+    const spec = this.#spec;
+    if (!spec.matchesTemplate) {
+      return { matches: false, mismatches: [`a version ${spec.version} spec cannot be a marketplace deployment`], unresolved: [] };
+    }
+    return spec.matchesTemplate(templateSpec, userConfigurable);
   }
 
   /**

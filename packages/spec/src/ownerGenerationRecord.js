@@ -16,16 +16,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
  * earlier owner signed, however large its generation.
  */
 
-/**
- * An owner generation record.
- * @typedef {object} OwnerGenerationRecord
- * @property {string} identity - the app's identity: a v1-v8 app's name, or a v9 app's minted identity
- * @property {string} role - the role whose committee it re-rolls
- * @property {number} generation - from 1
- * @property {number} height - the draw height
- * @property {number} at - when it was signed
- * @property {number} ownedFrom - the height at which its signer took the app
- */
+/** @typedef {import('./types.js').OwnerGenerationRecord} OwnerGenerationRecord */
 
 export const GENERATION_RECORD_DOMAIN = 'fluxgrantgeneration';
 const FIELD_SEPARATOR = '|';

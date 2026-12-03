@@ -166,8 +166,7 @@ function write(value, parts, path, depth) {
 
   const keys = Object.keys(value).sort(byCodeUnit);
   parts.push('{');
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i];
+  for (const [i, key] of keys.entries()) {
     if (i > 0) parts.push(',');
     parts.push(JSON.stringify(key), ':');
     write(value[key], parts, path ? `${path}.${key}` : key, depth + 1);

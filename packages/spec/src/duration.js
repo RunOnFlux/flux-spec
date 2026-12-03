@@ -12,5 +12,5 @@ export function parseDuration(str) {
   const match = str.match(/^(\d+)([smh])$/);
   if (!match) throw new Error(`Invalid duration format: "${str}"`);
   const unit = /** @type {keyof typeof SECONDS_PER_UNIT} */ (match[2]);
-  return parseInt(match[1], 10) * SECONDS_PER_UNIT[unit];
+  return parseInt(/** @type {string} */ (match[1]), 10) * SECONDS_PER_UNIT[unit];
 }

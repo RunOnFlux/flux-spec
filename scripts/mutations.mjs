@@ -13,6 +13,24 @@
  */
 export const MUTATIONS = [
   {
+    id: 'marketplace-untiered-no-config',
+    what: 'an untiered template refusing a configId',
+    why: 'a deployment could name a tier its template does not have and still be judged against the base spec',
+    package: 'spec',
+    file: 'packages/spec/src/spec/MarketplaceTemplate.js',
+    from: "    if (!this.#useConfig) return configId ? 'the template is not tiered, so configId must be null' : null;",
+    to: '    if (!this.#useConfig) return null;',
+  },
+  {
+    id: 'marketplace-tier-known',
+    what: 'a tiered template accepting only a tier it lists',
+    why: 'a deployment naming an unknown tier would be judged against the base spec, with no tier overrides',
+    package: 'spec',
+    file: 'packages/spec/src/spec/MarketplaceTemplate.js',
+    from: '    return this.#tiers.has(configId) ? null : `the template has no config ${configId}`;',
+    to: '    return null;',
+  },
+  {
     id: 'secp256k1-half-n',
     what: 'SECP256K1_HALF_N — the ECDSA low-S boundary',
     why: 'accepting high-S admits a second valid encoding of one authorisation',
@@ -518,8 +536,8 @@ export const MUTATIONS = [
     why: 'split at every dot, a listed mount whose destination contains one names nothing and its deployer is refused',
     package: 'spec',
     file: 'packages/spec/src/spec/FluxAppSpecV9.js',
-    from: '    const key = longestKeyOf(nodes, remaining) ?? remaining.split(\'.\', 1)[0];',
-    to: '    const key = remaining.split(\'.\', 1)[0];',
+    from: '    const key = longestKeyOf(nodes, remaining) ?? /** @type {string} */ (remaining.split(\'.\', 1)[0]);',
+    to: '    const key = /** @type {string} */ (remaining.split(\'.\', 1)[0]);',
   },
   {
     id: 'configurable-location-segments',

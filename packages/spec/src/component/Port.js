@@ -3,15 +3,15 @@ import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {'tcp'|'udp'} PortProtocol */
+/** @typedef {import('./types.js').PortProtocol} PortProtocol */
 
-/** @typedef {{containerPort: number, hostPort: number, protocol: PortProtocol}} PortData */
+/** @typedef {import('./types.js').PortData} PortData */
 
-/** @typedef {{containerPort: number, hostPort: number, protocol?: PortProtocol}} PortWire */
+/** @typedef {import('./types.js').PortWire} PortWire */
 
-/** @typedef {{containerPort: number, protocol: PortProtocol}} MeshPortData */
+/** @typedef {import('./types.js').MeshPortData} MeshPortData */
 
-/** @typedef {{containerPort: number, protocol?: PortProtocol}} MeshPortWire */
+/** @typedef {import('./types.js').MeshPortWire} MeshPortWire */
 
 const PORT_FIELDS = Object.freeze(['containerPort', 'hostPort', 'protocol']);
 
@@ -20,7 +20,10 @@ const PORT_FIELDS = Object.freeze(['containerPort', 'hostPort', 'protocol']);
  * protocol. Immutable. Owns its default, its equality and its two forms.
  */
 export class Port extends DomainObject {
-  /** Default values for a port's fields. `fillDefaults` applies them and `serialize` omits them. */
+  /**
+   * Default values for a port's fields. `fillDefaults` applies them and `serialize` omits them.
+   * @type {Readonly<{protocol: import('./types.js').PortProtocol}>}
+   */
   static DEFAULTS = deepFreeze({ protocol: 'tcp' });
 
   /**
@@ -45,10 +48,13 @@ export class Port extends DomainObject {
     return new Port(data);
   }
 
+  /** @type {number} */
   #containerPort;
 
+  /** @type {number} */
   #hostPort;
 
+  /** @type {PortProtocol} */
   #protocol;
 
   /** @param {PortData} data */
@@ -101,7 +107,10 @@ const MESH_PORT_FIELDS = Object.freeze(['containerPort', 'protocol']);
  * reached over the overlay and bound to no host port. Immutable.
  */
 export class MeshPort extends DomainObject {
-  /** Default values for a mesh port's fields. `fillDefaults` applies them and `serialize` omits them. */
+  /**
+   * Default values for a mesh port's fields. `fillDefaults` applies them and `serialize` omits them.
+   * @type {Readonly<{protocol: import('./types.js').PortProtocol}>}
+   */
   static DEFAULTS = deepFreeze({ protocol: 'tcp' });
 
   /**
@@ -124,8 +133,10 @@ export class MeshPort extends DomainObject {
     return new MeshPort(data);
   }
 
+  /** @type {number} */
   #containerPort;
 
+  /** @type {PortProtocol} */
   #protocol;
 
   /** @param {MeshPortData} data */

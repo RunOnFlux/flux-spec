@@ -54,7 +54,7 @@ export function formsOf(parts, form) {
 export function mapsEqual(mine, theirs) {
   const keys = Object.keys(mine);
   if (keys.length !== Object.keys(theirs).length) return false;
-  return keys.every((key) => mine[key].equals(theirs[key]));
+  return Object.entries(mine).every(([key, part]) => part.equals(theirs[key]));
 }
 
 /**

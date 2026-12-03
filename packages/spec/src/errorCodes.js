@@ -87,10 +87,13 @@ const WIRE = {
 /** @type {Readonly<Record<string, string>>} */
 export const PHRASES = Object.freeze({ ...STRUCTURAL, ...INVARIANT, ...WIRE });
 
-/** Every code, as constants, so a typo is a ReferenceError and not a silent miss. */
-export const CODES = Object.freeze(
+/**
+ * Every code, as constants, so a typo is a ReferenceError and not a silent miss;
+ * each constant's type is the code itself.
+ */
+export const CODES = /** @type {Readonly<{[K in keyof typeof STRUCTURAL | keyof typeof INVARIANT | keyof typeof WIRE]: K}>} */ (Object.freeze(
   Object.fromEntries(Object.keys(PHRASES).map((k) => [k, k])),
-);
+));
 
 /**
  * ajv keyword -> code. Exhaustive over the keywords formatMessage handles, so

@@ -11,12 +11,7 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 /** @typedef {import('./FluxAppSpecBase.js').ErrorEntry} ErrorEntry */
 /** @typedef {import('./FluxAppSpecBase.js').UpgradeResult} UpgradeResult */
 
-/**
- * A geolocation entry an upgrade could not carry into the current version:
- * the entry as the legacy spec wrote it, the list it was on, and the place it
- * named as far as it could be read.
- * @typedef {{entry: string, list: 'allow'|'deny', country?: string, region?: string}} UnresolvedRegion
- */
+/** @typedef {import('./types.js').UnresolvedRegion} UnresolvedRegion */
 
 /**
  * A spec upgraded to the current version for its owner to finish and sign: what

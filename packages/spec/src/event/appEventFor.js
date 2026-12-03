@@ -12,13 +12,8 @@ import { messageBuilderFor } from '../spec/FluxAppSpecBase.js';
  * through the channel its version's private form travels, so its message
  * carries the sealed spec and nothing that would publish its contents.
  *
- * @param {Object} fields
- * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
- * @param {import('../types.js').AppSpec} fields.spec - a cleartext spec, or the OpenedSpec of a private one
- * @param {number} fields.timestamp - milliseconds since epoch
- * @param {boolean} [fields.extend] - whether a v9+ message buys a new term;
- *   true on a registration. A v1-v8 message has no such flag.
- * @param {import('../spec/FluxAppSpecBase.js').MessageSeal} [fields.seal] - for a private
+ * @param {import('../spec/types.js').MessageFields & {seal?: import('../spec/types.js').MessageSeal}} fields -
+ *   the message's fields, and `seal`: for a private
  *   spec, the seal its channel takes: under the enterprise key an
  *   EnterpriseSealProvider for the node key the app is sealed to; under the
  *   HPKE view a TransportCryptoProvider and the AttestedTransportKey it seals to

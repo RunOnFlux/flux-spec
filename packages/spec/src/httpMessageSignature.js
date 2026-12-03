@@ -30,21 +30,9 @@ import { formDecode, formEncode } from './formUrlencoded.js';
 /** @typedef {import('./structuredFields.js').BareItem} BareItem */
 /** @typedef {import('./structuredFields.js').Params} Params */
 
-/**
- * A message a signature base is built from (see the module comment).
- * @typedef {object} HttpMessage
- * @property {string} [method] - a request's method, as sent
- * @property {string} [scheme] - 'http' or 'https'
- * @property {string} [authority] - host[:port] the request was addressed to
- * @property {string} [target] - the origin-form request target: path and query, undecoded
- * @property {number} [status] - a response's status code
- * @property {Record<string, string | string[]>} [headers] - field values, by field name
- */
+/** @typedef {import('./types.js').HttpMessage} HttpMessage */
 
-/**
- * A component identifier: a component name and its parameters.
- * @typedef {{value: string, params: Params}} ComponentIdentifier
- */
+/** @typedef {import('./types.js').ComponentIdentifier} ComponentIdentifier */
 
 /** Thrown when a signature base cannot be built for a message. */
 export class SignatureBaseError extends Error {
@@ -194,7 +182,7 @@ function derivedValue(message, id) {
       const matches = queryParams(splitTarget(message).query).filter(([n]) => n === wanted);
       if (matches.length === 0) refuse(`the query has no parameter ${wanted}`);
       if (matches.length > 1) refuse(`the query has parameter ${wanted} more than once`);
-      return matches[0][1];
+      return /** @type {[string, string]} */ (matches[0])[1];
     }
     case '@status':
       if (!Number.isInteger(message.status) || /** @type {number} */ (message.status) < 100 || /** @type {number} */ (message.status) > 999) {

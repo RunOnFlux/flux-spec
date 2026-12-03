@@ -36,5 +36,5 @@ export function meshComponentSlot(appName, componentKey) {
     throw new TypeError('componentKey must be a non-empty string');
   }
   const digest = sha256(utf8ToBytes(`flux-mesh-component${appName}${componentKey}`));
-  return ((digest[0] * 256 + digest[1]) * 256 + digest[2]) * 256 + digest[3];
+  return new DataView(digest.buffer, digest.byteOffset, digest.byteLength).getUint32(0);
 }

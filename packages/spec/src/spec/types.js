@@ -1,0 +1,150 @@
+// The types this area's public API hands out, declared here so the package entry
+// re-exports them whole and a consumer can name them.
+
+/**
+ * A spec document as plain JSON: any object until the version's schema has
+ * judged it.
+ * @typedef {Record<string, unknown>} SpecBlob
+ */
+
+/**
+ * A validated spec document: every version carries its version, name and owner.
+ * @typedef {SpecBlob & {version: number, name: string, owner: string}} SpecDocument
+ */
+
+/**
+ * An app-level dependency edge, in the one vocabulary every version answers in.
+ * @typedef {{strength: string, after: boolean, condition: string, network: boolean, onRemove: string}} DependencyEdge
+ */
+
+/**
+ * What an upgrade needs beyond the spec.
+ * @typedef {Object} UpgradeOptions
+ * @property {number} [confirmationHeight] - the height the spec was last
+ *   confirmed at; required for a spec that states its term in blocks
+ * @property {function(string): Promise<unknown>} [resolveStorageRef] - fetches the
+ *   payload, any JSON value, a Flux Storage link holds; required for a spec
+ *   that has one
+ */
+
+/**
+ * What an upgrade answers: the document in the next version's shape, what it
+ * changed, the geolocation entries it could not carry, and whether it inlined
+ * values the spec kept in Flux Storage.
+ * @typedef {{document: SpecDocument, warnings: string[],
+ *   unresolvedRegions: UnresolvedRegion[], inlinedSecrets: boolean}} UpgradeResult
+ */
+
+/**
+ * The upgrade from one version to the next.
+ * @typedef {function(import('./FluxAppSpecBase.js').FluxAppSpecBase, UpgradeOptions): Promise<UpgradeResult>} Upgrade
+ */
+
+/**
+ * The fields a version's message is built from.
+ * @typedef {Object} MessageFields
+ * @property {'fluxappregister'|'fluxappupdate'} type
+ * @property {import('../types.js').AppSpec} spec - a cleartext spec, or the OpenedSpec of a private one
+ * @property {number} timestamp - milliseconds since epoch
+ * @property {boolean} [extend] - whether a v9+ message buys a new term: required true on a
+ *   registration, which always pays for one; false on an update when absent. A v1-v8
+ *   message has no such flag.
+ */
+
+/**
+ * The seal a private spec's channel takes: under the enterprise key an
+ * EnterpriseSealProvider, under the HPKE view a TransportCryptoProvider and
+ * the AttestedTransportKey it seals to.
+ * @typedef {{provider: object, recipient?: object}} MessageSeal
+ */
+
+/**
+ * How a version's message is built: `build` for a spec carried as it is,
+ * cleartext or already sealed; `seal` for a private spec, absent for a version
+ * with no private form.
+ * @typedef {{build(fields: MessageFields): import('../types.js').AppMessage,
+ *   seal?(fields: MessageFields, seal: MessageSeal): Promise<import('../types.js').AppMessage>}} MessageBuilder
+ */
+
+/**
+ * A v9 app's network: its mode and whether its instances form a mesh.
+ * @typedef {{mode: string, mesh: boolean}} V9Network
+ */
+
+/**
+ * A v9 app's contacts: email addresses, or a Flux Storage link holding them.
+ * @typedef {{email: ?string[], storageRef: ?string}} V9Contacts
+ */
+
+/**
+ * The marketplace template a v9 app was deployed from; `configId` is null for a
+ * non-tiered template.
+ * @typedef {{templateId: string, templateVersion: number, configId: ?string}} V9Marketplace
+ */
+
+/**
+ * Whether a v9 app runs on its own, and whether it is stopped when nothing needs it.
+ * @typedef {{standalone: boolean, stopWhenUnneeded: boolean}} V9Activation
+ */
+
+/**
+ * The content manifest a v9 spec stands on, as `sha256:<hex>`.
+ * @typedef {{manifest: string}} V9Content
+ */
+
+/**
+ * The owner generation records a v9 spec stands on, by role, each as `sha256:<hex>`.
+ * @typedef {{master?: string, founder?: string}} V9Grants
+ */
+
+/**
+ * The sealed spec a private spec was opened from: a SealedSpecV8 or SealedSpecV9,
+ * which flux-spec-backend defines.
+ * @typedef {{reencryptFrom(spec: import('./FluxAppSpecBase.js').FluxAppSpecBase, cryptoProvider: import('../provider/CryptoProvider.js').CryptoProvider, doc?: SpecBlob): Promise<SealedSpec>}} SealedSpec
+ */
+
+/**
+ * The sealed class a private channel stores a spec as.
+ * @typedef {{fromSpec(spec: import('./FluxAppSpecBase.js').FluxAppSpecBase, cryptoProvider: import('../provider/CryptoProvider.js').CryptoProvider): Promise<SealedSpec>}} SealedForm
+ */
+
+/**
+ * The context a spec door and `validateSemantics` take.
+ *
+ * - `purpose`: a ValidationPurpose value; REGISTRATION when absent.
+ * - `encrypted`: whether the spec will be broadcast sealed; set only by a door,
+ *   from PRIVATE_SUBMISSION.
+ * - `height`: the chain height a submission is judged at; the frozen versions
+ *   gate some rules by it.
+ * - `chain`: the chain a frozen version reads heights against.
+ * - a symbol key: a flag internal to this package, which no caller outside it can name.
+ * @typedef {{purpose?: string, encrypted?: boolean, height?: number,
+ *   chain?: ?import('../Chain.js').Chain} & {[internal: symbol]: boolean|undefined}} ValidationContext
+ */
+
+/**
+ * A geolocation entry an upgrade could not carry into the current version:
+ * the entry as the legacy spec wrote it, the list it was on, and the place it
+ * named as far as it could be read.
+ * @typedef {{entry: string, list: 'allow'|'deny', country?: string, region?: string}} UnresolvedRegion
+ */
+
+/**
+ * One version of a marketplace template as the marketplace serves it. Fields the
+ * marketplace adds for its own listing are not read.
+ * @typedef {Object} MarketplaceTemplateDocument
+ * @property {string} uuid
+ * @property {number} templateVersion
+ * @property {SpecBlob} spec - the v9 submission every deployment starts from, without owner or contacts
+ * @property {boolean} [useConfig] - whether a deployment names one of `configs`
+ * @property {Array<{id: string, overrides?: SpecBlob}>} [configs] - the tiers, each overriding part of `spec`
+ * @property {string[]} [userConfigurable] - the locations a deployer may change
+ */
+
+/**
+ * Whether a deployed spec is a deployment of a template, and if not, why: each
+ * location that differs, and each `userConfigurable` entry that names nothing.
+ * @typedef {{matches: boolean, mismatches: string[], unresolved: string[]}} TemplateVerdict
+ */
+
+export {};

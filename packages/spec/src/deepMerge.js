@@ -24,8 +24,11 @@ export function deepMerge(base, override) {
   }
   /** @type {Record<string, unknown>} */
   const out = structuredClone(base);
+  // Every key is data: an own `__proto__` written by assignment would replace the
+  // prototype rather than add a key.
   for (const key of Object.keys(override)) {
-    out[key] = deepMerge(out[key], override[key]);
+    const value = deepMerge(Object.hasOwn(out, key) ? out[key] : undefined, override[key]);
+    Object.defineProperty(out, key, { value, writable: true, enumerable: true, configurable: true });
   }
   return out;
 }

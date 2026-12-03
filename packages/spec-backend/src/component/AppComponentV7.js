@@ -1,4 +1,4 @@
-import { AppComponentBase, ComponentPersistentStorage, CODES } from '@runonflux/flux-spec';
+import { LegacyHttpRoute, AppComponentBase, ComponentPersistentStorage, CODES } from '@runonflux/flux-spec';
 import { legacyPorts } from './legacyPorts.js';
 import { LegacyComponentPersistentStorage } from './LegacyComponentPersistentStorage.js';
 import { customDomainsFromLegacy } from '../conversion/domains.js';
@@ -123,12 +123,12 @@ export class AppComponentV7 extends AppComponentBase {
       // Every legacy port is routed to its platform FQDN; a non-empty domain adds
       // the owner's custom domain on top. v9 owners opt in per port instead.
       // Keyed to match `ports`, which v9 requires of a loadBalancing entry.
-      result[`tcp_${hp}`] = {
+      result[`tcp_${hp}`] = new LegacyHttpRoute({
         provider: 'haproxy',
         mode: 'http',
         customDomains: customDomainsFromLegacy(domain),
         managedCertificates: true,
-      };
+      });
     }
     return result;
   }

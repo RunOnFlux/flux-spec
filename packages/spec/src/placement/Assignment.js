@@ -4,12 +4,7 @@ import { brandClass } from '../identity.js';
 import { nodeAddressesMatch } from '../nodeAddress.js';
 import { DomainObject } from '../DomainObject.js';
 
-/**
- * The assignment's canonical form: node identity → the replica names it runs.
- * @typedef {Object} AssignmentData
- * @property {Record<string, string[]>} targetIps - ip (or ip:port) → [replicaNames]
- * @property {Record<string, string[]>} targetOutpoints - txid:vout → [replicaNames]
- */
+/** @typedef {import('./types.js').AssignmentData} AssignmentData */
 
 /**
  * An assignment as `toCanonical()` answers it: frozen throughout.
@@ -39,6 +34,7 @@ export class Assignment extends DomainObject {
   /**
    * Default values. Single source of truth — both `fillDefaults` and
    * `serialize` consume this. Deeply frozen, allocated once at module load.
+   * @type {Readonly<import('./types.js').AssignmentData>}
    */
   static DEFAULTS = deepFreeze({
     targetIps: {},
@@ -63,7 +59,9 @@ export class Assignment extends DomainObject {
     return /** @type {AssignmentData} */ (blob);
   }
 
+  /** @type {Readonly<Record<string, readonly string[]>>} */
   #targetIps;
+  /** @type {Readonly<Record<string, readonly string[]>>} */
   #targetOutpoints;
 
   /**

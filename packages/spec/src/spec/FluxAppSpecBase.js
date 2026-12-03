@@ -26,78 +26,33 @@ import { finishDraft } from './SpecDraft.js';
 /** @typedef {import('./privateSubmission.js').ValidationContext} ValidationContext */
 /** @typedef {import('./SpecDraft.js').UnresolvedRegion} UnresolvedRegion */
 
-/**
- * A spec document as plain JSON: any object until the version's schema has
- * judged it.
- * @typedef {Record<string, unknown>} SpecBlob
- */
+/** @typedef {import('./types.js').SpecBlob} SpecBlob */
 
-/**
- * A validated spec document: every version carries its version, name and owner.
- * @typedef {SpecBlob & {version: number, name: string, owner: string}} SpecDocument
- */
+/** @typedef {import('./types.js').SpecDocument} SpecDocument */
 
 /**
  * One validation error, in the shared contract errorEntry.js defines.
  * @typedef {import('../types.js').ErrorEntryInput} ErrorEntry
  */
 
-/**
- * An app-level dependency edge, in the one vocabulary every version answers in.
- * @typedef {{strength: string, after: boolean, condition: string, network: boolean, onRemove: string}} DependencyEdge
- */
+/** @typedef {import('./types.js').DependencyEdge} DependencyEdge */
 
 /**
  * A spec of a version that has components; each version class defines the getter.
  * @typedef {FluxAppSpecBase & {components?: Object<string, AppComponent>}} WithComponents
  */
 
-/**
- * What an upgrade needs beyond the spec.
- * @typedef {Object} UpgradeOptions
- * @property {number} [confirmationHeight] - the height the spec was last
- *   confirmed at; required for a spec that states its term in blocks
- * @property {function(string): Promise<unknown>} [resolveStorageRef] - fetches the
- *   payload, any JSON value, a Flux Storage link holds; required for a spec
- *   that has one
- */
+/** @typedef {import('./types.js').UpgradeOptions} UpgradeOptions */
 
-/**
- * What an upgrade answers: the document in the next version's shape, what it
- * changed, the geolocation entries it could not carry, and whether it inlined
- * values the spec kept in Flux Storage.
- * @typedef {{document: SpecDocument, warnings: string[],
- *   unresolvedRegions: UnresolvedRegion[], inlinedSecrets: boolean}} UpgradeResult
- */
+/** @typedef {import('./types.js').UpgradeResult} UpgradeResult */
 
-/**
- * The upgrade from one version to the next.
- * @typedef {function(FluxAppSpecBase, UpgradeOptions): Promise<UpgradeResult>} Upgrade
- */
+/** @typedef {import('./types.js').Upgrade} Upgrade */
 
-/**
- * The fields a version's message is built from.
- * @typedef {Object} MessageFields
- * @property {string} type - "fluxappregister" or "fluxappupdate"
- * @property {import('../types.js').AppSpec} spec
- * @property {number} timestamp - milliseconds since epoch
- * @property {boolean} [extend] - whether a v9+ message buys a new term
- */
+/** @typedef {import('./types.js').MessageFields} MessageFields */
 
-/**
- * The seal a private spec's channel takes: under the enterprise key an
- * EnterpriseSealProvider, under the HPKE view a TransportCryptoProvider and
- * the AttestedTransportKey it seals to.
- * @typedef {{provider: object, recipient?: object}} MessageSeal
- */
+/** @typedef {import('./types.js').MessageSeal} MessageSeal */
 
-/**
- * How a version's message is built: `build` for a spec carried as it is,
- * cleartext or already sealed; `seal` for a private spec, absent for a version
- * with no private form.
- * @typedef {{build(fields: MessageFields): import('../types.js').AppMessage,
- *   seal?(fields: MessageFields, seal: MessageSeal): Promise<import('../types.js').AppMessage>}} MessageBuilder
- */
+/** @typedef {import('./types.js').MessageBuilder} MessageBuilder */
 
 /**
  * globalThis, read for the slots `sharedKey` names.

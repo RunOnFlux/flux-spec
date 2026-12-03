@@ -67,7 +67,7 @@ function normaliseEntry(entry, index) {
   if (!entry.code) {
     throw new Error(`validation entry ${index} needs a code (path ${renderPath(entry.path)})`);
   }
-  if (!PHRASES[entry.code]) {
+  if (!Object.hasOwn(PHRASES, entry.code)) {
     throw new Error(`validation entry ${index} has unknown code "${entry.code}"`);
   }
   // `field` is materialised, never trusted from the caller — one writer means
@@ -128,7 +128,7 @@ export function composeMessage(entries) {
 
   const codes = new Set(entries.map((e) => e.code));
   if (entries.length > 1 && codes.size === 1) {
-    const phrase = PHRASES[entries[0].code];
+    const phrase = /** @type {string} */ (PHRASES[/** @type {import('./types.js').ErrorEntry} */ (entries[0]).code]);
     return detail ? `${phrase} — ${detail}` : phrase;
   }
   return detail;

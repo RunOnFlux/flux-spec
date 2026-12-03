@@ -59,6 +59,12 @@ describe('ValidationError', () => {
         .to.throw(/unknown code/);
     });
 
+    it('refuses a name every object carries as a code', () => {
+      for (const code of ['constructor', 'toString', '__proto__']) {
+        expect(() => new ValidationError([entry({ code })]), code).to.throw(/unknown code/);
+      }
+    });
+
     it('refuses a path that is not an array — including a dotted string', () => {
       expect(() => new ValidationError([entry({ path: 'components.web.cpu' })]))
         .to.throw(/needs a path array/);

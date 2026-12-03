@@ -19,17 +19,12 @@ import { X25519_PUBKEY_BYTES } from './constants.js';
  */
 const MINT = Symbol('flux-spec transport recipient');
 
-/**
- * What a network attestation vouches for.
- * @typedef {{publicKey: Uint8Array, appName: string, fluxID: string, timestamp: number}} AttestedTransportKeyFields
- */
+/** @typedef {import('./types.js').AttestedTransportKeyFields} AttestedTransportKeyFields */
 
-/**
- * What an owner's viewer-key signature vouches for.
- * @typedef {{publicKey: Uint8Array, appName: string, owner: string, timestamp: number}} OwnerAuthorizedViewerKeyFields
- */
+/** @typedef {import('./types.js').OwnerAuthorizedViewerKeyFields} OwnerAuthorizedViewerKeyFields */
 
 export class TransportRecipient {
+  /** @type {Uint8Array} */
   #publicKey;
 
   /**
@@ -48,8 +43,11 @@ export class TransportRecipient {
 }
 
 export class AttestedTransportKey extends TransportRecipient {
+  /** @type {string} */
   #appName;
+  /** @type {string} */
   #fluxID;
+  /** @type {number} */
   #timestamp;
 
   /**
@@ -71,8 +69,11 @@ export class AttestedTransportKey extends TransportRecipient {
 }
 
 export class OwnerAuthorizedViewerKey extends TransportRecipient {
+  /** @type {string} */
   #appName;
+  /** @type {string} */
   #owner;
+  /** @type {number} */
   #timestamp;
 
   /**

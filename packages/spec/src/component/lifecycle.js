@@ -3,9 +3,9 @@ import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical, arraysEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {{gracefulTimeout: number}} ShutdownData */
+/** @typedef {import('./types.js').ShutdownData} ShutdownData */
 
-/** @typedef {{type: 'exec', cmd: string[], timeout: number}} PreStopHookData */
+/** @typedef {import('./types.js').PreStopHookData} PreStopHookData */
 
 /**
  * How long a component has to exit after its stop signal before it is
@@ -22,6 +22,7 @@ export class ShutdownSettings extends DomainObject {
     return new ShutdownSettings(data);
   }
 
+  /** @type {number} */
   #gracefulTimeout;
 
   /** @param {ShutdownData} data */
@@ -67,10 +68,13 @@ export class PreStopHook extends DomainObject {
     return new PreStopHook(data);
   }
 
+  /** @type {"exec"} */
   #type;
 
+  /** @type {readonly string[]} */
   #cmd;
 
+  /** @type {number} */
   #timeout;
 
   /** @param {PreStopHookData} data */
@@ -107,12 +111,9 @@ export class PreStopHook extends DomainObject {
 
 brandClass(PreStopHook, 'PreStopHook');
 
-/** @typedef {'interval'|'timeout'|'retries'|'startPeriod'} ProbeTiming */
+/** @typedef {import('./types.js').ProbeTiming} ProbeTiming */
 
-/**
- * A probe's canonical form: the command and every timing, in seconds or counts.
- * @typedef {{cmd: string[]} & Record<ProbeTiming, number>} LivenessProbeData
- */
+/** @typedef {import('./types.js').LivenessProbeData} LivenessProbeData */
 
 /** @type {readonly ProbeTiming[]} */
 const PROBE_TIMINGS = Object.freeze(['interval', 'timeout', 'retries', 'startPeriod']);
@@ -122,7 +123,10 @@ const PROBE_TIMINGS = Object.freeze(['interval', 'timeout', 'retries', 'startPer
  * healthy. Immutable. Owns its timing defaults, its equality and its two forms.
  */
 export class LivenessProbe extends DomainObject {
-  /** Default values for a probe's timings. `fillDefaults` applies them and `serialize` omits them. */
+  /**
+   * Default values for a probe's timings. `fillDefaults` applies them and `serialize` omits them.
+   * @type {Readonly<Record<import('./types.js').ProbeTiming, number>>}
+   */
   static DEFAULTS = deepFreeze({
     interval: 30,
     timeout: 5,
@@ -153,6 +157,7 @@ export class LivenessProbe extends DomainObject {
     return new LivenessProbe(data);
   }
 
+  /** @type {readonly string[]} */
   #cmd;
 
   /** @type {Readonly<Record<ProbeTiming, number>>} */

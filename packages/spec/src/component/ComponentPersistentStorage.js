@@ -9,33 +9,11 @@ import { DomainObject } from '../DomainObject.js';
 /** @typedef {import('./Mount.js').MountWire} MountWire */
 /** @typedef {import('./Mount.js').CrossComponentMountData} CrossComponentMountData */
 
-/**
- * The persistentStorage object's canonical form: every field present.
- * @typedef {Object} PersistentStorageData
- * @property {number} sizeGb - 0 for a stateless component, which has no volume
- * @property {Record<string, MountData>} mounts - by destination
- * @property {Record<string, CrossComponentMountData>} crossComponentMounts - by destination
- * @property {{mode: string, exclude: string[]}|null} sync - null when the component does not sync
- */
+/** @typedef {import('./types.js').PersistentStorageData} PersistentStorageData */
 
-/**
- * The persistentStorage object as the constructor takes it: the canonical
- * form, an absent map read as empty and an absent sync as none.
- * @typedef {Object} PersistentStorageInit
- * @property {number} sizeGb
- * @property {Record<string, MountData>} [mounts]
- * @property {Record<string, CrossComponentMountData>} [crossComponentMounts]
- * @property {{mode: string, exclude: string[]}|null} [sync]
- */
+/** @typedef {import('./types.js').PersistentStorageInit} PersistentStorageInit */
 
-/**
- * The persistentStorage object's sparse form: an absent field takes its default.
- * @typedef {Object} PersistentStorageWire
- * @property {number} [sizeGb]
- * @property {Record<string, Record<string, unknown>>} [mounts] - by destination, each mount sparse
- * @property {Record<string, CrossComponentMountData>} [crossComponentMounts]
- * @property {{mode: string, exclude?: string[]}|null} [sync]
- */
+/** @typedef {import('./types.js').PersistentStorageWire} PersistentStorageWire */
 
 /**
  * Wraps the persistentStorage sub-object of a v9 component.
@@ -49,6 +27,7 @@ export class ComponentPersistentStorage extends DomainObject {
    *
    * Top-level fields keyed by name. `syncInner` holds the defaults applied
    * when `sync` is non-null; a mount's own defaults are `Mount.DEFAULTS`.
+   * @type {Readonly<Pick<import('./types.js').PersistentStorageData, 'sizeGb'|'mounts'|'crossComponentMounts'|'sync'> & {syncInner: {exclude: string[]}}>}
    */
   static DEFAULTS = deepFreeze({
     sizeGb: 0,
@@ -85,12 +64,16 @@ export class ComponentPersistentStorage extends DomainObject {
     return /** @type {PersistentStorageData} */ (blob);
   }
 
+  /** @type {number} */
   #sizeGb;
 
+  /** @type {Readonly<Record<string, Mount>>} */
   #mounts;
 
+  /** @type {Readonly<Record<string, CrossComponentMount>>} */
   #crossComponentMounts;
 
+  /** @type {SyncSettings | null} */
   #sync;
 
   /**

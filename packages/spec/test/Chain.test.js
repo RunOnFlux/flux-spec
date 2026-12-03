@@ -289,6 +289,11 @@ describe('HeightSchedule', () => {
     expect(() => new HeightSchedule({ main: [] })).to.throw(TypeError);
   });
 
+  it('refuses a suppliable schedule with no value for a network neither defined nor supplied', () => {
+    expect(() => new HeightSchedule({ main: [{ from: 0, value: 1 }] }, { name: 'withoutOtherwise', suppliable: true }))
+      .to.throw(TypeError, 'a suppliable schedule has an otherwise');
+  });
+
   it('holds mainnet\'s minimum-subscription floors as they were walked down', () => {
     expect(MIN_SUBSCRIPTION_BLOCKS.at(Chain.MAIN, 1_630_039)).to.equal(5_000);
     expect(MIN_SUBSCRIPTION_BLOCKS.at(Chain.MAIN, 1_630_040)).to.equal(100);

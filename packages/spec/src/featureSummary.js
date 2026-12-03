@@ -9,40 +9,9 @@ import { CODES } from './errorCodes.js';
  *   & Partial<Pick<import('./lb/HAProxyHttpLoadBalancer.js').HAProxyHttpLoadBalancer, 'managedCertificates'|'backendTls'>>} LoadBalancerEntry
  */
 
-/**
- * What a v9 app uses beyond its resources, in the one shape every reader of it
- * shares.
- *
- * A node prices an app, gates its features and grades its updates from this
- * and the resource summary. Holding a readable spec it computes the summary
- * from the components; holding a sealed one it reads the copy the container
- * carries in the clear. Both answers come from this function, so what a sealed
- * container declares and what the pricer would count from the cleartext are
- * the same computation.
- *
- * Only what the cleartext half of a sealed container does not already say is
- * here. Instances, placement (static IP, datacenter, geo restriction, named
- * replicas) and encryption itself are read from the container directly.
- *
- * A null answer means "I cannot tell from here" — a sealed v8 spec, whose
- * format carries no summary — and is not an answer of nothing used.
- *
- * @typedef {object} FeatureSummary
- * @property {number} stdPortCount      - standard-tier host ports bound, across instances
- * @property {number} premPortCount     - premium-tier host ports bound, across instances
- * @property {number} customDomainCount - custom domain names across every load balancer
- * @property {number} managedCertCount  - load balancers with managed certificates
- * @property {string[]} flags           - the FEATURE_FLAGS the app uses, sorted, each once
- */
+/** @typedef {import('./types.js').FeatureSummary} FeatureSummary */
 
-/**
- * A component as port counting reads it: a constructed component, or any
- * component-shaped object.
- * @typedef {object} PortedComponent
- * @property {?Record<string, ?{hostPort?: unknown}>} [ports] - the declared ports, by name
- * @property {(replicaName: string) => PortedComponent} [effectiveForReplica] - a constructed
- *   component's view for one named replica
- */
+/** @typedef {import('./types.js').PortedComponent} PortedComponent */
 
 /**
  * The counted fields, each a non-negative integer.

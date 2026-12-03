@@ -23,22 +23,19 @@
 import { encodeBase64 } from './base64.js';
 import { base64ToBytes } from './bytes.js';
 
-/** @typedef {number | string | Token | Uint8Array | boolean} BareItem */
+/** @typedef {import('./types.js').BareItem} BareItem */
 
-/** @typedef {Map<string, BareItem>} Params */
+/** @typedef {import('./types.js').Params} Params */
 
-/** @typedef {{value: BareItem, params?: ?Params}} Item */
+/** @typedef {import('./types.js').Item} Item */
 
-/** @typedef {{value: Item[], params?: ?Params}} InnerList */
+/** @typedef {import('./types.js').InnerList} InnerList */
 
-/** @typedef {{value: BareItem, params: Params}} ParsedItem */
+/** @typedef {import('./types.js').ParsedItem} ParsedItem */
 
-/** @typedef {{value: ParsedItem[], params: Params}} ParsedInnerList */
+/** @typedef {import('./types.js').ParsedInnerList} ParsedInnerList */
 
-/**
- * A parsed Dictionary: key → Item or Inner List.
- * @typedef {Map<string, ParsedItem | ParsedInnerList>} ParsedDictionary
- */
+/** @typedef {import('./types.js').ParsedDictionary} ParsedDictionary */
 
 /** An RFC 8941 Token: an unquoted identifier, distinct from a String. */
 export class Token {
@@ -159,10 +156,10 @@ class Input {
   /** @returns {boolean} */
   get empty() { return this.pos >= this.text.length; }
 
-  /** @returns {string} the next character, undefined at the end */
+  /** @returns {string|undefined} the next character, undefined at the end */
   get next() { return this.text[this.pos]; }
 
-  /** @returns {string} the next character, consumed */
+  /** @returns {string|undefined} the next character, consumed; undefined at the end */
   take() { return this.text[this.pos++]; }
 
   skipSP() { while (this.next === ' ') this.pos += 1; }
@@ -182,9 +179,9 @@ function isAlpha(c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
  */
 function parseKey(input) {
   const c = input.next;
-  if (!((c >= 'a' && c <= 'z') || c === '*')) fail('key');
+  if (c === undefined || !((c >= 'a' && c <= 'z') || c === '*')) fail('key');
   let out = '';
-  while (!input.empty && /[a-z0-9_\-.*]/.test(input.next)) out += input.take();
+  while (!input.empty && /[a-z0-9_\-.*]/.test(/** @type {string} */ (input.next))) out += input.take();
   return out;
 }
 
@@ -195,9 +192,9 @@ function parseKey(input) {
 function parseInteger(input) {
   let sign = 1;
   if (input.next === '-') { input.take(); sign = -1; }
-  if (input.empty || !isDigit(input.next)) fail('integer');
+  if (input.empty || !isDigit(/** @type {string} */ (input.next))) fail('integer');
   let digits = '';
-  while (!input.empty && isDigit(input.next)) {
+  while (!input.empty && isDigit(/** @type {string} */ (input.next))) {
     digits += input.take();
     if (digits.length > 15) fail('integer too long');
   }
@@ -213,7 +210,7 @@ function parseString(input) {
   if (input.take() !== '"') fail('string');
   let out = '';
   while (!input.empty) {
-    const c = input.take();
+    const c = /** @type {string} */ (input.take());
     if (c === '\\') {
       if (input.empty) fail('string escape');
       const n = input.take();
@@ -236,9 +233,9 @@ function parseString(input) {
  */
 function parseToken(input) {
   const c = input.next;
-  if (!(isAlpha(c) || c === '*')) fail('token');
+  if (c === undefined || !(isAlpha(c) || c === '*')) fail('token');
   let out = '';
-  while (!input.empty && /[!#$%&'*+\-.^_`|~0-9A-Za-z:/]/.test(input.next)) out += input.take();
+  while (!input.empty && /[!#$%&'*+\-.^_`|~0-9A-Za-z:/]/.test(/** @type {string} */ (input.next))) out += input.take();
   return new Token(out);
 }
 
@@ -281,6 +278,7 @@ function parseBoolean(input) {
  */
 function parseBareItem(input) {
   const c = input.next;
+  if (c === undefined) return fail('item');
   if (c === '-' || isDigit(c)) return parseInteger(input);
   if (c === '"') return parseString(input);
   if (isAlpha(c) || c === '*') return parseToken(input);

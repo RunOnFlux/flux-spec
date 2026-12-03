@@ -4,49 +4,17 @@ import { brandClass } from '../identity.js';
 import { nodeAddressesMatch } from '../nodeAddress.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {'none'|'candidate'|'pinned'} PlacementMode */
+/** @typedef {import('./types.js').PlacementMode} PlacementMode */
 
 /** @typedef {import('./types.js').GeoEntry} GeoEntry */
 
-/**
- * Where a node is, as far as is known: a region or country it cannot be
- * proven to be in is absent.
- * @typedef {{continent: string, country?: string, region?: string}} GeoLocation
- */
+/** @typedef {import('./types.js').GeoLocation} GeoLocation */
 
-/**
- * The placement's canonical form: every field present.
- * @typedef {Object} PlacementData
- * @property {boolean} staticIp
- * @property {boolean} dataCenter
- * @property {GeoEntry[]|null} geoAllow - null for no allow list; empty allows nowhere
- * @property {GeoEntry[]|null} geoDeny - null for no deny list
- * @property {string[]} targetIps - ip (or ip:port) identities
- * @property {string[]} targetOutpoints - txid:vout identities
- * @property {string[]} targetOperators - operator pubkeys (candidate only)
- * @property {PlacementMode} mode
- */
+/** @typedef {import('./types.js').PlacementData} PlacementData */
 
-/**
- * The placement's canonical form as an instance gives it: its arrays frozen.
- * @typedef {Object} FrozenPlacementData
- * @property {boolean} staticIp
- * @property {boolean} dataCenter
- * @property {readonly GeoEntry[]|null} geoAllow
- * @property {readonly GeoEntry[]|null} geoDeny
- * @property {readonly string[]} targetIps
- * @property {readonly string[]} targetOutpoints
- * @property {readonly string[]} targetOperators
- * @property {PlacementMode} mode
- */
+/** @typedef {import('./types.js').FrozenPlacementData} FrozenPlacementData */
 
-/**
- * The identities a node is known by; each absent when unknown.
- * @typedef {Object} NodeIdentity
- * @property {string} [ip] - Node IP or socket address
- * @property {string} [outpoint] - Collateral outpoint (txid:vout)
- * @property {string} [operator] - Operator public key
- */
+/** @typedef {import('./types.js').NodeIdentity} NodeIdentity */
 
 /**
  * Placement — the cleartext node-selection constraints for app deployment.
@@ -143,13 +111,21 @@ export class Placement extends DomainObject {
     return /** @type {Omit<PlacementData, 'mode'> & {mode?: PlacementMode}} */ (blob);
   }
 
+  /** @type {boolean} */
   #staticIp;
+  /** @type {boolean} */
   #dataCenter;
+  /** @type {readonly GeoEntry[]|null} */
   #geoAllow;
+  /** @type {readonly GeoEntry[]|null} */
   #geoDeny;
+  /** @type {readonly string[]} */
   #targetIps;
+  /** @type {readonly string[]} */
   #targetOutpoints;
+  /** @type {readonly string[]} */
   #targetOperators;
+  /** @type {PlacementMode} */
   #mode;
 
   /**
@@ -162,7 +138,7 @@ export class Placement extends DomainObject {
    * @param {readonly string[]} opts.targetOutpoints - txid:vout identities
    * @param {readonly string[]} opts.targetOperators - operator pubkeys (candidate only)
    * @param {PlacementMode} opts.mode
-   * @throws {TypeError} when a targeting field is present and not an array
+   * @throws {TypeError} when a targeting field is not an array
    */
   constructor({
     staticIp, dataCenter, geoAllow, geoDeny, targetIps, targetOutpoints, targetOperators, mode,
@@ -182,7 +158,7 @@ export class Placement extends DomainObject {
       ['targetOutpoints', targetOutpoints],
       ['targetOperators', targetOperators],
     ]) {
-      if (value !== undefined && !Array.isArray(value)) {
+      if (!Array.isArray(value)) {
         throw new TypeError(
           `Placement: ${field} must be an array of node identities, got ${
             value === null ? 'null' : typeof value

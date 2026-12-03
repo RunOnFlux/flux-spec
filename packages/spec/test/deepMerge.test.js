@@ -49,4 +49,12 @@ describe('deepMerge', () => {
     expect(deepMerge(5, { a: 1 })).to.deep.equal({ a: 1 });
     expect(deepMerge({ a: 1 }, 7)).to.equal(7);
   });
+
+  it('keeps every key as data: an own __proto__ key stays an own key, never the prototype', () => {
+    const merged = /** @type {Record<string, unknown>} */ (deepMerge({ memory: 1 }, JSON.parse('{"__proto__": {"cpu": 64}}')));
+    expect(Object.getPrototypeOf(merged)).to.equal(Object.prototype);
+    expect(merged.cpu).to.equal(undefined);
+    expect(Object.keys(merged)).to.deep.equal(['memory', '__proto__']);
+    expect(Object.getOwnPropertyDescriptor(merged, '__proto__')?.value).to.deep.equal({ cpu: 64 });
+  });
 });

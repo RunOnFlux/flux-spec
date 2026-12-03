@@ -114,7 +114,7 @@ export function blobKeepDigest({
  * @throws {Error} for an unknown kind
  */
 export function arcaneSignedMessage(kind, digest) {
-  const domain = FLUXDRIVE_ARCANE_DOMAINS[kind];
+  const domain = Object.hasOwn(FLUXDRIVE_ARCANE_DOMAINS, kind) ? FLUXDRIVE_ARCANE_DOMAINS[kind] : undefined;
   if (!domain) throw new Error(`fluxDriveWrites: unknown write kind '${kind}'`);
   return `${domain}${digest}`;
 }
