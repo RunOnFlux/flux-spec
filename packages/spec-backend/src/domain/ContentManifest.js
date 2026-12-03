@@ -3,18 +3,38 @@
  * node found signed it, the gossip body it travels in, and the node's facts
  * about holding it.
  */
-export const MANIFEST_RECORD_FIELDS = Object.freeze([
+export const MANIFEST_RECORD_FIELDS = Object.freeze(/** @type {const} */ ([
   'identity', 'hash', 'version', 'ownedFrom', 'signer', 'data', 'envelope', 'applied', 'receivedAt', 'expireAt',
-]);
+]));
 
+/** @typedef {import('./types.js').ContentManifestFields} ContentManifestFields */
+/** @typedef {import('./types.js').ContentManifestRecord} ContentManifestRecord */
+/** @typedef {import('./types.js').ManifestBody} ManifestBody */
+/** @typedef {import('./types.js').ManifestBroadcast} ManifestBroadcast */
+/** @typedef {import('./types.js').ManifestRank} ManifestRank */
+
+/**
+ * @param {unknown} value
+ * @param {string} what
+ * @returns {asserts value is string}
+ */
 function assertNonEmptyString(value, what) {
   if (typeof value !== 'string' || value.length === 0) throw new Error(`ContentManifest: ${what} is a non-empty string`);
 }
 
+/**
+ * @param {unknown} value
+ * @param {string} what
+ * @returns {asserts value is number}
+ */
 function assertNonNegativeInteger(value, what) {
-  if (!Number.isInteger(value) || value < 0) throw new Error(`ContentManifest: ${what} is a non-negative integer`);
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new Error(`ContentManifest: ${what} is a non-negative integer`);
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -26,25 +46,35 @@ function isObject(value) {
  * app. Keyed by the app identity and the manifest's hash.
  */
 export class ContentManifest {
+  /** @type {string} */
   #identity;
+  /** @type {string} */
   #hash;
+  /** @type {number} */
   #version;
+  /** @type {number} */
   #ownedFrom;
+  /** @type {?string} */
   #signer;
+  /** @type {ManifestBody} */
   #data;
+  /** @type {?Record<string, unknown>} */
   #envelope;
+  /** @type {boolean} */
   #applied;
+  /** @type {?Date} */
   #receivedAt;
+  /** @type {?Date} */
   #expireAt;
 
   /**
    * The record a stored form holds.
-   * @param {Object} doc
+   * @param {unknown} doc
    * @returns {ContentManifest}
    */
   static deserialize(doc) {
     if (!isObject(doc)) throw new Error('ContentManifest: a record is an object');
-    return new ContentManifest({
+    return new ContentManifest(/** @type {ContentManifestFields} */ ({
       identity: doc.identity,
       hash: doc.hash,
       version: doc.version,
@@ -55,9 +85,12 @@ export class ContentManifest {
       applied: doc.applied === true,
       receivedAt: doc.receivedAt ?? null,
       expireAt: doc.expireAt ?? null,
-    });
+    }));
   }
 
+  /**
+   * @param {ContentManifestFields} fields
+   */
   constructor({
     identity, hash, version, ownedFrom, signer = null, data, envelope = null, applied = false, receivedAt = null, expireAt = null,
   }) {
@@ -91,10 +124,10 @@ export class ContentManifest {
   /** @returns {string|null} the owner whose signature the node found over the manifest */
   get signer() { return this.#signer; }
 
-  /** @returns {Object} the gossip body the manifest travels in */
+  /** @returns {ManifestBody} the gossip body the manifest travels in */
   get data() { return structuredClone(this.#data); }
 
-  /** @returns {Object|null} the node broadcast's signature facts, when it arrived in one */
+  /** @returns {?Record<string, unknown>} the node broadcast's signature facts, when it arrived in one */
   get envelope() { return this.#envelope === null ? null : structuredClone(this.#envelope); }
 
   /** Whether this node delivered the manifest's content to the app. */
@@ -102,13 +135,13 @@ export class ContentManifest {
 
   get receivedAt() { return this.#receivedAt; }
 
-  /** @returns {*} when a held record expires; null on a resolved one */
+  /** @returns {?Date} when a held record expires; null on a resolved one */
   get expireAt() { return this.#expireAt; }
 
   /** @returns {string|null} the app name the body names */
   get appName() { return typeof this.#data.appName === 'string' ? this.#data.appName : null; }
 
-  /** @returns {Object} the manifest as it travels */
+  /** @returns {ManifestBody['manifest']} the manifest as it travels */
   get manifest() { return structuredClone(this.#data.manifest); }
 
   /** Whether the node found an owner's signature over the manifest. */
@@ -117,7 +150,10 @@ export class ContentManifest {
   /** Whether the manifest arrived in a node broadcast the node can re-serve. */
   get isServable() { return this.#envelope !== null; }
 
-  /** The rank the ordering rule reads: the ownership height, then the version within it. */
+  /**
+   * The rank the ordering rule reads: the ownership height, then the version within it.
+   * @returns {ManifestRank}
+   */
   rank() {
     return { ownedFrom: this.#ownedFrom, version: this.#version };
   }
@@ -125,14 +161,17 @@ export class ContentManifest {
   /**
    * The node broadcast the manifest arrived in, rebuilt to re-serve; null when
    * it arrived in none.
-   * @returns {Object|null}
+   * @returns {?ManifestBroadcast}
    */
   broadcast() {
     if (this.#envelope === null) return null;
     return { ...structuredClone(this.#envelope), data: structuredClone(this.#data) };
   }
 
-  /** The stored form. */
+  /**
+   * The stored form.
+   * @returns {ContentManifestRecord}
+   */
   serialize() {
     return {
       identity: this.#identity,

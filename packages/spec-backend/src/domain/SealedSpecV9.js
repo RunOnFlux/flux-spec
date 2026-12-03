@@ -21,19 +21,26 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { SealedSpecBase, VIEW_MECHANISM } from './SealedSpecBase.js';
 import { CryptoProvider, FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec';
 
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('@runonflux/flux-spec').StoredResourceTotals} StoredResourceTotals */
+/** @typedef {import('@runonflux/flux-spec').FeatureSummary} FeatureSummary */
+/** @typedef {import('./types.js').SealedV9Metadata} SealedV9Metadata */
+/** @typedef {import('./types.js').SealedV9Payload} SealedV9Payload */
+/** @typedef {import('./types.js').FrozenFeatureSummary} FrozenFeatureSummary */
+
 /**
  * The closed cleartext-metadata set — the AAD surface. fromSpec seals exactly
  * these fields and deserialize accepts exactly these; anything else on a doc
  * is a caller bug and must fail loudly here, not as an opaque GCM failure.
  */
-export const METADATA_KEYS = Object.freeze([
+export const METADATA_KEYS = Object.freeze(/** @type {const} */ ([
   'version', 'name', 'description', 'owner', 'instances', 'ttl', 'placement',
   // Which owner generation records the spec stands on, by role. In the clear
   // because committees are drawn from every node and only an Arcane node opens
   // the payload; it holds hashes of records gossiped in the clear, so it
   // discloses nothing.
   'grants',
-]);
+]));
 
 /**
  * The sealed set — everything the ciphertext carries.
@@ -44,7 +51,7 @@ export const METADATA_KEYS = Object.freeze([
  * One list rather than a field list repeated at each of the three call sites,
  * so a v9 field can only be added here once.
  */
-export const PAYLOAD_KEYS = Object.freeze([
+export const PAYLOAD_KEYS = Object.freeze(/** @type {const} */ ([
   'components', 'contacts', 'marketplace', 'referral', 'telemetry', 'network',
   // Which content manifest the spec stands on: the content feature's app-level
   // part, sealed with the slots it covers.
@@ -64,21 +71,26 @@ export const PAYLOAD_KEYS = Object.freeze([
   // set exists to hide. A sealed spec therefore reports no dependencies until
   // the node that committed to installing it decrypts it.
   'dependencies',
-]);
+]));
 
 /**
  * Copy `keys` from `source`, skipping absent ones. The wire form is sparse, so
  * a field at its default is simply not there and must stay not there.
+ *
+ * @param {object} source
+ * @param {readonly string[]} keys
+ * @returns {Record<string, unknown>}
  */
 function pick(source, keys) {
-  const out = {};
-  for (const key of keys) {
-    if (Object.hasOwn(source, key)) out[key] = source[key];
-  }
-  return out;
+  const from = /** @type {Record<string, unknown>} */ (source);
+  return Object.fromEntries(keys.filter((key) => Object.hasOwn(from, key)).map((key) => [key, from[key]]));
 }
 
-const pickMetadata = (source) => pick(source, METADATA_KEYS);
+/**
+ * @param {object} source - a document whose metadata fields are a sealed v9 spec's
+ * @returns {SealedV9Metadata}
+ */
+const pickMetadata = (source) => /** @type {SealedV9Metadata} */ (pick(source, METADATA_KEYS));
 
 /**
  * The one cipher a v9 container may name, and the exact set of fields its sealed
@@ -90,7 +102,7 @@ const pickMetadata = (source) => pick(source, METADATA_KEYS);
  */
 const ENCRYPTION_ALGORITHM = 'AES-256-GCM';
 
-const ENCRYPTED_KEYS = Object.freeze(['algorithm', 'ciphertext', 'nonce', 'tag']);
+const ENCRYPTED_KEYS = Object.freeze(/** @type {const} */ (['algorithm', 'ciphertext', 'nonce', 'tag']));
 
 /**
  * Check the sealed half of a wire document before anything holds it.
@@ -98,14 +110,16 @@ const ENCRYPTED_KEYS = Object.freeze(['algorithm', 'ciphertext', 'nonce', 'tag']
  * Strict on both sides, exactly like the metadata and resource key sets: a field that
  * is neither known nor refused is a field two readers will disagree about.
  *
- * @param {*} encrypted
+ * @param {unknown} value
+ * @returns {asserts value is SealedV9Payload}
  * @throws {Error} when the shape or the algorithm is not one this version accepts
  */
-function assertWireEncrypted(encrypted) {
-  if (encrypted === null || typeof encrypted !== 'object' || Array.isArray(encrypted)) {
+function assertWireEncrypted(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('SealedSpecV9.deserialize: encrypted must be an object');
   }
-  const unknown = Object.keys(encrypted).filter((key) => !ENCRYPTED_KEYS.includes(key));
+  const encrypted = /** @type {Record<string, unknown>} */ (value);
+  const unknown = Object.keys(encrypted).filter((key) => !/** @type {readonly string[]} */ (ENCRYPTED_KEYS).includes(key));
   if (unknown.length > 0) {
     throw new Error(`SealedSpecV9.deserialize: unexpected fields on encrypted: ${unknown.join(', ')}`);
   }
@@ -130,8 +144,8 @@ function assertWireEncrypted(encrypted) {
  * provider that sealed with something else would produce a container whose tag covers
  * a label the document does not carry — an unseal failure much later, naming nothing.
  *
- * @param {{algorithm: string}} encrypted - what the provider returned
- * @returns {Object} the same object
+ * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted - what the provider returned
+ * @returns {SealedV9Payload} the same object
  * @throws {Error} when the provider's algorithm is not the one that was bound
  */
 function assertSealedWithExpectedAlgorithm(encrypted) {
@@ -140,7 +154,7 @@ function assertSealedWithExpectedAlgorithm(encrypted) {
       `SealedSpecV9: crypto provider sealed with ${JSON.stringify(encrypted?.algorithm)}, expected ${ENCRYPTION_ALGORITHM}`,
     );
   }
-  return encrypted;
+  return /** @type {SealedV9Payload} */ (encrypted);
 }
 
 /**
@@ -165,9 +179,9 @@ function assertSealedWithExpectedAlgorithm(encrypted) {
  * ways is an AAD that eventually disagrees with itself, and the failure mode is
  * an AEAD error that names nothing.
  *
- * @param {Object} metadata - the cleartext metadata set
- * @param {Object|null} resources - the cleartext resource summary, or null
- * @param {Object|null} features - the cleartext feature summary, or null
+ * @param {SealedV9Metadata} metadata - the cleartext metadata set
+ * @param {?StoredResourceTotals} resources - the cleartext resource summary, or null
+ * @param {?FrozenFeatureSummary} features - the cleartext feature summary, or null
  * @param {string} algorithm - the cipher label the container carries
  * @returns {Buffer}
  */
@@ -190,7 +204,11 @@ function computeAad(metadata, resources, features, algorithm) {
  */
 export const AAD_DIGEST_KEY = '$aad';
 
-/** The digest sealed under AAD_DIGEST_KEY. */
+/**
+ * The digest sealed under AAD_DIGEST_KEY.
+ * @param {Buffer} aad
+ * @returns {string}
+ */
 const aadDigest = (aad) => bytesToHex(sha256(aad));
 
 /**
@@ -201,7 +219,7 @@ const aadDigest = (aad) => bytesToHex(sha256(aad));
  * a payload built two ways is a payload that eventually disagrees with itself,
  * and here the disagreement would be a container that refuses to open.
  *
- * @param {Object} doc - the sparse serialized spec
+ * @param {object} doc - the sparse serialized spec
  * @param {Buffer} aad - the AAD this container is sealed under
  * @returns {Buffer}
  */
@@ -229,7 +247,7 @@ function sealedPlaintext(doc, aad) {
  * failure that names nothing — the same opaque error as a wrong key, a truncated
  * ciphertext or a corrupted tag.
  *
- * @param {Object} decryptedFields - the opened payload
+ * @param {?Record<string, unknown>} decryptedFields - the opened payload
  * @param {Buffer} aad - the AAD this container's cleartext half produces now
  * @throws {Error} when the seal describes different cleartext
  */
@@ -261,15 +279,17 @@ function assertSealedAadMatches(decryptedFields, aad) {
  * for the same reason the metadata key set is strict: a field that is neither
  * rejected nor understood is one that fails later, somewhere less obvious.
  *
- * @param {*} resources - the raw `resources` member of a wire doc
+ * @param {object} value - the raw `resources` member of a wire doc, not null
+ * @returns {asserts value is StoredResourceTotals}
  * @throws {Error} if it is not a well-formed summary
  */
-function assertWireResources(resources) {
-  if (typeof resources !== 'object' || Array.isArray(resources)) {
+function assertWireResources(value) {
+  if (typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('SealedSpecV9.deserialize: resources must be an object');
   }
+  const resources = /** @type {Record<string, unknown>} */ (value);
 
-  const unknown = Object.keys(resources).filter((key) => !STORED_RESOURCE_KEYS.includes(key));
+  const unknown = Object.keys(resources).filter((key) => !/** @type {readonly string[]} */ (STORED_RESOURCE_KEYS).includes(key));
   if (unknown.length > 0) {
     throw new Error(`SealedSpecV9.deserialize: unexpected fields on resources: ${unknown.join(', ')}`);
   }
@@ -279,7 +299,7 @@ function assertWireResources(resources) {
     // Number.isFinite rejects strings, null, NaN and both infinities in one
     // question — every one of which survives a bare `typeof === 'number'` or a
     // `> 0` comparison and reaches the scheduler as a usable-looking total.
-    if (!Number.isFinite(value) || value < 0) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
       throw new Error(
         `SealedSpecV9.deserialize: resources.${key} must be a non-negative finite number, got ${JSON.stringify(value)}`,
       );
@@ -295,7 +315,8 @@ function assertWireResources(resources) {
  * the summary's keys, whole non-negative counts, and the flags in their one
  * canonical order, so one app has one encoding.
  *
- * @param {*} features - the raw `features` member of a wire doc
+ * @param {unknown} features - the raw `features` member of a wire doc
+ * @returns {asserts features is FeatureSummary}
  * @throws {Error} if it is not a well-formed summary
  */
 function assertWireFeatures(features) {
@@ -338,9 +359,13 @@ function assertWireFeatures(features) {
  * placement, every node prices the app, gates its features and grades its
  * updates without decrypting it, and all of them reach the same answer.
  */
+/** @extends {SealedSpecBase<SealedV9Metadata>} */
 export class SealedSpecV9 extends SealedSpecBase {
+  /** @type {Readonly<SealedV9Payload>} */
   #encrypted;
+  /** @type {?Readonly<StoredResourceTotals>} */
   #resources;
+  /** @type {?FrozenFeatureSummary} */
   #features;
 
   /**
@@ -365,7 +390,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * registry names the version nothing handles. `===` settles the type too: `'9' >= 9`
    * is true, since the comparison converts the string, and `'9' === 9` is not.
    *
-   * @param {Object} doc
+   * @param {SpecBlob} doc
    * @returns {boolean}
    */
   static matchesWire(doc) {
@@ -377,10 +402,10 @@ export class SealedSpecV9 extends SealedSpecBase {
 
   /**
    * @param {Object} opts
-   * @param {Object} opts.metadata - Cleartext fields (v9 shape with placement object)
-   * @param {Object} opts.encrypted - { algorithm: "AES-256-GCM", ciphertext, nonce, tag }
-   * @param {Object} [opts.resources] - Cleartext resource summary
-   * @param {Object} [opts.features] - Cleartext feature summary
+   * @param {SealedV9Metadata} opts.metadata - Cleartext fields (v9 shape with placement object)
+   * @param {SealedV9Payload} opts.encrypted - { algorithm: "AES-256-GCM", ciphertext, nonce, tag }
+   * @param {?StoredResourceTotals} [opts.resources] - Cleartext resource summary
+   * @param {?FeatureSummary} [opts.features] - Cleartext feature summary
    */
   constructor({
     metadata, encrypted, resources, features,
@@ -459,6 +484,8 @@ export class SealedSpecV9 extends SealedSpecBase {
       registeredAt: state.registeredAt, ttl: this.ttl, tipBlockTime: clock.tipBlockTime,
     });
   }
+
+  /** @returns {?Readonly<StoredResourceTotals>} the cleartext resource summary */
   get resources() { return this.#resources; }
 
   /**
@@ -474,6 +501,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     return resourceTotalsFromStored(this.#resources);
   }
 
+  /** @returns {?FrozenFeatureSummary} the cleartext feature summary */
   get features() { return this.#features; }
 
   /** Priced under the model its cleartext form states: one unified figure. */
@@ -560,11 +588,12 @@ export class SealedSpecV9 extends SealedSpecBase {
     const aad = this.#computeAAD();
 
     const plaintext = await cryptoProvider.decrypt(this.#encrypted, aad);
+    /** @type {?Record<string, unknown>} */
     const decryptedFields = JSON.parse(new TextDecoder().decode(plaintext));
     assertSealedAadMatches(decryptedFields, aad);
 
     // Merge metadata + decrypted fields to rebuild a full v9 spec blob
-    const fullBlob = { ...this.metadata, ...pick(decryptedFields, PAYLOAD_KEYS) };
+    const fullBlob = { ...this.metadata, ...pick(/** @type {Record<string, unknown>} */ (decryptedFields), PAYLOAD_KEYS) };
 
     // Build a real FluxAppSpecV9 instance. `deserialize` reads under INSPECTION,
     // which is what this is: the contents of a document that already exists,
@@ -584,7 +613,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     // the app on it, and only this one can compare it with what it describes.
     const mismatches = [
       ...resourceTotalsMismatch(this.#resources, spec.components),
-      ...featureSummaryMismatch(this.#features, spec),
+      ...featureSummaryMismatch(/** @type {?FeatureSummary} */ (this.#features), spec),
     ];
     if (mismatches.length > 0) {
       throw new ValidationError(mismatches);
@@ -601,9 +630,10 @@ export class SealedSpecV9 extends SealedSpecBase {
   /**
    * Produce a plain object for storage. v9 encrypted shape:
    * metadata fields at top level + encrypted object + resources.
-   * @returns {Object}
+   * @returns {SpecBlob}
    */
   serialize() {
+    /** @type {SpecBlob} */
     const doc = {
       ...this.metadata,
       encrypted: { ...this.#encrypted },
@@ -620,7 +650,7 @@ export class SealedSpecV9 extends SealedSpecBase {
   /**
    * Construct from a plain object that has the v9 encrypted shape.
    *
-   * @param {Object} doc - Plain object (e.g. from storage)
+   * @param {SpecBlob} doc - Plain object (e.g. from storage)
    * @returns {SealedSpecV9}
    */
   static deserialize(doc) {
@@ -638,7 +668,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     // undiagnosable GCM failure at unseal time — reject it at the boundary. A
     // stored record reaches here through RegisteredSpec.deserialize, which has
     // already taken its own fields off.
-    const unknown = Object.keys(rest).filter((key) => !METADATA_KEYS.includes(key));
+    const unknown = Object.keys(rest).filter((key) => !/** @type {readonly string[]} */ (METADATA_KEYS).includes(key));
     if (unknown.length > 0) {
       throw new Error(`SealedSpecV9.deserialize: unexpected fields on doc: ${unknown.join(', ')}`);
     }
@@ -662,6 +692,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    *
    * @param {import('@runonflux/flux-spec').FluxAppSpecV9} spec
    * @param {CryptoProvider} cryptoProvider
+   * @param {object} [doc] - the spec's sparse wire form
    * @returns {Promise<SealedSpecV9>}
    */
   async reencryptFrom(spec, cryptoProvider, doc = spec.serialize()) {

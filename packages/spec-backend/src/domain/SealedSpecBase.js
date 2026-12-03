@@ -5,6 +5,12 @@ import {
 
 export { VIEW_MECHANISM };
 
+/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
+/** @typedef {import('@runonflux/flux-spec').CryptoProvider} CryptoProvider */
+/** @typedef {import('./types.js').SealedMetadata} SealedMetadata */
+/** @typedef {import('./types.js').CryptoProviderFactory} CryptoProviderFactory */
+/** @typedef {import('./types.js').ViewMechanism} ViewMechanism */
+
 /**
  * Abstract base for encrypted app specs.
  *
@@ -23,6 +29,8 @@ export { VIEW_MECHANISM };
  *
  * Decrypt via an injected crypto provider:
  *   decrypt(provider) → OpenedSpec holding a real spec instance
+ *
+ * @template {SealedMetadata} [M=SealedMetadata] - the version's cleartext metadata
  */
 export class SealedSpecBase extends DomainObject {
   /** Encrypted spec — always true. Cleartext specs use FluxAppSpecBase, whose
@@ -40,14 +48,15 @@ export class SealedSpecBase extends DomainObject {
    */
   get sealed() { return true; }
 
+  /** @type {Readonly<M>} */
   #metadata;
 
-  /** @type {?import('@runonflux/flux-spec').Chain} */
+  /** @type {?Chain} */
   #chain;
 
   /**
-   * @param {Object} metadata - Cleartext fields (name, version, owner, etc.)
-   * @param {?import('@runonflux/flux-spec').Chain} [chain] - the chain the spec
+   * @param {M} metadata - Cleartext fields (name, version, owner, etc.)
+   * @param {?Chain} [chain] - the chain the spec
    *   was checked against; v8 supplies it, v9 needs none
    */
   constructor(metadata, chain = null) {
@@ -63,16 +72,21 @@ export class SealedSpecBase extends DomainObject {
    * The chain this spec was checked against: its heights are positions on it.
    * Null for a version whose rules read no height.
    *
-   * @returns {?import('@runonflux/flux-spec').Chain}
+   * @returns {?Chain}
    */
   get chain() { return this.#chain; }
 
   // ── Cleartext metadata (accessible without decryption) ──────────────
 
+  /** @returns {M['name']} */
   get name() { return this.#metadata.name; }
+  /** @returns {M['version']} */
   get version() { return this.#metadata.version; }
+  /** @returns {M['owner']} */
   get owner() { return this.#metadata.owner; }
+  /** @returns {M['description']} */
   get description() { return this.#metadata.description; }
+  /** @returns {M['instances']} */
   get instances() { return this.#metadata.instances; }
   /**
    * Seconds the app is paid to live for, from `registeredAt`. Cleartext because
@@ -80,14 +94,30 @@ export class SealedSpecBase extends DomainObject {
    * still has to expire its registration, and `ttl === 0` is how v9 states a
    * cancellation. Missing this delegate, `isExpired` reads undefined, no
    * cancellation is ever seen, and the app runs on after it was cancelled.
+   * @returns {M['ttl']}
    */
   get ttl() { return this.#metadata.ttl; }
   /**
    * The owner generation records the spec stands on, by role, or null: in the
    * clear on a sealed v9 spec so that every node, Arcane or not, reads which
    * record each role's committee is drawn from.
+   * @returns {?import('@runonflux/flux-spec').V9Grants}
    */
   get grants() { return this.#metadata.grants ?? null; }
+
+  /**
+   * The term the v1-v8 rules below read: `expire` blocks, which every v1-v8
+   * metadata states.
+   * @returns {number}
+   */
+  #heightTerm() { return /** @type {number} */ (this.#metadata.expire); }
+
+  /**
+   * The chain the v1-v8 rules below read heights against, which every v1-v8
+   * spec is constructed with.
+   * @returns {Chain}
+   */
+  #heightChain() { return /** @type {Chain} */ (this.#chain); }
 
   /**
    * Sealed specs answer expiry from cleartext metadata alone — a node that
@@ -100,7 +130,7 @@ export class SealedSpecBase extends DomainObject {
    */
   isExpired(state, clock) {
     return isExpiredByHeight({
-      height: state.height, expire: this.#metadata.expire, currentHeight: clock.currentHeight, chain: this.#chain,
+      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#heightChain(),
     });
   }
 
@@ -112,7 +142,7 @@ export class SealedSpecBase extends DomainObject {
    * @returns {{height: number}|{time: number}}
    */
   expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this.#metadata.expire, chain: this.#chain });
+    return expiryByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#heightChain() });
   }
 
   /**
@@ -125,7 +155,7 @@ export class SealedSpecBase extends DomainObject {
    * @returns {number|Promise<number>}
    */
   termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this.#metadata.expire, chain: this.#chain }, clock);
+    return termEndTimeByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#heightChain() }, clock);
   }
 
   /**
@@ -138,7 +168,7 @@ export class SealedSpecBase extends DomainObject {
    * @returns {number}
    */
   termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this.#metadata.expire, chain: this.#chain });
+    return subscriptionSeconds({ height: state.height, expire: this.#heightTerm(), chain: this.#heightChain() });
   }
 
   /**
@@ -151,7 +181,7 @@ export class SealedSpecBase extends DomainObject {
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByHeight({
-      height: state.height, expire: this.#metadata.expire, currentHeight: clock.currentHeight, chain: this.#chain,
+      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#heightChain(),
     });
   }
 
@@ -168,15 +198,11 @@ export class SealedSpecBase extends DomainObject {
   remainingSecondsAt(state, time) {
     return remainingSecondsAtTime({ registeredAt: state.registeredAt, termSeconds: this.termSeconds(state), time });
   }
-  /**
-   * Seconds the app is paid to live for, from `registeredAt`. Cleartext because
-   * expiry has to be readable WITHOUT the key: a node that cannot decrypt an app
-   * still has to expire its registration, and `ttl === 0` is how v9 states a
-   * cancellation. Missing this delegate, `isExpired` reads undefined, no
-   * cancellation is ever seen, and the app runs on after it was cancelled.
-   */
 
-  /** All cleartext metadata as a frozen object */
+  /**
+   * All cleartext metadata as a frozen object
+   * @returns {Readonly<M>}
+   */
   get metadata() { return this.#metadata; }
 
   /**
@@ -206,7 +232,7 @@ export class SealedSpecBase extends DomainObject {
    * The content this spec shows in the clear: none, since a sealed spec shows
    * nothing but its metadata.
    *
-   * @returns {Array<Object>}
+   * @returns {import('@runonflux/flux-spec').ErrorEntry[]}
    */
   // eslint-disable-next-line class-methods-use-this
   clearContentErrors() { return []; }
@@ -229,7 +255,7 @@ export class SealedSpecBase extends DomainObject {
    * returns null above — a caller branches on "I cannot" instead of on the spec
    * version.
    *
-   * @returns {Object|null}
+   * @returns {?import('@runonflux/flux-spec').SpecBlob}
    */
   // eslint-disable-next-line class-methods-use-this
   toCanonical() { return null; }
@@ -261,7 +287,7 @@ export class SealedSpecBase extends DomainObject {
 
   /**
    * The structured encrypted payload.
-   * @returns {Object}
+   * @returns {Readonly<import('@runonflux/flux-spec').EncryptedPayload>}
    */
   get encrypted() {
     throw new Error('Not implemented: encrypted');
@@ -273,22 +299,37 @@ export class SealedSpecBase extends DomainObject {
    * its own; a consumer deciding this by version arithmetic was carrying
    * knowledge that belongs here.
    *
-   * @returns {string} one of VIEW_MECHANISM
+   * @returns {ViewMechanism}
    */
   get viewMechanism() {
     throw new Error('Not implemented: viewMechanism');
   }
 
+  /**
+   * The wire/storage form: the cleartext metadata and the sealed payload.
+   * @returns {import('@runonflux/flux-spec').SpecBlob}
+   */
+  serialize() {
+    throw new Error('Not implemented: serialize');
+  }
+
   // ── Provider factory ────────────────────────────────────────────────
 
+  /** @type {?CryptoProviderFactory} */
   static _providerFactory = null;
 
+  /**
+   * @param {CryptoProviderFactory} factory
+   */
   static registerProvider(factory) {
     this._providerFactory = factory;
   }
 
+  /**
+   * @returns {Promise<CryptoProvider>}
+   */
   async createProvider() {
-    const factory = this.constructor._providerFactory;
+    const factory = /** @type {typeof SealedSpecBase} */ (this.constructor)._providerFactory;
     if (!factory) {
       throw new Error(`No CryptoProvider registered for ${this.constructor.name}. Call ${this.constructor.name}.registerProvider() at startup.`);
     }
@@ -302,6 +343,7 @@ export class SealedSpecBase extends DomainObject {
    *
    * @param {string} name - app name
    * @param {string} owner - app owner
+   * @returns {ReturnType<CryptoProviderFactory>}
    */
   static createProviderFor(name, owner) {
     const factory = this._providerFactory;
@@ -316,8 +358,8 @@ export class SealedSpecBase extends DomainObject {
   /**
    * Decrypt the encrypted payload using the provided crypto provider.
    *
-   * @param {Object} cryptoProvider - Version-specific decrypt interface
-   * @returns {Promise<import('./OpenedSpec.js').OpenedSpec>}
+   * @param {CryptoProvider} cryptoProvider - Version-specific decrypt interface
+   * @returns {Promise<import('@runonflux/flux-spec').OpenedSpec>}
    */
   async decrypt(cryptoProvider) {
     throw new Error('Not implemented: decrypt');
@@ -329,7 +371,7 @@ export class SealedSpecBase extends DomainObject {
    * logic lives here, not in OpenedSpec.
    *
    * @param {import('@runonflux/flux-spec').FluxAppSpecBase} spec - The decrypted spec instance
-   * @param {Object} cryptoProvider - Version-specific encrypt interface
+   * @param {CryptoProvider} cryptoProvider - Version-specific encrypt interface
    * @returns {Promise<SealedSpecBase>}
    */
   async reencryptFrom(spec, cryptoProvider) {

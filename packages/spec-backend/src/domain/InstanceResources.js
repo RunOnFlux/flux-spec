@@ -17,15 +17,25 @@ import { deepFreeze } from '@runonflux/flux-spec';
  *   mesh          null | { name }, the mesh member name the container runs as
  *   tls           null | { dir }, the reserved mount the issued certificate is written into
  */
-export const COMPONENT_RESOURCE_FIELDS = Object.freeze([
+export const COMPONENT_RESOURCE_FIELDS = Object.freeze(/** @type {const} */ ([
   'identifier', 'image', 'hostPorts', 'volume', 'mountSources', 'syncFolder', 'aliases', 'mesh', 'tls',
-]);
+]));
 
 /** The fields of the stored document. */
-export const RESOURCES_DOCUMENT_FIELDS = Object.freeze(['name', 'replica', 'placedAt', 'network', 'components']);
+export const RESOURCES_DOCUMENT_FIELDS = Object.freeze(/** @type {const} */ (['name', 'replica', 'placedAt', 'network', 'components']));
 
+/** @typedef {import('./types.js').ComponentResourceBlock} ComponentResourceBlock */
+/** @typedef {import('./types.js').NewBlockFacts} NewBlockFacts */
+/** @typedef {import('./types.js').InstanceResourcesFields} InstanceResourcesFields */
+/** @typedef {import('./types.js').InstanceResourcesDocument} InstanceResourcesDocument */
+
+/**
+ * @param {string} component
+ * @param {unknown} block
+ */
 function assertBlock(component, block) {
-  if (block === null || typeof block !== 'object' || Array.isArray(block) || typeof block.identifier !== 'string' || !block.identifier) {
+  if (block === null || typeof block !== 'object' || Array.isArray(block)
+    || typeof /** @type {{identifier?: unknown}} */ (block).identifier !== 'string' || !/** @type {{identifier: string}} */ (block).identifier) {
     throw new Error(`InstanceResources: component ${component} has no identifier`);
   }
 }
@@ -49,23 +59,23 @@ function assertBlock(component, block) {
  * that has not been dated.
  */
 export class InstanceResources {
+  /** @type {string} */
   #name;
 
+  /** @type {?string} */
   #replica;
 
+  /** @type {?number} */
   #placedAt;
 
+  /** @type {?Readonly<{name: string}>} */
   #network;
 
+  /** @type {Readonly<Record<string, ComponentResourceBlock>>} */
   #components;
 
   /**
-   * @param {Object} opts
-   * @param {string} opts.name - the instance's app name
-   * @param {string|null} [opts.replica] - the named replica the instance runs as
-   * @param {Date|null} [opts.placedAt] - when this node took the instance
-   * @param {{name: string}|null} [opts.network] - the app's docker network
-   * @param {Object<string, Object>} [opts.components] - a block per component key
+   * @param {InstanceResourcesFields} opts
    */
   constructor({
     name, replica = null, placedAt = null, network = null, components = {},
@@ -93,23 +103,23 @@ export class InstanceResources {
    * Create from a stored document: name, replica, placedAt, network,
    * components, and nothing else. A store's own fields are the store's to
    * take off before this is called.
-   * @param {Object} doc
+   * @param {object} doc
    * @returns {InstanceResources}
    */
   static deserialize(doc) {
-    const foreign = Object.keys(doc).filter((key) => !RESOURCES_DOCUMENT_FIELDS.includes(key));
+    const foreign = Object.keys(doc).filter((key) => !/** @type {readonly string[]} */ (RESOURCES_DOCUMENT_FIELDS).includes(key));
     if (foreign.length) throw new Error(`InstanceResources: not a resources field: ${foreign.join(', ')}`);
-    return new InstanceResources(doc);
+    return new InstanceResources(/** @type {InstanceResourcesFields} */ (doc));
   }
 
   /**
    * A component's block as the node first writes it, when it starts
    * provisioning the component: the names it already knows, and nothing
    * provisioned yet.
-   * @param {{identifier: string, image: string, syncFolder?: {id: string, path: string}|null, aliases?: string[]}} facts
+   * @param {NewBlockFacts} facts
    *   image: the reference the component is pulled by; aliases: the network
    *   aliases the container is created with
-   * @returns {Object}
+   * @returns {ComponentResourceBlock}
    */
   static newBlock({
     identifier, image, syncFolder = null, aliases = [],
@@ -148,10 +158,10 @@ export class InstanceResources {
   /**
    * A component's block, or null before the node has started on it.
    * @param {string} component - the component's key
-   * @returns {Object|null}
+   * @returns {?ComponentResourceBlock}
    */
   component(component) {
-    return this.#components[component] ?? null;
+    return Object.hasOwn(this.#components, component) ? this.#components[component] ?? null : null;
   }
 
   /**
@@ -165,7 +175,7 @@ export class InstanceResources {
   /**
    * The block of the component whose container has an identifier, or null.
    * @param {string} identifier
-   * @returns {Object|null}
+   * @returns {?ComponentResourceBlock}
    */
   blockOf(identifier) {
     return Object.values(this.#components).find((block) => block.identifier === identifier) ?? null;
@@ -176,20 +186,20 @@ export class InstanceResources {
    * @returns {string[]}
    */
   syncFolderIds() {
-    return Object.values(this.#components).filter((block) => block.syncFolder).map((block) => block.syncFolder.id);
+    return Object.values(this.#components).flatMap((block) => (block.syncFolder ? [block.syncFolder.id] : []));
   }
 
   /**
    * The block of the component whose syncthing folder has an id, or null. The
    * folder's directory is the block's `syncFolder.path`.
    * @param {string} folderId
-   * @returns {Object|null}
+   * @returns {?ComponentResourceBlock}
    */
   blockOfSyncFolder(folderId) {
     return Object.values(this.#components).find((block) => block.syncFolder && block.syncFolder.id === folderId) ?? null;
   }
 
-  /** @returns {Object} the stored document */
+  /** @returns {InstanceResourcesDocument} the stored document */
   serialize() {
     return {
       name: this.#name,

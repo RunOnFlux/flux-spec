@@ -22,6 +22,11 @@ import {
   LEGACY_MAX_WIRE_BYTES,
 } from '../validation/documentValidator.js';
 
+/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('@runonflux/flux-spec').EncryptedPayload} EncryptedPayload */
+/** @typedef {import('./types.js').SealedV8Metadata} SealedV8Metadata */
+
 /**
  * SealedSpecV8 — sealed container for v8 enterprise-encrypted apps.
  *
@@ -64,7 +69,12 @@ import {
 const DECRYPTED_ARRAY_FIELDS = ['ports', 'domains', 'environmentParameters', 'commands', 'containerPorts'];
 const DECRYPTED_NUMBER_FIELDS = ['cpu', 'ram', 'hdd'];
 
-/** `serviceHelper.ensureObject` for the case that reaches here: text spelling JSON. */
+/**
+ * `serviceHelper.ensureObject` for the case that reaches here: text spelling JSON.
+ * @param {unknown} value
+ * @param {'array'|'number'} want
+ * @returns {unknown}
+ */
 function asDeclared(value, want) {
   if (typeof value !== 'string') return value;
   if (want === 'number') {
@@ -97,11 +107,15 @@ function asDeclared(value, want) {
  * The sealed payload alone needs it. The cleartext door is untouched, and
  * `fromSubmission` refuses every one of these shapes: a new app cannot be
  * registered this way, and the existing ones stay readable.
+ *
+ * @param {Record<string, unknown>} fields - the decrypted payload
+ * @returns {{compose: unknown, contacts: unknown}}
  */
 function readDecryptedFields(fields) {
   const compose = Array.isArray(fields.compose)
-    ? fields.compose.map((component) => {
+    ? fields.compose.map((/** @type {unknown} */ component) => {
       if (!component || typeof component !== 'object') return component;
+      /** @type {Record<string, unknown>} */
       const out = { ...component };
       for (const field of DECRYPTED_ARRAY_FIELDS) {
         if (field in out) out[field] = asDeclared(out[field], 'array');
@@ -139,12 +153,15 @@ function validateWireDocument(doc) {
   validateNodesStaticip(doc);
 }
 
+/** @extends {SealedSpecBase<SealedV8Metadata>} */
 export class SealedSpecV8 extends SealedSpecBase {
+  /** @type {Readonly<EncryptedPayload>} */
   #encrypted;
 
   // The top-level v8 fields that appear on the wire (cleartext + sentinels
   // + enterprise blob). Used by fromSubmission / deserialize for unknown-key
   // rejection.
+  /** @type {Set<string>} */
   static knownKeys = new Set([
     'version', 'name', 'description', 'owner', 'compose', 'instances',
     'contacts', 'geolocation', 'expire', 'nodes', 'staticip',
@@ -155,7 +172,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    * Whether a wire-form doc looks like an encrypted v8 spec. Used by
    * `deserializeSpec()` to dispatch.
    *
-   * @param {Object} doc
+   * @param {SpecBlob} doc
    * @returns {boolean}
    */
   static matchesWire(doc) {
@@ -167,9 +184,9 @@ export class SealedSpecV8 extends SealedSpecBase {
 
   /**
    * @param {Object} opts
-   * @param {Object} opts.metadata - Raw v8 cleartext fields (staticip, geolocation, etc.)
-   * @param {Object} opts.encrypted - { algorithm: "AES-256-GCM", ciphertext }
-   * @param {import('@runonflux/flux-spec').Chain} opts.chain - the chain the spec was checked against
+   * @param {SealedV8Metadata} opts.metadata - Raw v8 cleartext fields (staticip, geolocation, etc.)
+   * @param {EncryptedPayload} opts.encrypted - { algorithm: "AES-256-GCM", ciphertext }
+   * @param {Chain} opts.chain - the chain the spec was checked against
    */
   constructor({ metadata, encrypted, chain }) {
     super(metadata, requireChain(chain, 'SealedSpecV8'));
@@ -182,7 +199,6 @@ export class SealedSpecV8 extends SealedSpecBase {
   /** The owner sealed this under the app's enterprise key; a viewer presents that key. */
   get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
 
-  /** Derive Placement from raw v8 fields — same as FluxAppSpecV8.placement */
   /** The subscription length in blocks, cleartext on v8 so a node can price and expire the app. */
   get expire() { return this.metadata.expire; }
 
@@ -193,6 +209,7 @@ export class SealedSpecV8 extends SealedSpecBase {
   // eslint-disable-next-line class-methods-use-this
   get pricesFlatPerApp() { return false; }
 
+  /** Derive Placement from raw v8 fields — same as FluxAppSpecV8.placement */
   get placement() {
     const m = this.metadata;
     const { geoAllow, geoDeny } = convertGeolocation(m.geolocation);
@@ -217,8 +234,8 @@ export class SealedSpecV8 extends SealedSpecBase {
    *   - `compose`: empty array (sentinel)
    *   - `contacts`: empty array (sentinel)
    *
-   * @param {Object} blob
-   * @param {{chain: import('@runonflux/flux-spec').Chain}} context
+   * @param {SpecBlob} blob
+   * @param {{chain?: ?Chain}} [context] - the chain, which this door requires
    * @returns {SealedSpecV8}
    * @throws {ValidationError}
    */
@@ -293,8 +310,8 @@ export class SealedSpecV8 extends SealedSpecBase {
    * because a container whose expiry is the word "never" is malformed whatever
    * carried it.
    *
-   * @param {Object} doc
-   * @param {{chain: import('@runonflux/flux-spec').Chain}} context
+   * @param {SpecBlob} doc
+   * @param {{chain?: ?Chain}} [context] - the chain, which this door requires
    * @returns {SealedSpecV8}
    */
   static deserialize(doc, context = {}) {
@@ -303,7 +320,7 @@ export class SealedSpecV8 extends SealedSpecBase {
 
     return new SealedSpecV8({
       metadata: buildMetadata(doc),
-      encrypted: { algorithm: 'AES-256-GCM', ciphertext: doc.enterprise },
+      encrypted: { algorithm: 'AES-256-GCM', ciphertext: /** @type {string} */ (doc.enterprise) },
       chain,
     });
   }
@@ -322,14 +339,14 @@ export class SealedSpecV8 extends SealedSpecBase {
       throw new Error('fromSpec requires a CryptoProvider instance');
     }
 
-    const doc = spec.serialize();
+    const doc = /** @type {SpecBlob} */ (spec.serialize());
     const plaintext = Buffer.from(JSON.stringify({
       compose: doc.compose,
       contacts: doc.contacts,
     }), 'utf8');
     const encrypted = await cryptoProvider.encrypt(plaintext);
 
-    const metadata = {
+    const metadata = /** @type {SealedV8Metadata} */ ({
       version: doc.version,
       name: doc.name,
       description: doc.description,
@@ -339,10 +356,10 @@ export class SealedSpecV8 extends SealedSpecBase {
       expire: doc.expire,
       nodes: doc.nodes,
       staticip: doc.staticip,
-    };
-    if (doc.datacenter !== undefined) metadata.datacenter = doc.datacenter;
+    });
+    if (doc.datacenter !== undefined) metadata.datacenter = /** @type {boolean} */ (doc.datacenter);
 
-    return new SealedSpecV8({ metadata, encrypted, chain: spec.chain });
+    return new SealedSpecV8({ metadata, encrypted, chain: /** @type {Chain} */ (spec.chain) });
   }
 
   // ── Decrypt ──────────────────────────────────────────────────────────
@@ -372,7 +389,7 @@ export class SealedSpecV8 extends SealedSpecBase {
       contacts: asDeclaredTypes.contacts,
     };
 
-    const spec = FluxAppSpecV8.deserialize(fullBlob, { chain: this.chain });
+    const spec = FluxAppSpecV8.deserialize(fullBlob, { chain: /** @type {Chain} */ (this.chain) });
 
     return new OpenedSpec({
       spec,
@@ -389,10 +406,11 @@ export class SealedSpecV8 extends SealedSpecBase {
    * signature validity. Do not change the order without a coordinated
    * consensus change.
    *
-   * @returns {Object}
+   * @returns {SpecBlob}
    */
   serialize() {
     const m = this.metadata;
+    /** @type {SpecBlob} */
     const doc = {
       version: m.version,
       name: m.name,
@@ -411,7 +429,10 @@ export class SealedSpecV8 extends SealedSpecBase {
     return doc;
   }
 
-  /** v8 uses explicit insertion order — canonical form IS the serialized form. */
+  /**
+   * v8 uses explicit insertion order — canonical form IS the serialized form.
+   * @returns {SpecBlob}
+   */
   toCanonical() {
     return this.serialize();
   }
@@ -428,9 +449,10 @@ export class SealedSpecV8 extends SealedSpecBase {
    *
    * @param {import('../spec/FluxAppSpecV8.js').FluxAppSpecV8} spec
    * @param {CryptoProvider} cryptoProvider
+   * @param {SpecBlob} [doc] - the spec's wire form
    * @returns {Promise<SealedSpecV8>}
    */
-  async reencryptFrom(spec, cryptoProvider, doc = spec.serialize()) {
+  async reencryptFrom(spec, cryptoProvider, doc = /** @type {SpecBlob} */ (spec.serialize())) {
     if (!(cryptoProvider instanceof CryptoProvider)) {
       throw new Error('reencryptFrom requires a CryptoProvider instance');
     }
@@ -444,7 +466,7 @@ export class SealedSpecV8 extends SealedSpecBase {
     return new SealedSpecV8({
       metadata: this.metadata,
       encrypted,
-      chain: this.chain,
+      chain: /** @type {Chain} */ (this.chain),
     });
   }
 }
@@ -456,11 +478,11 @@ OpenedSpec.registerSealedForm(VIEW_MECHANISM.ENTERPRISE_KEY, SealedSpecV8);
  * exact field order expected by the metadata contract. Ignores every field
  * outside that contract.
  *
- * @param {Object} source
- * @returns {Object}
+ * @param {SpecBlob} source - a wire document validateWireDocument accepted
+ * @returns {SealedV8Metadata}
  */
 function buildMetadata(source) {
-  const metadata = {
+  const metadata = /** @type {SealedV8Metadata} */ ({
     version: source.version,
     name: source.name,
     description: source.description || '',
@@ -470,7 +492,7 @@ function buildMetadata(source) {
     expire: source.expire,
     nodes: source.nodes || [],
     staticip: source.staticip || false,
-  };
-  if ('datacenter' in source) metadata.datacenter = source.datacenter;
+  });
+  if ('datacenter' in source) metadata.datacenter = /** @type {boolean} */ (source.datacenter);
   return metadata;
 }

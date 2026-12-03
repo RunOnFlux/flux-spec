@@ -9,10 +9,14 @@ import {
 } from './platformTls.js';
 
 /** The fields that hold one part, or null: each compared by its own `equals`. */
-const PARTS = Object.freeze(['sync', 'shutdown', 'preStop', 'livenessProbe']);
+const PARTS = Object.freeze(/** @type {const} */ (['sync', 'shutdown', 'preStop', 'livenessProbe']));
 
 /** The fields that hold a map of parts by name, or null for none: compared part by part. */
-const PART_MAPS = Object.freeze(['ports', 'namedPorts', 'meshPorts', 'dependsOn']);
+const PART_MAPS = Object.freeze(/** @type {const} */ (['ports', 'namedPorts', 'meshPorts', 'dependsOn']));
+
+/** @typedef {import('./types.js').DeploymentComponentFields} DeploymentComponentFields */
+/** @typedef {import('./types.js').ContentBlobMount} ContentBlobMount */
+/** @typedef {import('./types.js').ContentSlotMount} ContentSlotMount */
 
 /**
  * DeploymentComponent — resolved, per-component projection for container creation.
@@ -25,8 +29,12 @@ const PART_MAPS = Object.freeze(['ports', 'namedPorts', 'meshPorts', 'dependsOn'
  * syslog, burst labels, test overrides) on top.
  */
 export class DeploymentComponent {
+  /** @type {Readonly<DeploymentComponentFields>} */
   #fields;
 
+  /**
+   * @param {DeploymentComponentFields} fields
+   */
   constructor(fields) {
     // Every field deep-frozen, not just the instance, so no getter hands out a
     // writable array or mount. Over every field rather than a list, so a field
@@ -142,6 +150,7 @@ export class DeploymentComponent {
    * @returns {Object<string, string>}
    */
   platformEnv() {
+    /** @type {Record<string, string>} */
     const env = { FLUX_APP_NAME: this.appName };
     if (this.replica != null) env.FLUX_REPLICA = this.replica;
     for (const [portName, port] of Object.entries(this.namedPorts || {})) {
@@ -177,7 +186,8 @@ export class DeploymentComponent {
    */
   maxDrainTimeoutSeconds() {
     let max = 0;
-    for (const provider of Object.values(this.loadBalancing || {})) {
+    for (const entry of Object.values(this.loadBalancing || {})) {
+      const provider = /** @type {?{drain?: ?{timeout?: number}}} */ (entry);
       const timeout = provider && provider.drain ? provider.drain.timeout : undefined;
       if (typeof timeout === 'number' && timeout > max) max = timeout;
     }
@@ -254,7 +264,7 @@ export class DeploymentComponent {
   /**
    * Forward dependency edges as [depName, condition] pairs, where condition is
    * 'started' or 'healthy'. Empty when the component has no dependsOn.
-   * @returns {Array<[string, string]>}
+   * @returns {Array<[string, import('@runonflux/flux-spec').DependencyCondition]>}
    */
   dependencyEntries() {
     const deps = this.#fields.dependsOn;
@@ -267,7 +277,7 @@ export class DeploymentComponent {
    * host source path and the signed plaintext hash. Empty when the component
    * declares no contentRef mounts. Pre-materialized at build time so consumers
    * fetch what they need without iterating raw mounts.
-   * @returns {Array<{ source: string, hash: string }>}
+   * @returns {readonly ContentBlobMount[]}
    */
   contentBlobMounts() {
     return this.#fields.contentBlobs || [];
@@ -284,7 +294,7 @@ export class DeploymentComponent {
    * and the resolved perms (declared uid/gid/mode, else root-owned 0644) the
    * injected file is given. No hash — that arrives with the owner-signed manifest at
    * apply time, not the spec. Empty when the component declares no contentSlot mounts.
-   * @returns {Array<{ slot: string, source: string, atomic: boolean, onUpdate: (object|null), perms: { uid: number, gid: number, mode: string } }>}
+   * @returns {readonly ContentSlotMount[]}
    */
   contentSlotMounts() {
     return this.#fields.contentSlots || [];
@@ -301,7 +311,7 @@ export class DeploymentComponent {
    * slot. Content delivery — not syncthing — is authoritative for these on every
    * node, so FluxOS relativizes them into the component's reserved, non-overridable
    * .stignore excludes. Empty when the component injects no content.
-   * @returns {string[]}
+   * @returns {readonly string[]}
    */
   injectedSyncExcludes() {
     return this.#fields.injectedSyncExcludes || [];
@@ -313,7 +323,7 @@ export class DeploymentComponent {
    * diffs these old-vs-new across an update to delete orphaned content a kept
    * volume would otherwise keep serving (file-level, so dropping one sibling in a
    * shared managed dir is still cleaned). Empty when the component injects none.
-   * @returns {string[]}
+   * @returns {readonly string[]}
    */
   injectedContentFiles() {
     return this.#fields.injectedContentFiles || [];
@@ -385,7 +395,10 @@ export class DeploymentComponent {
 
   // ── Docker projections ────────────────────────────────────────────────
 
-  /** Docker Env array: `["KEY=val", ...]` */
+  /**
+   * Docker Env array: `["KEY=val", ...]`
+   * @returns {string[]}
+   */
   toDockerEnv() {
     // env + secretEnvironment merge into one Docker env list. Validation rejects
     // a key present in both, so a plain spread can't silently clobber.
@@ -396,8 +409,10 @@ export class DeploymentComponent {
   /**
    * Docker PortBindings object:
    * `{ "80/tcp": [{ "HostPort": "31000" }], ... }`
+   * @returns {Record<string, Array<{HostPort: string}>>}
    */
   toDockerPortBindings() {
+    /** @type {Record<string, Array<{HostPort: string}>>} */
     const bindings = {};
     for (const pb of this.#fields.portBindings) {
       const key = `${pb.containerPort}/${pb.protocol}`;
@@ -415,8 +430,10 @@ export class DeploymentComponent {
    *
    * Includes both container ports and host ports for each binding,
    * matching the legacy FluxOS behavior.
+   * @returns {Record<string, Record<string, never>>}
    */
   toDockerExposedPorts() {
+    /** @type {Record<string, Record<string, never>>} */
     const exposed = {};
     for (const pb of this.#fields.portBindings) {
       exposed[`${pb.containerPort}/${pb.protocol}`] = {};
@@ -425,12 +442,18 @@ export class DeploymentComponent {
     return exposed;
   }
 
-  /** CPU allocation in Docker nanoCPU units. */
+  /**
+   * CPU allocation in Docker nanoCPU units.
+   * @returns {number}
+   */
   toDockerNanoCpus() {
     return Math.round(this.#fields.cpu * 1e9);
   }
 
-  /** Memory limit in bytes for Docker `Memory` field. */
+  /**
+   * Memory limit in bytes for Docker `Memory` field.
+   * @returns {number}
+   */
   toDockerMemoryBytes() {
     return Math.round(this.#fields.memory * 1024 * 1024);
   }
@@ -438,6 +461,7 @@ export class DeploymentComponent {
   /**
    * Combined memory + swap limit in bytes for Docker `MemorySwap` field.
    * Docker's MemorySwap is the total (memory + swap), not just the swap portion.
+   * @returns {number}
    */
   toDockerMemorySwapBytes() {
     const memBytes = this.#fields.memory * 1024 * 1024;
@@ -451,13 +475,13 @@ export class DeploymentComponent {
    * `equals`, every other field as data. A legacy component's sync settings read its layout, so
    * comparing two whose layout cannot be read throws.
    *
-   * @param {*} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {
     if (!(other instanceof DeploymentComponent)) return false;
     for (const part of PARTS) {
-      const mine = this.#fields[part] ?? null;
+      const mine = /** @type {?{equals(other: unknown): boolean}} */ (this.#fields[part] ?? null);
       const theirs = other.#fields[part] ?? null;
       if (mine === null ? theirs !== null : !mine.equals(theirs)) return false;
     }
