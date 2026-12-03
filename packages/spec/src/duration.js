@@ -1,3 +1,5 @@
+const SECONDS_PER_UNIT = Object.freeze({ s: 1, m: 60, h: 3600 });
+
 /**
  * Parse a duration string (e.g. "5s", "30m", "8h") to seconds.
  * Only accepts the format validated by the schema pattern ^\d+[smh]$.
@@ -9,9 +11,6 @@
 export function parseDuration(str) {
   const match = str.match(/^(\d+)([smh])$/);
   if (!match) throw new Error(`Invalid duration format: "${str}"`);
-  const num = parseInt(match[1], 10);
-  const unit = match[2];
-  if (unit === 's') return num;
-  if (unit === 'm') return num * 60;
-  if (unit === 'h') return num * 3600;
+  const unit = /** @type {keyof typeof SECONDS_PER_UNIT} */ (match[2]);
+  return parseInt(match[1], 10) * SECONDS_PER_UNIT[unit];
 }
