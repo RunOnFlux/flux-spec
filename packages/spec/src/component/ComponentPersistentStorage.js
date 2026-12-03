@@ -5,6 +5,38 @@ import { Mount, CrossComponentMount } from './Mount.js';
 import { mapOf, formsOf, mapsEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
+/** @typedef {import('./Mount.js').MountData} MountData */
+/** @typedef {import('./Mount.js').MountWire} MountWire */
+/** @typedef {import('./Mount.js').CrossComponentMountData} CrossComponentMountData */
+
+/**
+ * The persistentStorage object's canonical form: every field present.
+ * @typedef {Object} PersistentStorageData
+ * @property {number} sizeGb - 0 for a stateless component, which has no volume
+ * @property {Record<string, MountData>} mounts - by destination
+ * @property {Record<string, CrossComponentMountData>} crossComponentMounts - by destination
+ * @property {{mode: string, exclude: string[]}|null} sync - null when the component does not sync
+ */
+
+/**
+ * The persistentStorage object as the constructor takes it: the canonical
+ * form, an absent map read as empty and an absent sync as none.
+ * @typedef {Object} PersistentStorageInit
+ * @property {number} sizeGb
+ * @property {Record<string, MountData>} [mounts]
+ * @property {Record<string, CrossComponentMountData>} [crossComponentMounts]
+ * @property {{mode: string, exclude: string[]}|null} [sync]
+ */
+
+/**
+ * The persistentStorage object's sparse form: an absent field takes its default.
+ * @typedef {Object} PersistentStorageWire
+ * @property {number} [sizeGb]
+ * @property {Record<string, Record<string, unknown>>} [mounts] - by destination, each mount sparse
+ * @property {Record<string, CrossComponentMountData>} [crossComponentMounts]
+ * @property {{mode: string, exclude?: string[]}|null} [sync]
+ */
+
 /**
  * Wraps the persistentStorage sub-object of a v9 component.
  * Immutable after construction.
@@ -31,8 +63,8 @@ export class ComponentPersistentStorage extends DomainObject {
    * place, returns it. Mutable defaults (arrays, objects) are cloned so the
    * blob gets its own mutable copy — never a reference into frozen DEFAULTS.
    *
-   * @param {Object} blob - The persistentStorage plain object.
-   * @returns {Object}
+   * @param {PersistentStorageWire} blob - The persistentStorage plain object.
+   * @returns {PersistentStorageData} `blob`, filled
    */
   static fillDefaults(blob) {
     const d = ComponentPersistentStorage.DEFAULTS;
@@ -50,7 +82,7 @@ export class ComponentPersistentStorage extends DomainObject {
       if (blob.sync.exclude === undefined) blob.sync.exclude = [...d.syncInner.exclude];
     }
     for (const m of Object.values(blob.mounts || {})) Mount.fillDefaults(m);
-    return blob;
+    return /** @type {PersistentStorageData} */ (blob);
   }
 
   #sizeGb;
@@ -62,26 +94,27 @@ export class ComponentPersistentStorage extends DomainObject {
   #sync;
 
   /**
-   * @param {Object} data - The persistentStorage plain object from the spec,
+   * @param {PersistentStorageInit} data - The persistentStorage plain object from the spec,
    *   its mounts in their canonical form.
    */
   constructor(data) {
     super();
     const {
       sizeGb, mounts, crossComponentMounts, sync,
-    } = data ?? {};
+    } = /** @type {PersistentStorageInit} */ (data ?? {});
     this.#sizeGb = sizeGb;
     this.#mounts = mapOf(mounts, Mount);
     this.#crossComponentMounts = mapOf(crossComponentMounts, CrossComponentMount);
     this.#sync = sync == null ? null : SyncSettings.from(sync);
   }
 
+  /** @returns {number} */
   get sizeGb() { return this.#sizeGb; }
 
-  /** @returns {Object<string, Mount>} by destination, frozen */
+  /** @returns {Readonly<Record<string, Mount>>} by destination, frozen */
   get mounts() { return this.#mounts; }
 
-  /** @returns {Object<string, CrossComponentMount>} by destination, frozen */
+  /** @returns {Readonly<Record<string, CrossComponentMount>>} by destination, frozen */
   get crossComponentMounts() { return this.#crossComponentMounts; }
 
   /** @returns {SyncSettings|null} null when the component does not sync */
@@ -110,22 +143,28 @@ export class ComponentPersistentStorage extends DomainObject {
 
   // ── Mount helpers ──────────────────────────────────────────────────────
 
-  /** @returns {Object|undefined} */
+  /**
+   * @param {string} name - a source on the volume
+   * @returns {Mount|undefined}
+   */
   getMountBySource(name) {
     return Object.values(this.mounts || {}).find((m) => m.source === name);
   }
 
-  /** @returns {Object|undefined} */
+  /**
+   * @param {string} path - a destination in the container
+   * @returns {Mount|undefined}
+   */
   getMountByDestination(path) {
     return (this.mounts || {})[path];
   }
 
-  /** @returns {Object[]} */
+  /** @returns {Mount[]} */
   getMountsWithContentRef() {
     return Object.values(this.mounts || {}).filter((m) => m.contentRef != null);
   }
 
-  /** @returns {Object[]} */
+  /** @returns {Mount[]} */
   getMountsWithContentSlot() {
     return Object.values(this.mounts || {}).filter((m) => m.contentSlot != null);
   }
@@ -133,7 +172,7 @@ export class ComponentPersistentStorage extends DomainObject {
   /** @returns {number} */
   mountCount() { return Object.keys(this.mounts || {}).length; }
 
-  /** @returns {[string, Object][]} */
+  /** @returns {[string, Mount][]} by destination */
   mountEntries() { return Object.entries(this.mounts || {}); }
 
   /** @returns {string[]} */
@@ -144,12 +183,15 @@ export class ComponentPersistentStorage extends DomainObject {
 
   // ── Cross-component mount helpers ─────────────────────────────────────
 
-  /** @returns {Object|undefined} */
+  /**
+   * @param {string} destination
+   * @returns {CrossComponentMount|undefined}
+   */
   getCrossMount(destination) {
     return (this.crossComponentMounts || {})[destination];
   }
 
-  /** @returns {[string, Object][]} */
+  /** @returns {[string, CrossComponentMount][]} by destination */
   crossMountEntries() { return Object.entries(this.crossComponentMounts || {}); }
 
   /** @returns {string[]} */
@@ -173,7 +215,7 @@ export class ComponentPersistentStorage extends DomainObject {
   /**
    * Returns the canonical plain object — every field present.
    * Used for signing and contentHash computation.
-   * @returns {Object}
+   * @returns {PersistentStorageData}
    */
   toCanonical() {
     return {
@@ -190,7 +232,7 @@ export class ComponentPersistentStorage extends DomainObject {
    * storage's parts are read from its layout, so comparing two whose layout
    * cannot be read throws.
    *
-   * @param {*} other
+   * @param {unknown} other
    * @returns {boolean}
    */
   equals(other) {
@@ -210,13 +252,15 @@ export class ComponentPersistentStorage extends DomainObject {
    * `sync` is omitted when null; when present, `sync.exclude` is omitted
    * when empty.
    *
-   * @returns {Object}
+   * @returns {{sizeGb: number, mounts: Record<string, MountWire>,
+   *   crossComponentMounts?: Record<string, CrossComponentMountData>, sync?: {mode: string, exclude?: string[]}}}
    */
   serialize() {
-    const out = {
+    const out = /** @type {{sizeGb: number, mounts: Record<string, MountWire>,
+      crossComponentMounts?: Record<string, CrossComponentMountData>, sync?: {mode: string, exclude?: string[]}}} */ ({
       sizeGb: this.sizeGb,
       mounts: formsOf(this.mounts, 'serialize'),
-    };
+    });
     if (Object.keys(this.crossComponentMounts).length > 0) {
       out.crossComponentMounts = formsOf(this.crossComponentMounts, 'serialize');
     }

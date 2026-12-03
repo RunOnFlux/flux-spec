@@ -7,8 +7,8 @@
 /**
  * Refuse a part's canonical form that is missing a field.
  * @param {string} className
- * @param {Object} data
- * @param {string[]} fields
+ * @param {Record<string, unknown>} data
+ * @param {readonly string[]} fields
  * @throws {TypeError} naming the first field missing
  */
 export function assertCanonical(className, data, fields) {
@@ -21,30 +21,34 @@ export function assertCanonical(className, data, fields) {
 
 /**
  * A frozen map of `Part.from` over each entry of a plain map.
- * @param {Object<string, Object>|null|undefined} entries
- * @param {{from: function(Object): Object}} Part
- * @returns {Object<string, Object>}
+ * @template D, P
+ * @param {Record<string, D>|null|undefined} entries - each part's canonical form, by key
+ * @param {{from: (data: D) => P}} Part
+ * @returns {Readonly<Record<string, P>>}
  */
 export function mapOf(entries, Part) {
-  const out = {};
+  const out = /** @type {Record<string, P>} */ ({});
   for (const [key, value] of Object.entries(entries ?? {})) out[key] = Part.from(value);
   return Object.freeze(out);
 }
 
 /**
  * The same map with each part replaced by one of its forms.
- * @param {Object<string, Object>} parts
- * @param {'toCanonical'|'serialize'} form
- * @returns {Object<string, Object>}
+ * @template {'toCanonical'|'serialize'} F
+ * @template {Record<F, () => object>} P
+ * @param {Readonly<Record<string, P>>} parts
+ * @param {F} form
+ * @returns {Record<string, ReturnType<P[F]>>}
  */
 export function formsOf(parts, form) {
-  return Object.fromEntries(Object.entries(parts).map(([key, part]) => [key, part[form]()]));
+  return /** @type {Record<string, ReturnType<P[F]>>} */ (
+    Object.fromEntries(Object.entries(parts).map(([key, part]) => [key, part[form]()])));
 }
 
 /**
  * The same keys and, key by key, parts that are equal.
- * @param {Object<string, Object>} mine
- * @param {Object<string, Object>} theirs
+ * @param {Readonly<Record<string, {equals(other: unknown): boolean}>>} mine
+ * @param {Readonly<Record<string, unknown>>} theirs
  * @returns {boolean}
  */
 export function mapsEqual(mine, theirs) {
@@ -55,8 +59,8 @@ export function mapsEqual(mine, theirs) {
 
 /**
  * The same values in the same order.
- * @param {Array} mine
- * @param {Array} theirs
+ * @param {readonly unknown[]} mine
+ * @param {readonly unknown[]} theirs
  * @returns {boolean}
  */
 export function arraysEqual(mine, theirs) {
