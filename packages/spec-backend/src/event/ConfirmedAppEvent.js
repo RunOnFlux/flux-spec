@@ -8,6 +8,21 @@ import { deserializeSpec } from '../domain/deserializeSpec.js';
 import { assessV2Renewal } from './renewal.js';
 import { assertMessageBounds } from './eventBounds.js';
 
+/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
+/** @typedef {import('@runonflux/flux-spec').OpenedSpec} OpenedSpec */
+/** @typedef {import('@runonflux/flux-spec').CryptoProvider} CryptoProvider */
+/** @typedef {import('@runonflux/flux-spec').ContentManifest} ContentManifest */
+/** @typedef {import('../types.js').StoredSpec} StoredSpec */
+/** @typedef {import('./types.js').StoredConfirmedMessage} StoredConfirmedMessage */
+/** @typedef {import('./types.js').ConfirmedMessage} ConfirmedMessage */
+/** @typedef {import('./types.js').ConfirmedEventFields} ConfirmedEventFields */
+/** @typedef {import('./types.js').RegistrationFields} RegistrationFields */
+/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
+/** @typedef {import('./types.js').SignatureVerdict} SignatureVerdict */
+/** @typedef {import('./types.js').HashVerdict} HashVerdict */
+/** @typedef {import('./types.js').PriorState} PriorState */
+/** @typedef {import('./types.js').RenewalVerdictName} RenewalVerdictName */
+
 /**
  * ConfirmedAppEvent — chain-confirmed app event (stage 3 of the lifecycle).
  *
@@ -20,32 +35,46 @@ import { assertMessageBounds } from './eventBounds.js';
  *   AppEvent → sign → SignedAppEvent → chain confirms → ConfirmedAppEvent
  */
 export class ConfirmedAppEvent {
+  /** @type {string} */
   #type;
+  /** @type {StoredSpec} */
   #spec;
+  /** @type {number} */
   #version;
+  /** @type {string} */
   #contentHash;
+  /** @type {string} */
   #hash;
+  /** @type {number} */
   #timestamp;
+  /** @type {boolean} */
   #extend;
+  /** @type {string} */
   #signature;
+  /** @type {string} */
   #txid;
+  /** @type {number} */
   #height;
+  /** @type {number} */
   #valueSat;
+  /** @type {number} */
   #registeredAt;
+  /** @type {?string|undefined} */
   #arcaneAttestation;
+  /** @type {?ContentManifest} */
   #contentManifest;
 
   /**
    * Construct from a permanent MongoDB document (globalAppsMessages).
    *
-   * @param {Object} doc
+   * @param {StoredConfirmedMessage} doc
    * @returns {ConfirmedAppEvent}
    */
   static deserialize(doc) {
     assertMessageBounds(doc);
     const specBlob = doc.appSpecifications;
 
-    if (!specBlob || specBlob.version < 9) {
+    if (!specBlob || /** @type {number} */ (specBlob.version) < 9) {
       throw new Error('ConfirmedAppEvent: requires a v9+ spec');
     }
 
@@ -69,6 +98,7 @@ export class ConfirmedAppEvent {
     });
   }
 
+  /** @param {ConfirmedEventFields} fields */
   constructor(fields) {
     this.#type = fields.type;
     this.#spec = fields.spec;
@@ -173,12 +203,16 @@ export class ConfirmedAppEvent {
   get valueSat() { return this.#valueSat; }
   get registeredAt() { return this.#registeredAt; }
   get arcaneAttestation() { return this.#arcaneAttestation; }
-  /** The manifest the update carries, or null. */
+  /**
+   * The manifest the update carries, or null.
+   * @returns {?ContentManifest}
+   */
   get contentManifest() { return this.#contentManifest; }
 
   get isRegistration() { return this.#type === 'fluxappregister'; }
   get isUpdate() { return this.#type === 'fluxappupdate'; }
 
+  /** @returns {boolean} */
   get isEncrypted() { return this.#spec instanceof SealedSpecBase; }
 
   /**
@@ -186,13 +220,14 @@ export class ConfirmedAppEvent {
    * usersToExtend signer may authorize it — see UpdatePolicy.extensionSignerPermitted).
    * v9: the explicit extend flag + cleartext-canonical contentHash, no decryption.
    *
-   * @param {import('../domain/RegisteredSpec.js').RegisteredSpec} previousState - prior confirmed state
-   * @returns {Promise<string>} a RenewalVerdict
+   * @param {?PriorState} previousState - prior confirmed state
+   * @returns {Promise<RenewalVerdictName>}
    */
   async assessRenewal(previousState) {
     return assessV2Renewal(this.#extend, this.#contentHash, previousState ? previousState.contentHash : null);
   }
 
+  /** @returns {string} */
   get signaturePayload() {
     return buildSignaturePayloadV2(
       this.#type, this.#version, this.#contentHash, this.#timestamp, this.#extend,
@@ -215,7 +250,7 @@ export class ConfirmedAppEvent {
   /**
    * Verify the message hash.
    *
-   * @returns {{ valid: boolean }} an object, never a bare boolean — see
+   * @returns {HashVerdict} an object, never a bare boolean — see
    *   SignedAppEvent.verifyHash for why the difference is not cosmetic.
    */
   verifyHash() {
@@ -236,6 +271,11 @@ export class ConfirmedAppEvent {
     return { valid };
   }
 
+  /**
+   * @param {SignatureVerifier} verifyFn
+   * @param {string[]} signers
+   * @returns {Promise<SignatureVerdict>}
+   */
   async verifySignature(verifyFn, signers) {
     if (!signers || signers.length === 0) {
       throw new Error('ConfirmedAppEvent.verifySignature: signers array is required');
@@ -261,6 +301,7 @@ export class ConfirmedAppEvent {
     return { valid: false, signer: null };
   }
 
+  /** @returns {boolean} */
   verifyContentHash() {
     const actual = this.#spec.contentHash();
     if (actual === null) {
@@ -284,8 +325,8 @@ export class ConfirmedAppEvent {
    * enforced here instead — in one call, so the safe path is also the
    * convenient one.
    *
-   * @param {Object} cryptoProvider - Version-specific decrypt interface
-   * @returns {Promise<import('../domain/OpenedSpec.js').OpenedSpec>}
+   * @param {CryptoProvider} cryptoProvider - Version-specific decrypt interface
+   * @returns {Promise<OpenedSpec>}
    * @throws {ValidationError} CONTENT_HASH_MISMATCH if the content is not what was signed
    */
   async decryptAndVerify(cryptoProvider) {
@@ -310,6 +351,10 @@ export class ConfirmedAppEvent {
     return decrypted;
   }
 
+  /**
+   * @param {FluxAppSpecBase|OpenedSpec} cleartextSpec
+   * @returns {boolean}
+   */
   verifyContentHashFromDecrypted(cleartextSpec) {
     return cleartextSpec.contentHash() === this.#contentHash;
   }
@@ -351,7 +396,7 @@ export class ConfirmedAppEvent {
 
   /**
    * Project to RegisteredSpec fields.
-   * @returns {{ spec: Object, hash: string, height: number, registeredAt: number }}
+   * @returns {RegistrationFields & {registeredAt: number, contentHash: string}}
    */
   toRegisteredSpec() {
     return {
@@ -363,6 +408,7 @@ export class ConfirmedAppEvent {
     };
   }
 
+  /** @returns {ConfirmedMessage} */
   serialize() {
     return {
       type: this.#type,

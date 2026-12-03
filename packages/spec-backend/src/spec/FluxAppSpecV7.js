@@ -11,6 +11,15 @@ import { cancellationExpire } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
+/** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
+/** @typedef {import('./types.js').SpecDocumentV7} SpecDocumentV7 */
+/** @typedef {import('./types.js').ComponentSecrets} ComponentSecrets */
+/** @typedef {import('./types.js').ComponentRepoauth} ComponentRepoauth */
+
 /**
  * v7 app spec. Compose-based.
  *
@@ -26,11 +35,13 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   static get submissionSchema() { return null; }
   static get canonicalSchema() { return null; }
 
+  /** @type {Set<string>} */
   static knownKeys = new Set([
     'version', 'name', 'description', 'owner', 'compose', 'instances',
     'contacts', 'geolocation', 'expire', 'nodes', 'staticip',
   ]);
 
+  /** @type {Set<string>} */
   static knownComponentKeys = new Set([
     'name', 'description', 'repotag', 'ports', 'domains', 'environmentParameters',
     'commands', 'containerPorts', 'containerData', 'cpu', 'ram', 'hdd',
@@ -41,9 +52,17 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     'hddbasic', 'hddsuper', 'hddbamf',
   ]);
 
+  /** @type {Set<string>} */
   static deprecatedComponentKeys = DEPRECATED_TIERED_KEYS;
 
-  /** The bounds the network holds a v7 spec to. A component's own are on AppComponentV7. */
+  /**
+   * The bounds the network holds a v7 spec to. A component's own are on AppComponentV7.
+   * @type {Readonly<{nameMaxLength: number, namePattern: RegExp, reservedNamePrefixes: readonly string[],
+   *   reservedNames: readonly string[], descriptionMaxLength: number,
+   *   componentsMaxUntilTenComponentsHeight: number, componentsMax: number, instancesMin: number, instancesMax: number,
+   *   contactsMax: number, contactMaxLength: number, geolocationMax: number, geolocationEntryMaxLength: number, expireMaxSeconds: number,
+   *   nodesMax: number, nodeMaxLength: number}>}
+   */
   static limits = Object.freeze({
     nameMaxLength: 32,
     namePattern: /^[a-zA-Z0-9]+$/,
@@ -63,9 +82,19 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     nodeMaxLength: 70,
   });
 
+  /** @type {Readonly<Record<string, AppComponentV7>>} */
   #componentsByName;
+  /** @type {string[]} the components' names in `compose` order */
   #componentOrder;
 
+  /**
+   * @template {FluxAppSpecBase} T
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & typeof FluxAppSpecV7}
+   * @param {SpecBlob} blob - the document as its owner wrote it
+   * @param {ValidationContext} [context] - `chain` is required
+   * @returns {T}
+   * @throws {ValidationError}
+   */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV7.fromSubmission');
     assertLegacyWireBounds(blob);
@@ -90,12 +119,19 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
       expire: blob.expire,
       nodes: blob.nodes || [],
       staticip: blob.staticip || false,
-    }, blob.compose, chain);
+    }, /** @type {SpecBlob[]} */ (blob.compose), chain);
     assertRestrictionsValid(instance, context.height);
     assertSemanticValid(instance, context);
-    return instance;
+    return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
   }
 
+  /**
+   * Construct from a stored or gossiped document, judged at its own height.
+   * @param {SpecBlob} doc
+   * @param {LegacyReadContext} [context] - `chain` is required
+   * @returns {FluxAppSpecV7}
+   * @throws {ValidationError}
+   */
   static deserialize(doc, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV7.deserialize');
     assertLegacyWireBounds(doc);
@@ -106,7 +142,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     validateContactsGeo(doc);
     validateExpire(doc.expire);
     validateNodesStaticip(doc);
-    const compose = doc.compose;
+    const compose = /** @type {SpecBlob[]} */ (doc.compose);
     const instance = new FluxAppSpecV7({
       version: doc.version,
       name: doc.name,
@@ -126,34 +162,47 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     return instance;
   }
 
+  /**
+   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {SpecBlob[]} compose - the document's components, in order
+   * @param {Chain} chain - the chain the spec was checked against
+   */
   constructor(fields, compose, chain) {
     super(fields, chain);
 
     const context = buildComposeContext(compose);
-    const byName = {};
-    const order = [];
-    for (const blob of compose) {
-      const comp = AppComponentV7.deserialize(blob, context);
-      byName[comp.name] = comp;
-      order.push(comp.name);
-    }
-    this.#componentsByName = Object.freeze(byName);
-    this.#componentOrder = order;
+    const components = compose.map((blob) => AppComponentV7.deserialize(blob, context));
+    this.#componentsByName = Object.freeze(Object.fromEntries(components.map((comp) => [comp.name, comp])));
+    this.#componentOrder = components.map((comp) => comp.name);
+  }
+
+  /** @returns {AppComponentV7[]} the components in `compose` order */
+  #inOrder() {
+    return this.#componentOrder.map((name) => /** @type {AppComponentV7} */ (this.#componentsByName[name]));
   }
 
   // ── Getters ─────────────────────────────────────────────────────────
 
+  /** @returns {Readonly<Record<string, AppComponentV7>>} by name */
   get components() { return this.#componentsByName; }
+  /** @returns {string[]} */
   get contacts() { return this._field('contacts'); }
+  /** @returns {string[]} */
   get geolocation() { return this._field('geolocation'); }
+  /** @returns {number} */
   get expire() { return this._field('expire'); }
 
-  /** This spec with the shortest term the chain sells, which is how a v7 app is ended early. */
+  /**
+   * This spec with the shortest term the chain sells, which is how a v7 app is ended early.
+   * @returns {FluxAppSpecV7}
+   */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
-    return new FluxAppSpecV7({ ...fields, expire: cancellationExpire(this.chain) }, this.toCanonical().compose, this.chain);
+    const chain = /** @type {Chain} */ (this.chain);
+    return new FluxAppSpecV7({ ...fields, expire: cancellationExpire(chain) }, this.toCanonical().compose, chain);
   }
 
+  /** @returns {string[]} */
   get nodes() { return this._field('nodes'); }
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
@@ -168,17 +217,29 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     });
   }
 
+  /** @returns {boolean} */
   get staticip() { return this._field('staticip'); }
+  /** @returns {undefined} */
   get ttl() { return undefined; }
+  /** @returns {undefined} */
   get enterprise() { return undefined; }
+  /** @returns {undefined} */
   get network() { return undefined; }
+  /** @returns {undefined} */
   get marketplace() { return undefined; }
 
-  getComponent(name) { return this.#componentsByName[name]; }
+  /**
+   * @param {string} name
+   * @returns {AppComponentV7|undefined}
+   */
+  getComponent(name) { return Object.hasOwn(this.#componentsByName, name) ? this.#componentsByName[name] : undefined; }
 
+  /** @returns {ComponentSecrets[]} */
   getComponentSecrets() {
+    /** @type {ComponentSecrets[]} */
     const results = [];
     for (const [name, comp] of Object.entries(this.#componentsByName)) {
+      /** @type {string|undefined} */
       const secrets = comp._field('_secrets');
       if (secrets) {
         results.push({ componentName: name, secrets });
@@ -187,9 +248,12 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     return results;
   }
 
+  /** @returns {ComponentRepoauth[]} */
   getComponentRepoauth() {
+    /** @type {ComponentRepoauth[]} */
     const results = [];
     for (const [name, comp] of Object.entries(this.#componentsByName)) {
+      /** @type {string|undefined} */
       const repoauth = comp._field('_repoauth');
       if (repoauth) {
         results.push({ componentName: name, repoauth });
@@ -200,14 +264,15 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   // ── Serialization ───────────────────────────────────────────────────
 
+  /** @returns {SpecDocumentV7} */
   serialize() {
     return {
-      version: this.version,
+      version: /** @type {7} */ (this.version),
       name: this.name,
       description: this.description,
       owner: this.owner,
-      compose: this.#componentOrder.map(
-        (name) => this.#componentsByName[name].toCanonical(),
+      compose: this.#inOrder().map(
+        (comp) => comp.toCanonical(),
       ),
       instances: this.instances,
       contacts: this.contacts,
@@ -218,6 +283,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     };
   }
 
+  /** @returns {SpecDocumentV7} */
   toCanonical() {
     return this.serialize();
   }
@@ -226,7 +292,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
    * Returns all possible serializations of this spec — one per component
    * field ordering variant. Used by signature verification to try each
    * ordering without needing to know the specifics.
-   * @returns {Object[]}
+   * @returns {SpecDocumentV7[]}
    */
   allSerializations() {
     // Off the class, not through a component: the orderings are a constant of
@@ -234,12 +300,12 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     // verifier always answers.
     const { componentFieldOrderings } = AppComponentV7;
     return componentFieldOrderings.map((tailFields) => ({
-      version: this.version,
+      version: /** @type {7} */ (this.version),
       name: this.name,
       description: this.description,
       owner: this.owner,
-      compose: this.#componentOrder.map(
-        (name) => this.#componentsByName[name].toOrdered(tailFields),
+      compose: this.#inOrder().map(
+        (comp) => comp.toOrdered(tailFields),
       ),
       instances: this.instances,
       contacts: this.contacts,
@@ -259,11 +325,13 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
    * credential are encrypted to them.
    *
    * @param {number} height - a finite chain height
-   * @returns {Array<object>} error entries
+   * @returns {ErrorEntryInput[]}
    */
   validateRestrictions(height) {
     const { limits } = FluxAppSpecV7;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {?ErrorEntryInput} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
     push(lengthEntry(['name'], this.name, { max: limits.nameMaxLength }));
     push(patternEntry(['name'], this.name, limits.namePattern, 'letters and digits'));
@@ -271,7 +339,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(this.chain, height)
+    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(/** @type {Chain} */ (this.chain), height)
       ? limits.componentsMax : limits.componentsMaxUntilTenComponentsHeight;
     push(countEntry(['compose'], this.#componentOrder, { max: componentsMax, meta: { height } }));
     push(rangeEntry(['instances'], this.instances, { min: limits.instancesMin, max: limits.instancesMax }));
@@ -283,22 +351,24 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     this.geolocation.forEach((entry, i) => push(lengthEntry(['geolocation', i], entry, {
       max: limits.geolocationEntryMaxLength,
     })));
-    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: this.chain }));
+    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: /** @type {Chain} */ (this.chain) }));
     push(countEntry(['nodes'], this.nodes, { max: limits.nodesMax }));
     this.nodes.forEach((node, i) => push(lengthEntry(['nodes', i], node, { max: limits.nodeMaxLength })));
     const nodesSelected = this.nodes.length > 0;
-    this.#componentOrder.forEach((name, index) => {
-      for (const entry of this.#componentsByName[name].validateRestrictions(height, { nodesSelected, chain: this.chain })) {
-        errors.push({ ...entry, path: composeEntryPath(name, index, entry.path) });
+    this.#inOrder().forEach((comp, index) => {
+      for (const entry of comp.validateRestrictions(height, { nodesSelected, chain: /** @type {Chain} */ (this.chain) })) {
+        errors.push({ ...entry, path: composeEntryPath(comp.name, index, entry.path) });
       }
     });
     return errors;
   }
 
+  /** @returns {ErrorEntryInput[]} */
   validateCapacity() {
     return validateResourceCapacity(this.components);
   }
 
+  /** @returns {ErrorEntryInput[]} */
   validateSemantics() {
     return [
       ...validateComposeResources(this.components, composeComponentPath),
@@ -307,6 +377,8 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   }
 }
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV7);
+// A legacy version is built through its own doors, never by the registry, so the
+// registry is not handed its constructor.
+FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV7)));
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV7.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV7.specVersion, LEGACY_MESSAGE);

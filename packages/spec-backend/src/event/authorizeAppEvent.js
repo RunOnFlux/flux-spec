@@ -1,6 +1,11 @@
 import { UpdatePolicy } from '@runonflux/flux-spec';
 import { recoverSigners } from '../signature/verify.js';
 
+/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
+/** @typedef {import('./types.js').SignatureVerdict} SignatureVerdict */
+/** @typedef {import('./types.js').PriorState} PriorState */
+/** @typedef {import('./types.js').AppEventMessage} AppEventMessage */
+
 /**
  * Who may sign an app event, and whether it was signed by one of them.
  *
@@ -21,14 +26,14 @@ import { recoverSigners } from '../signature/verify.js';
  * The signature verifier is the caller's too, so the caller chooses whether a
  * legacy spelling of a signature is accepted.
  *
- * @param {Object} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
+ * @param {AppEventMessage} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
  * @param {Object} opts
- * @param {function(string, string, string): Promise<boolean>} opts.verifyFn
- * @param {{owner: string}|null} [opts.previousState] - the app as it stands; required for an update
+ * @param {SignatureVerifier} opts.verifyFn
+ * @param {?PriorState} [opts.previousState] - the app as it stands; required for an update
  * @param {string[]} [opts.extraSigners]
  * @param {string[]} [opts.updateSigners]
  * @param {string[]} [opts.renewalSigners]
- * @returns {Promise<{valid: boolean, signer: string|null, authority: string[]}>} `authority`
+ * @returns {Promise<SignatureVerdict & {authority: string[]}>} `authority`
  *   lists every signer the event was checked against
  * @throws {Error} for an update when previousState names no owner — without
  *   the owner on record there is no authority to check against
@@ -71,11 +76,12 @@ export async function authorizeAppEvent(event, {
  * signature is spelled: pass `allowLegacyEncoding` for one (see
  * `verifySignature`).
  *
- * @param {Object} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
+ * @param {AppEventMessage} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
  * @param {{allowLegacyEncoding?: boolean, curve?: import('../signature/verify.js').RecoveryCurve}} [options]
  * @returns {Promise<string[]>}
  */
 export async function recoverEventSigners(event, options = {}) {
+  /** @type {Set<string>} */
   const found = new Set();
   for (const payload of event.signaturePayloads()) {
     for (const address of await recoverSigners(payload, event.signature, options)) found.add(address);

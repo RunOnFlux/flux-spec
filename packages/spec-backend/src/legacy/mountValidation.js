@@ -1,5 +1,24 @@
 import { CODES } from '@runonflux/flux-spec';
 
+/** @typedef {import('@runonflux/flux-spec').AppComponent} AppComponent */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+
+/**
+ * The first `|`-separated segment of a mount string that is not exactly its
+ * trimmed self, or null. A string that is only whitespace is its own padded
+ * segment; an empty or absent string has none.
+ *
+ * @param {string|undefined} containerData
+ * @returns {{index: number, segment: string}|null}
+ */
+function paddedSegment(containerData) {
+  if (typeof containerData !== 'string' || containerData === '') return null;
+  for (const [index, segment] of containerData.split('|').entries()) {
+    if (segment !== segment.trim()) return { index, segment };
+  }
+  return null;
+}
+
 /**
  * Mount-layout validation for v1–v8 submissions.
  *
@@ -28,27 +47,13 @@ import { CODES } from '@runonflux/flux-spec';
  * validator, so the door reports a bad mount string beside anything else
  * wrong with the document.
  *
- * @param {Object<string, Object>} components - constructed component instances
+ * @param {Readonly<Record<string, AppComponent>>} components - constructed component instances
  * @param {(name: string) => Array<string|number>} componentPath - where this
  *   component sits in the document, for the error path
- * @returns {Array<{path: Array<string|number>, code: string, message: string}>}
+ * @returns {ErrorEntryInput[]}
  */
-/**
- * The first `|`-separated segment of a mount string that is not exactly its
- * trimmed self, or null. A string that is only whitespace is its own padded
- * segment; an empty or absent string has none.
- *
- * @param {string|undefined} containerData
- * @returns {{index: number, segment: string}|null}
- */
-function paddedSegment(containerData) {
-  if (typeof containerData !== 'string' || containerData === '') return null;
-  const segments = containerData.split('|');
-  const index = segments.findIndex((segment) => segment !== segment.trim());
-  return index === -1 ? null : { index, segment: segments[index] };
-}
-
 export function validateMountLayout(components, componentPath) {
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
 
   for (const [name, comp] of Object.entries(components || {})) {
@@ -71,7 +76,7 @@ export function validateMountLayout(components, componentPath) {
       errors.push({
         path: [...componentPath(name), 'containerData'],
         code: CODES.INVALID_VALUE,
-        message: err.message,
+        message: /** @type {Error} */ (err).message,
       });
     }
   }

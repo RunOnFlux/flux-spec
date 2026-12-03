@@ -19,6 +19,15 @@ import { cancellationExpire } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { V8_MESSAGE } from '../event/AppEventLegacy.js';
 
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('@runonflux/flux-spec').DependencyEdge} DependencyEdge */
+/** @typedef {import('@runonflux/flux-spec').V9Activation} V9Activation */
+/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
+/** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
+/** @typedef {import('./types.js').SpecDocumentV8} SpecDocumentV8 */
+
 /**
  * v8 app spec — cleartext only.
  *
@@ -51,6 +60,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   static get submissionSchema() { return null; }
   static get canonicalSchema() { return null; } // Legacy — no JSON Schema validation
 
+  /** @type {Set<string>} */
   static knownKeys = new Set([
     'version', 'name', 'description', 'owner', 'compose', 'instances',
     'contacts', 'geolocation', 'expire', 'nodes', 'staticip', 'datacenter',
@@ -61,6 +71,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     'enterprise',
   ]);
 
+  /** @type {Set<string>} */
   static knownComponentKeys = new Set([
     'name', 'description', 'repotag', 'ports', 'domains', 'environmentParameters',
     'commands', 'containerPorts', 'containerData', 'cpu', 'ram', 'hdd', 'repoauth',
@@ -70,10 +81,21 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     ...VESTIGIAL_V8_COMPONENT_KEYS,
   ]);
 
-  // Tolerated on deserialize/decrypt (above), rejected on new submissions.
+  /**
+   * Tolerated on deserialize/decrypt (above), rejected on new submissions.
+   * @type {Set<string>}
+   */
   static deprecatedComponentKeys = VESTIGIAL_V8_COMPONENT_KEYS;
 
-  /** The bounds the network holds a v8 spec to. A component's own are on AppComponentV8. */
+  /**
+   * The bounds the network holds a v8 spec to. A component's own are on AppComponentV8.
+   * @type {Readonly<{nameMaxLength: number, namePattern: RegExp, reservedNamePrefixes: readonly string[],
+   *   reservedNames: readonly string[], descriptionMaxLength: number,
+   *   componentsMaxUntilTenComponentsHeight: number, componentsMax: number,
+   *   instancesMinUntilSingleInstanceHeight: number, instancesMin: number, instancesMax: number,
+   *   contactsMax: number, contactMaxLength: number, geolocationMax: number, geolocationEntryMaxLength: number,
+   *   expireMaxSeconds: number, nodesMax: number, nodeMaxLength: number}>}
+   */
   static limits = Object.freeze({
     nameMaxLength: 63,
     namePattern: APP_NAME_REGEX,
@@ -95,11 +117,19 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     nodeMaxLength: 70,
   });
 
-  /** @type {Object<string, AppComponentV8>} */
+  /** @type {Readonly<Record<string, AppComponentV8>>} */
   #componentsByName;
   /** @type {string[]} original compose array order for serialization */
   #componentOrder;
 
+  /**
+   * @template {FluxAppSpecBase} T
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & typeof FluxAppSpecV8}
+   * @param {SpecBlob} blob - the document as its owner wrote it
+   * @param {ValidationContext} [context] - `chain` is required
+   * @returns {T}
+   * @throws {ValidationError}
+   */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV8.fromSubmission');
     assertLegacyWireBounds(blob);
@@ -114,6 +144,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     validateCompose(blob.compose);
     rejectUnknownComponentKeys(blob.compose, this.knownComponentKeys);
     rejectDeprecatedComponentKeys(blob.compose, this.deprecatedComponentKeys);
+    /** @type {SpecBlob} */
     const fields = {
       version: blob.version,
       name: blob.name,
@@ -128,10 +159,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     };
     if ('datacenter' in blob) fields.datacenter = blob.datacenter;
     if ('enterprise' in blob) fields._enterpriseSentinel = blob.enterprise;
-    const instance = new FluxAppSpecV8(fields, blob.compose || [], chain);
+    const instance = new FluxAppSpecV8(fields, /** @type {SpecBlob[]} */ (blob.compose || []), chain);
     assertRestrictionsValid(instance, context.height);
     assertSemanticValid(instance, submissionContext(context, 'FluxAppSpecV8.fromSubmission'));
-    return instance;
+    return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
   }
 
   /**
@@ -140,8 +171,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * dispatch (wire form with `enterprise` string → SealedSpecV8.deserialize,
    * else → this).
    *
-   * @param {Object} doc - Raw MongoDB document
+   * @param {SpecBlob} doc - Raw MongoDB document
+   * @param {LegacyReadContext} [context] - `chain` is required
    * @returns {FluxAppSpecV8}
+   * @throws {ValidationError}
    */
   static deserialize(doc, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV8.deserialize');
@@ -154,7 +187,8 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     validateNodesStaticip(doc);
     validateCompose(doc.compose);
     rejectUnknownComponentKeys(doc.compose, this.knownComponentKeys);
-    const compose = doc.compose || [];
+    const compose = /** @type {SpecBlob[]} */ (doc.compose || []);
+    /** @type {SpecBlob} */
     const fields = {
       version: doc.version,
       name: doc.name,
@@ -183,27 +217,33 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     return instance;
   }
 
+  /**
+   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {SpecBlob[]} compose - the document's components, in order
+   * @param {Chain} chain - the chain the spec was checked against
+   */
   constructor(fields, compose, chain) {
     super(fields, chain);
 
     // Build component instances and preserve original array order
     const context = buildComposeContext(compose);
-    const byName = {};
-    const order = [];
-    for (const blob of compose) {
-      const comp = AppComponentV8.deserialize(blob, context);
-      byName[comp.name] = comp;
-      order.push(comp.name);
-    }
-    this.#componentsByName = Object.freeze(byName);
-    this.#componentOrder = order;
+    const components = compose.map((blob) => AppComponentV8.deserialize(blob, context));
+    this.#componentsByName = Object.freeze(Object.fromEntries(components.map((comp) => [comp.name, comp])));
+    this.#componentOrder = components.map((comp) => comp.name);
+  }
+
+  /** @returns {AppComponentV8[]} the components in `compose` order */
+  #inOrder() {
+    return this.#componentOrder.map((name) => /** @type {AppComponentV8} */ (this.#componentsByName[name]));
   }
 
   // ── Getters ──────���───────────────���──────────────────────────────────
 
-  /** @returns {Object<string, AppComponentV8>} */
+  /** @returns {Readonly<Record<string, AppComponentV8>>} by name */
   get components() { return this.#componentsByName; }
+  /** @returns {string[]} */
   get contacts() { return this._field('contacts'); }
+  /** @returns {string[]} */
   get geolocation() { return this._field('geolocation'); }
 
   /**
@@ -212,16 +252,24 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * @returns {string}
    */
   get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
+  /** @returns {number} */
   get expire() { return this._field('expire'); }
 
-  /** This spec with the shortest term the chain sells, which is how a v8 app is ended early. */
+  /**
+   * This spec with the shortest term the chain sells, which is how a v8 app is ended early.
+   * @returns {FluxAppSpecV8}
+   */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
-    return new FluxAppSpecV8({ ...fields, expire: cancellationExpire(this.chain) }, this.toCanonical().compose, this.chain);
+    const chain = /** @type {Chain} */ (this.chain);
+    return new FluxAppSpecV8({ ...fields, expire: cancellationExpire(chain) }, this.toCanonical().compose, chain);
   }
 
+  /** @returns {string[]} */
   get nodes() { return this._field('nodes'); }
+  /** @returns {boolean} */
   get staticip() { return this._field('staticip'); }
+  /** @returns {boolean} */
   get datacenter() { return this._field('datacenter') || false; }
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
@@ -236,8 +284,11 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     });
   }
 
+  /** @returns {undefined} */
   get ttl() { return undefined; }
+  /** @returns {undefined} */
   get network() { return undefined; }
+  /** @returns {undefined} */
   get marketplace() { return undefined; }
 
   /**
@@ -248,7 +299,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * links to it. null = standalone, as on v9. Transition shim — carries
    * live v8 apps until they are re-registered as v9; retires with v8
    * registrations.
-   * @returns {{standalone: boolean, stopWhenUnneeded: boolean}|null}
+   * @returns {V9Activation|null}
    */
   get activation() {
     return parseDependencyOnly(this.description)
@@ -256,8 +307,11 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       : null;
   }
 
-  /** @returns {AppComponentV8|undefined} */
-  getComponent(name) { return this.#componentsByName[name]; }
+  /**
+   * @param {string} name
+   * @returns {AppComponentV8|undefined}
+   */
+  getComponent(name) { return Object.hasOwn(this.#componentsByName, name) ? this.#componentsByName[name] : undefined; }
 
   /**
    * The normalized dependency edges. v8 has no spec field for linking — an
@@ -272,7 +326,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * onRemove: detach }` — so a consumer reading edges never learns the
    * spelling. Transition shim — carries live v8 apps until they are
    * re-registered as v9; retires with v8 registrations.
-   * @returns {Array<[string, Object]>}
+   * @returns {Array<[string, DependencyEdge]>}
    */
   dependencyEntries() {
     const selfName = String(this.name).toLowerCase();
@@ -287,7 +341,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       }]);
   }
 
-  /** @returns {Object|undefined} */
+  /**
+   * @param {string} appName
+   * @returns {DependencyEdge|undefined}
+   */
   getDependency(appName) {
     const entry = this.dependencyEntries()
       .find(([name]) => name.toLowerCase() === String(appName).toLowerCase());
@@ -305,16 +362,17 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * Returns a plain object in the exact insertion order that
    * specificationFormatter uses for v8 specs. This determines
    * JSON.stringify output and therefore signature validity.
-   * @returns {Object}
+   * @returns {SpecDocumentV8}
    */
   toCanonical() {
+    /** @type {SpecDocumentV8} */
     const doc = {
-      version: this.version,
+      version: /** @type {8} */ (this.version),
       name: this.name,
       description: this.description,
       owner: this.owner,
-      compose: this.#componentOrder.map(
-        (name) => this.#componentsByName[name].toCanonical(),
+      compose: this.#inOrder().map(
+        (comp) => comp.toCanonical(),
       ),
       instances: this.instances,
       contacts: this.contacts,
@@ -324,6 +382,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       staticip: this.staticip,
     };
 
+    /** @type {boolean|undefined} */
     const dc = this._field('datacenter');
     if (dc !== undefined) {
       doc.datacenter = dc;
@@ -333,6 +392,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     // string, etc.) if the source had one — signatures validate over these
     // bytes. Non-empty-string enterprise would have dispatched to
     // SealedSpecV8 at ingestion, so this only ever emits sentinel values.
+    /** @type {string|false|undefined} */
     const entSentinel = this._field('_enterpriseSentinel');
     if (entSentinel !== undefined) {
       doc.enterprise = entSentinel;
@@ -349,7 +409,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * the other (bytes for the wire): OpenedSpec blocks this method, and
    * `toCanonical()` holds the implementation.
    *
-   * @returns {Object}
+   * @returns {SpecDocumentV8}
    */
   serialize() {
     return this.toCanonical();
@@ -363,11 +423,13 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * bounds under its place in `compose`.
    *
    * @param {number} height - a finite chain height
-   * @returns {Array<object>} error entries
+   * @returns {ErrorEntryInput[]}
    */
   validateRestrictions(height) {
     const { limits } = FluxAppSpecV8;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {?ErrorEntryInput} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
     push(lengthEntry(['name'], this.name, { max: limits.nameMaxLength }));
     push(patternEntry(['name'], this.name, limits.namePattern, 'letters, digits and internal hyphens'));
@@ -375,10 +437,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(this.chain, height)
+    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(/** @type {Chain} */ (this.chain), height)
       ? limits.componentsMax : limits.componentsMaxUntilTenComponentsHeight;
     push(countEntry(['compose'], this.#componentOrder, { max: componentsMax, meta: { height } }));
-    const instancesMin = V8_SINGLE_INSTANCE.isActive(this.chain, height)
+    const instancesMin = V8_SINGLE_INSTANCE.isActive(/** @type {Chain} */ (this.chain), height)
       ? limits.instancesMin : limits.instancesMinUntilSingleInstanceHeight;
     push(rangeEntry(['instances'], this.instances, { min: instancesMin, max: limits.instancesMax, meta: { height } }));
     push(countEntry(['contacts'], this.contacts, { max: limits.contactsMax }));
@@ -389,17 +451,18 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     this.geolocation.forEach((entry, i) => push(lengthEntry(['geolocation', i], entry, {
       max: limits.geolocationEntryMaxLength,
     })));
-    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: this.chain }));
+    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: /** @type {Chain} */ (this.chain) }));
     push(countEntry(['nodes'], this.nodes, { max: limits.nodesMax }));
     this.nodes.forEach((node, i) => push(lengthEntry(['nodes', i], node, { max: limits.nodeMaxLength })));
-    this.#componentOrder.forEach((name, index) => {
-      for (const entry of this.#componentsByName[name].validateRestrictions(height, { chain: this.chain })) {
-        errors.push({ ...entry, path: composeEntryPath(name, index, entry.path) });
+    this.#inOrder().forEach((comp, index) => {
+      for (const entry of comp.validateRestrictions(height, { chain: /** @type {Chain} */ (this.chain) })) {
+        errors.push({ ...entry, path: composeEntryPath(comp.name, index, entry.path) });
       }
     });
     return errors;
   }
 
+  /** @returns {ErrorEntryInput[]} */
   validateCapacity() {
     return validateResourceCapacity(this.components);
   }
@@ -419,8 +482,12 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * - A registry credential is refused: the same rule v9 holds `imageAuth`
    *   to, under the same purpose and the same flag. A decrypted app's
    *   credential is judged only by the length bound on its component.
+   *
+   * @param {ValidationContext} [context]
+   * @returns {ErrorEntryInput[]}
    */
   validateSemantics(context = {}) {
+    /** @type {ErrorEntryInput[]} */
     const errors = [
       ...validateComposeResources(this.components, composeComponentPath),
       ...validateMountLayout(this.components, composeComponentPath),
@@ -465,13 +532,13 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
           meta: { nodes: this.nodes.length },
         });
       }
-      this.#componentOrder.forEach((name) => {
-        if (this.#componentsByName[name].imageAuth) {
+      this.#inOrder().forEach((comp) => {
+        if (comp.imageAuth) {
           errors.push({
-            path: ['compose', name, 'repoauth'],
+            path: ['compose', comp.name, 'repoauth'],
             code: CODES.ENCRYPTION_REQUIRED,
             message: 'repoauth requires an encrypted spec: credentials would otherwise be broadcast in cleartext',
-            meta: { component: name },
+            meta: { component: comp.name },
           });
         }
       });
@@ -500,7 +567,8 @@ function parseNetworkWith(description) {
   }
   const names = [];
   const seen = new Set();
-  for (const raw of match[1].split(',')) {
+  // The pattern's one group always takes part in a match.
+  for (const raw of /** @type {string} */ (match[1]).split(',')) {
     const name = raw.trim().replace(/^["']+|["']+$/g, '').trim();
     const key = name.toLowerCase();
     if (name && APP_NAME_REGEX.test(name) && !seen.has(key)) {
@@ -534,7 +602,7 @@ function parseDependencyOnly(description) {
  * indicates a real ciphertext and belongs in SealedSpecV8. This check
  * is a defense so a misrouted doc fails loud.
  *
- * @param {Object} input
+ * @param {SpecBlob} input
  * @throws {ValidationError}
  */
 function rejectEncryptedBlob(input) {
@@ -550,6 +618,8 @@ function rejectEncryptedBlob(input) {
   }
 }
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV8);
+// A legacy version is built through its own doors, never by the registry, so the
+// registry is not handed its constructor.
+FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV8)));
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV8.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV8.specVersion, V8_MESSAGE);
