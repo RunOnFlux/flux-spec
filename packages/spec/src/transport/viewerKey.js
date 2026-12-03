@@ -28,6 +28,7 @@ export const VIEWER_KEY_DOMAIN = 'FLUX_SPEC_VIEW_KEY_v1';
  */
 export const VIEWER_KEY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+/** @param {{appName: string, publicKey: Uint8Array, timestamp: number}} fields */
 function assertFields({ appName, publicKey, timestamp }) {
   if (typeof appName !== 'string' || appName === '' || appName.includes('|')) {
     throw new Error('viewer key: appName must be a non-empty string without "|"');

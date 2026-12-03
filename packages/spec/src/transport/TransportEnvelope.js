@@ -106,10 +106,10 @@ export class TransportEnvelope {
    * @returns {{ algorithm: string, encapsulatedKey: string, nonce?: string, ciphertext: string }}
    */
   toJSON() {
-    const out = {
+    const out = /** @type {{ algorithm: string, encapsulatedKey: string, nonce?: string, ciphertext: string }} */ ({
       algorithm: this.#algorithm,
       encapsulatedKey: bytesToBase64(this.#encapsulatedKey),
-    };
+    });
     if (this.#nonce) out.nonce = bytesToBase64(this.#nonce);
     out.ciphertext = bytesToBase64(this.#ciphertext);
     return out;
@@ -126,7 +126,7 @@ export class TransportEnvelope {
     if (!obj || typeof obj !== 'object') {
       throw new Error('TransportEnvelope.fromJSON: input must be an object');
     }
-    for (const key of ['algorithm', 'encapsulatedKey', 'ciphertext']) {
+    for (const key of /** @type {const} */ (['algorithm', 'encapsulatedKey', 'ciphertext'])) {
       if (typeof obj[key] !== 'string') {
         throw new Error(`TransportEnvelope.fromJSON: field '${key}' must be a base64 string`);
       }

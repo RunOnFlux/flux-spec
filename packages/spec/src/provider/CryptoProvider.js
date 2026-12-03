@@ -1,6 +1,11 @@
 import { brandClass } from '../identity.js';
 
 /**
+ * An encrypted payload as a provider seals it; `algorithm` names how.
+ * @typedef {{algorithm: string, ciphertext: string, nonce?: string, tag?: string}} EncryptedPayload
+ */
+
+/**
  * CryptoProvider — abstract base for encryption/decryption operations.
  *
  * Domain classes (SealedSpecV8, SealedSpecV9) call these methods
@@ -44,7 +49,7 @@ export class CryptoProvider {
    *
    * @param {Uint8Array} plaintext - Data to encrypt
    * @param {Uint8Array} [aad] - Additional Authenticated Data (v9 GCM); bind it
-   * @returns {Promise<{ algorithm: string, ciphertext: string, nonce?: string, tag?: string }>}
+   * @returns {Promise<EncryptedPayload>}
    */
   async encrypt(plaintext, aad) {
     throw new Error('Not implemented: encrypt');
@@ -56,7 +61,7 @@ export class CryptoProvider {
    * An implementation that is GIVEN an `aad` MUST fail when it is not the one
    * the payload was sealed under.
    *
-   * @param {Object} encrypted - { algorithm, ciphertext, nonce?, tag? }
+   * @param {EncryptedPayload} encrypted
    * @param {Uint8Array} [aad] - Additional Authenticated Data (v9 GCM); check it
    * @returns {Promise<Uint8Array>} Decrypted plaintext
    */
@@ -103,7 +108,7 @@ export async function assertBindsAad(provider) {
     opened = await provider.decrypt(container, sealedUnder);
   } catch (cause) {
     throw new Error(
-      `${name} does not round-trip its own container (${cause?.message ?? cause}) — `
+      `${name} does not round-trip its own container (${/** @type {?{message?: string}} */ (cause)?.message ?? cause}) — `
       + 'the binding probe would prove nothing against it',
       { cause },
     );

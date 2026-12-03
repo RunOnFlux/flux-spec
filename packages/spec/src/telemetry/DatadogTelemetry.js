@@ -3,6 +3,11 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
 /**
+ * A Datadog telemetry entry; `site` is absent from a sparse one.
+ * @typedef {{provider: string, apiKey: string, site?: string}} DatadogEntry
+ */
+
+/**
  * Datadog telemetry provider.
  *
  * The node ships container metrics to Datadog's /api/v2/series endpoint. The `apiKey` field is encrypted-spec-only —
@@ -50,11 +55,12 @@ export class DatadogTelemetry extends TelemetryProvider {
    * "datadoghq.com" when unset; `apiKey` is left as-is (required, no
    * default).
    *
-   * @param {Object} entry
-   * @returns {Object}
+   * @param {DatadogEntry} entry
+   * @returns {DatadogEntry}
    */
   static fillDefaults(entry) {
     const d = DatadogTelemetry.DEFAULTS;
+    /** @type {DatadogEntry} */
     const filled = { ...entry };
     if (filled.site === undefined) filled.site = d.site;
     return filled;
@@ -67,10 +73,11 @@ export class DatadogTelemetry extends TelemetryProvider {
    * its default. `provider` and `apiKey` are always emitted (the
    * discriminator and the required credential).
    *
-   * @returns {Object}
+   * @returns {DatadogEntry}
    */
   serialize() {
     const d = DatadogTelemetry.DEFAULTS;
+    /** @type {DatadogEntry} */
     const out = {
       provider: this._field('provider'),
       apiKey: this._field('apiKey'),
