@@ -7,9 +7,10 @@ import { Port } from '@runonflux/flux-spec';
  *
  * @param {Array<number|string>} hostPorts
  * @param {Array<number|string>} containerPorts - one per host port
- * @returns {Object<string, Port>} frozen
+ * @returns {Readonly<Record<string, Port>>} frozen
  */
 export function legacyPorts(hostPorts, containerPorts) {
+  /** @type {Record<string, Port>} */
   const result = {};
   for (let i = 0; i < hostPorts.length; i++) {
     const hostPort = Number(hostPorts[i]);

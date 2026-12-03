@@ -3,6 +3,14 @@ import {
 } from '@runonflux/flux-spec';
 import { parseContainerData, declaredSyncMode } from '../conversion/containerData.js';
 
+/** @typedef {import('@runonflux/flux-spec').SyncModeName} SyncModeName */
+
+/**
+ * A parsed layout, as the same parts a v9 storage holds.
+ * @typedef {{mounts: Readonly<Record<string, Mount>>, crossComponentMounts: Readonly<Record<string, CrossComponentMount>>,
+ *   sync: Readonly<{exclude: readonly string[]}>|null}} Layout
+ */
+
 /**
  * A legacy component's sync settings. The mode is the string's own
  * declaration and is readable whatever the layout; the exclusions are part
@@ -11,10 +19,11 @@ import { parseContainerData, declaredSyncMode } from '../conversion/containerDat
  * this library cannot read.
  */
 class LegacySyncSettings extends SyncSettings {
+  /** @type {LegacyComponentPersistentStorage} */
   #storage;
 
   /**
-   * @param {string} mode - a SyncMode value
+   * @param {SyncModeName} mode
    * @param {LegacyComponentPersistentStorage} storage - resolves the layout
    */
   constructor(mode, storage) {
@@ -22,11 +31,17 @@ class LegacySyncSettings extends SyncSettings {
     this.#storage = storage;
   }
 
-  /** @returns {string[]} the sources the layout keeps out of sync. @throws {Error} on an unreadable layout */
+  /** @returns {readonly string[]} the sources the layout keeps out of sync. @throws {Error} on an unreadable layout */
   get exclude() { return this.#storage.layoutSyncExclusions(); }
 }
 
-/** A frozen map of `Part.from` over each entry of a parsed map. */
+/**
+ * A frozen map of `Part.from` over each entry of a parsed map.
+ * @template D, P
+ * @param {Record<string, D>} entries
+ * @param {{from: (data: D) => P}} Part
+ * @returns {Readonly<Record<string, P>>}
+ */
 function partsOf(entries, Part) {
   return Object.freeze(Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, Part.from(value)])));
 }
@@ -53,10 +68,13 @@ function partsOf(entries, Part) {
  * refuses to read a permanent message forks off the network.
  */
 export class LegacyComponentPersistentStorage extends ComponentPersistentStorage {
+  /** @type {{containerData: string, hdd: number, composeNames: string[], index: number}} */
   #inputs;
 
+  /** @type {Layout|undefined} */
   #layout;
 
+  /** @type {LegacySyncSettings|null|undefined} */
   #sync;
 
   /**
@@ -73,7 +91,7 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
 
   /**
    * The parsed layout as the same parts a v9 storage holds, memoised.
-   * @returns {{mounts: Object<string, Mount>, crossComponentMounts: Object<string, CrossComponentMount>, sync: ({exclude: string[]}|null)}}
+   * @returns {Layout}
    * @throws {Error} on an unreadable string
    */
   #resolve() {
@@ -81,10 +99,10 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
       const {
         containerData, hdd, composeNames, index,
       } = this.#inputs;
-      const { persistentStorage } = parseContainerData(
+      const parsed = parseContainerData(
         containerData, hdd, composeNames, index,
       );
-      ComponentPersistentStorage.fillDefaults(persistentStorage);
+      const persistentStorage = ComponentPersistentStorage.fillDefaults(parsed.persistentStorage);
       this.#layout = {
         mounts: partsOf(persistentStorage.mounts, Mount),
         crossComponentMounts: partsOf(persistentStorage.crossComponentMounts, CrossComponentMount),
@@ -94,8 +112,10 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
     return this.#layout;
   }
 
+  /** @returns {Readonly<Record<string, Mount>>} by destination, frozen. @throws {Error} on an unreadable string */
   get mounts() { return this.#resolve().mounts; }
 
+  /** @returns {Readonly<Record<string, CrossComponentMount>>} by destination, frozen. @throws {Error} on an unreadable string */
   get crossComponentMounts() { return this.#resolve().crossComponentMounts; }
 
   /** @returns {LegacySyncSettings|null} null when the string declares no sync mode */
@@ -107,8 +127,12 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
     return this.#sync;
   }
 
-  /** @returns {string[]} the layout's sync exclusions. @throws {Error} on an unreadable string */
+  /**
+   * Read only through the sync settings, which exist only when the string declares
+   * a mode, and a string that declares one resolves to a layout that syncs.
+   * @returns {readonly string[]} the layout's sync exclusions. @throws {Error} on an unreadable string
+   */
   layoutSyncExclusions() {
-    return this.#resolve().sync.exclude;
+    return /** @type {Readonly<{exclude: readonly string[]}>} */ (this.#resolve().sync).exclude;
   }
 }
