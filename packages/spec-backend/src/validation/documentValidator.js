@@ -18,7 +18,21 @@ import {
   ValidationError, CODES, isValidSigningIdentity, assertWireBounds, assertKnownPurpose, CURRENT_ERA_HEIGHT,
 } from '@runonflux/flux-spec';
 
-/** Absent: `undefined` or `null`. */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('@runonflux/flux-spec').PathSegment} PathSegment */
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
+
+/**
+ * A v4-v8 compose element once `validateCompose` has judged it: an object with a
+ * non-empty name.
+ * @typedef {SpecBlob & {name: string}} ComponentBlob
+ */
+
+/**
+ * Absent: `undefined` or `null`.
+ * @param {unknown} value
+ */
 function absent(value) {
   return value === undefined || value === null;
 }
@@ -27,12 +41,14 @@ function absent(value) {
  * The field a message names: the last named segment of its path, so an entry
  * addressing one element of a list (`['commands', 3]`) is still about
  * `commands`.
+ * @param {PathSegment[]} path
+ * @returns {PathSegment|undefined}
  */
 function fieldName(path) {
-  for (let i = path.length - 1; i >= 0; i -= 1) {
-    if (typeof path[i] === 'string') return path[i];
+  for (const segment of [...path].reverse()) {
+    if (typeof segment === 'string') return segment;
   }
-  return path[path.length - 1];
+  return path.at(-1);
 }
 
 /**
@@ -41,11 +57,12 @@ function fieldName(path) {
  * Each of the three failures has its own code, so a consumer can tell them
  * apart.
  *
- * @param {Array<string|number>} path
- * @param {*} value
+ * @param {PathSegment[]} path
+ * @param {unknown} value
  * @param {{allowEmpty?: boolean}} [options] - `allowEmpty` for the fields
  *   whose old guard was a bare `typeof !== 'string'` (description,
  *   containerData): an empty string was and stays acceptable there.
+ * @returns {?ErrorEntryInput}
  */
 function stringEntry(path, value, { allowEmpty = false } = {}) {
   if (absent(value)) {
@@ -71,7 +88,14 @@ function stringEntry(path, value, { allowEmpty = false } = {}) {
   return null;
 }
 
-/** Entry for a required field of a given primitive shape, or null. */
+/**
+ * Entry for a required field of a given primitive shape, or null.
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {string} expected
+ * @param {(value: unknown) => boolean} test
+ * @returns {?ErrorEntryInput}
+ */
 function typedEntry(path, value, expected, test) {
   if (absent(value)) {
     return { path, code: CODES.MISSING_FIELD, message: `Missing ${fieldName(path)}` };
@@ -88,8 +112,11 @@ function typedEntry(path, value, expected, test) {
   return null;
 }
 
+/** @param {PathSegment[]} path @param {unknown} value */
 const numberEntry = (path, value) => typedEntry(path, value, 'number', (v) => typeof v === 'number');
+/** @param {PathSegment[]} path @param {unknown} value */
 const booleanEntry = (path, value) => typedEntry(path, value, 'boolean', (v) => typeof v === 'boolean');
+/** @param {PathSegment[]} path @param {unknown} value */
 const arrayEntry = (path, value) => typedEntry(path, value, 'array', Array.isArray);
 
 /**
@@ -97,6 +124,8 @@ const arrayEntry = (path, value) => typedEntry(path, value, 'array', Array.isArr
  * different question from a wrong type — the version classes fill an absent
  * list with an empty one — so only a value that is present and is not a list
  * produces an entry.
+ * @param {PathSegment[]} path
+ * @param {unknown} value
  */
 const optionalArrayEntry = (path, value) => (
   value === undefined || value === null ? null : arrayEntry(path, value)
@@ -113,9 +142,9 @@ const optionalArrayEntry = (path, value) => (
  * WHICH ports an app may take is the node's question, not the spec's — a banned
  * range is a property of the host, and install time owns it.
  *
- * @param {Array<string|number>} path
- * @param {*} value - the already-validated array, or undefined
- * @returns {object|null} a ValidationError entry, or null
+ * @param {PathSegment[]} path
+ * @param {unknown} value - the already-validated array, or undefined
+ * @returns {?ErrorEntryInput} a ValidationError entry, or null
  */
 function portListEntry(path, value) {
   if (!Array.isArray(value)) return null;
@@ -138,8 +167,9 @@ function portListEntry(path, value) {
  * A port as the network reads it: a numeric string is the number it spells,
  * anything else is itself. v2 and v3 wrote every port as a string.
  *
- * @param {*} value
- * @returns {*}
+ * @template T
+ * @param {T} value
+ * @returns {number|T}
  */
 export function asPort(value) {
   return typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : value;
@@ -159,10 +189,10 @@ export function asPort(value) {
 
 /**
  * OUT_OF_RANGE when a string's length leaves [min, max].
- * @param {Array<string|number>} path
- * @param {*} value
- * @param {{min?: number, max?: number, echo?: boolean, meta?: object}} [options]
- * @returns {object|null}
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {{min?: number, max?: number, echo?: boolean, meta?: Record<string, unknown>}} [options]
+ * @returns {?ErrorEntryInput}
  */
 export function lengthEntry(path, value, {
   min = 0, max = Infinity, echo = true, meta = {},
@@ -185,10 +215,10 @@ export function lengthEntry(path, value, {
 /**
  * OUT_OF_RANGE when a list has more than `max` or fewer than `min` entries.
  * The list itself is never echoed.
- * @param {Array<string|number>} path
- * @param {*} value
- * @param {{min?: number, max?: number, meta?: object}} [options]
- * @returns {object|null}
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {{min?: number, max?: number, meta?: Record<string, unknown>}} [options]
+ * @returns {?ErrorEntryInput}
  */
 export function countEntry(path, value, { min = 0, max = Infinity, meta = {} } = {}) {
   if (!Array.isArray(value)) return null;
@@ -208,11 +238,11 @@ export function countEntry(path, value, { min = 0, max = Infinity, meta = {} } =
 /**
  * INVALID_VALUE when a list does not pair one-to-one with the list it
  * accompanies (a container port and a domain per host port).
- * @param {Array<string|number>} path
- * @param {*} value
- * @param {Array<string|number>} pairedPath
- * @param {*} paired
- * @returns {object|null}
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {PathSegment[]} pairedPath
+ * @param {unknown} paired
+ * @returns {?ErrorEntryInput}
  */
 export function pairedCountEntry(path, value, pairedPath, paired) {
   if (!Array.isArray(value) || !Array.isArray(paired) || value.length === paired.length) return null;
@@ -227,10 +257,10 @@ export function pairedCountEntry(path, value, pairedPath, paired) {
 /**
  * WRONG_TYPE when the value is not a finite number, OUT_OF_RANGE when it
  * leaves [min, max].
- * @param {Array<string|number>} path
- * @param {*} value
- * @param {{min?: number, max?: number, meta?: object}} [options]
- * @returns {object|null}
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {{min?: number, max?: number, meta?: Record<string, unknown>}} [options]
+ * @returns {?ErrorEntryInput}
  */
 export function rangeEntry(path, value, { min = -Infinity, max = Infinity, meta = {} } = {}) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -255,11 +285,11 @@ export function rangeEntry(path, value, { min = -Infinity, max = Infinity, meta 
 /**
  * INVALID_VALUE when a string does not match `pattern`; `allowed` names what
  * does, for the message.
- * @param {Array<string|number>} path
- * @param {*} value
+ * @param {PathSegment[]} path
+ * @param {unknown} value
  * @param {RegExp} pattern
  * @param {string} allowed
- * @returns {object|null}
+ * @returns {?ErrorEntryInput}
  */
 export function patternEntry(path, value, pattern, allowed) {
   if (typeof value !== 'string' || pattern.test(value)) return null;
@@ -275,10 +305,10 @@ export function patternEntry(path, value, pattern, allowed) {
 /**
  * RESERVED_NAME when a string starts with a reserved prefix (case-sensitive)
  * or is a reserved name (case-insensitive).
- * @param {Array<string|number>} path
- * @param {*} value
+ * @param {PathSegment[]} path
+ * @param {unknown} value
  * @param {{prefixes?: string[], names?: string[]}} [reserved]
- * @returns {object|null}
+ * @returns {?ErrorEntryInput}
  */
 export function reservedNameEntry(path, value, { prefixes = [], names = [] } = {}) {
   if (typeof value !== 'string') return null;
@@ -298,10 +328,10 @@ export function reservedNameEntry(path, value, { prefixes = [], names = [] } = {
 
 /**
  * RESERVED_NAME when a host port is one the platform keeps for itself.
- * @param {Array<string|number>} path
- * @param {*} port
+ * @param {PathSegment[]} path
+ * @param {unknown} port
  * @param {(port: number) => boolean} isReserved
- * @returns {object|null}
+ * @returns {?ErrorEntryInput}
  */
 export function bannedPortEntry(path, port, isReserved) {
   if (typeof port !== 'number' || !isReserved(port)) return null;
@@ -325,6 +355,11 @@ export function bannedPortEntry(path, port, isReserved) {
  *
  * Returns the instance unchanged on success, enabling chain-style:
  *   return assertSemanticValid(new FluxAppSpecV8(fields, compose), context);
+ *
+ * @template {{validateSemantics(context: ValidationContext): ErrorEntryInput[]}} T
+ * @param {T} instance
+ * @param {ValidationContext} [context]
+ * @returns {T}
  */
 export function assertSemanticValid(instance, context = {}) {
   assertKnownPurpose(context.purpose);
@@ -341,6 +376,10 @@ export function assertSemanticValid(instance, context = {}) {
  * `deserialize` methods to check aggregate resource totals against tier
  * caps without enforcing per-component quantization rules that may not
  * have existed when the spec was submitted.
+ *
+ * @template {{validateCapacity(): ErrorEntryInput[]}} T
+ * @param {T} instance
+ * @returns {T}
  */
 export function assertCapacityValid(instance) {
   const errors = instance.validateCapacity();
@@ -355,11 +394,11 @@ export { CURRENT_ERA_HEIGHT };
 
 /**
  * A stated, finite height, or the current era.
- * @param {*} height
+ * @param {unknown} height
  * @returns {number}
  */
 export function heightOrCurrentEra(height) {
-  return Number.isFinite(height) ? height : CURRENT_ERA_HEIGHT;
+  return typeof height === 'number' && Number.isFinite(height) ? height : CURRENT_ERA_HEIGHT;
 }
 
 /**
@@ -369,6 +408,11 @@ export function heightOrCurrentEra(height) {
  * the height in its context, and an unstated height is the current era.
  *
  * Returns the instance unchanged on success.
+ *
+ * @template {{validateRestrictions(height: number): ErrorEntryInput[]}} T
+ * @param {T} instance
+ * @param {unknown} height
+ * @returns {T}
  */
 export function assertRestrictionsValid(instance, height) {
   const errors = instance.validateRestrictions(heightOrCurrentEra(height));
@@ -380,8 +424,8 @@ export function assertRestrictionsValid(instance, height) {
 
 /**
  * Reject unknown top-level keys on a submission.
- * @param {Object} blob - The raw submission
- * @param {Set<string>} knownKeys - Allowed key set for this version
+ * @param {object} blob - The raw submission
+ * @param {ReadonlySet<string>} knownKeys - Allowed key set for this version
  * @throws {ValidationError} UNKNOWN_FIELD at the document root, with every
  *   unrecognised key in `meta.fields`
  */
@@ -404,8 +448,8 @@ export function rejectUnknownKeys(blob, knownKeys) {
  * non-empty string `name` on every element, so the component is addressable
  * by name.
  *
- * @param {Array} compose - The compose array
- * @param {Set<string>} knownComponentKeys - Allowed component key set
+ * @param {ComponentBlob[]} compose - The compose array
+ * @param {ReadonlySet<string>} knownComponentKeys - Allowed component key set
  * @throws {ValidationError} UNKNOWN_FIELD at the offending component
  */
 export function rejectUnknownComponentKeys(compose, knownComponentKeys) {
@@ -448,6 +492,12 @@ export const VESTIGIAL_V8_COMPONENT_KEYS = new Set([
   ...DEPRECATED_TIERED_KEYS,
 ]);
 
+/**
+ * @param {string} key
+ * @param {unknown} value
+ * @param {ReadonlySet<string>} deprecatedKeys
+ * @param {Readonly<Record<string, unknown>>} stillSigned
+ */
 function isDeprecatedValue(key, value, deprecatedKeys, stillSigned) {
   if (!deprecatedKeys.has(key)) return false;
   return !(Object.hasOwn(stillSigned, key) && Object.is(value, stillSigned[key]));
@@ -461,9 +511,9 @@ function isDeprecatedValue(key, value, deprecatedKeys, stillSigned) {
  * submitter than "we have never heard of this". Only the code separates
  * them — both land at the same path.
  *
- * @param {Object} blob - The raw submission
- * @param {Set<string>} deprecatedKeys - Keys no longer accepted
- * @param {Object} [stillSigned] - key -> the one value of a deprecated key still
+ * @param {SpecBlob} blob - The raw submission
+ * @param {?ReadonlySet<string>} [deprecatedKeys] - Keys no longer accepted
+ * @param {Readonly<Record<string, unknown>>} [stillSigned] - key -> the one value of a deprecated key still
  *   accepted, because the version's signed form carries it (TIERED_STILL_SIGNED)
  * @throws {ValidationError} DEPRECATED_FIELD at the document root
  */
@@ -482,9 +532,9 @@ export function rejectDeprecatedKeys(blob, deprecatedKeys, stillSigned = {}) {
 
 /**
  * Reject deprecated keys on compose component blobs for new submissions.
- * @param {Array} compose - The compose array
- * @param {Set<string>} deprecatedKeys - Keys no longer accepted
- * @param {Object} [stillSigned] - as rejectDeprecatedKeys
+ * @param {ComponentBlob[]} compose - The compose array
+ * @param {?ReadonlySet<string>} [deprecatedKeys] - Keys no longer accepted
+ * @param {Readonly<Record<string, unknown>>} [stillSigned] - as rejectDeprecatedKeys
  * @throws {ValidationError} DEPRECATED_FIELD at the offending component
  */
 export function rejectDeprecatedComponentKeys(compose, deprecatedKeys, stillSigned = {}) {
@@ -518,7 +568,8 @@ export function rejectDeprecatedComponentKeys(compose, deprecatedKeys, stillSign
  * The document is not echoed back: it is the whole submission, and a rejection
  * quoting it turns one bad field into a megabyte of error.
  *
- * @param {*} doc - The raw document
+ * @param {unknown} doc - The raw document
+ * @returns {asserts doc is SpecBlob}
  * @throws {ValidationError} WRONG_TYPE when it is not a plain object
  */
 export function assertDocumentObject(doc) {
@@ -534,7 +585,7 @@ export function assertDocumentObject(doc) {
 
 /**
  * Validate common fields present on all spec versions.
- * @param {*} doc - The raw document
+ * @param {unknown} doc - The raw document
  * @param {number} expectedVersion - The expected version number
  * @throws {ValidationError} On invalid input
  */
@@ -593,7 +644,7 @@ export const LEGACY_MAX_WIRE_BYTES = 1024 * 1024;
  * the library uses; this names the legacy cap and nothing else. The reserved-key
  * scan applies here too.
  *
- * @param {*} doc - The raw wire document
+ * @param {unknown} doc - The raw wire document
  * @throws {ValidationError} DOCUMENT_TOO_DEEP or DOCUMENT_TOO_LARGE
  */
 export function assertLegacyWireBounds(doc) {
@@ -616,11 +667,11 @@ export function assertLegacyWireBounds(doc) {
  * key to, and the app it names is then unmanageable by anyone — no update, no
  * renewal, no transfer back — including by the owner who set it.
  *
- * @param {*} owner - The owner field from the submission
+ * @param {unknown} owner - The owner field from the submission
  * @throws {ValidationError} On an owner that cannot be signed for
  */
 export function validateOwnerIdentity(owner) {
-  if (!isValidSigningIdentity(owner)) {
+  if (!isValidSigningIdentity(/** @type {string} */ (owner))) {
     throw new ValidationError([{
       path: ['owner'],
       code: CODES.UNSIGNABLE_IDENTITY,
@@ -632,7 +683,7 @@ export function validateOwnerIdentity(owner) {
 
 /**
  * Validate a v1-v3 flat spec has required container fields.
- * @param {Object} doc
+ * @param {SpecBlob} doc
  * @throws {ValidationError}
  */
 export function validateFlatFields(doc) {
@@ -646,17 +697,19 @@ export function validateFlatFields(doc) {
 
 /**
  * Validate a v4+ compose array.
- * @param {*} compose - The compose field
+ * @param {unknown} compose - The compose field
+ * @returns {asserts compose is ComponentBlob[]}
  * @throws {ValidationError}
  */
 export function validateCompose(compose) {
   const composeEntry = arrayEntry(['compose'], compose);
   if (composeEntry) throw new ValidationError([composeEntry]);
+  const elements = /** @type {unknown[]} */ (compose);
 
   // OUT_OF_RANGE, as v9 refuses an empty components map, so both versions refuse
   // it in one vocabulary. The sealed v8 sentinel (an empty compose) never reaches
   // here: SealedSpecV8 asserts it itself.
-  if (compose.length === 0) {
+  if (elements.length === 0) {
     throw new ValidationError([{
       path: ['compose'],
       code: CODES.OUT_OF_RANGE,
@@ -668,24 +721,25 @@ export function validateCompose(compose) {
   // Every consumer keys components by name, so a repeated name would merge two
   // components into one and count their capacity once. v9's format (an object
   // keyed by name) cannot repeat one, so only v4-v8 assert it.
+  /** @type {Set<string>} */
   const seenNames = new Set();
 
-  for (let i = 0; i < compose.length; i += 1) {
-    const comp = compose[i];
-    if (!comp || typeof comp !== 'object') {
+  for (const [i, element] of elements.entries()) {
+    if (!element || typeof element !== 'object') {
       throw new ValidationError([{
         path: ['compose', i],
         code: CODES.WRONG_TYPE,
         message: `Invalid compose element at index ${i}: expected object`,
         meta: { expected: 'object', index: i },
-        value: comp,
+        value: element,
       }]);
     }
 
     // Element addressed by index: without a valid name there is nothing
     // else to address it by.
-    const nameEntry = stringEntry(['compose', i, 'name'], comp.name);
+    const nameEntry = stringEntry(['compose', i, 'name'], /** @type {SpecBlob} */ (element).name);
     if (nameEntry) throw new ValidationError([nameEntry]);
+    const comp = /** @type {ComponentBlob} */ (element);
 
     if (seenNames.has(comp.name)) {
       throw new ValidationError([{
@@ -723,7 +777,8 @@ export function validateCompose(compose) {
   // will not start. It is also what makes the host port a component's port
   // identity: `ports` is keyed by it, and a repeat would resolve to one entry
   // and silently drop the other binding.
-  for (const comp of compose) {
+  const components = /** @type {ComponentBlob[]} */ (elements);
+  for (const comp of components) {
     const seenHostPorts = new Set();
     for (const port of (Array.isArray(comp.ports) ? comp.ports : [])) {
       const key = String(port);
@@ -745,8 +800,9 @@ export function validateCompose(compose) {
   // refuses the second, which is a container that will not start and no
   // statement of why. v9 refuses the same shape at submission and names both
   // sides.
+  /** @type {Map<string, string>} */
   const portOwner = new Map();
-  for (const comp of compose) {
+  for (const comp of components) {
     for (const port of (Array.isArray(comp.ports) ? comp.ports : [])) {
       const key = String(port);
       const owner = portOwner.get(key);
@@ -766,7 +822,7 @@ export function validateCompose(compose) {
 
 /**
  * Validate v3+ instances field.
- * @param {*} instances
+ * @param {unknown} instances
  * @throws {ValidationError}
  */
 export function validateInstances(instances) {
@@ -782,7 +838,7 @@ export function validateInstances(instances) {
       value: instances,
     }]);
   }
-  if (instances < 1) {
+  if (/** @type {number} */ (instances) < 1) {
     throw new ValidationError([{
       path: ['instances'],
       code: CODES.OUT_OF_RANGE,
@@ -795,7 +851,7 @@ export function validateInstances(instances) {
 
 /**
  * Validate v5+ contacts and geolocation.
- * @param {Object} doc
+ * @param {SpecBlob} doc
  * @throws {ValidationError}
  */
 export function validateContactsGeo(doc) {
@@ -806,7 +862,7 @@ export function validateContactsGeo(doc) {
 
 /**
  * Validate v6+ expire field.
- * @param {*} expire
+ * @param {unknown} expire
  * @throws {ValidationError}
  */
 export function validateExpire(expire) {
@@ -826,7 +882,7 @@ export function validateExpire(expire) {
 
 /**
  * Validate v7+ nodes and staticip.
- * @param {Object} doc
+ * @param {SpecBlob} doc
  * @throws {ValidationError}
  */
 export function validateNodesStaticip(doc) {

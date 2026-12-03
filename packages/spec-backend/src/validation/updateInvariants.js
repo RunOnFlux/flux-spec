@@ -21,16 +21,19 @@
 
 import { CODES, ValidationError, componentContinuations } from '@runonflux/flux-spec';
 
+/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+
 /**
  * Reads `referral` from any spec shape — a v9 class instance (getter), a
  * plain canonical object, or a legacy v1-v8 spec that has no referral field
  * at all. Absent → null (legacy specs predate the referral field).
  *
- * @param {object} spec
+ * @param {?FluxAppSpecBase} spec
  * @returns {string|null}
  */
 function readReferral(spec) {
-  const value = spec == null ? undefined : spec.referral;
+  const value = spec == null ? undefined : /** @type {{referral?: ?string}} */ (spec).referral;
   return value === undefined ? null : value;
 }
 
@@ -41,12 +44,13 @@ function readReferral(spec) {
  * First registration (no previous spec) is unconstrained and must not call
  * this.
  *
- * @param {object} priorSpec - the app's previous (currently-confirmed) spec
- * @param {object} newSpec - the incoming update spec
+ * @param {FluxAppSpecBase} priorSpec - the app's previous (currently-confirmed) spec
+ * @param {FluxAppSpecBase} newSpec - the incoming update spec
  * @throws {ValidationError} if an immutable field changed, or a component's
  *   `renamedFrom` continues no single component of the prior spec
  */
 export function assertUpdateInvariants(priorSpec, newSpec) {
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
 
   // referral is set at first registration only — it cannot be added, changed,
