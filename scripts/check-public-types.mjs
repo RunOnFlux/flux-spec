@@ -93,11 +93,29 @@ const isCallable = (type) => type.getCallSignatures().length > 0;
 /** @param {string} name */
 const access = (name) => (/^[A-Za-z_$][\w$]*$/.test(name) ? `.${name}` : `[${JSON.stringify(name)}]`);
 
-/** @param {ts.Symbol} symbol */
+/**
+ * Type arguments that instantiate a generic declaration for a probe: `unknown`
+ * for a free parameter, `any` for a constrained one, which meets any constraint.
+ * Read from the declaration, so an alias whose body is a generic instance takes none.
+ * @param {ts.Symbol} symbol
+ */
 const typeArgumentsOf = (symbol) => {
-  const count = checker.getDeclaredTypeOfSymbol(symbol).aliasTypeArguments?.length
-    ?? /** @type {ts.InterfaceType} */ (checker.getDeclaredTypeOfSymbol(symbol)).typeParameters?.length ?? 0;
-  return count > 0 ? `<${Array(count).fill('unknown').join(', ')}>` : '';
+  const declaration = symbol.declarations?.find((d) => ts.isTypeAliasDeclaration(d)
+    || ts.isInterfaceDeclaration(d) || ts.isClassDeclaration(d));
+  const parameters = declaration?.typeParameters ?? [];
+  return parameters.length > 0
+    ? `<${parameters.map((parameter) => (parameter.constraint ? 'any' : 'unknown')).join(', ')}>`
+    : '';
+};
+
+/**
+ * Whether a consumer can name a class's constructor: not when every one is private or protected.
+ * @param {ts.Symbol} symbol
+ */
+const hasPublicConstructor = (symbol) => {
+  const constructors = symbol.members?.get(ts.InternalSymbolName.Constructor)?.declarations ?? [];
+  return !constructors.length
+    || constructors.some((d) => !(ts.getCombinedModifierFlags(/** @type {ts.Declaration} */ (d)) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)));
 };
 
 /** Each probe: [name, expression or declaration lines, where it came from]. */
@@ -146,7 +164,9 @@ importsSource.statements.forEach((statement) => {
     const ref = `${ns}${access(name)}`;
     if (symbol.flags & ts.SymbolFlags.Class) {
       const staticType = checker.getTypeOfSymbol(symbol);
-      if (staticType.getConstructSignatures().length > 0) probe(`constructorOf(${ref})`, `${where}.constructor`);
+      if (staticType.getConstructSignatures().length > 0 && hasPublicConstructor(symbol)) {
+        probe(`constructorOf(${ref})`, `${where}.constructor`);
+      }
       probeMembers(ref, staticType, where);
       const instance = `i${counter++}`;
       lines.push(`declare const ${instance}: ${ns}.${name}${typeArgumentsOf(symbol)};`);
