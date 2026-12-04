@@ -18,7 +18,7 @@ import {
   isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight, termEndTimeByHeight,
 } from '../expiry.js';
 import { requireChain } from '../Chain.js';
-import { brandClass, sharedKey, reportDuplicateCopy } from '../identity.js';
+import { brandClass, sharedKey, sharedMap, reportDuplicateCopy } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
 import { present } from '../present.js';
 import { finishDraft } from './SpecDraft.js';
@@ -50,11 +50,6 @@ import { finishDraft } from './SpecDraft.js';
 /** @import { MessageBuilder } from './types.js' */
 /** @import { ChainClock, ExpiryClock, TermEndClock } from '../types.js' */
 
-/**
- * globalThis, read for the slots `sharedKey` names.
- * @typedef {{[key: symbol]: unknown}} SharedSlots
- */
-
 const REGISTRY_KEY = sharedKey('versionRegistry');
 /**
  * Registry of version classes. Populated by each version class calling
@@ -66,8 +61,7 @@ const REGISTRY_KEY = sharedKey('versionRegistry');
  * undefined — v9 traffic works, everything on chain today does not.
  * @type {Map<number, AppSpecClass>}
  */
-const versionRegistry = /** @type {Map<number, AppSpecClass>} */ (/** @type {SharedSlots} */ (globalThis)[REGISTRY_KEY]
-  ?? (/** @type {SharedSlots} */ (globalThis)[REGISTRY_KEY] = new Map()));
+const versionRegistry = sharedMap(REGISTRY_KEY);
 
 const MESSAGES_KEY = sharedKey('messageRegistry');
 /**
@@ -76,8 +70,7 @@ const MESSAGES_KEY = sharedKey('messageRegistry');
  * flux-spec-backend.
  * @type {Map<number, MessageBuilder>}
  */
-const messageRegistry = /** @type {Map<number, MessageBuilder>} */ (/** @type {SharedSlots} */ (globalThis)[MESSAGES_KEY]
-  ?? (/** @type {SharedSlots} */ (globalThis)[MESSAGES_KEY] = new Map()));
+const messageRegistry = sharedMap(MESSAGES_KEY);
 
 /**
  * How a version's message is built, or undefined when nothing loaded has
@@ -97,8 +90,7 @@ const UPGRADES_KEY = sharedKey('upgradeRegistry');
  * current one has an entry.
  * @type {Map<number, Upgrade>}
  */
-const upgradeRegistry = /** @type {Map<number, Upgrade>} */ (/** @type {SharedSlots} */ (globalThis)[UPGRADES_KEY]
-  ?? (/** @type {SharedSlots} */ (globalThis)[UPGRADES_KEY] = new Map()));
+const upgradeRegistry = sharedMap(UPGRADES_KEY);
 
 /**
  * Upgrade a spec to a draft of the current version. The draft is private when
