@@ -309,5 +309,11 @@ describe('PriceMessageHistory', () => {
       const stored = Array.from(h.entries())[0];
       expect(stored.message.unknown.get(10)).to.equal(42);
     });
+
+    it('never reports a field this version does not name, even one handed to it in fields', () => {
+      const h = new PriceMessageHistory();
+      h.add({ fields: { cpuRate: 300000, laterRate: 7 }, unknown: new Map(), bytesConsumed: 5 }, 100, 0, T(100));
+      expect(h.resolveAt(atHeight(100 + N))).to.deep.equal({ cpuRate: 300000 });
+    });
   });
 });

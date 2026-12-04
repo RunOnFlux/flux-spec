@@ -131,8 +131,8 @@ export const MUTATIONS = [
     why: 'reversed, a superseded discount applies for ever and every later one is ignored',
     package: 'spec-policy',
     file: 'packages/spec-policy/src/chain/PriceModifierHistory.js',
-    from: '        if (!(name in result)) {',
-    to: '        if (true) {',
+    from: '        if (hasOwnKey(TAG_BY_NAME, name) && !(name in result)) {',
+    to: '        if (hasOwnKey(TAG_BY_NAME, name)) {',
   },
   {
     id: 'price-modifier-counts',

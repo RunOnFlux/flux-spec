@@ -1,7 +1,9 @@
 import {
   assertChainPosition, insertByChainPosition, truncateFromHeight,
 } from './chainOrder.js';
+import { hasOwnKey } from '@runonflux/flux-spec/internal';
 import { assertBlockTime, assertPriceMoment, countsAt } from './priceMoment.js';
+import { TAG_BY_NAME } from './PriceMessage.js';
 
 /**
  * In-memory accumulator of parsed v9 price messages, resolved at a price
@@ -158,8 +160,8 @@ export class PriceMessageHistory {
       for (const [name, value] of Object.entries(fields)) {
         // First encounter (newest-first) wins; don't overwrite with
         // an older value.
-        if (!(name in result)) {
-          result[/** @type {import('./types.js').PriceFieldName} */ (name)] = value;
+        if (hasOwnKey(TAG_BY_NAME, name) && !(name in result)) {
+          result[name] = value;
         }
       }
     }

@@ -129,6 +129,12 @@ describe('PriceModifierHistory', () => {
       expect(resolved).to.deep.equal({ fiatMarkupBp: 100 });
       expect(Object.values(resolved)).to.not.include(999);
     });
+
+    it('never reports a field this version does not name, even one handed to it in fields', () => {
+      const h = new PriceModifierHistory();
+      h.add(modifier({ fiatMarkupBp: 100, laterMarkupBp: 7 }), 1000, 0, T(1000));
+      expect(h.resolveAt(atHeight(1000 + DEPTH))).to.deep.equal({ fiatMarkupBp: 100 });
+    });
   });
 
   describe('rollback', () => {

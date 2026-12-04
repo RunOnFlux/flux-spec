@@ -1,7 +1,9 @@
 import {
   assertChainPosition, insertByChainPosition, truncateFromHeight,
 } from './chainOrder.js';
+import { hasOwnKey } from '@runonflux/flux-spec/internal';
 import { assertBlockTime, assertPriceMoment, countsAt } from './priceMoment.js';
+import { TAG_BY_NAME } from './PriceModifierMessage.js';
 
 /**
  * In-memory accumulator of parsed PriceModifierMessages, resolved at a
@@ -80,8 +82,8 @@ export class PriceModifierHistory {
       const { fields } = entry.message;
       for (const [name, value] of Object.entries(fields)) {
         // consensus: price-modifier-newest-wins
-        if (!(name in result)) {
-          result[/** @type {import('./types.js').ModifierFieldName} */ (name)] = value;
+        if (hasOwnKey(TAG_BY_NAME, name) && !(name in result)) {
+          result[name] = value;
         }
       }
     }
