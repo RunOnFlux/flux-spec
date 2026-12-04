@@ -134,21 +134,22 @@ function assertWireEncrypted(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('SealedSpecV9.deserialize: encrypted must be an object');
   }
-  const encrypted = /** @type {Record<string, unknown> & Partial<Record<(typeof ENCRYPTED_KEYS)[number], unknown>>} */ (value);
-  const unknown = Object.keys(encrypted).filter((key) => !ENCRYPTED_KEYS.some((known) => known === key));
+  const unknown = Object.keys(value).filter((key) => !ENCRYPTED_KEYS.some((known) => known === key));
   if (unknown.length > 0) {
     throw new Error(`SealedSpecV9.deserialize: unexpected fields on encrypted: ${unknown.join(', ')}`);
   }
   for (const key of ENCRYPTED_KEYS) {
-    if (typeof encrypted[key] !== 'string' || encrypted[key].length === 0) {
+    const field = Reflect.get(value, key);
+    if (typeof field !== 'string' || field.length === 0) {
       throw new Error(
-        `SealedSpecV9.deserialize: encrypted.${key} must be a non-empty string, got ${JSON.stringify(encrypted[key])}`,
+        `SealedSpecV9.deserialize: encrypted.${key} must be a non-empty string, got ${JSON.stringify(field)}`,
       );
     }
   }
-  if (encrypted.algorithm !== ENCRYPTION_ALGORITHM) {
+  const algorithm = Reflect.get(value, 'algorithm');
+  if (algorithm !== ENCRYPTION_ALGORITHM) {
     throw new Error(
-      `SealedSpecV9.deserialize: encrypted.algorithm must be ${ENCRYPTION_ALGORITHM}, got ${JSON.stringify(encrypted.algorithm)}`,
+      `SealedSpecV9.deserialize: encrypted.algorithm must be ${ENCRYPTION_ALGORITHM}, got ${JSON.stringify(algorithm)}`,
     );
   }
 }
@@ -161,16 +162,22 @@ function assertWireEncrypted(value) {
  * a label the document does not carry — an unseal failure much later, naming nothing.
  *
  * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted - what the provider returned
- * @returns {SealedV9Payload} the same object
- * @throws {Error} when the provider's algorithm is not the one that was bound
+ * @returns {SealedV9Payload} its fields, the algorithm the one that was bound
+ * @throws {Error} when the provider's algorithm is not the one that was bound, or it
+ *   returned no nonce or no tag
  */
 function assertSealedWithExpectedAlgorithm(encrypted) {
-  if (!encrypted || encrypted.algorithm !== ENCRYPTION_ALGORITHM) {
+  const algorithm = encrypted?.algorithm;
+  if (!encrypted || algorithm !== ENCRYPTION_ALGORITHM) {
     throw new Error(
-      `SealedSpecV9: crypto provider sealed with ${JSON.stringify(encrypted?.algorithm)}, expected ${ENCRYPTION_ALGORITHM}`,
+      `SealedSpecV9: crypto provider sealed with ${JSON.stringify(algorithm)}, expected ${ENCRYPTION_ALGORITHM}`,
     );
   }
-  return /** @type {SealedV9Payload} */ (encrypted);
+  const { ciphertext, nonce, tag } = encrypted;
+  if (typeof nonce !== 'string' || typeof tag !== 'string') {
+    throw new Error(`SealedSpecV9: crypto provider sealed with ${ENCRYPTION_ALGORITHM} but returned no nonce or no tag`);
+  }
+  return { algorithm, ciphertext, nonce, tag };
 }
 
 /**
@@ -265,6 +272,7 @@ function sealedPlaintext(doc, aad) {
  *
  * @param {?Record<string, unknown>} decryptedFields - the opened payload
  * @param {Buffer} aad - the AAD this container's cleartext half produces now
+ * @returns {asserts decryptedFields is Record<string, unknown>}
  * @throws {Error} when the seal describes different cleartext
  */
 function assertSealedAadMatches(decryptedFields, aad) {
@@ -303,21 +311,19 @@ function assertWireResources(value) {
   if (typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('SealedSpecV9.deserialize: resources must be an object');
   }
-  const resources = /** @type {Record<string, unknown>} */ (value);
-
-  const unknown = Object.keys(resources).filter((key) => !STORED_RESOURCE_KEYS.some((known) => known === key));
+  const unknown = Object.keys(value).filter((key) => !STORED_RESOURCE_KEYS.some((known) => known === key));
   if (unknown.length > 0) {
     throw new Error(`SealedSpecV9.deserialize: unexpected fields on resources: ${unknown.join(', ')}`);
   }
 
   for (const key of STORED_RESOURCE_KEYS) {
-    const value = resources[key];
+    const total = Reflect.get(value, key);
     // Number.isFinite rejects strings, null, NaN and both infinities in one
     // question — every one of which survives a bare `typeof === 'number'` or a
     // `> 0` comparison and reaches the scheduler as a usable-looking total.
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    if (typeof total !== 'number' || !Number.isFinite(total) || total < 0) {
       throw new Error(
-        `SealedSpecV9.deserialize: resources.${key} must be a non-negative finite number, got ${JSON.stringify(value)}`,
+        `SealedSpecV9.deserialize: resources.${key} must be a non-negative finite number, got ${JSON.stringify(total)}`,
       );
     }
   }
@@ -646,7 +652,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     assertSealedAadMatches(decryptedFields, aad);
 
     // Merge metadata + decrypted fields to rebuild a full v9 spec blob
-    const fullBlob = { ...this.metadata, ...pick(/** @type {Record<string, unknown>} */ (decryptedFields), PAYLOAD_KEYS) };
+    const fullBlob = { ...this.metadata, ...pick(decryptedFields, PAYLOAD_KEYS) };
 
     // Build a real FluxAppSpecV9 instance. `deserialize` reads under INSPECTION,
     // which is what this is: the contents of a document that already exists,
@@ -666,7 +672,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     // the app on it, and only this one can compare it with what it describes.
     const mismatches = [
       ...resourceTotalsMismatch(this.#resources, spec.components),
-      ...featureSummaryMismatch(/** @type {?FeatureSummary} */ (this.#features), spec),
+      ...featureSummaryMismatch(this.#features, spec),
     ];
     if (mismatches.length > 0) {
       throw new ValidationError(mismatches);

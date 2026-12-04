@@ -63,6 +63,13 @@ export const UPDATE = 'update';
  */
 
 /**
+ * Whether a message's spec, and with it its event, parsed.
+ * @param {DecisionEntry} entry
+ * @returns {entry is ParsedEntry}
+ */
+const isParsed = (entry) => entry.spec !== null && entry.event !== null;
+
+/**
  * A decided entry that was applied: an applied decision is made only on a parsed spec.
  * @typedef {DecisionEntry & {spec: StoredSpec, decision: AppDecision}} AppliedEntry
  */
@@ -330,7 +337,7 @@ async function appliedUpdatesBefore(entries, i, chain, uuid) {
  */
 async function decideOne(entries, i, name, chain) {
   const entry = present(entries[i], 'the entry being decided');
-  const { record, spec } = entry;
+  const { record } = entry;
 
   // A voided payment, first of all: an UnclaimedPaymentMessage inside the
   // payment's void window named its hash, so its contents, whenever they
@@ -344,8 +351,9 @@ async function decideOne(entries, i, name, chain) {
     return refused(entry, name, 'replayed');
   }
 
-  if (!spec) return refused(entry, name, 'invalid');
-  const parsed = /** @type {ParsedEntry} */ (entry);
+  if (!isParsed(entry)) return refused(entry, name, 'invalid');
+  const parsed = entry;
+  const { spec } = parsed;
   // A name in an identity's form is reserved for identities, whatever version
   // the message is: the legacy classes tolerate it on read so history replays.
   if (isAppIdentity(spec.name)) return refused(entry, name, 'invalid');

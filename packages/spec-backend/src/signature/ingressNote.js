@@ -68,13 +68,13 @@ function checkFields(value, allowed, path, errors) {
 }
 
 /**
- * An ingress note, checked: a frozen copy holding exactly the note's fields.
+ * Refuse a value that is not an ingress note, naming every field that is wrong.
  *
  * @param {unknown} value - judged whatever its shape
- * @returns {Readonly<IngressNote>}
+ * @returns {asserts value is IngressNote}
  * @throws {ValidationError} when value is not an ingress note
  */
-export function ingressNote(value) {
+function assertIngressNote(value) {
   /** @type {ErrorEntryInput[]} */
   const errors = [];
   if (checkFields(value, NOTE_FIELDS, [], errors)) {
@@ -106,8 +106,18 @@ export function ingressNote(value) {
     }
   }
   if (errors.length > 0) throw new ValidationError(errors);
-  // No error: every field above is present and in its form.
-  const { observed, asserted } = /** @type {IngressNote} */ (value);
+}
+
+/**
+ * An ingress note, checked: a frozen copy holding exactly the note's fields.
+ *
+ * @param {unknown} value - judged whatever its shape
+ * @returns {Readonly<IngressNote>}
+ * @throws {ValidationError} when value is not an ingress note
+ */
+export function ingressNote(value) {
+  assertIngressNote(value);
+  const { observed, asserted } = value;
   return Object.freeze({
     observed: Object.freeze({ ip: observed.ip, port: observed.port }),
     asserted: Object.freeze({ userAgent: asserted.userAgent, forwardedFor: asserted.forwardedFor }),

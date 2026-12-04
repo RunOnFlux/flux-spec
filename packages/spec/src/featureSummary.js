@@ -227,7 +227,8 @@ export function featureSummaryShapeError(summary) {
  * only a node holding the key can compare it with the contents. Understating
  * it underpays; the unseal that can check does, and refuses the container.
  *
- * @param {FeatureSummary|null} stored - the summary carried in the clear
+ * @param {Readonly<Omit<FeatureSummary, 'flags'> & {flags: readonly string[]}>|null} stored - the
+ *   summary carried in the clear
  * @param {FluxAppSpecV9} spec - the decrypted spec it describes, constructed
  * @returns {Array<{path: string[], code: string, message: string,
  *   meta: {declared: number | string[], actual: number | string[]}}>} empty when they agree
@@ -251,7 +252,7 @@ export function featureSummaryMismatch(stored, spec) {
       path: ['features', 'flags'],
       code: CODES.FEATURE_SUMMARY_MISMATCH,
       message: `features.flags declares [${declaredFlags}] but the spec uses [${actualFlags}]`,
-      meta: { declared: stored.flags, actual: actual.flags },
+      meta: { declared: [...stored.flags], actual: actual.flags },
     });
   }
   return entries;

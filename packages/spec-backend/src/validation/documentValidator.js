@@ -17,6 +17,7 @@
 import {
   ValidationError, CODES, isValidSigningIdentity, assertWireBounds, assertKnownPurpose, CURRENT_ERA_HEIGHT,
 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { PathSegment } from '@runonflux/flux-spec' */
@@ -54,6 +55,16 @@ function fieldName(path) {
     if (typeof segment === 'string') return segment;
   }
   return path.at(-1);
+}
+
+/**
+ * Whether a compose element carries the non-empty string name `stringEntry` accepts.
+ * @param {object} element
+ * @returns {element is ComponentBlob}
+ */
+function isNamedComponent(element) {
+  const name = Reflect.get(element, 'name');
+  return typeof name === 'string' && name.length > 0;
 }
 
 /**
@@ -800,6 +811,8 @@ export function validateCompose(compose) {
   // keyed by name) cannot repeat one, so only v4-v8 assert it.
   /** @type {Set<string>} */
   const seenNames = new Set();
+  /** @type {ComponentBlob[]} */
+  const components = [];
 
   for (const [i, element] of elements.entries()) {
     if (!element || typeof element !== 'object') {
@@ -814,9 +827,12 @@ export function validateCompose(compose) {
 
     // Element addressed by index: without a valid name there is nothing
     // else to address it by.
-    const nameEntry = stringEntry(['compose', i, 'name'], 'name' in element ? element.name : undefined);
-    if (nameEntry) throw new ValidationError([nameEntry]);
-    const comp = /** @type {ComponentBlob} */ (element);
+    if (!isNamedComponent(element)) {
+      const name = Reflect.get(element, 'name');
+      throw new ValidationError([present(stringEntry(['compose', i, 'name'], name) ?? undefined, 'the entry for a component name refused')]);
+    }
+    const comp = element;
+    components.push(comp);
 
     if (seenNames.has(comp.name)) {
       throw new ValidationError([{
@@ -854,7 +870,6 @@ export function validateCompose(compose) {
   // will not start. It is also what makes the host port a component's port
   // identity: `ports` is keyed by it, and a repeat would resolve to one entry
   // and silently drop the other binding.
-  const components = /** @type {ComponentBlob[]} */ (elements);
   for (const comp of components) {
     const seenHostPorts = new Set();
     for (const port of (Array.isArray(comp.ports) ? comp.ports : [])) {

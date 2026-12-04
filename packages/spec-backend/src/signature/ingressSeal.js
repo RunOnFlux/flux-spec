@@ -136,15 +136,16 @@ export function assertSealedEnvelope(sealed) {
   if (!sealed || typeof sealed !== 'object') {
     throw new Error('ingress seal: sealed must be an object');
   }
-  const envelope = /** @type {Record<string, unknown> & Partial<Record<'v'|'alg', unknown>>} */ (sealed);
-  if (envelope.v !== INGRESS_SEAL_VERSION) {
-    throw new Error(`ingress seal: unsupported envelope version ${envelope.v}`);
+  const v = Reflect.get(sealed, 'v');
+  if (v !== INGRESS_SEAL_VERSION) {
+    throw new Error(`ingress seal: unsupported envelope version ${v}`);
   }
-  if (envelope.alg !== INGRESS_SEAL_ALG) {
-    throw new Error(`ingress seal: unsupported algorithm ${envelope.alg}`);
+  const alg = Reflect.get(sealed, 'alg');
+  if (alg !== INGRESS_SEAL_ALG) {
+    throw new Error(`ingress seal: unsupported algorithm ${alg}`);
   }
   for (const field of ['kid', 'epk', 'n', 'ct']) {
-    const value = envelope[field];
+    const value = Reflect.get(sealed, field);
     if (typeof value !== 'string' || value.length === 0) {
       throw new Error(`ingress seal: ${field} must be a non-empty string`);
     }
