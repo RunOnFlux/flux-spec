@@ -38,11 +38,11 @@ export const POOL_FIELDS = Object.freeze(/** @type {const} */ ([
 /** The admission fields an unpaid sender is counted by. */
 export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['clientTag', 'originKey']));
 
-/** @typedef {import('./types.js').AppMessagePayment} AppMessagePayment */
-/** @typedef {import('./types.js').AppMessageContents} AppMessageContents */
-/** @typedef {import('./types.js').AppMessagePool} AppMessagePool */
-/** @typedef {import('./types.js').AppMessageFields} AppMessageFields */
-/** @typedef {import('./types.js').AppMessageRecord} AppMessageRecord */
+/** @import { AppMessagePayment } from './types.js' */
+/** @import { AppMessageContents } from './types.js' */
+/** @import { AppMessagePool } from './types.js' */
+/** @import { AppMessageFields } from './types.js' */
+/** @import { AppMessageRecord } from './types.js' */
 
 /**
  * @param {Record<string, unknown>} doc

@@ -6,18 +6,18 @@ import { SealedSpecBase } from '../domain/SealedSpecBase.js';
 import { deserializeSpec } from '../domain/deserializeSpec.js';
 import { assertLegacyMessageBounds } from './eventBounds.js';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
-/** @typedef {import('../types.js').StoredSpec} StoredSpec */
-/** @typedef {import('../spec/types.js').LegacyReadContext} LegacyReadContext */
-/** @typedef {import('./types.js').StoredLegacyMessage} StoredLegacyMessage */
-/** @typedef {import('./types.js').SignedLegacyMessage} SignedLegacyMessage */
-/** @typedef {import('./types.js').SignedLegacyFields} SignedLegacyFields */
-/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
-/** @typedef {import('./types.js').SignatureVerdict} SignatureVerdict */
-/** @typedef {import('./types.js').HashVerdict} HashVerdict */
-/** @typedef {import('./types.js').PriorState} PriorState */
-/** @typedef {import('./types.js').RenewalVerdictName} RenewalVerdictName */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
+/** @import { StoredSpec } from '../types.js' */
+/** @import { LegacyReadContext } from '../spec/types.js' */
+/** @import { StoredLegacyMessage } from './types.js' */
+/** @import { SignedLegacyMessage } from './types.js' */
+/** @import { SignedLegacyFields } from './types.js' */
+/** @import { SignatureVerifier } from './types.js' */
+/** @import { SignatureVerdict } from './types.js' */
+/** @import { HashVerdict } from './types.js' */
+/** @import { PriorState } from './types.js' */
+/** @import { RenewalVerdictName } from './types.js' */
 
 /**
  * A spec as a legacy message carries it: one whose field order changed over

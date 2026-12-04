@@ -24,13 +24,13 @@ import { parseContentDigest } from './contentDigest.js';
 import { component, signatureBase, serializeSignatureInput, serializeSignature, parseSignatureInput, parseSignature } from './httpMessageSignature.js';
 import { formDecode } from './formUrlencoded.js';
 
-/** @typedef {import('./types.js').LineFields} LineFields */
+/** @import { LineFields } from './types.js' */
 
-/** @typedef {import('./types.js').AuthorizationParams} AuthorizationParams */
+/** @import { AuthorizationParams } from './types.js' */
 
-/** @typedef {import('./types.js').RequestSignatureParams} RequestSignatureParams */
+/** @import { RequestSignatureParams } from './types.js' */
 
-/** @typedef {import('./types.js').UrlCredential} UrlCredential */
+/** @import { UrlCredential } from './types.js' */
 
 export const GRANT_LINE = 'flux-session-grant';
 export const GRANT_REVOKE_LINE = 'flux-session-revoke';
@@ -431,7 +431,7 @@ export function parseAuthorization(fieldValue) {
 
 /**
  * @param {RequestSignatureParams} params
- * @returns {import('./structuredFields.js').Params} in the profile's order
+ * @returns {import('./types.js').Params} in the profile's order
  * @throws {TypeError} for a parameter outside its form
  */
 function signatureParams({ created, nonce, keyid, alg }) {
@@ -444,7 +444,7 @@ function signatureParams({ created, nonce, keyid, alg }) {
 
 /**
  * @param {string} form - `header` or `url`
- * @returns {import('./httpMessageSignature.js').ComponentIdentifier[]}
+ * @returns {import('./types.js').ComponentIdentifier[]}
  * @throws {TypeError} for any other form
  */
 function profileComponents(form) {

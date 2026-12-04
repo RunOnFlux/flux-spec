@@ -1,7 +1,7 @@
-/** @typedef {import('./types.js').PermanentAppMessage} PermanentAppMessage */
-/** @typedef {import('./types.js').SpecState} SpecState */
-/** @typedef {import('./types.js').SpecTransition} SpecTransition */
-/** @typedef {import('@runonflux/flux-spec').SpecDocument} SpecDocument */
+/** @import { PermanentAppMessage } from './types.js' */
+/** @import { SpecState } from './types.js' */
+/** @import { SpecTransition } from './types.js' */
+/** @import { SpecDocument } from '@runonflux/flux-spec' */
 
 /**
  * Which spec each app message replaced.

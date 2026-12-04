@@ -3,8 +3,8 @@ import { concatBytes } from '@noble/ciphers/utils.js';
 import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-spec';
 import { InsecureTestCryptoProvider } from './InsecureTestCryptoProvider.js';
 
-/** @typedef {import('../types.js').EnterpriseBlob} EnterpriseBlob */
-/** @typedef {import('@runonflux/flux-spec').EncryptedPayload} EncryptedPayload */
+/** @import { EnterpriseBlob } from '../types.js' */
+/** @import { EncryptedPayload } from '@runonflux/flux-spec' */
 
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;

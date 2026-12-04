@@ -5,9 +5,9 @@ import { deepMerge } from '../deepMerge.js';
 import { brandClass } from '../identity.js';
 import { FluxAppSpecV9 } from './FluxAppSpecV9.js';
 
-/** @typedef {import('./types.js').MarketplaceTemplateDocument} MarketplaceTemplateDocument */
-/** @typedef {import('./types.js').TemplateVerdict} TemplateVerdict */
-/** @typedef {import('./types.js').SpecBlob} SpecBlob */
+/** @import { MarketplaceTemplateDocument } from './types.js' */
+/** @import { TemplateVerdict } from './types.js' */
+/** @import { SpecBlob } from './types.js' */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_TEMPLATE_VERSION = 1_000_000;

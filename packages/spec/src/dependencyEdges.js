@@ -1,4 +1,4 @@
-/** @typedef {import('./types.js').DependencySource} DependencySource */
+/** @import { DependencySource } from './types.js' */
 
 /**
  * The startup-ordering edges between an app's components.

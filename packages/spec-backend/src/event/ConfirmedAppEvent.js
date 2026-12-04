@@ -8,20 +8,20 @@ import { deserializeSpec } from '../domain/deserializeSpec.js';
 import { assessV2Renewal } from './renewal.js';
 import { assertMessageBounds } from './eventBounds.js';
 
-/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
-/** @typedef {import('@runonflux/flux-spec').OpenedSpec} OpenedSpec */
-/** @typedef {import('@runonflux/flux-spec').CryptoProvider} CryptoProvider */
-/** @typedef {import('@runonflux/flux-spec').ContentManifest} ContentManifest */
-/** @typedef {import('../types.js').StoredSpec} StoredSpec */
-/** @typedef {import('./types.js').StoredConfirmedMessage} StoredConfirmedMessage */
-/** @typedef {import('./types.js').ConfirmedMessage} ConfirmedMessage */
-/** @typedef {import('./types.js').ConfirmedEventFields} ConfirmedEventFields */
-/** @typedef {import('./types.js').RegistrationFields} RegistrationFields */
-/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
-/** @typedef {import('./types.js').SignatureVerdict} SignatureVerdict */
-/** @typedef {import('./types.js').HashVerdict} HashVerdict */
-/** @typedef {import('./types.js').PriorState} PriorState */
-/** @typedef {import('./types.js').RenewalVerdictName} RenewalVerdictName */
+/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
+/** @import { OpenedSpec } from '@runonflux/flux-spec' */
+/** @import { CryptoProvider } from '@runonflux/flux-spec' */
+/** @import { ContentManifest } from '@runonflux/flux-spec' */
+/** @import { StoredSpec } from '../types.js' */
+/** @import { StoredConfirmedMessage } from './types.js' */
+/** @import { ConfirmedMessage } from './types.js' */
+/** @import { ConfirmedEventFields } from './types.js' */
+/** @import { RegistrationFields } from './types.js' */
+/** @import { SignatureVerifier } from './types.js' */
+/** @import { SignatureVerdict } from './types.js' */
+/** @import { HashVerdict } from './types.js' */
+/** @import { PriorState } from './types.js' */
+/** @import { RenewalVerdictName } from './types.js' */
 
 /**
  * ConfirmedAppEvent — chain-confirmed app event (stage 3 of the lifecycle).

@@ -20,15 +20,15 @@ import { cancellationExpire } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { V8_MESSAGE } from '../event/AppEventLegacy.js';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('@runonflux/flux-spec').DependencyEdge} DependencyEdge */
-/** @typedef {import('@runonflux/flux-spec').V9Activation} V9Activation */
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
-/** @typedef {import('../component/types.js').ComposeComponentV8Stored} ComposeComponentV8Stored */
-/** @typedef {import('./types.js').SpecDocumentV8} SpecDocumentV8 */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { ValidationContext } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { DependencyEdge } from '@runonflux/flux-spec' */
+/** @import { V9Activation } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { LegacyReadContext } from './types.js' */
+/** @import { ComposeComponentV8Stored } from '../component/types.js' */
+/** @import { SpecDocumentV8 } from './types.js' */
 
 /**
  * v8 app spec — cleartext only.

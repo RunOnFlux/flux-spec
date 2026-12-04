@@ -18,11 +18,11 @@ import { signBtcMessage, signEthMessage } from './messageSigning.js';
  * key bytes held in memory.
  */
 
-/** @typedef {import('./types.js').SessionSigner} SessionSigner */
-/** @typedef {import('./types.js').Wallet} Wallet */
-/** @typedef {import('./types.js').GrantCredential} GrantCredential */
-/** @typedef {import('./types.js').SessionRequestHeaders} SessionRequestHeaders */
-/** @typedef {import('@runonflux/flux-spec').AuthorizationParams} AuthorizationParams */
+/** @import { SessionSigner } from './types.js' */
+/** @import { Wallet } from './types.js' */
+/** @import { GrantCredential } from './types.js' */
+/** @import { SessionRequestHeaders } from './types.js' */
+/** @import { AuthorizationParams } from '@runonflux/flux-spec' */
 
 // P-256 group order: a low-S signature has s <= n/2.
 const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;

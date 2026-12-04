@@ -13,9 +13,9 @@
  * @property {number} memory - MB
  * @property {number} swapGb
  * @property {number} rootFsGb
- * @property {import('./ComponentPersistentStorage.js').PersistentStorageData} persistentStorage
- * @property {Record<string, import('./Port.js').PortData>} ports - by name
- * @property {Record<string, import('./Port.js').MeshPortData>} meshPorts - by name
+ * @property {import('./types.js').PersistentStorageData} persistentStorage
+ * @property {Record<string, import('./types.js').PortData>} ports - by name
+ * @property {Record<string, import('./types.js').MeshPortData>} meshPorts - by name
  * @property {Record<string, import('../lb/types.js').LoadBalancingEntryData>|null} loadBalancing - by port name
  * @property {Record<string, string>} env
  * @property {Record<string, string>} secretEnvironment
@@ -25,8 +25,8 @@
  * @property {boolean} init
  * @property {boolean} autoUpdate
  * @property {'always'|'onFailure'|'never'} restartPolicy
- * @property {import('./lifecycle.js').ShutdownData|null} shutdown
- * @property {import('./lifecycle.js').PreStopHookData|null} preStop
+ * @property {import('./types.js').ShutdownData|null} shutdown
+ * @property {import('./types.js').PreStopHookData|null} preStop
  * @property {LivenessProbeData|null} livenessProbe
  * @property {Record<string, {condition: DependencyCondition}>|null} dependsOn - by sibling name
  */
@@ -39,14 +39,14 @@
  * @property {string} image
  * @property {number} cpu
  * @property {number} memory
- * @property {import('./ComponentPersistentStorage.js').PersistentStorageWire} [persistentStorage]
+ * @property {import('./types.js').PersistentStorageWire} [persistentStorage]
  * @property {string|null} [renamedFrom]
  * @property {string|null} [description]
  * @property {string|null} [imageAuth]
  * @property {number} [swapGb]
  * @property {number} [rootFsGb]
- * @property {Record<string, import('./Port.js').PortWire>} [ports]
- * @property {Record<string, import('./Port.js').MeshPortWire>} [meshPorts]
+ * @property {Record<string, import('./types.js').PortWire>} [ports]
+ * @property {Record<string, import('./types.js').MeshPortWire>} [meshPorts]
  * @property {Record<string, import('../lb/types.js').LoadBalancingEntryWire>|null} [loadBalancing]
  * @property {Record<string, string>} [env]
  * @property {Record<string, string>} [secretEnvironment]
@@ -56,8 +56,8 @@
  * @property {boolean} [init]
  * @property {boolean} [autoUpdate]
  * @property {'always'|'onFailure'|'never'} [restartPolicy]
- * @property {import('./lifecycle.js').ShutdownData|null} [shutdown]
- * @property {import('./lifecycle.js').PreStopHookData|null} [preStop]
+ * @property {import('./types.js').ShutdownData|null} [shutdown]
+ * @property {import('./types.js').PreStopHookData|null} [preStop]
  * @property {({cmd: string[]} & Partial<Record<'interval'|'timeout'|'retries'|'startPeriod', number>>)|null} [livenessProbe]
  * @property {Record<string, {condition: DependencyCondition}>|null} [dependsOn]
  */

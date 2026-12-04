@@ -1,6 +1,6 @@
 import { brandClass } from '../identity.js';
 
-/** @typedef {import('./types.js').EncryptedPayload} EncryptedPayload */
+/** @import { EncryptedPayload } from './types.js' */
 
 /**
  * CryptoProvider — abstract base for encryption/decryption operations.

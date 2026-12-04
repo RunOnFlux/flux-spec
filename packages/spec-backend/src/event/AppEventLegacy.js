@@ -1,11 +1,11 @@
 import { assertSignature, buildSignaturePayload } from '@runonflux/flux-spec';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').MessageBuilder} MessageBuilder */
-/** @typedef {import('@runonflux/flux-spec').OpenedSpec} OpenedSpec */
-/** @typedef {import('@runonflux/flux-spec').CryptoProvider} CryptoProvider */
-/** @typedef {import('../domain/SealedSpecBase.js').SealedSpecBase} SealedSpecBase */
-/** @typedef {import('./types.js').LegacyEventFields} LegacyEventFields */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { MessageBuilder } from '@runonflux/flux-spec' */
+/** @import { OpenedSpec } from '@runonflux/flux-spec' */
+/** @import { CryptoProvider } from '@runonflux/flux-spec' */
+/** @import { SealedSpecBase } from '../domain/SealedSpecBase.js' */
+/** @import { LegacyEventFields } from './types.js' */
 
 /** The envelope version a v1-v8 message is carried in. */
 const LEGACY_ENVELOPE_VERSION = 1;

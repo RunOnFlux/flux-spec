@@ -105,12 +105,12 @@ const MEMBERSHIP_HEADER_LENGTH = 4;
 
 // ── Parsing ────────────────────────────────────────────────────────────
 
-/** @typedef {import('./types.js').ParsedDefinition} ParsedDefinition */
-/** @typedef {import('./types.js').ParsedMembership} ParsedMembership */
-/** @typedef {import('./types.js').ParsedMembershipFluxid} ParsedMembershipFluxid */
-/** @typedef {import('./types.js').GroupActionName} GroupActionName */
-/** @typedef {import('./types.js').AddrTypeName} AddrTypeName */
-/** @typedef {import('./types.js').EncodedFluxid} EncodedFluxid */
+/** @import { ParsedDefinition } from './types.js' */
+/** @import { ParsedMembership } from './types.js' */
+/** @import { ParsedMembershipFluxid } from './types.js' */
+/** @import { GroupActionName } from './types.js' */
+/** @import { AddrTypeName } from './types.js' */
+/** @import { EncodedFluxid } from './types.js' */
 
 /**
  * Parse a PolicyGroupMessage from a byte buffer.

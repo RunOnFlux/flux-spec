@@ -17,25 +17,25 @@ import { rawSessionSigner, signLine, signSessionRequest, signSessionUrl } from '
  * TEST-ONLY: every key here is public.
  */
 
-/** @typedef {import('../types.js').SessionSigner} SessionSigner */
-/** @typedef {import('../types.js').GrantCredential} GrantCredential */
-/** @typedef {import('../types.js').DelegationCredential} DelegationCredential */
-/** @typedef {import('../types.js').ApprovalCredential} ApprovalCredential */
-/** @typedef {import('../types.js').SessionRequestHeaders} SessionRequestHeaders */
-/** @typedef {import('../types.js').AppChange} AppChange */
-/** @typedef {import('../types.js').Network} Network */
-/** @typedef {import('@runonflux/flux-spec').AuthorizationParams} AuthorizationParams */
-/** @typedef {import('./types.js').SessionGrantVectors} SessionGrantVectors */
-/** @typedef {import('./types.js').RequestVector} RequestVector */
-/** @typedef {import('./types.js').ReplayVector} ReplayVector */
-/** @typedef {import('./types.js').SocketVector} SocketVector */
-/** @typedef {import('./types.js').RevocationVector} RevocationVector */
-/** @typedef {import('./types.js').InstructionVector} InstructionVector */
-/** @typedef {import('./types.js').VectorRequest} VectorRequest */
-/** @typedef {import('./types.js').VectorOptions} VectorOptions */
-/** @typedef {import('./types.js').DelegableRoute} DelegableRoute */
-/** @typedef {import('./types.js').ReplayKey} ReplayKey */
-/** @typedef {import('./types.js').Refused} Refused */
+/** @import { SessionSigner } from '../types.js' */
+/** @import { GrantCredential } from '../types.js' */
+/** @import { DelegationCredential } from '../types.js' */
+/** @import { ApprovalCredential } from '../types.js' */
+/** @import { SessionRequestHeaders } from '../types.js' */
+/** @import { AppChange } from '../types.js' */
+/** @import { Network } from '../types.js' */
+/** @import { AuthorizationParams } from '@runonflux/flux-spec' */
+/** @import { SessionGrantVectors } from './types.js' */
+/** @import { RequestVector } from './types.js' */
+/** @import { ReplayVector } from './types.js' */
+/** @import { SocketVector } from './types.js' */
+/** @import { RevocationVector } from './types.js' */
+/** @import { InstructionVector } from './types.js' */
+/** @import { VectorRequest } from './types.js' */
+/** @import { VectorOptions } from './types.js' */
+/** @import { DelegableRoute } from './types.js' */
+/** @import { ReplayKey } from './types.js' */
+/** @import { Refused } from './types.js' */
 
 /** @typedef {import('../types.js').Wallet & {address: string}} AddressedWallet */
 /** @typedef {NonNullable<ReturnType<typeof parseRequestSignature>>} ParsedRequestSignature */

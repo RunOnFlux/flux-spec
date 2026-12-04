@@ -26,8 +26,8 @@ import { SealProvider } from '@runonflux/flux-spec';
  * readable only by fluxteam.
  */
 
-/** @typedef {import('./types.js').SealPurpose} SealPurpose */
-/** @typedef {import('./types.js').SealedEnvelope} SealedEnvelope */
+/** @import { SealPurpose } from './types.js' */
+/** @import { SealedEnvelope } from './types.js' */
 
 const SEAL_DOMAIN = 'FLUX_INGRESS_SEAL_v1';
 

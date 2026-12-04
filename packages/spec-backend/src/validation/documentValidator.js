@@ -18,10 +18,10 @@ import {
   ValidationError, CODES, isValidSigningIdentity, assertWireBounds, assertKnownPurpose, CURRENT_ERA_HEIGHT,
 } from '@runonflux/flux-spec';
 
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('@runonflux/flux-spec').PathSegment} PathSegment */
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { PathSegment } from '@runonflux/flux-spec' */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { ValidationContext } from '@runonflux/flux-spec' */
 
 /**
  * The fields every v1-v8 document states: `name` and `owner` non-empty.

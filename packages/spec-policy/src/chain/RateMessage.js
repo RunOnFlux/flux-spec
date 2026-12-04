@@ -45,7 +45,7 @@ export const RATE_MESSAGE_VERSION_BYTE = 0x03;
  */
 export const RATE_MESSAGE_LENGTH = 9;
 
-/** @typedef {import('./types.js').ParsedRateMessage} ParsedRateMessage */
+/** @import { ParsedRateMessage } from './types.js' */
 
 /**
  * Parse a RateMessage from a byte buffer.

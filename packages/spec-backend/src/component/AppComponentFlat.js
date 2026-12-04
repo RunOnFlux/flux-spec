@@ -5,9 +5,9 @@ import { customDomainsFromLegacy } from '../conversion/domains.js';
 import { CODES } from '@runonflux/flux-spec';
 import { lengthEntry, countEntry, asPort } from '../validation/documentValidator.js';
 
-/** @typedef {import('@runonflux/flux-spec').Port} Port */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('@runonflux/flux-spec').ComponentPersistentStorage} ComponentPersistentStorage */
+/** @import { Port } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { ComponentPersistentStorage } from '@runonflux/flux-spec' */
 
 /**
  * Synthetic component wrapper for v1-v3 flat specs.

@@ -2,29 +2,29 @@ import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/** @typedef {import('./LoadBalancerProvider.js').LbDrain} LbDrain */
+/** @import { LbDrain } from './types.js' */
 
-/** @typedef {import('./types.js').HttpBalancing} HttpBalancing */
+/** @import { HttpBalancing } from './types.js' */
 
-/** @typedef {import('./types.js').HttpScheme} HttpScheme */
+/** @import { HttpScheme } from './types.js' */
 
-/** @typedef {import('./types.js').HttpStickySessions} HttpStickySessions */
+/** @import { HttpStickySessions } from './types.js' */
 
-/** @typedef {import('./types.js').HttpHealthCheck} HttpHealthCheck */
+/** @import { HttpHealthCheck } from './types.js' */
 
-/** @typedef {import('./types.js').HttpTimeouts} HttpTimeouts */
+/** @import { HttpTimeouts } from './types.js' */
 
-/** @typedef {import('./types.js').HttpRetryOn} HttpRetryOn */
+/** @import { HttpRetryOn } from './types.js' */
 
-/** @typedef {import('./types.js').HttpRetries} HttpRetries */
+/** @import { HttpRetries } from './types.js' */
 
-/** @typedef {import('./types.js').BackendTlsReload} BackendTlsReload */
+/** @import { BackendTlsReload } from './types.js' */
 
-/** @typedef {import('./types.js').BackendTls} BackendTls */
+/** @import { BackendTls } from './types.js' */
 
-/** @typedef {import('./types.js').HAProxyHttpEntry} HAProxyHttpEntry */
+/** @import { HAProxyHttpEntry } from './types.js' */
 
-/** @typedef {import('./types.js').HAProxyHttpWire} HAProxyHttpWire */
+/** @import { HAProxyHttpWire } from './types.js' */
 
 /**
  * HAProxy HTTP-mode load balancer.

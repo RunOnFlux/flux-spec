@@ -3,10 +3,10 @@ import { parseContainerData } from './containerData.js';
 import { convertGeolocation } from './geolocation.js';
 import { customDomainsFromLegacy } from './domains.js';
 
-/** @typedef {import('@runonflux/flux-spec').AppComponentV9Wire} AppComponentV9Wire */
-/** @typedef {import('@runonflux/flux-spec').V9Submission} V9Submission */
-/** @typedef {import('@runonflux/flux-spec').UnresolvedRegion} UnresolvedRegion */
-/** @typedef {import('./types.js').ParsedPersistentStorage} ParsedPersistentStorage */
+/** @import { AppComponentV9Wire } from '@runonflux/flux-spec' */
+/** @import { V9Submission } from '@runonflux/flux-spec' */
+/** @import { UnresolvedRegion } from '@runonflux/flux-spec' */
+/** @import { ParsedPersistentStorage } from './types.js' */
 
 /**
  * A component of a v1-v8 spec.

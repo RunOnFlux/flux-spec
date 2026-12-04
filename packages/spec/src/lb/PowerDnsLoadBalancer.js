@@ -2,9 +2,9 @@ import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/** @typedef {import('./types.js').PowerDnsEntry} PowerDnsEntry */
+/** @import { PowerDnsEntry } from './types.js' */
 
-/** @typedef {import('./types.js').PowerDnsWire} PowerDnsWire */
+/** @import { PowerDnsWire } from './types.js' */
 
 /**
  * PowerDNS DNS-based load balancer.

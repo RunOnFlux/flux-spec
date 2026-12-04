@@ -7,12 +7,12 @@ import {
 } from '../validation/documentValidator.js';
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 
-/** @typedef {import('@runonflux/flux-spec').Port} Port */
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('./types.js').ComposeComponentV8} ComposeComponentV8 */
-/** @typedef {import('./types.js').ComposeComponentV8Stored} ComposeComponentV8Stored */
-/** @typedef {import('./types.js').ComposeContext} ComposeContext */
+/** @import { Port } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { ComposeComponentV8 } from './types.js' */
+/** @import { ComposeComponentV8Stored } from './types.js' */
+/** @import { ComposeContext } from './types.js' */
 
 const GRACEFUL_MIN_S = 1;
 const GRACEFUL_MAX_S = 21600; // 6h — mirrors the v9 shutdown.gracefulTimeout ceiling

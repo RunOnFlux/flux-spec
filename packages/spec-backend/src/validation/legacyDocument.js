@@ -15,15 +15,15 @@ import {
   optionalArrayEntry, optionalTypedEntry, presentTypedEntry, listEntryTypeEntry,
 } from './documentValidator.js';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').PathSegment} PathSegment */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('../component/types.js').ComposeComponentV4Stored} ComposeComponentV4Stored */
-/** @typedef {import('../component/types.js').ComposeComponentV7Stored} ComposeComponentV7Stored */
-/** @typedef {import('../component/types.js').ComposeComponentV8Stored} ComposeComponentV8Stored */
-/** @typedef {import('../component/types.js').FlatContainerFields} FlatContainerFields */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { PathSegment } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { ComposeComponentV4Stored } from '../component/types.js' */
+/** @import { ComposeComponentV7Stored } from '../component/types.js' */
+/** @import { ComposeComponentV8Stored } from '../component/types.js' */
+/** @import { FlatContainerFields } from '../component/types.js' */
 
-/** @typedef {import('./documentValidator.js').CommonDocumentFields} CommonDocumentFields */
+/** @import { CommonDocumentFields } from './documentValidator.js' */
 /**
  * A v1-v3 document once parsed: its container's fields sit at its root.
  * @typedef {SpecBlob & CommonDocumentFields & FlatContainerFields} FlatDocument

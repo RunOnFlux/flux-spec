@@ -23,8 +23,8 @@ export const REGISTRY_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nam
  */
 export const REGISTRY_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['registrationVersion']));
 
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('./types.js').AppFilter} AppFilter */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { AppFilter } from './types.js' */
 
 /**
  * @param {'ip'|'outpoint'|'operator'} kind

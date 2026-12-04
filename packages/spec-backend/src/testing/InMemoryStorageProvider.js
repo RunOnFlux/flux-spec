@@ -1,13 +1,13 @@
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { queryMatches, valueAt } from '../provider/query.js';
 
-/** @typedef {import('../provider/types.js').StorageRecord} StorageRecord */
-/** @typedef {import('../provider/types.js').StorageQuery} StorageQuery */
-/** @typedef {import('../provider/types.js').StorageChange} StorageChange */
-/** @typedef {import('../provider/types.js').StorageUpdate} StorageUpdate */
-/** @typedef {import('../provider/types.js').FindOptions} FindOptions */
-/** @typedef {import('../provider/types.js').ReplaceOptions} ReplaceOptions */
-/** @typedef {import('../provider/types.js').StorageIndex} StorageIndex */
+/** @import { StorageRecord } from '../provider/types.js' */
+/** @import { StorageQuery } from '../provider/types.js' */
+/** @import { StorageChange } from '../provider/types.js' */
+/** @import { StorageUpdate } from '../provider/types.js' */
+/** @import { FindOptions } from '../provider/types.js' */
+/** @import { ReplaceOptions } from '../provider/types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
 
 // A dotted path's keys: the objects it walks through, and the last key, which
 // `split` always answers.

@@ -22,13 +22,13 @@ import { DomainObject } from '../DomainObject.js';
  * alongside the provider-specific fields.
  */
 
-/** @typedef {import('./types.js').LoadBalancingEntryData} LoadBalancingEntryData */
+/** @import { LoadBalancingEntryData } from './types.js' */
 
-/** @typedef {import('./types.js').LoadBalancingEntryWire} LoadBalancingEntryWire */
+/** @import { LoadBalancingEntryWire } from './types.js' */
 
-/** @typedef {import('./types.js').LbDrain} LbDrain */
+/** @import { LbDrain } from './types.js' */
 
-/** @typedef {import('./types.js').VariantClass} VariantClass */
+/** @import { VariantClass } from './types.js' */
 
 /** @type {Map<string, VariantClass>} */
 const variants = new Map();
@@ -91,21 +91,21 @@ export class LoadBalancerProvider extends DomainObject {
 
   /** @returns {string[]|null} frozen; null when the entry routes no custom domain */
   get customDomains() { return this._field('customDomains'); }
-  /** @returns {import('./HAProxyHttpLoadBalancer.js').HttpBalancing|undefined} */
+  /** @returns {import('./types.js').HttpBalancing|undefined} */
   get balancing() { return this._field('balancing'); }
   /**
-   * @returns {import('./HAProxyHttpLoadBalancer.js').HttpStickySessions
-   *   |import('./HAProxyTcpLoadBalancer.js').TcpStickySessions|null|undefined} null when off
+   * @returns {import('./types.js').HttpStickySessions
+   *   |import('./types.js').TcpStickySessions|null|undefined} null when off
    */
   get stickySessions() { return this._field('stickySessions'); }
   /**
-   * @returns {import('./HAProxyHttpLoadBalancer.js').HttpHealthCheck
-   *   |import('./HAProxyTcpLoadBalancer.js').TcpHealthCheck|null|undefined} null when off
+   * @returns {import('./types.js').HttpHealthCheck
+   *   |import('./types.js').TcpHealthCheck|null|undefined} null when off
    */
   get healthCheck() { return this._field('healthCheck'); }
-  /** @returns {import('./HAProxyHttpLoadBalancer.js').HttpTimeouts|import('./HAProxyTcpLoadBalancer.js').TcpTimeouts|undefined} */
+  /** @returns {import('./types.js').HttpTimeouts|import('./types.js').TcpTimeouts|undefined} */
   get timeouts() { return this._field('timeouts'); }
-  /** @returns {import('./HAProxyHttpLoadBalancer.js').HttpRetries|import('./HAProxyTcpLoadBalancer.js').TcpRetries|undefined} */
+  /** @returns {import('./types.js').HttpRetries|import('./types.js').TcpRetries|undefined} */
   get retries() { return this._field('retries'); }
   /** @returns {number|undefined} */
   get maxConnectionsPerServer() { return this._field('maxConnectionsPerServer'); }

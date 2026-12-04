@@ -21,8 +21,8 @@
 
 import { CODES, ValidationError, componentContinuations } from '@runonflux/flux-spec';
 
-/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 
 /**
  * Reads `referral` from any spec shape — a v9 class instance (getter), a

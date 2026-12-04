@@ -7,12 +7,12 @@ import {
 } from '../validation/documentValidator.js';
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 
-/** @typedef {import('@runonflux/flux-spec').Port} Port */
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('./types.js').ComposeComponentV7} ComposeComponentV7 */
-/** @typedef {import('./types.js').ComposeComponentV7Stored} ComposeComponentV7Stored */
-/** @typedef {import('./types.js').ComposeContext} ComposeContext */
+/** @import { Port } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { ComposeComponentV7 } from './types.js' */
+/** @import { ComposeComponentV7Stored } from './types.js' */
+/** @import { ComposeContext } from './types.js' */
 
 /**
  * v7 compose component.

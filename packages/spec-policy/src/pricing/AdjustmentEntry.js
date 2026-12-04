@@ -1,4 +1,4 @@
-/** @typedef {import('./types.js').AdjustmentEntry} AdjustmentEntry */
+/** @import { AdjustmentEntry } from './types.js' */
 
 const VALID_TARGETS = new Set(['commodity', 'features', 'total']);
 const VALID_TYPES = new Set(['basisPoints', 'flat', 'perUnit']);

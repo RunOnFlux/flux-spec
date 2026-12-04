@@ -8,12 +8,12 @@ import { VIEW_MECHANISM } from '../viewMechanism.js';
 import { FluxAppSpecBase, upgradeDraftOf } from './FluxAppSpecBase.js';
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 
-/** @typedef {import('../types.js').AppComponent} AppComponent */
-/** @typedef {import('./FluxAppSpecBase.js').SpecBlob} SpecBlob */
-/** @typedef {import('./FluxAppSpecBase.js').WithComponents} WithComponents */
-/** @typedef {import('./FluxAppSpecV9.js').FluxAppSpecV9} FluxAppSpecV9 */
-/** @typedef {import('./privateSubmission.js').ValidationContext} ValidationContext */
-/** @typedef {import('../provider/CryptoProvider.js').CryptoProvider} CryptoProvider */
+/** @import { AppComponent } from '../types.js' */
+/** @import { SpecBlob } from './types.js' */
+/** @import { WithComponents } from './FluxAppSpecBase.js' */
+/** @import { FluxAppSpecV9 } from './FluxAppSpecV9.js' */
+/** @import { ValidationContext } from './types.js' */
+/** @import { CryptoProvider } from '../provider/CryptoProvider.js' */
 
 /**
  * The spec an OpenedSpec holds: FluxAppSpecV9, or a v1-v8 class flux-spec-backend
@@ -22,7 +22,7 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * @typedef {WithComponents
  *   & Partial<Pick<FluxAppSpecV9, 'assignment'|'activation'|'network'|'marketplace'|'referral'
  *     |'telemetry'|'content'|'grants'|'dependencies'|'matchesTemplate'|'arcaneRequiredFeatures'>>
- *   & {contacts?: string[]|import('./FluxAppSpecV9.js').V9Contacts, enterprise?: string,
+ *   & {contacts?: string[]|import('./types.js').V9Contacts, enterprise?: string,
  *     staticip?: boolean, geolocation?: string[], datacenter?: boolean, expire?: number,
  *     nodes?: string[]}} HeldSpec
  */
@@ -39,9 +39,9 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * @typedef {typeof FluxAppSpecBase & {deserialize(doc: SpecBlob, context?: ValidationContext): FluxAppSpecBase}} DeserializingClass
  */
 
-/** @typedef {import('./types.js').SealedSpec} SealedSpec */
+/** @import { SealedSpec } from './types.js' */
 
-/** @typedef {import('./types.js').SealedForm} SealedForm */
+/** @import { SealedForm } from './types.js' */
 
 /**
  * The sealed class each private channel stores a spec as, registered by the package that holds it.
@@ -194,7 +194,7 @@ export class OpenedSpec {
    * the inner spec is the decrypted form, and its contents were published
    * sealed.
    *
-   * @returns {import('./FluxAppSpecBase.js').ErrorEntry[]}
+   * @returns {import('../types.js').ErrorEntryInput[]}
    */
   // eslint-disable-next-line class-methods-use-this
   clearContentErrors() { return []; }
@@ -332,7 +332,7 @@ export class OpenedSpec {
    * throws exactly as it would if the caller had asked the inner spec, and an
    * invented answer would be worse than a missing one.
    *
-   * @returns {import('./FluxAppSpecBase.js').ErrorEntry[]}
+   * @returns {import('../types.js').ErrorEntryInput[]}
    */
   arcaneRequiredFeatures() { return /** @type {V9HeldSpec} */ (this.#spec).arcaneRequiredFeatures(); }
 
@@ -404,7 +404,7 @@ export class OpenedSpec {
    * This spec upgraded to a draft of the current version, private as this one
    * is: an `OpenedSpecDraft`, whose one route to bytes is its view seal.
    *
-   * @param {import('./FluxAppSpecBase.js').UpgradeOptions} [options] - as FluxAppSpecBase.upgradeDraft takes them
+   * @param {import('./types.js').UpgradeOptions} [options] - as FluxAppSpecBase.upgradeDraft takes them
    * @returns {Promise<import('./SpecDraft.js').OpenedSpecDraft>}
    */
   upgradeDraft(options = {}) {

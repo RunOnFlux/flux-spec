@@ -9,13 +9,13 @@ import { renderPath } from './errorPath.js';
 import { describeValue } from './errorEntry.js';
 import { utf8ByteLength } from './bytes.js';
 
-/** @typedef {import('./types.js').ContentManifest} ContentManifest */
+/** @import { ContentManifest } from './types.js' */
 
-/** @typedef {import('./types.js').ContentRollout} ContentRollout */
+/** @import { ContentRollout } from './types.js' */
 
-/** @typedef {import('./types.js').UnsignedContentManifest} UnsignedContentManifest */
+/** @import { UnsignedContentManifest } from './types.js' */
 
-/** @typedef {import('./types.js').ContentManifestEntry} ContentManifestEntry */
+/** @import { ContentManifestEntry } from './types.js' */
 
 /**
  * @callback PushManifestEntry

@@ -7,11 +7,11 @@ export const MANIFEST_RECORD_FIELDS = Object.freeze(/** @type {const} */ ([
   'identity', 'hash', 'version', 'ownedFrom', 'signer', 'data', 'envelope', 'applied', 'receivedAt', 'expireAt',
 ]));
 
-/** @typedef {import('./types.js').ContentManifestFields} ContentManifestFields */
-/** @typedef {import('./types.js').ContentManifestRecord} ContentManifestRecord */
-/** @typedef {import('./types.js').ManifestBody} ManifestBody */
-/** @typedef {import('./types.js').ManifestBroadcast} ManifestBroadcast */
-/** @typedef {import('./types.js').ManifestRank} ManifestRank */
+/** @import { ContentManifestFields } from './types.js' */
+/** @import { ContentManifestRecord } from './types.js' */
+/** @import { ManifestBody } from './types.js' */
+/** @import { ManifestBroadcast } from './types.js' */
+/** @import { ManifestRank } from './types.js' */
 
 /**
  * @param {unknown} value

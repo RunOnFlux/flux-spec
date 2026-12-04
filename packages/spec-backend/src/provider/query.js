@@ -3,8 +3,8 @@
  * record satisfies it. Every implementation answers every query as this does.
  */
 
-/** @typedef {import('./types.js').StorageRecord} StorageRecord */
-/** @typedef {import('./types.js').StorageQuery} StorageQuery */
+/** @import { StorageRecord } from './types.js' */
+/** @import { StorageQuery } from './types.js' */
 
 /**
  * A value a range operator compares: it compares whatever the field and the

@@ -12,10 +12,10 @@ import {
 } from '@runonflux/flux-spec';
 import { exportSubmissionKey, openSubmission, sealView } from '../transportNode.js';
 
-/** @typedef {import('./types.js').TransportKeyOffer} TransportKeyOffer */
-/** @typedef {import('../types.js').TransportSealArgs} TransportSealArgs */
-/** @typedef {import('@runonflux/flux-spec').AttestedTransportKey} AttestedTransportKey */
-/** @typedef {import('@runonflux/flux-spec').TransportEnvelope} TransportEnvelope */
+/** @import { TransportKeyOffer } from './types.js' */
+/** @import { TransportSealArgs } from '../types.js' */
+/** @import { AttestedTransportKey } from '@runonflux/flux-spec' */
+/** @import { TransportEnvelope } from '@runonflux/flux-spec' */
 
 /**
  * TestTransportNode — an ArcaneOS node's side of the v9 transport channel, for

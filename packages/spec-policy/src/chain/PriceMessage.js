@@ -3,8 +3,8 @@ import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { buildFeatureFeeTagMap } from '../features/registry.js';
 import { MIN_STANDARD_PERIOD_SECONDS } from '../pricing/PricingEngine.js';
 
-/** @typedef {import('./types.js').PriceFieldName} PriceFieldName */
-/** @typedef {import('./types.js').PriceFields} PriceFields */
+/** @import { PriceFieldName } from './types.js' */
+/** @import { PriceFields } from './types.js' */
 
 /**
  * v9 on-chain price message — tagged-varint binary format.
@@ -225,7 +225,7 @@ function splitTag(tagVarint, offset) {
   };
 }
 
-/** @typedef {import('./types.js').ParsedPriceMessage} ParsedPriceMessage */
+/** @import { ParsedPriceMessage } from './types.js' */
 
 /**
  * Parse a v9 price message from a byte buffer.

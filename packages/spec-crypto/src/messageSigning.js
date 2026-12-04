@@ -16,7 +16,7 @@ import {
  * the signature is the canonical encoding a node accepts.
  */
 
-/** @typedef {import('./types.js').WifPrivateKey} WifPrivateKey */
+/** @import { WifPrivateKey } from './types.js' */
 
 /** The WIF version byte of a mainnet private key, the one Flux owner keys use. */
 const WIF_VERSION = 0x80;

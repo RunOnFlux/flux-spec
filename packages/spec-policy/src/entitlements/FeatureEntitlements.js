@@ -25,8 +25,8 @@ import { usedFeatures } from '../pricing/extractPricingInputs.js';
  * definition.
  */
 
-/** @typedef {import('./types.js').EntitlementCheckResult} EntitlementCheckResult */
-/** @typedef {import('./types.js').RequiredGrants} RequiredGrants */
+/** @import { EntitlementCheckResult } from './types.js' */
+/** @import { RequiredGrants } from './types.js' */
 
 /**
  * The grants a set of used features requires: each gated feature itself, its

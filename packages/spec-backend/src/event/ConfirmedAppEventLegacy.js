@@ -1,11 +1,11 @@
 import { SignedAppEventLegacy, signedLegacyFields } from './SignedAppEventLegacy.js';
 import { assertLegacyMessageBounds } from './eventBounds.js';
 
-/** @typedef {import('../spec/types.js').LegacyReadContext} LegacyReadContext */
-/** @typedef {import('./types.js').StoredLegacyMessage} StoredLegacyMessage */
-/** @typedef {import('./types.js').ConfirmedLegacyMessage} ConfirmedLegacyMessage */
-/** @typedef {import('./types.js').ConfirmedLegacyFields} ConfirmedLegacyFields */
-/** @typedef {import('./types.js').RegistrationFields} RegistrationFields */
+/** @import { LegacyReadContext } from '../spec/types.js' */
+/** @import { StoredLegacyMessage } from './types.js' */
+/** @import { ConfirmedLegacyMessage } from './types.js' */
+/** @import { ConfirmedLegacyFields } from './types.js' */
+/** @import { RegistrationFields } from './types.js' */
 
 /**
  * ConfirmedAppEventLegacy — a v1-v8 message whose payment the chain confirmed:

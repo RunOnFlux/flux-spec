@@ -2,7 +2,7 @@ import { TelemetryProvider } from './TelemetryProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/** @typedef {import('./types.js').OtlpEntry} OtlpEntry */
+/** @import { OtlpEntry } from './types.js' */
 
 /**
  * OTLP telemetry provider — route via the customer's own observability agent.

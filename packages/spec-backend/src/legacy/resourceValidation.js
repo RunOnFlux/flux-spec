@@ -56,9 +56,9 @@ import {
   toUnits, fromUnits, coresOf,
 } from './tierResourceModel.js';
 
-/** @typedef {import('@runonflux/flux-spec').AppComponent} AppComponent */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('@runonflux/flux-spec').PathSegment} PathSegment */
+/** @import { AppComponent } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { PathSegment } from '@runonflux/flux-spec' */
 
 /** @typedef {'cpu'|'ram'|'hdd'} Resource */
 /** @typedef {'cumulus'|'nimbus'|'stratus'} Tier */

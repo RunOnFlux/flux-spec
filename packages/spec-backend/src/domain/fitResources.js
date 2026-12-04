@@ -2,8 +2,8 @@ import { FluxAppSpecV9, SpecConstraintsV9 } from '@runonflux/flux-spec';
 import { resourceRules } from '../legacy/resourceValidation.js';
 import { toUnits, fromUnits } from '../legacy/tierResourceModel.js';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('./types.js').ResourceChange} ResourceChange */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { ResourceChange } from './types.js' */
 
 /**
  * The rules a resource value is held to: its floor, the decimals it may state,

@@ -49,7 +49,7 @@ import { ValidationError, CODES } from '@runonflux/flux-spec';
  */
 export const LEGACY_PRICE_MESSAGE_FIRST_BYTE = 0x70; // ASCII 'p'
 
-/** @typedef {import('./types.js').DispatchResult} DispatchResult */
+/** @import { DispatchResult } from './types.js' */
 
 /**
  * Dispatch a raw OP_RETURN payload to the appropriate parser.

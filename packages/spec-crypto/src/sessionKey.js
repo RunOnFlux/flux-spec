@@ -11,7 +11,7 @@ import { lowSP256Signature } from './sessionGrantSigning.js';
  * `webCryptoSessionSigner`.
  */
 
-/** @typedef {import('./types.js').SessionSigner} SessionSigner */
+/** @import { SessionSigner } from './types.js' */
 
 /** @type {{name: 'Ed25519'}} */
 const ED25519 = { name: 'Ed25519' };

@@ -3,11 +3,11 @@ import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { signSessionRequest, signSessionUrl } from './sessionGrantSigning.js';
 import { newNonce } from './sessionLines.js';
 
-/** @typedef {import('./types.js').SessionSigner} SessionSigner */
-/** @typedef {import('./types.js').GrantCredential} GrantCredential */
-/** @typedef {import('./types.js').DelegationCredential} DelegationCredential */
-/** @typedef {import('./types.js').ApprovalCredential} ApprovalCredential */
-/** @typedef {import('./types.js').SocketAuth} SocketAuth */
+/** @import { SessionSigner } from './types.js' */
+/** @import { GrantCredential } from './types.js' */
+/** @import { DelegationCredential } from './types.js' */
+/** @import { ApprovalCredential } from './types.js' */
+/** @import { SocketAuth } from './types.js' */
 
 /**
  * A grant line's fields, as parsing it against GRANT_LINE guarantees them.

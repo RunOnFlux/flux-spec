@@ -1,6 +1,6 @@
 import { RenewalVerdict } from '@runonflux/flux-spec';
 
-/** @typedef {import('./types.js').RenewalVerdictName} RenewalVerdictName */
+/** @import { RenewalVerdictName } from './types.js' */
 
 /**
  * Renewal assessment for v9 (envelope version 2) events — shared by

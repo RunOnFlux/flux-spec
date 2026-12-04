@@ -1,7 +1,7 @@
 import { SpecConstraintsV9 } from './constraints/SpecConstraintsV9.js';
 import { CODES } from './errorCodes.js';
 
-/** @typedef {import('./spec/FluxAppSpecV9.js').FluxAppSpecV9} FluxAppSpecV9 */
+/** @import { FluxAppSpecV9 } from './spec/FluxAppSpecV9.js' */
 
 /**
  * A load balancer of any provider, with the fields only an HTTP balancer has.
@@ -9,9 +9,9 @@ import { CODES } from './errorCodes.js';
  *   & Partial<Pick<import('./lb/HAProxyHttpLoadBalancer.js').HAProxyHttpLoadBalancer, 'managedCertificates'|'backendTls'>>} LoadBalancerEntry
  */
 
-/** @typedef {import('./types.js').FeatureSummary} FeatureSummary */
+/** @import { FeatureSummary } from './types.js' */
 
-/** @typedef {import('./types.js').PortedComponent} PortedComponent */
+/** @import { PortedComponent } from './types.js' */
 
 /**
  * The counted fields, each a non-negative integer.

@@ -9,13 +9,13 @@ import { cannotCancel } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
-/** @typedef {import('../component/types.js').FlatContainerFields} FlatContainerFields */
-/** @typedef {import('./types.js').SpecDocumentV1} SpecDocumentV1 */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { ValidationContext } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { LegacyReadContext } from './types.js' */
+/** @import { FlatContainerFields } from '../component/types.js' */
+/** @import { SpecDocumentV1 } from './types.js' */
 
 /**
  * v1 app spec. Flat single-container, singular port/containerPort.

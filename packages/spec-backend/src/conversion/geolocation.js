@@ -1,8 +1,8 @@
 import { regionCodeFor } from '@runonflux/flux-region-map';
 import { COUNTRY_CONTINENTS } from './countryContinents.js';
 
-/** @typedef {import('@runonflux/flux-spec').GeoEntry} GeoEntry */
-/** @typedef {import('@runonflux/flux-spec').UnresolvedRegion} UnresolvedRegion */
+/** @import { GeoEntry } from '@runonflux/flux-spec' */
+/** @import { UnresolvedRegion } from '@runonflux/flux-spec' */
 
 /**
  * Convert v1-v8 geolocation DSL strings to v9 placement.geoAllow/geoDeny arrays.

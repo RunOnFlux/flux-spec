@@ -1,7 +1,7 @@
 import { AppDecision } from './AppDecision.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 
-/** @typedef {import('./types.js').AppDecisionFields} AppDecisionFields */
+/** @import { AppDecisionFields } from './types.js' */
 
 /**
  * Chain order of two decisions: height, then the transaction's place in the block.

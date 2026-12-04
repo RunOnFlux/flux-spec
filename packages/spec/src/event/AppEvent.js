@@ -3,8 +3,8 @@ import { buildTransportAad } from '../transport/aad.js';
 import { assertContentHashDigest } from '../digest.js';
 import { assertSignature } from './assertSignature.js';
 
-/** @typedef {import('../types.js').AppSpec} AppSpec */
-/** @typedef {import('../spec/FluxAppSpecBase.js').SpecBlob} SpecBlob */
+/** @import { AppSpec } from '../types.js' */
+/** @import { SpecBlob } from '../spec/types.js' */
 
 /**
  * The spec an event holds, read for the transport seal only an OpenedSpec has.

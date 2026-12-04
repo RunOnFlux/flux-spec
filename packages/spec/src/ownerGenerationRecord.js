@@ -16,7 +16,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
  * earlier owner signed, however large its generation.
  */
 
-/** @typedef {import('./types.js').OwnerGenerationRecord} OwnerGenerationRecord */
+/** @import { OwnerGenerationRecord } from './types.js' */
 
 export const GENERATION_RECORD_DOMAIN = 'fluxgrantgeneration';
 const FIELD_SEPARATOR = '|';

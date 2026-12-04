@@ -1,8 +1,8 @@
 import { checkFreeUpdate } from './freeUpdatePolicy.js';
 
-/** @typedef {import('../chain/types.js').ModifierFields} ModifierFields */
-/** @typedef {import('../chain/types.js').ModifierFieldName} ModifierFieldName */
-/** @typedef {import('./types.js').AdjustmentEntry} AdjustmentEntry */
+/** @import { ModifierFields } from '../chain/types.js' */
+/** @import { ModifierFieldName } from '../chain/types.js' */
+/** @import { AdjustmentEntry } from './types.js' */
 
 /**
  * The network's price adjustments: what the price-modifier values in force at

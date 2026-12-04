@@ -7,11 +7,11 @@ import { buildSpecViewAad } from '../transport/aad.js';
 import { SPEC_VIEW_INFO } from '../transport/constants.js';
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 
-/** @typedef {import('./FluxAppSpecBase.js').SpecBlob} SpecBlob */
-/** @typedef {import('./FluxAppSpecBase.js').ErrorEntry} ErrorEntry */
-/** @typedef {import('./FluxAppSpecBase.js').UpgradeResult} UpgradeResult */
+/** @import { SpecBlob } from './types.js' */
+/** @import { ErrorEntryInput } from '../types.js' */
+/** @import { UpgradeResult } from './types.js' */
 
-/** @typedef {import('./types.js').UnresolvedRegion} UnresolvedRegion */
+/** @import { UnresolvedRegion } from './types.js' */
 
 /**
  * A spec upgraded to the current version for its owner to finish and sign: what
@@ -35,7 +35,7 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * the owner restates it the draft is placeable where the app never was.
  *
  * @param {UnresolvedRegion} u
- * @returns {ErrorEntry} a ValidationError entry
+ * @returns {ErrorEntryInput} a ValidationError entry
  */
 function regionError(u) {
   let message;
@@ -75,7 +75,7 @@ function regionError(u) {
  */
 export function finishDraft({ document, warnings, unresolvedRegions }, { VersionClass, encrypted }) {
   const schema = VersionClass.validateSchema(document);
-  /** @type {ErrorEntry[]} */
+  /** @type {ErrorEntryInput[]} */
   const errors = [...schema.errors];
   let held = document;
   if (schema.valid) {
@@ -92,18 +92,18 @@ export function finishDraft({ document, warnings, unresolvedRegions }, { Version
 }
 
 export class SpecDraft {
-  /** @type {Readonly<import('./FluxAppSpecBase.js').SpecDocument>} */
+  /** @type {Readonly<import('./types.js').SpecDocument>} */
   #document;
   /** @type {readonly string[]} */
   #warnings;
-  /** @type {Readonly<ErrorEntry[]>} */
+  /** @type {Readonly<ErrorEntryInput[]>} */
   #errors;
 
   /**
    * @param {Object} fields
-   * @param {import('./FluxAppSpecBase.js').SpecDocument} fields.document
+   * @param {import('./types.js').SpecDocument} fields.document
    * @param {string[]} fields.warnings - what the upgrade changed, for the owner to review
-   * @param {ErrorEntry[]} fields.errors - ValidationError entries the owner must resolve
+   * @param {ErrorEntryInput[]} fields.errors - ValidationError entries the owner must resolve
    */
   constructor({ document, warnings, errors }) {
     this.#document = deepFreeze(structuredClone(document));
@@ -134,14 +134,14 @@ export class SpecDraft {
 }
 
 export class OpenedSpecDraft {
-  /** @type {Readonly<import('./FluxAppSpecBase.js').SpecDocument>} */
+  /** @type {Readonly<import('./types.js').SpecDocument>} */
   #document;
   /** @type {readonly string[]} */
   #warnings;
-  /** @type {Readonly<ErrorEntry[]>} */
+  /** @type {Readonly<ErrorEntryInput[]>} */
   #errors;
 
-  /** @param {{document: import('./FluxAppSpecBase.js').SpecDocument, warnings: string[], errors: ErrorEntry[]}} fields - as SpecDraft's */
+  /** @param {{document: import('./types.js').SpecDocument, warnings: string[], errors: ErrorEntryInput[]}} fields - as SpecDraft's */
   constructor({ document, warnings, errors }) {
     this.#document = deepFreeze(structuredClone(document));
     this.#warnings = Object.freeze([...warnings]);

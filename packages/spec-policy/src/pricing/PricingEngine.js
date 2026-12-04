@@ -5,23 +5,23 @@ import { fiatPrice } from './charmPrice.js';
 import { convertMicrodollarsToSats, convertSatsToMicrodollars } from '../chain/RateMessage.js';
 import { FEATURE_REGISTRY } from '../features/registry.js';
 
-/** @typedef {import('./types.js').FreeUpdateCheckResult} FreeUpdateCheckResult */
-/** @typedef {import('./types.js').PricesInForce} PricesInForce */
-/** @typedef {import('./types.js').PriceHistories} PriceHistories */
-/** @typedef {import('./types.js').PricingContext} PricingContext */
-/** @typedef {import('./types.js').PricingEngineOptions} PricingEngineOptions */
-/** @typedef {import('./types.js').PriceableSpec} PriceableSpec */
-/** @typedef {import('./types.js').CommodityBreakdown} CommodityBreakdown */
-/** @typedef {import('./types.js').FeatureLeaf} FeatureLeaf */
-/** @typedef {import('./types.js').FeatureBreakdown} FeatureBreakdown */
-/** @typedef {import('./types.js').PriceBreakdown} PriceBreakdown */
-/** @typedef {import('./types.js').UpdatePriceBreakdown} UpdatePriceBreakdown */
-/** @typedef {import('./types.js').AdjustmentEntry} AdjustmentEntry */
-/** @typedef {import('../chain/types.js').PriceFields} PriceFields */
-/** @typedef {import('../chain/types.js').PriceFieldName} PriceFieldName */
-/** @typedef {import('../chain/types.js').ModifierFields} ModifierFields */
-/** @typedef {import('../chain/types.js').PriceMoment} PriceMoment */
-/** @typedef {import('../features/types.js').FeatureKey} FeatureKey */
+/** @import { FreeUpdateCheckResult } from './types.js' */
+/** @import { PricesInForce } from './types.js' */
+/** @import { PriceHistories } from './types.js' */
+/** @import { PricingContext } from './types.js' */
+/** @import { PricingEngineOptions } from './types.js' */
+/** @import { PriceableSpec } from './types.js' */
+/** @import { CommodityBreakdown } from './types.js' */
+/** @import { FeatureLeaf } from './types.js' */
+/** @import { FeatureBreakdown } from './types.js' */
+/** @import { PriceBreakdown } from './types.js' */
+/** @import { UpdatePriceBreakdown } from './types.js' */
+/** @import { AdjustmentEntry } from './types.js' */
+/** @import { PriceFields } from '../chain/types.js' */
+/** @import { PriceFieldName } from '../chain/types.js' */
+/** @import { ModifierFields } from '../chain/types.js' */
+/** @import { PriceMoment } from '../chain/types.js' */
+/** @import { FeatureKey } from '../features/types.js' */
 
 /**
  * Fallback time basis when a resolved PriceMessage omits standardPeriodSeconds

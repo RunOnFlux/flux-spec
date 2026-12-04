@@ -21,12 +21,12 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { SealedSpecBase, VIEW_MECHANISM } from './SealedSpecBase.js';
 import { CryptoProvider, FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').StoredResourceTotals} StoredResourceTotals */
-/** @typedef {import('@runonflux/flux-spec').FeatureSummary} FeatureSummary */
-/** @typedef {import('./types.js').SealedV9Metadata} SealedV9Metadata */
-/** @typedef {import('./types.js').SealedV9Payload} SealedV9Payload */
-/** @typedef {import('./types.js').FrozenFeatureSummary} FrozenFeatureSummary */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { StoredResourceTotals } from '@runonflux/flux-spec' */
+/** @import { FeatureSummary } from '@runonflux/flux-spec' */
+/** @import { SealedV9Metadata } from './types.js' */
+/** @import { SealedV9Payload } from './types.js' */
+/** @import { FrozenFeatureSummary } from './types.js' */
 
 /**
  * The closed cleartext-metadata set — the AAD surface. fromSpec seals exactly

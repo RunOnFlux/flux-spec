@@ -17,9 +17,9 @@ import { CODES } from './errorCodes.js';
  * messages. One function serves the submission door and the decider.
  */
 
-/** @typedef {import('./types.js').SealedFieldUse} SealedFieldUse */
+/** @import { SealedFieldUse } from './types.js' */
 
-/** @typedef {import('./types.js').SealedFieldSubmission} SealedFieldSubmission */
+/** @import { SealedFieldSubmission } from './types.js' */
 
 /**
  * One spelling of a PGP message: no whitespace, no escaped newlines.

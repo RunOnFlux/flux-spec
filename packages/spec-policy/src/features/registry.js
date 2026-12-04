@@ -1,7 +1,7 @@
 import { ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '@runonflux/flux-spec';
 
-/** @typedef {import('./types.js').FeatureRegistryEntry} FeatureRegistryEntry */
-/** @typedef {import('../pricing/types.js').PricingInputs} PricingInputs */
+/** @import { FeatureRegistryEntry } from './types.js' */
+/** @import { PricingInputs } from '../pricing/types.js' */
 
 /**
  * The feature registry — one immutable entry per v9 feature, and the single

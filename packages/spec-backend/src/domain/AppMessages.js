@@ -14,20 +14,20 @@ import { StorageProvider } from '../provider/StorageProvider.js';
  */
 export const MESSAGE_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nameKey', 'paid', 'held']));
 
-/** @typedef {import('./types.js').AppMessagePayment} AppMessagePayment */
-/** @typedef {import('./types.js').AppMessageContents} AppMessageContents */
-/** @typedef {import('./types.js').AppMessagePool} AppMessagePool */
-/** @typedef {import('./types.js').StoredAppMessage} StoredAppMessage */
-/** @typedef {import('./types.js').ScannedPayment} ScannedPayment */
-/** @typedef {import('./types.js').CarriedPayment} CarriedPayment */
-/** @typedef {import('./types.js').SignedContents} SignedContents */
-/** @typedef {import('./types.js').WholeMessage} WholeMessage */
-/** @typedef {import('./types.js').RecordedPayments} RecordedPayments */
-/** @typedef {import('./types.js').StoredContents} StoredContents */
-/** @typedef {import('./types.js').PaymentPosition} PaymentPosition */
-/** @typedef {import('./types.js').UnplacedPayment} UnplacedPayment */
-/** @typedef {import('./types.js').ReplacedPayment} ReplacedPayment */
-/** @typedef {import('./types.js').AppFilter} AppFilter */
+/** @import { AppMessagePayment } from './types.js' */
+/** @import { AppMessageContents } from './types.js' */
+/** @import { AppMessagePool } from './types.js' */
+/** @import { StoredAppMessage } from './types.js' */
+/** @import { ScannedPayment } from './types.js' */
+/** @import { CarriedPayment } from './types.js' */
+/** @import { SignedContents } from './types.js' */
+/** @import { WholeMessage } from './types.js' */
+/** @import { RecordedPayments } from './types.js' */
+/** @import { StoredContents } from './types.js' */
+/** @import { PaymentPosition } from './types.js' */
+/** @import { UnplacedPayment } from './types.js' */
+/** @import { ReplacedPayment } from './types.js' */
+/** @import { AppFilter } from './types.js' */
 
 const PAID = { paid: true, notOnChain: { ne: true } };
 const CONFIRMED = { ...PAID, held: true };

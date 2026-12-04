@@ -22,7 +22,7 @@ export class SpecConstraintsBase {
   /**
    * Maximum app resources allowed across all components.
    * Derived from the bound NodeTier subclass.
-   * @returns {import('./NodeTierBase.js').NodeTierResources}
+   * @returns {import('./types.js').NodeTierResources}
    * @throws {Error} on the base: each version defines its own
    */
   static get resourceLimits() {

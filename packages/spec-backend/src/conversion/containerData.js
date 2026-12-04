@@ -1,10 +1,10 @@
 import path from 'node:path';
 import { SyncMode, isPlatformVolumeEntry } from '@runonflux/flux-spec';
 
-/** @typedef {import('@runonflux/flux-spec').SyncModeName} SyncModeName */
-/** @typedef {import('./types.js').LegacyMount} LegacyMount */
-/** @typedef {import('./types.js').LegacyCrossMount} LegacyCrossMount */
-/** @typedef {import('./types.js').ParsedContainerData} ParsedContainerData */
+/** @import { SyncModeName } from '@runonflux/flux-spec' */
+/** @import { LegacyMount } from './types.js' */
+/** @import { LegacyCrossMount } from './types.js' */
+/** @import { ParsedContainerData } from './types.js' */
 
 /**
  * One segment of a mount string, parsed.

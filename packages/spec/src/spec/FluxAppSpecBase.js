@@ -22,37 +22,34 @@ import { brandClass, sharedKey, reportDuplicateCopy } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
 import { finishDraft } from './SpecDraft.js';
 
-/** @typedef {import('../types.js').AppComponent} AppComponent */
-/** @typedef {import('./privateSubmission.js').ValidationContext} ValidationContext */
-/** @typedef {import('./SpecDraft.js').UnresolvedRegion} UnresolvedRegion */
+/** @import { AppComponent } from '../types.js' */
+/** @import { ValidationContext } from './types.js' */
+/** @import { UnresolvedRegion } from './types.js' */
 
-/** @typedef {import('./types.js').SpecBlob} SpecBlob */
+/** @import { SpecBlob } from './types.js' */
 
-/** @typedef {import('./types.js').SpecDocument} SpecDocument */
+/** @import { SpecDocument } from './types.js' */
 
-/**
- * One validation error, in the shared contract errorEntry.js defines.
- * @typedef {import('../types.js').ErrorEntryInput} ErrorEntry
- */
+/** @import { ErrorEntryInput } from '../types.js' */
 
-/** @typedef {import('./types.js').DependencyEdge} DependencyEdge */
+/** @import { DependencyEdge } from './types.js' */
 
 /**
  * A spec of a version that has components; each version class defines the getter.
  * @typedef {FluxAppSpecBase & {components?: Object<string, AppComponent>}} WithComponents
  */
 
-/** @typedef {import('./types.js').UpgradeOptions} UpgradeOptions */
+/** @import { UpgradeOptions } from './types.js' */
 
-/** @typedef {import('./types.js').UpgradeResult} UpgradeResult */
+/** @import { UpgradeResult } from './types.js' */
 
-/** @typedef {import('./types.js').Upgrade} Upgrade */
+/** @import { Upgrade } from './types.js' */
 
-/** @typedef {import('./types.js').MessageFields} MessageFields */
+/** @import { MessageFields } from './types.js' */
 
-/** @typedef {import('./types.js').MessageSeal} MessageSeal */
+/** @import { MessageSeal } from './types.js' */
 
-/** @typedef {import('./types.js').MessageBuilder} MessageBuilder */
+/** @import { MessageBuilder } from './types.js' */
 
 /**
  * globalThis, read for the slots `sharedKey` names.
@@ -279,7 +276,7 @@ export class FluxAppSpecBase extends DomainObject {
    *   spec will be broadcast sealed. Fields that must never travel in the clear
    *   are refused unless this says true, and silence counts as false. The other
    *   purposes do not publish anything, so they never ask.
-   * @returns {ErrorEntry[]} Entries in the shared contract — see
+   * @returns {ErrorEntryInput[]} Entries in the shared contract — see
    *   errorEntry.js. `fromSubmission`/`fromCanonical` hand them to
    *   `ValidationError` unchanged, so an entry missing a `path` or a `code`
    *   fails there rather than reaching a consumer.
@@ -292,7 +289,7 @@ export class FluxAppSpecBase extends DomainObject {
    * The content this spec shows in the clear, one error per occurrence. Only
    * v9 carries content; every other version shows none.
    *
-   * @returns {ErrorEntry[]}
+   * @returns {ErrorEntryInput[]}
    */
   clearContentErrors() {
     return [];
@@ -835,7 +832,7 @@ export class FluxAppSpecBase extends DomainObject {
    * caller asks any spec the same question and branches on "I cannot tell"
    * rather than on which kind of spec it happens to be holding.
    *
-   * @returns {import('../resourceTotals.js').ResourceTotals|null}
+   * @returns {import('../types.js').ResourceTotals|null}
    */
   resourceTotals() {
     return sumResourceTotals(/** @type {WithComponents} */ (this).components || {});
@@ -846,7 +843,7 @@ export class FluxAppSpecBase extends DomainObject {
    * `featureSummary` defines. A v1-v8 spec uses none of them, so it answers the
    * empty summary; v9 counts its own components.
    *
-   * @returns {import('../featureSummary.js').FeatureSummary|null}
+   * @returns {import('../types.js').FeatureSummary|null}
    */
   featureSummary() {
     return emptyFeatureSummary();

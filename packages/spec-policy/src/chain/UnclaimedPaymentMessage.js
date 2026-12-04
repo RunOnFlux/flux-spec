@@ -84,7 +84,7 @@ function hexToBytes(hex) {
   return out;
 }
 
-/** @typedef {import('./types.js').ParsedUnclaimedPaymentMessage} ParsedUnclaimedPaymentMessage */
+/** @import { ParsedUnclaimedPaymentMessage } from './types.js' */
 
 /**
  * Parse an UnclaimedPaymentMessage from a byte buffer.

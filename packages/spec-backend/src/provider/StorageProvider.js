@@ -1,12 +1,12 @@
 import { brandClass } from '@runonflux/flux-spec';
 
-/** @typedef {import('./types.js').StorageRecord} StorageRecord */
-/** @typedef {import('./types.js').StorageQuery} StorageQuery */
-/** @typedef {import('./types.js').StorageChange} StorageChange */
-/** @typedef {import('./types.js').StorageUpdate} StorageUpdate */
-/** @typedef {import('./types.js').FindOptions} FindOptions */
-/** @typedef {import('./types.js').ReplaceOptions} ReplaceOptions */
-/** @typedef {import('./types.js').StorageIndex} StorageIndex */
+/** @import { StorageRecord } from './types.js' */
+/** @import { StorageQuery } from './types.js' */
+/** @import { StorageChange } from './types.js' */
+/** @import { StorageUpdate } from './types.js' */
+/** @import { FindOptions } from './types.js' */
+/** @import { ReplaceOptions } from './types.js' */
+/** @import { StorageIndex } from './types.js' */
 
 /**
  * StorageProvider — the port through which flux-spec's record collections store

@@ -6,7 +6,7 @@ export const DECISION_FIELDS = Object.freeze(/** @type {const} */ ([
   'decision', 'reason', 'fee', 'uuid', 'identity', 'termStart', 'ruleVersion',
 ]));
 
-/** @typedef {import('./types.js').AppDecisionFields} AppDecisionFields */
+/** @import { AppDecisionFields } from './types.js' */
 
 /** @type {ReadonlySet<unknown>} */
 const DECISIONS = new Set(['applied', 'refused']);

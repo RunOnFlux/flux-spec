@@ -4,11 +4,11 @@ import { deepEqual } from '../compare.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {import('./types.js').MountOnUpdate} MountOnUpdate */
+/** @import { MountOnUpdate } from './types.js' */
 
-/** @typedef {import('./types.js').MountData} MountData */
+/** @import { MountData } from './types.js' */
 
-/** @typedef {import('./types.js').MountWire} MountWire */
+/** @import { MountWire } from './types.js' */
 
 /**
  * The fields of a mount's canonical form whose values are scalars.
@@ -143,7 +143,7 @@ export class Mount extends DomainObject {
 
 brandClass(Mount, 'Mount');
 
-/** @typedef {import('./types.js').CrossComponentMountData} CrossComponentMountData */
+/** @import { CrossComponentMountData } from './types.js' */
 
 /** @type {readonly (keyof CrossComponentMountData)[]} */
 const CROSS_FIELDS = Object.freeze(['sourceComponent', 'source', 'destination']);

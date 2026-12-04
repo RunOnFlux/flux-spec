@@ -7,7 +7,7 @@
  * replay what they signed the first time.
  */
 
-/** @typedef {import('./types.js').OwnerSignedRank} OwnerSignedRank */
+/** @import { OwnerSignedRank } from './types.js' */
 
 /**
  * @param {OwnerSignedRank} a

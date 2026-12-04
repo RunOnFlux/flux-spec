@@ -23,7 +23,7 @@ import { deepEqual } from '../compare.js';
  * exists per spec.
  */
 
-/** @typedef {import('./types.js').TelemetryEntry} TelemetryEntry */
+/** @import { TelemetryEntry } from './types.js' */
 
 /** @type {Map<string, typeof TelemetryProvider>} */
 const variants = new Map();

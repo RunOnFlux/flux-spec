@@ -17,9 +17,9 @@ import { buildFeatureDetectorMap } from '../features/registry.js';
  * future billing system can all consume the same way.
  */
 
-/** @typedef {import('./types.js').PricingInputs} PricingInputs */
-/** @typedef {import('./types.js').PriceableSpec} PriceableSpec */
-/** @typedef {import('../features/types.js').FeatureKey} FeatureKey */
+/** @import { PricingInputs } from './types.js' */
+/** @import { PriceableSpec } from './types.js' */
+/** @import { FeatureKey } from '../features/types.js' */
 
 /**
  * Produce a PricingInputs object from a v9 spec's resource and feature

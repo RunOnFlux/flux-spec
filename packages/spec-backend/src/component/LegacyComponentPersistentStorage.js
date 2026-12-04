@@ -3,7 +3,7 @@ import {
 } from '@runonflux/flux-spec';
 import { parseContainerData, declaredSyncMode } from '../conversion/containerData.js';
 
-/** @typedef {import('@runonflux/flux-spec').SyncModeName} SyncModeName */
+/** @import { SyncModeName } from '@runonflux/flux-spec' */
 
 /**
  * A parsed layout, as the same parts a v9 storage holds.

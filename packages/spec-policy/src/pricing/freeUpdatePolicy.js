@@ -25,7 +25,7 @@ import { Placement } from '@runonflux/flux-spec';
  * on every node, without the contents.
  */
 
-/** @typedef {import('./types.js').FreeUpdateCheckResult} FreeUpdateCheckResult */
+/** @import { FreeUpdateCheckResult } from './types.js' */
 
 /**
  * Check whether a v9 spec update qualifies as free.

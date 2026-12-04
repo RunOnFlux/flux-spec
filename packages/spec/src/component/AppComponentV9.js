@@ -15,15 +15,15 @@ import { deepEqual, omit } from '../compare.js';
 import { deepMerge } from '../deepMerge.js';
 import { utf8ByteLength } from '../bytes.js';
 
-/** @typedef {import('../lb/LoadBalancerProvider.js').LoadBalancingEntryData} LoadBalancingEntryData */
-/** @typedef {import('../lb/LoadBalancerProvider.js').LoadBalancingEntryWire} LoadBalancingEntryWire */
-/** @typedef {import('./Dependency.js').DependencyCondition} DependencyCondition */
-/** @typedef {import('./ReplicaOverride.js').ReplicaOverrideData} ReplicaOverrideData */
-/** @typedef {import('./lifecycle.js').LivenessProbeData} LivenessProbeData */
+/** @import { LoadBalancingEntryData } from '../lb/types.js' */
+/** @import { LoadBalancingEntryWire } from '../lb/types.js' */
+/** @import { DependencyCondition } from './types.js' */
+/** @import { ReplicaOverrideData } from './types.js' */
+/** @import { LivenessProbeData } from './types.js' */
 
-/** @typedef {import('./types.js').AppComponentV9Data} AppComponentV9Data */
+/** @import { AppComponentV9Data } from './types.js' */
 
-/** @typedef {import('./types.js').AppComponentV9Wire} AppComponentV9Wire */
+/** @import { AppComponentV9Wire } from './types.js' */
 
 /**
  * v9 app component. Constructed from a plain object (the value in the

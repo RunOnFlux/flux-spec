@@ -46,16 +46,16 @@ export const REFUSED = 'refused';
 export const REGISTRATION = 'registration';
 export const UPDATE = 'update';
 
-/** @typedef {import('./types.js').DecisionChain} DecisionChain */
-/** @typedef {import('./types.js').PriceMoment} PriceMoment */
-/** @typedef {import('./types.js').DecisionEntry} DecisionEntry */
-/** @typedef {import('./types.js').DecideNameResult} DecideNameResult */
-/** @typedef {import('./types.js').ReplacedMessage} ReplacedMessage */
-/** @typedef {import('./types.js').RecentUpdate} RecentUpdate */
-/** @typedef {import('../types.js').StoredSpec} StoredSpec */
-/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
-/** @typedef {import('@runonflux/flux-spec').SealedFieldUse} SealedFieldUse */
-/** @typedef {import('@runonflux/flux-spec').SealedFieldSubmission} SealedFieldSubmission */
+/** @import { DecisionChain } from './types.js' */
+/** @import { PriceMoment } from './types.js' */
+/** @import { DecisionEntry } from './types.js' */
+/** @import { DecideNameResult } from './types.js' */
+/** @import { ReplacedMessage } from './types.js' */
+/** @import { RecentUpdate } from './types.js' */
+/** @import { StoredSpec } from '../types.js' */
+/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
+/** @import { SealedFieldUse } from '@runonflux/flux-spec' */
+/** @import { SealedFieldSubmission } from '@runonflux/flux-spec' */
 
 /**
  * A message whose spec parsed, and so whose event did too.

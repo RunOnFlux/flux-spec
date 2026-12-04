@@ -2,7 +2,7 @@ import { brandClass } from '../identity.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {import('./types.js').DependencyCondition} DependencyCondition */
+/** @import { DependencyCondition } from './types.js' */
 
 /**
  * A component's dependency on a sibling: the condition the sibling must reach

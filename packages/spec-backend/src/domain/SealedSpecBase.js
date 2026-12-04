@@ -5,11 +5,11 @@ import {
 
 export { VIEW_MECHANISM };
 
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('@runonflux/flux-spec').CryptoProvider} CryptoProvider */
-/** @typedef {import('./types.js').SealedMetadata} SealedMetadata */
-/** @typedef {import('./types.js').CryptoProviderFactory} CryptoProviderFactory */
-/** @typedef {import('./types.js').ViewMechanism} ViewMechanism */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { CryptoProvider } from '@runonflux/flux-spec' */
+/** @import { SealedMetadata } from './types.js' */
+/** @import { CryptoProviderFactory } from './types.js' */
+/** @import { ViewMechanism } from './types.js' */
 
 /**
  * Abstract base for encrypted app specs.

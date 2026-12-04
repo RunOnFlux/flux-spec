@@ -3,15 +3,15 @@ import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {import('./types.js').PortProtocol} PortProtocol */
+/** @import { PortProtocol } from './types.js' */
 
-/** @typedef {import('./types.js').PortData} PortData */
+/** @import { PortData } from './types.js' */
 
-/** @typedef {import('./types.js').PortWire} PortWire */
+/** @import { PortWire } from './types.js' */
 
-/** @typedef {import('./types.js').MeshPortData} MeshPortData */
+/** @import { MeshPortData } from './types.js' */
 
-/** @typedef {import('./types.js').MeshPortWire} MeshPortWire */
+/** @import { MeshPortWire } from './types.js' */
 
 const PORT_FIELDS = Object.freeze(['containerPort', 'hostPort', 'protocol']);
 

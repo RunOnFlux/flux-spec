@@ -4,17 +4,17 @@ import { brandClass } from '../identity.js';
 import { nodeAddressesMatch } from '../nodeAddress.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {import('./types.js').PlacementMode} PlacementMode */
+/** @import { PlacementMode } from './types.js' */
 
-/** @typedef {import('./types.js').GeoEntry} GeoEntry */
+/** @import { GeoEntry } from './types.js' */
 
-/** @typedef {import('./types.js').GeoLocation} GeoLocation */
+/** @import { GeoLocation } from './types.js' */
 
-/** @typedef {import('./types.js').PlacementData} PlacementData */
+/** @import { PlacementData } from './types.js' */
 
-/** @typedef {import('./types.js').FrozenPlacementData} FrozenPlacementData */
+/** @import { FrozenPlacementData } from './types.js' */
 
-/** @typedef {import('./types.js').NodeIdentity} NodeIdentity */
+/** @import { NodeIdentity } from './types.js' */
 
 /**
  * Placement — the cleartext node-selection constraints for app deployment.

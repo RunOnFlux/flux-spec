@@ -11,13 +11,13 @@ import { cancellationExpire } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
-/** @typedef {import('../component/types.js').ComposeComponentV4Stored} ComposeComponentV4Stored */
-/** @typedef {import('./types.js').SpecDocumentV6} SpecDocumentV6 */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { ValidationContext } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { LegacyReadContext } from './types.js' */
+/** @import { ComposeComponentV4Stored } from '../component/types.js' */
+/** @import { SpecDocumentV6 } from './types.js' */
 
 /**
  * v6 app spec. Compose-based.

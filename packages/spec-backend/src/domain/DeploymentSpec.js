@@ -3,20 +3,20 @@ import { sumResourceTotals, componentDependencyEdges, appNetworkNameFor } from '
 import { DeploymentComponent } from './DeploymentComponent.js';
 import { CONTAINER_TLS_DIR, hostTlsDir, requiresBackendTls } from './platformTls.js';
 
-/** @typedef {import('./types.js').DeployableSpec} DeployableSpec */
-/** @typedef {import('./types.js').DeploymentOptions} DeploymentOptions */
-/** @typedef {import('./types.js').DeploymentSpecFields} DeploymentSpecFields */
-/** @typedef {import('./types.js').DeploymentComponentFields} DeploymentComponentFields */
-/** @typedef {import('./types.js').DeploymentMount} DeploymentMount */
-/** @typedef {import('./types.js').DeploymentLbEntry} DeploymentLbEntry */
-/** @typedef {import('./types.js').DeploymentRoute} DeploymentRoute */
-/** @typedef {import('./types.js').HostPortBinding} HostPortBinding */
-/** @typedef {import('./types.js').MountPerms} MountPerms */
-/** @typedef {import('./types.js').ResolvedLbEntry} ResolvedLbEntry */
-/** @typedef {import('./types.js').RecordedNames} RecordedNames */
-/** @typedef {import('@runonflux/flux-spec').AppComponent} AppComponent */
-/** @typedef {import('@runonflux/flux-spec').ComponentPersistentStorage} ComponentPersistentStorage */
-/** @typedef {import('@runonflux/flux-spec').DependencyEdge} DependencyEdge */
+/** @import { DeployableSpec } from './types.js' */
+/** @import { DeploymentOptions } from './types.js' */
+/** @import { DeploymentSpecFields } from './types.js' */
+/** @import { DeploymentComponentFields } from './types.js' */
+/** @import { DeploymentMount } from './types.js' */
+/** @import { DeploymentLbEntry } from './types.js' */
+/** @import { DeploymentRoute } from './types.js' */
+/** @import { HostPortBinding } from './types.js' */
+/** @import { MountPerms } from './types.js' */
+/** @import { ResolvedLbEntry } from './types.js' */
+/** @import { RecordedNames } from './types.js' */
+/** @import { AppComponent } from '@runonflux/flux-spec' */
+/** @import { ComponentPersistentStorage } from '@runonflux/flux-spec' */
+/** @import { DependencyEdge } from '@runonflux/flux-spec' */
 
 /**
  * One component's fields, normalized from the spec before its mounts, ports

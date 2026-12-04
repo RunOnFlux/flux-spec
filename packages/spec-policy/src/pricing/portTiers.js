@@ -13,7 +13,7 @@ import { SpecConstraintsV9 } from '@runonflux/flux-spec';
  *
  */
 
-/** @typedef {import('./types.js').PortTier} PortTier */
+/** @import { PortTier } from './types.js' */
 
 /**
  * Named tier values. Using a frozen object instead of a TypeScript

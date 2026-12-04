@@ -13,10 +13,10 @@
 
 import { isOperatorObject } from './query.js';
 
-/** @typedef {import('./types.js').StorageQuery} StorageQuery */
-/** @typedef {import('./types.js').StorageChange} StorageChange */
-/** @typedef {import('./types.js').MongoFilter} MongoFilter */
-/** @typedef {import('./types.js').MongoUpdate} MongoUpdate */
+/** @import { StorageQuery } from './types.js' */
+/** @import { StorageChange } from './types.js' */
+/** @import { MongoFilter } from './types.js' */
+/** @import { MongoUpdate } from './types.js' */
 
 const PRESENT_AND_NULL = { $type: 'null' };
 

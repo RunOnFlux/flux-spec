@@ -23,19 +23,19 @@
 import { encodeBase64 } from './base64.js';
 import { base64ToBytes } from './bytes.js';
 
-/** @typedef {import('./types.js').BareItem} BareItem */
+/** @import { BareItem } from './types.js' */
 
-/** @typedef {import('./types.js').Params} Params */
+/** @import { Params } from './types.js' */
 
-/** @typedef {import('./types.js').Item} Item */
+/** @import { Item } from './types.js' */
 
-/** @typedef {import('./types.js').InnerList} InnerList */
+/** @import { InnerList } from './types.js' */
 
-/** @typedef {import('./types.js').ParsedItem} ParsedItem */
+/** @import { ParsedItem } from './types.js' */
 
-/** @typedef {import('./types.js').ParsedInnerList} ParsedInnerList */
+/** @import { ParsedInnerList } from './types.js' */
 
-/** @typedef {import('./types.js').ParsedDictionary} ParsedDictionary */
+/** @import { ParsedDictionary } from './types.js' */
 
 /** An RFC 8941 Token: an unquoted identifier, distinct from a String. */
 export class Token {

@@ -89,8 +89,8 @@ export function roleFromName(name) {
   return /** @type {RoleByte} */ (Number(found[0]));
 }
 
-/** @typedef {import('./types.js').ParsedOracleKeyMessage} ParsedOracleKeyMessage */
-/** @typedef {import('./types.js').RoleByte} RoleByte */
+/** @import { ParsedOracleKeyMessage } from './types.js' */
+/** @import { RoleByte } from './types.js' */
 
 /**
  * Parse an OracleKeyMessage from a byte buffer.

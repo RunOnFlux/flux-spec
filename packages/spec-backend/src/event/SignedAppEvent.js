@@ -8,19 +8,19 @@ import { deserializeSpec } from '../domain/deserializeSpec.js';
 import { assessV2Renewal } from './renewal.js';
 import { assertMessageBounds } from './eventBounds.js';
 
-/** @typedef {import('@runonflux/flux-spec').FluxAppSpecBase} FluxAppSpecBase */
-/** @typedef {import('@runonflux/flux-spec').OpenedSpec} OpenedSpec */
-/** @typedef {import('@runonflux/flux-spec').CryptoProvider} CryptoProvider */
-/** @typedef {import('@runonflux/flux-spec').ContentManifest} ContentManifest */
-/** @typedef {import('../types.js').StoredSpec} StoredSpec */
-/** @typedef {import('./types.js').StoredMessage} StoredMessage */
-/** @typedef {import('./types.js').SignedMessage} SignedMessage */
-/** @typedef {import('./types.js').SignedEventFields} SignedEventFields */
-/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
-/** @typedef {import('./types.js').SignatureVerdict} SignatureVerdict */
-/** @typedef {import('./types.js').HashVerdict} HashVerdict */
-/** @typedef {import('./types.js').PriorState} PriorState */
-/** @typedef {import('./types.js').RenewalVerdictName} RenewalVerdictName */
+/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
+/** @import { OpenedSpec } from '@runonflux/flux-spec' */
+/** @import { CryptoProvider } from '@runonflux/flux-spec' */
+/** @import { ContentManifest } from '@runonflux/flux-spec' */
+/** @import { StoredSpec } from '../types.js' */
+/** @import { StoredMessage } from './types.js' */
+/** @import { SignedMessage } from './types.js' */
+/** @import { SignedEventFields } from './types.js' */
+/** @import { SignatureVerifier } from './types.js' */
+/** @import { SignatureVerdict } from './types.js' */
+/** @import { HashVerdict } from './types.js' */
+/** @import { PriorState } from './types.js' */
+/** @import { RenewalVerdictName } from './types.js' */
 
 /**
  * SignedAppEvent — signed app event (stage 2 of the three-stage lifecycle).

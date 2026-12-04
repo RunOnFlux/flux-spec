@@ -4,7 +4,7 @@ import { brandClass } from '../identity.js';
 import { nodeAddressesMatch } from '../nodeAddress.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {import('./types.js').AssignmentData} AssignmentData */
+/** @import { AssignmentData } from './types.js' */
 
 /**
  * An assignment as `toCanonical()` answers it: frozen throughout.

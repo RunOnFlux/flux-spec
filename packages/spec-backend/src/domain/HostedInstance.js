@@ -13,9 +13,9 @@ import { RegisteredSpec } from './RegisteredSpec.js';
  */
 export const HOSTED_FIELDS = Object.freeze(/** @type {const} */ (['replica', 'owed', 'componentKeys', 'formerNames']));
 
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('./types.js').HostedInstanceFields} HostedInstanceFields */
-/** @typedef {import('./types.js').OwedRemoval} OwedRemoval */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { HostedInstanceFields } from './types.js' */
+/** @import { OwedRemoval } from './types.js' */
 
 /**
  * @param {unknown} componentKeys

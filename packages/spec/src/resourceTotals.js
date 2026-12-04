@@ -1,10 +1,10 @@
 import { CODES } from './errorCodes.js';
 
-/** @typedef {import('./types.js').ResourceTotals} ResourceTotals */
+/** @import { ResourceTotals } from './types.js' */
 
-/** @typedef {import('./types.js').StoredResourceTotals} StoredResourceTotals */
+/** @import { StoredResourceTotals } from './types.js' */
 
-/** @typedef {import('./types.js').ComponentResources} ComponentResources */
+/** @import { ComponentResources } from './types.js' */
 
 /**
  * The one formula for host disk, in GB: persistent storage plus the container

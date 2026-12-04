@@ -9,7 +9,7 @@ import {
   TRANSPORT_EXPORT_LABEL,
 } from '@runonflux/flux-spec';
 
-/** @typedef {import('./types.js').TransportSealArgs} TransportSealArgs */
+/** @import { TransportSealArgs } from './types.js' */
 
 const EXPORT_KEY_BYTES = 32;
 const encode = (/** @type {string} */ text) => new TextEncoder().encode(text);

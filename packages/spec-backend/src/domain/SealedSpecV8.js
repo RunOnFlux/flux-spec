@@ -22,10 +22,10 @@ import {
   LEGACY_MAX_WIRE_BYTES,
 } from '../validation/documentValidator.js';
 
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
-/** @typedef {import('@runonflux/flux-spec').EncryptedPayload} EncryptedPayload */
-/** @typedef {import('./types.js').SealedV8Metadata} SealedV8Metadata */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { EncryptedPayload } from '@runonflux/flux-spec' */
+/** @import { SealedV8Metadata } from './types.js' */
 
 /**
  * SealedSpecV8 — sealed container for v8 enterprise-encrypted apps.

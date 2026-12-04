@@ -27,11 +27,11 @@ import { GENERATION_ROLES } from './ownerGenerationRecord.js';
  * the frontend calls standingNames to fill both blocks.
  */
 
-/** @typedef {import('./types.js').StandingSpec} StandingSpec */
+/** @import { StandingSpec } from './types.js' */
 
-/** @typedef {import('./types.js').StandingSigned} StandingSigned */
+/** @import { StandingSigned } from './types.js' */
 
-/** @typedef {import('./types.js').Standing} Standing */
+/** @import { Standing } from './types.js' */
 
 const ROLES = [GENERATION_ROLES.MASTER, GENERATION_ROLES.FOUNDER];
 

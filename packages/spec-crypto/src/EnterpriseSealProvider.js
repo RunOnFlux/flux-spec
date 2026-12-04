@@ -1,6 +1,6 @@
 import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-spec';
 
-/** @typedef {import('./types.js').EnterpriseBlob} EnterpriseBlob */
+/** @import { EnterpriseBlob } from './types.js' */
 
 const RSA_BLOCK_BYTES = 256;
 const NONCE_BYTES = 12;

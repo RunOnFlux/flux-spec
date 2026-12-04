@@ -27,19 +27,19 @@ import {
 import { classifyPort, PORT_TIER } from './portTiers.js';
 import { roundUpToCharmPrice } from './charmPrice.js';
 
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('@runonflux/flux-spec').Placement} Placement */
-/** @typedef {import('./types.js').AdjustmentEntry} AdjustmentEntry */
-/** @typedef {import('./types.js').LegacySpec} LegacySpec */
-/** @typedef {import('./types.js').LegacyComponent} LegacyComponent */
-/** @typedef {import('./types.js').LegacyRateCard} LegacyRateCard */
-/** @typedef {import('./types.js').LegacyChainRateCard} LegacyChainRateCard */
-/** @typedef {import('./types.js').LegacyUsdRates} LegacyUsdRates */
-/** @typedef {import('./types.js').LegacyMarketplaceApp} LegacyMarketplaceApp */
-/** @typedef {import('./types.js').LegacyPricingEngineOptions} LegacyPricingEngineOptions */
-/** @typedef {import('./types.js').LegacyPrevious} LegacyPrevious */
-/** @typedef {import('./types.js').LegacyQuote} LegacyQuote */
-/** @typedef {import('./types.js').LegacyFreeUpdateInput} LegacyFreeUpdateInput */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { Placement } from '@runonflux/flux-spec' */
+/** @import { AdjustmentEntry } from './types.js' */
+/** @import { LegacySpec } from './types.js' */
+/** @import { LegacyComponent } from './types.js' */
+/** @import { LegacyRateCard } from './types.js' */
+/** @import { LegacyChainRateCard } from './types.js' */
+/** @import { LegacyUsdRates } from './types.js' */
+/** @import { LegacyMarketplaceApp } from './types.js' */
+/** @import { LegacyPricingEngineOptions } from './types.js' */
+/** @import { LegacyPrevious } from './types.js' */
+/** @import { LegacyQuote } from './types.js' */
+/** @import { LegacyFreeUpdateInput } from './types.js' */
 
 /** Heights at which the network changed how it charged. History, not policy. */
 export const LEGACY_PRICING_HEIGHTS = Object.freeze({

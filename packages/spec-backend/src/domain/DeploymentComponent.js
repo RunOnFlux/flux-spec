@@ -14,9 +14,9 @@ const PARTS = Object.freeze(/** @type {const} */ (['sync', 'shutdown', 'preStop'
 /** The fields that hold a map of parts by name, or null for none: compared part by part. */
 const PART_MAPS = Object.freeze(/** @type {const} */ (['ports', 'namedPorts', 'meshPorts', 'dependsOn']));
 
-/** @typedef {import('./types.js').DeploymentComponentFields} DeploymentComponentFields */
-/** @typedef {import('./types.js').ContentBlobMount} ContentBlobMount */
-/** @typedef {import('./types.js').ContentSlotMount} ContentSlotMount */
+/** @import { DeploymentComponentFields } from './types.js' */
+/** @import { ContentBlobMount } from './types.js' */
+/** @import { ContentSlotMount } from './types.js' */
 
 /**
  * DeploymentComponent — resolved, per-component projection for container creation.

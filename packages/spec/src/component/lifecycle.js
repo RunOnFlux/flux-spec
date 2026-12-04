@@ -3,9 +3,9 @@ import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical, arraysEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {import('./types.js').ShutdownData} ShutdownData */
+/** @import { ShutdownData } from './types.js' */
 
-/** @typedef {import('./types.js').PreStopHookData} PreStopHookData */
+/** @import { PreStopHookData } from './types.js' */
 
 /**
  * How long a component has to exit after its stop signal before it is
@@ -111,9 +111,9 @@ export class PreStopHook extends DomainObject {
 
 brandClass(PreStopHook, 'PreStopHook');
 
-/** @typedef {import('./types.js').ProbeTiming} ProbeTiming */
+/** @import { ProbeTiming } from './types.js' */
 
-/** @typedef {import('./types.js').LivenessProbeData} LivenessProbeData */
+/** @import { LivenessProbeData } from './types.js' */
 
 /** @type {readonly ProbeTiming[]} */
 const PROBE_TIMINGS = Object.freeze(['interval', 'timeout', 'retries', 'startPeriod']);

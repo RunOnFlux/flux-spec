@@ -1,10 +1,10 @@
 import { UpdatePolicy } from '@runonflux/flux-spec';
 import { recoverSigners } from '../signature/verify.js';
 
-/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
-/** @typedef {import('./types.js').SignatureVerdict} SignatureVerdict */
-/** @typedef {import('./types.js').PriorState} PriorState */
-/** @typedef {import('./types.js').AppEventMessage} AppEventMessage */
+/** @import { SignatureVerifier } from './types.js' */
+/** @import { SignatureVerdict } from './types.js' */
+/** @import { PriorState } from './types.js' */
+/** @import { AppEventMessage } from './types.js' */
 
 /**
  * Who may sign an app event, and whether it was signed by one of them.
@@ -77,7 +77,7 @@ export async function authorizeAppEvent(event, {
  * `verifySignature`).
  *
  * @param {AppEventMessage} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
- * @param {{allowLegacyEncoding?: boolean, curve?: import('../signature/verify.js').RecoveryCurve}} [options]
+ * @param {{allowLegacyEncoding?: boolean, curve?: import('../signature/types.js').RecoveryCurve}} [options]
  * @returns {Promise<string[]>}
  */
 export async function recoverEventSigners(event, options = {}) {

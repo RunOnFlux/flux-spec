@@ -7,15 +7,15 @@ import {
 } from '@runonflux/flux-spec';
 import { verifySignature, signerAddress } from './verify.js';
 
-/** @typedef {import('@runonflux/flux-spec').AuthorizationParams} AuthorizationParams */
-/** @typedef {import('./types.js').RefusalReason} RefusalReason */
-/** @typedef {import('./types.js').Refusal} Refusal */
-/** @typedef {import('./types.js').GrantFields} GrantFields */
-/** @typedef {import('./types.js').Delegable} Delegable */
-/** @typedef {import('./types.js').RecoveryCurve} RecoveryCurve */
-/** @typedef {import('./types.js').SessionNetwork} SessionNetwork */
-/** @typedef {import('./types.js').SessionAcceptance} SessionAcceptance */
-/** @typedef {import('./types.js').VerifiedDelegation} VerifiedDelegation */
+/** @import { AuthorizationParams } from '@runonflux/flux-spec' */
+/** @import { RefusalReason } from './types.js' */
+/** @import { Refusal } from './types.js' */
+/** @import { GrantFields } from './types.js' */
+/** @import { Delegable } from './types.js' */
+/** @import { RecoveryCurve } from './types.js' */
+/** @import { SessionNetwork } from './types.js' */
+/** @import { SessionAcceptance } from './types.js' */
+/** @import { VerifiedDelegation } from './types.js' */
 /** @typedef {NonNullable<ReturnType<typeof parseSessionKey>>} SessionKey */
 
 /**

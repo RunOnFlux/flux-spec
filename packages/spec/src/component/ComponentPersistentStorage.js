@@ -5,15 +5,15 @@ import { Mount, CrossComponentMount } from './Mount.js';
 import { mapOf, formsOf, mapsEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @typedef {import('./Mount.js').MountData} MountData */
-/** @typedef {import('./Mount.js').MountWire} MountWire */
-/** @typedef {import('./Mount.js').CrossComponentMountData} CrossComponentMountData */
+/** @import { MountData } from './types.js' */
+/** @import { MountWire } from './types.js' */
+/** @import { CrossComponentMountData } from './types.js' */
 
-/** @typedef {import('./types.js').PersistentStorageData} PersistentStorageData */
+/** @import { PersistentStorageData } from './types.js' */
 
-/** @typedef {import('./types.js').PersistentStorageInit} PersistentStorageInit */
+/** @import { PersistentStorageInit } from './types.js' */
 
-/** @typedef {import('./types.js').PersistentStorageWire} PersistentStorageWire */
+/** @import { PersistentStorageWire } from './types.js' */
 
 /**
  * Wraps the persistentStorage sub-object of a v9 component.

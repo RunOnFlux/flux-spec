@@ -1,7 +1,7 @@
 import { CODES } from '@runonflux/flux-spec';
 
-/** @typedef {import('@runonflux/flux-spec').AppComponent} AppComponent */
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @import { AppComponent } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 
 /**
  * The first `|`-separated segment of a mount string that is not exactly its

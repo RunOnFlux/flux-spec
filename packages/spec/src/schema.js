@@ -24,7 +24,7 @@ import { utf8ByteLength } from './bytes.js';
  * validateSemantics() — rules beyond JSON Schema.
  */
 
-/** @typedef {import('ajv').ErrorObject} ErrorObject */
+/** @import { ErrorObject } from 'ajv' */
 
 /**
  * A code-table entry: a code, or a code and the meta that separates two rules sharing one.

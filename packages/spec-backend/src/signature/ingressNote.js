@@ -16,8 +16,8 @@ import { seal, unseal, SEAL_PURPOSE } from './ingressSeal.js';
  * the tool that reads one cannot disagree about what it holds.
  */
 
-/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
-/** @typedef {import('./types.js').IngressNote} IngressNote */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { IngressNote } from './types.js' */
 
 const NOTE_FIELDS = ['observed', 'asserted'];
 const OBSERVED_FIELDS = ['ip', 'port'];

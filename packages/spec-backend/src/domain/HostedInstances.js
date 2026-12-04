@@ -19,10 +19,10 @@ export const HOSTED_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nameK
  */
 export const HOSTED_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['componentIdentifiers', 'move', 'registrationVersion']));
 
-/** @typedef {import('@runonflux/flux-spec').Chain} Chain */
-/** @typedef {import('./types.js').OwedRemoval} OwedRemoval */
-/** @typedef {import('./types.js').HostedInstanceFields} HostedInstanceFields */
-/** @typedef {import('./types.js').LegacyMove} LegacyMove */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { OwedRemoval } from './types.js' */
+/** @import { HostedInstanceFields } from './types.js' */
+/** @import { LegacyMove } from './types.js' */
 
 /**
  * @param {string} name

@@ -4,7 +4,7 @@ import { parseDuration } from '../duration.js';
 import { utf8ByteLength } from '../bytes.js';
 import { PLATFORM_VOLUME_ENTRIES } from '../platformVolumeEntries.js';
 
-/** @typedef {import('../component/AppComponentV9.js').AppComponentV9} AppComponentV9 */
+/** @import { AppComponentV9 } from '../component/AppComponentV9.js' */
 
 /**
  * Whitespace at either end of a line, as Go's unicode.IsSpace reads it and

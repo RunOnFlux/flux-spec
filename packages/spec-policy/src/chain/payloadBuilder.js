@@ -8,27 +8,27 @@ import * as PolicyGroupMessage from './PolicyGroupMessage.js';
 import { dispatch } from './messageDispatch.js';
 import { encodeGrantBitmap, decodeGrantBitmap } from './featureBits.js';
 
-/** @typedef {import('./types.js').PriceFields} PriceFields */
-/** @typedef {import('./types.js').PriceFieldName} PriceFieldName */
-/** @typedef {import('./types.js').ModifierFields} ModifierFields */
-/** @typedef {import('./types.js').PayloadSummary} PayloadSummary */
-/** @typedef {import('./types.js').PriceSummary} PriceSummary */
-/** @typedef {import('./types.js').ModifierSummary} ModifierSummary */
-/** @typedef {import('./types.js').RateSummary} RateSummary */
-/** @typedef {import('./types.js').OracleKeySummary} OracleKeySummary */
-/** @typedef {import('./types.js').UnclaimedPaymentSummary} UnclaimedPaymentSummary */
-/** @typedef {import('./types.js').GroupDefinitionSummary} GroupDefinitionSummary */
-/** @typedef {import('./types.js').GroupMembershipSummary} GroupMembershipSummary */
-/** @typedef {import('./types.js').RateConfig} RateConfig */
-/** @typedef {import('./types.js').GroupDefinitionInput} GroupDefinitionInput */
-/** @typedef {import('./types.js').GroupMembershipInput} GroupMembershipInput */
-/** @typedef {import('./types.js').GroupConfig} GroupConfig */
-/** @typedef {import('./types.js').BootstrapConfig} BootstrapConfig */
-/** @typedef {import('./types.js').BuiltConfig} BuiltConfig */
-/** @typedef {import('./types.js').BuiltGroup} BuiltGroup */
-/** @typedef {import('./types.js').BroadcastStep} BroadcastStep */
-/** @typedef {import('./types.js').BroadcastPlan} BroadcastPlan */
-/** @typedef {import('./types.js').VerifiedPayload} VerifiedPayload */
+/** @import { PriceFields } from './types.js' */
+/** @import { PriceFieldName } from './types.js' */
+/** @import { ModifierFields } from './types.js' */
+/** @import { PayloadSummary } from './types.js' */
+/** @import { PriceSummary } from './types.js' */
+/** @import { ModifierSummary } from './types.js' */
+/** @import { RateSummary } from './types.js' */
+/** @import { OracleKeySummary } from './types.js' */
+/** @import { UnclaimedPaymentSummary } from './types.js' */
+/** @import { GroupDefinitionSummary } from './types.js' */
+/** @import { GroupMembershipSummary } from './types.js' */
+/** @import { RateConfig } from './types.js' */
+/** @import { GroupDefinitionInput } from './types.js' */
+/** @import { GroupMembershipInput } from './types.js' */
+/** @import { GroupConfig } from './types.js' */
+/** @import { BootstrapConfig } from './types.js' */
+/** @import { BuiltConfig } from './types.js' */
+/** @import { BuiltGroup } from './types.js' */
+/** @import { BroadcastStep } from './types.js' */
+/** @import { BroadcastPlan } from './types.js' */
+/** @import { VerifiedPayload } from './types.js' */
 
 /**
  * Bytes an OP_RETURN output can carry, and therefore the size past which a

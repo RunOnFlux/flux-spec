@@ -2,7 +2,7 @@ import { TelemetryProvider } from './TelemetryProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/** @typedef {import('./types.js').DatadogEntry} DatadogEntry */
+/** @import { DatadogEntry } from './types.js' */
 
 /**
  * Datadog telemetry provider.

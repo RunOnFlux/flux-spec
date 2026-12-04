@@ -13,14 +13,14 @@ import { privateKeyFromWif, p2pkhAddressOf } from './messageSigning.js';
  * here, the user's wallet in a browser).
  */
 
-/** @typedef {import('./types.js').Network} Network */
-/** @typedef {import('./types.js').DelegationScope} DelegationScope */
-/** @typedef {import('./types.js').AppChange} AppChange */
-/** @typedef {import('./types.js').GrantLine} GrantLine */
-/** @typedef {import('./types.js').DelegationLine} DelegationLine */
-/** @typedef {import('./types.js').ApprovalLine} ApprovalLine */
-/** @typedef {import('./types.js').ApprovalCredential} ApprovalCredential */
-/** @typedef {import('./types.js').WifWallet} WifWallet */
+/** @import { Network } from './types.js' */
+/** @import { DelegationScope } from './types.js' */
+/** @import { AppChange } from './types.js' */
+/** @import { GrantLine } from './types.js' */
+/** @import { DelegationLine } from './types.js' */
+/** @import { ApprovalLine } from './types.js' */
+/** @import { ApprovalCredential } from './types.js' */
+/** @import { WifWallet } from './types.js' */
 
 const hex = (/** @type {Uint8Array} */ bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 

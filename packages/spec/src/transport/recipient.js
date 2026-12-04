@@ -19,9 +19,9 @@ import { X25519_PUBKEY_BYTES } from './constants.js';
  */
 const MINT = Symbol('flux-spec transport recipient');
 
-/** @typedef {import('./types.js').AttestedTransportKeyFields} AttestedTransportKeyFields */
+/** @import { AttestedTransportKeyFields } from './types.js' */
 
-/** @typedef {import('./types.js').OwnerAuthorizedViewerKeyFields} OwnerAuthorizedViewerKeyFields */
+/** @import { OwnerAuthorizedViewerKeyFields } from './types.js' */
 
 export class TransportRecipient {
   /** @type {Uint8Array} */

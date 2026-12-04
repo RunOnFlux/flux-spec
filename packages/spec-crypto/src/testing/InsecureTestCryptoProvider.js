@@ -2,8 +2,8 @@ import { gcm } from '@noble/ciphers/aes.js';
 import { concatBytes, utf8ToBytes } from '@noble/ciphers/utils.js';
 import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-spec';
 
-/** @typedef {import('./types.js').SealedPayload} SealedPayload */
-/** @typedef {import('@runonflux/flux-spec').EncryptedPayload} EncryptedPayload */
+/** @import { SealedPayload } from './types.js' */
+/** @import { EncryptedPayload } from '@runonflux/flux-spec' */
 
 /**
  * InsecureTestCryptoProvider — real AES-256-GCM, for tests and fixture generation.

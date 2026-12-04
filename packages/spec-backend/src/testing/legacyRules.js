@@ -22,10 +22,10 @@
  * row; a row with no live comparison that saw its `expect` tested nothing.
  */
 
-/** @typedef {import('./types.js').LegacyRuleRow} LegacyRuleRow */
-/** @typedef {import('./types.js').LegacyRuleDivergence} LegacyRuleDivergence */
-/** @typedef {import('@runonflux/flux-spec').SpecDocument} SpecDocument */
-/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @import { LegacyRuleRow } from './types.js' */
+/** @import { LegacyRuleDivergence } from './types.js' */
+/** @import { SpecDocument } from '@runonflux/flux-spec' */
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
 
 /** @param {SpecDocument} doc */
 const flat = (doc) => doc.version <= 3;

@@ -37,30 +37,30 @@ import v9SubmissionSchema from '../../schemas/v9/submission.schema.js';
 import v9CanonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { AppEvent } from '../event/AppEvent.js';
 
-/** @typedef {import('./FluxAppSpecBase.js').SpecBlob} SpecBlob */
-/** @typedef {import('./FluxAppSpecBase.js').ErrorEntry} ErrorEntry */
-/** @typedef {import('./FluxAppSpecBase.js').DependencyEdge} DependencyEdge */
-/** @typedef {import('./privateSubmission.js').ValidationContext} ValidationContext */
+/** @import { SpecBlob } from './types.js' */
+/** @import { ErrorEntryInput } from '../types.js' */
+/** @import { DependencyEdge } from './types.js' */
+/** @import { ValidationContext } from './types.js' */
 
-/** @typedef {import('./types.js').V9Network} V9Network */
+/** @import { V9Network } from './types.js' */
 
-/** @typedef {import('./types.js').V9Contacts} V9Contacts */
+/** @import { V9Contacts } from './types.js' */
 
-/** @typedef {import('./types.js').V9Marketplace} V9Marketplace */
+/** @import { V9Marketplace } from './types.js' */
 
-/** @typedef {import('./types.js').V9Activation} V9Activation */
+/** @import { V9Activation } from './types.js' */
 
-/** @typedef {import('./types.js').V9Content} V9Content */
+/** @import { V9Content } from './types.js' */
 
-/** @typedef {import('./types.js').V9Grants} V9Grants */
+/** @import { V9Grants } from './types.js' */
 
-/** @typedef {import('../types.js').V9Document} V9Document */
-/** @typedef {import('../types.js').V9Submission} V9Submission */
+/** @import { V9Document } from '../types.js' */
+/** @import { V9Submission } from '../types.js' */
 
 /**
  * A feature a rule is kept for, and the occurrences of it `collect` finds in a
  * spec, each as the validation entry it would produce.
- * @typedef {{field: string, reason?: 'secret'|'mechanism', collect: function(FluxAppSpecV9): ErrorEntry[]}} FeatureRule
+ * @typedef {{field: string, reason?: 'secret'|'mechanism', collect: function(FluxAppSpecV9): ErrorEntryInput[]}} FeatureRule
  */
 
 // The /io.runonflux/tls/ sub-tree is further reserved for platform-injected
@@ -193,7 +193,7 @@ const ENCRYPTION_FORCING_FIELDS = Object.freeze([
       // contentRef/contentSlot hashes are plaintext (harmless to expose), but
       // content delivery — locator derivation — operates only on the encrypted
       // path, so any content mount forces encryption.
-      /** @type {ErrorEntry[]} */
+      /** @type {ErrorEntryInput[]} */
       const errors = collectContentMountOccurrences(spec).map(({ path, kind }) => ({
         path,
         code: CODES.ENCRYPTION_REQUIRED,
@@ -308,7 +308,7 @@ const ARCANE_REQUIRING_FIELDS = Object.freeze([
       // up. verify:none is exempt: the owner supplies their own cert.
       const occurrences = [];
       for (const [key, comp] of Object.entries(spec.components || {})) {
-        for (const [portName, entry] of Object.entries(/** @type {Record<string, {backendTls?: import('../lb/HAProxyHttpLoadBalancer.js').BackendTls|null}>} */ (comp.loadBalancing || {}))) {
+        for (const [portName, entry] of Object.entries(/** @type {Record<string, {backendTls?: import('../lb/types.js').BackendTls|null}>} */ (comp.loadBalancing || {}))) {
           if (entry && entry.backendTls && entry.backendTls.verify === 'required') {
             occurrences.push({
               path: ['components', key, 'loadBalancing', portName, 'backendTls'],
@@ -491,7 +491,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // Spec-level defaults — delegate to sub-class walkers where they own
     // the field. Placement.fillDefaults handles the undefined case by
     // returning a fresh mutable all-default object.
-    blob.placement = Placement.fillDefaults(/** @type {Partial<import('../placement/Placement.js').PlacementData>|undefined} */ (blob.placement));
+    blob.placement = Placement.fillDefaults(/** @type {Partial<import('../placement/types.js').PlacementData>|undefined} */ (blob.placement));
 
     // instances is NOT defaulted here: for a pinned app it is a derived
     // projection of the assignment (see derive()); otherwise it is required and
@@ -659,7 +659,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * document carrying it is invalid wherever it is read, not only at
    * submission.
    *
-   * @returns {ErrorEntry[]}
+   * @returns {ErrorEntryInput[]}
    */
   clearContentErrors() {
     return ENCRYPTION_FORCING_FIELDS
@@ -687,10 +687,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * not normalised (nothing is thrown), so there is no `field`: render one
    * with `renderPath(entry.path)` if a consumer wants the dotted form.
    *
-   * @returns {ErrorEntry[]}
+   * @returns {ErrorEntryInput[]}
    */
   arcaneRequiredFeatures() {
-    /** @type {ErrorEntry[]} */
+    /** @type {ErrorEntryInput[]} */
     const occurrences = [];
     for (const req of ARCANE_REQUIRING_FIELDS) {
       occurrences.push(...req.collect(this));
@@ -860,7 +860,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * carries in the clear — so a caller asks a readable spec and a sealed one
    * the same question.
    *
-   * @returns {import('../featureSummary.js').FeatureSummary}
+   * @returns {import('../types.js').FeatureSummary}
    */
   featureSummary() {
     return featureSummary(this);
@@ -1048,12 +1048,12 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * @param {ValidationContext} [context]
-   * @returns {ErrorEntry[]}
+   * @returns {ErrorEntryInput[]}
    */
   validateSemantics(context = {}) {
     assertKnownPurpose(context.purpose);
     const purpose = context.purpose ?? ValidationPurpose.REGISTRATION;
-    /** @type {ErrorEntry[]} */
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
     /** @type {Object<string, AppComponentV9>} */
     const components = this.components || {};
@@ -1606,7 +1606,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
           // haproxy rejects the entire configuration file for a status range that runs
           // downwards, and that file carries every app on a director.
-          const expectedStatus = /** @type {Partial<import('../lb/HAProxyHttpLoadBalancer.js').HAProxyHttpEntry>} */ (lbCanonical).healthCheck?.expectedStatus;
+          const expectedStatus = /** @type {Partial<import('../lb/types.js').HAProxyHttpEntry>} */ (lbCanonical).healthCheck?.expectedStatus;
           if (expectedStatus !== undefined && expectedStatus !== null) {
             const range = SpecConstraintsV9.validateStatusRange(expectedStatus);
             if (!range.valid) {
@@ -1633,14 +1633,14 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
           // is per-component, so a mixed app is judged component by component
           // and an active-active sibling stays free to use roundRobin.
           if (lbEntry.provider === 'powerdns'
-              && /** @type {import('../lb/PowerDnsLoadBalancer.js').PowerDnsEntry} */ (lbCanonical).strategy === 'roundRobin'
+              && /** @type {import('../lb/types.js').PowerDnsEntry} */ (lbCanonical).strategy === 'roundRobin'
               && comp.hasActiveStandbySyncthing()) {
             errors.push({
               path: [...basePath, 'strategy'],
               code: CODES.UNSUPPORTED_COMBINATION,
               message: `strategy "roundRobin" cannot be used on a component whose persistentStorage.sync.mode is "activeStandby" — only one instance of it ever runs, so the other addresses would point at stopped containers`,
-              meta: { strategy: /** @type {import('../lb/PowerDnsLoadBalancer.js').PowerDnsEntry} */ (lbCanonical).strategy, syncMode: 'activeStandby' },
-              value: /** @type {import('../lb/PowerDnsLoadBalancer.js').PowerDnsEntry} */ (lbCanonical).strategy,
+              meta: { strategy: /** @type {import('../lb/types.js').PowerDnsEntry} */ (lbCanonical).strategy, syncMode: 'activeStandby' },
+              value: /** @type {import('../lb/types.js').PowerDnsEntry} */ (lbCanonical).strategy,
             });
           }
         }
@@ -2118,7 +2118,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * using DFS. Both edge types create startup/mount ordering dependencies
    * that would deadlock if circular.
    * @param {Object<string, AppComponentV9>} components
-   * @returns {ErrorEntry[]}
+   * @returns {ErrorEntryInput[]}
    */
   _detectDependencyCycles(components) {
     // Shared with the deployment projection that orders components, so the
@@ -2126,7 +2126,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // one cannot disagree about what an edge is.
     const edges = componentDependencyEdges(components);
 
-    /** @type {ErrorEntry[]} */
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
     const visited = new Set();
     const inStack = new Set();

@@ -2,23 +2,23 @@ import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
-/** @typedef {import('./LoadBalancerProvider.js').LbDrain} LbDrain */
+/** @import { LbDrain } from './types.js' */
 
-/** @typedef {import('./types.js').TcpBalancing} TcpBalancing */
+/** @import { TcpBalancing } from './types.js' */
 
-/** @typedef {import('./types.js').TcpStickySessions} TcpStickySessions */
+/** @import { TcpStickySessions } from './types.js' */
 
-/** @typedef {import('./types.js').TcpProbe} TcpProbe */
+/** @import { TcpProbe } from './types.js' */
 
-/** @typedef {import('./types.js').TcpHealthCheck} TcpHealthCheck */
+/** @import { TcpHealthCheck } from './types.js' */
 
-/** @typedef {import('./types.js').TcpTimeouts} TcpTimeouts */
+/** @import { TcpTimeouts } from './types.js' */
 
-/** @typedef {import('./types.js').TcpRetries} TcpRetries */
+/** @import { TcpRetries } from './types.js' */
 
-/** @typedef {import('./types.js').HAProxyTcpEntry} HAProxyTcpEntry */
+/** @import { HAProxyTcpEntry } from './types.js' */
 
-/** @typedef {import('./types.js').HAProxyTcpWire} HAProxyTcpWire */
+/** @import { HAProxyTcpWire } from './types.js' */
 
 /**
  * HAProxy TCP-mode load balancer (pure passthrough).

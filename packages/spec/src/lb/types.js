@@ -131,17 +131,17 @@
 
 /**
  * A load-balancing entry's canonical form: every field of its variant present.
- * @typedef {import('./HAProxyHttpLoadBalancer.js').HAProxyHttpEntry
- *   | import('./HAProxyTcpLoadBalancer.js').HAProxyTcpEntry
- *   | import('./PowerDnsLoadBalancer.js').PowerDnsEntry} LoadBalancingEntryData
+ * @typedef {import('./types.js').HAProxyHttpEntry
+ *   | import('./types.js').HAProxyTcpEntry
+ *   | import('./types.js').PowerDnsEntry} LoadBalancingEntryData
  */
 
 /**
  * A load-balancing entry's sparse form: its provider and mode, and the fields
  * its variant fills when absent.
- * @typedef {import('./HAProxyHttpLoadBalancer.js').HAProxyHttpWire
- *   | import('./HAProxyTcpLoadBalancer.js').HAProxyTcpWire
- *   | import('./PowerDnsLoadBalancer.js').PowerDnsWire} LoadBalancingEntryWire
+ * @typedef {import('./types.js').HAProxyHttpWire
+ *   | import('./types.js').HAProxyTcpWire
+ *   | import('./types.js').PowerDnsWire} LoadBalancingEntryWire
  */
 
 /**

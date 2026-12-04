@@ -24,10 +24,10 @@ export const COMPONENT_RESOURCE_FIELDS = Object.freeze(/** @type {const} */ ([
 /** The fields of the stored document. */
 export const RESOURCES_DOCUMENT_FIELDS = Object.freeze(/** @type {const} */ (['name', 'replica', 'placedAt', 'network', 'components']));
 
-/** @typedef {import('./types.js').ComponentResourceBlock} ComponentResourceBlock */
-/** @typedef {import('./types.js').NewBlockFacts} NewBlockFacts */
-/** @typedef {import('./types.js').InstanceResourcesFields} InstanceResourcesFields */
-/** @typedef {import('./types.js').InstanceResourcesDocument} InstanceResourcesDocument */
+/** @import { ComponentResourceBlock } from './types.js' */
+/** @import { NewBlockFacts } from './types.js' */
+/** @import { InstanceResourcesFields } from './types.js' */
+/** @import { InstanceResourcesDocument } from './types.js' */
 
 /**
  * @param {string} component

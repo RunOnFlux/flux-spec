@@ -7,7 +7,7 @@
  */
 export const PRIVATE_SUBMISSION = Symbol('flux-spec private submission');
 
-/** @typedef {import('./types.js').ValidationContext} ValidationContext */
+/** @import { ValidationContext } from './types.js' */
 
 /**
  * The context a door runs semantic validation under. `encrypted` is true only

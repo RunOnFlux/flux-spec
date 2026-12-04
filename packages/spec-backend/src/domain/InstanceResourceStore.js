@@ -14,9 +14,9 @@ import { StorageProvider } from '../provider/StorageProvider.js';
  */
 export const RESOURCES_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nameKey', 'identifiers', 'syncFolderIds']));
 
-/** @typedef {import('./types.js').ComponentResourceBlock} ComponentResourceBlock */
-/** @typedef {import('./types.js').NewBlockFacts} NewBlockFacts */
-/** @typedef {import('./types.js').StoredInstanceResources} StoredInstanceResources */
+/** @import { ComponentResourceBlock } from './types.js' */
+/** @import { NewBlockFacts } from './types.js' */
+/** @import { StoredInstanceResources } from './types.js' */
 
 /**
  * @param {string} name

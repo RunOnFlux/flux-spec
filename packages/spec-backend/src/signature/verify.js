@@ -22,8 +22,8 @@ import {
  * configuration (uses Web Crypto internally).
  */
 
-/** @typedef {import('./types.js').RecoveryCurve} RecoveryCurve */
-/** @typedef {import('./types.js').RecoveryOptions} RecoveryOptions */
+/** @import { RecoveryCurve } from './types.js' */
+/** @import { RecoveryOptions } from './types.js' */
 
 // ── Helpers ──────────────────────────────────────────────────────────
 

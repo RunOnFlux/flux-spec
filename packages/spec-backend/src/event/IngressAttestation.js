@@ -6,9 +6,9 @@ import {
 import { assertSealedEnvelope } from '../signature/ingressSeal.js';
 import { openIngressNote } from '../signature/ingressNote.js';
 
-/** @typedef {import('@runonflux/flux-spec').SealProvider} SealProvider */
-/** @typedef {import('./types.js').IngressAttestationFields} IngressAttestationFields */
-/** @typedef {import('./types.js').SignatureVerifier} SignatureVerifier */
+/** @import { SealProvider } from '@runonflux/flux-spec' */
+/** @import { IngressAttestationFields } from './types.js' */
+/** @import { SignatureVerifier } from './types.js' */
 
 /**
  * IngressAttestation — a node's signed record of where an app register/update

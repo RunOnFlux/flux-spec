@@ -27,12 +27,12 @@
 import { parseDictionary, serializeDictionary, serializeInnerList, serializeItem } from './structuredFields.js';
 import { formDecode, formEncode } from './formUrlencoded.js';
 
-/** @typedef {import('./structuredFields.js').BareItem} BareItem */
-/** @typedef {import('./structuredFields.js').Params} Params */
+/** @import { BareItem } from './types.js' */
+/** @import { Params } from './types.js' */
 
-/** @typedef {import('./types.js').HttpMessage} HttpMessage */
+/** @import { HttpMessage } from './types.js' */
 
-/** @typedef {import('./types.js').ComponentIdentifier} ComponentIdentifier */
+/** @import { ComponentIdentifier } from './types.js' */
 
 /** Thrown when a signature base cannot be built for a message. */
 export class SignatureBaseError extends Error {

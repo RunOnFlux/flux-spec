@@ -5,8 +5,8 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { randomBytes } from '@noble/hashes/utils.js';
 import { SealProvider } from '@runonflux/flux-spec';
 
-/** @typedef {import('./types.js').SealKeypair} SealKeypair */
-/** @typedef {import('./types.js').SealedBox} SealedBox */
+/** @import { SealKeypair } from './types.js' */
+/** @import { SealedBox } from './types.js' */
 
 const KEY_BYTES = 32;
 const NONCE_BYTES = 24;

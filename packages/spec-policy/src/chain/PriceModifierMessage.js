@@ -2,9 +2,9 @@ import { ValidationError, CODES } from '@runonflux/flux-spec';
 import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { MAX_DISCOUNT_BASIS_POINTS, MAX_SURCHARGE_BASIS_POINTS } from '../pricing/AdjustmentEntry.js';
 
-/** @typedef {import('./types.js').ModifierFieldName} ModifierFieldName */
-/** @typedef {import('./types.js').ModifierFields} ModifierFields */
-/** @typedef {import('./types.js').ParsedPriceModifierMessage} ParsedPriceModifierMessage */
+/** @import { ModifierFieldName } from './types.js' */
+/** @import { ModifierFields } from './types.js' */
+/** @import { ParsedPriceModifierMessage } from './types.js' */
 
 /**
  * v9.x on-chain price modifier message — tagged-varint binary format.
