@@ -65,44 +65,6 @@
 /** @typedef {{ok: false, reason: RefusalReason, message: string}} Refusal */
 
 /**
- * A grant line's fields.
- * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, key: string, issued: number, expires: number}} GrantFields
- */
-
-/**
- * A grant revocation line's fields.
- * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, before: number}} GrantRevokeFields
- */
-
-/**
- * A team approval line's fields.
- * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, key: string, id: string, request: string,
- *   digest?: string, targets: number, root: string, issued: number, expires: number}} TeamApprovalFields
- */
-
-/**
- * A delegation line's fields; `scope` is the comma-separated scopes.
- * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, to: string, app: string, scope: string,
- *   id: string, issued: number, expires: number}} DelegationFields
- */
-
-/**
- * A delegation revocation line's fields.
- * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, id: string, expires: number}} DelegationRevokeFields
- */
-
-/**
- * A socket connect line's fields.
- * @typedef {{target: string, namespace: string, created: number, nonce: string}} SocketFields
- */
-
-/**
- * An app instruction line's fields.
- * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, app: string, registration: string,
- *   component?: string, change: import('@runonflux/flux-spec').AppChange, force?: true, date: number}} AppInstructionFields
- */
-
-/**
  * A route a delegation may authorise: the app it acts on, the route's scope and the
  * app's current owner.
  * @typedef {{app: string, scope: string, owner: string}} Delegable
@@ -181,7 +143,7 @@
  * @property {true} ok
  * @property {string} fluxid - the caller
  * @property {boolean} team - the caller is a flux team Flux ID
- * @property {GrantFields} grant
+ * @property {import('@runonflux/flux-spec').GrantFields} grant
  * @property {{key: string, nonce: string, created: number}} replayKey
  * @property {Uint8Array|null} [contentDigest] - the signed SHA-256, on a request
  * @property {{fluxid: string, id: string, expires: number}} [approvalKey] - a team approval's

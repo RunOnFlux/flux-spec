@@ -10,7 +10,7 @@ import { verifySignature, signerAddress } from './verify.js';
 /** @import { AuthorizationParams } from '@runonflux/flux-spec' */
 /** @import { RefusalReason } from './types.js' */
 /** @import { Refusal } from './types.js' */
-/** @import { GrantFields } from './types.js' */
+/** @import { GrantFields } from '@runonflux/flux-spec' */
 /** @import { Delegable } from './types.js' */
 /** @import { RecoveryCurve } from './types.js' */
 /** @import { SessionNetwork } from '@runonflux/flux-spec' */
@@ -156,8 +156,7 @@ async function checkGrant(credential, ctx) {
   } = ctx;
   const grant = parseLine(credential.grant, GRANT_LINE);
   if (!grant) return refuse('malformed', 'the grant is not a grant line');
-  // A grant line parses only with every grant field in its form.
-  const g = /** @type {GrantFields} */ (grant.fields);
+  const g = grant.fields;
   if (g.network !== network) return refuse('network', `the grant is for ${g.network}, this node is on ${network}`);
   const key = parseSessionKey(credential.key);
   if (!key) return refuse('malformed', 'the key is not a canonical Ed25519 or P-256 JWK');
@@ -209,8 +208,7 @@ async function checkApproval(credential, ctx, grant, key, request, contentDigest
   // parseLine refuses an absent line.
   const approval = parseLine(credential.approval, TEAM_APPROVAL_LINE);
   if (!approval) return refuse('approval', 'the approval is not an approval line');
-  // An approval line parses only with every approval field in its form.
-  const a = /** @type {import('./types.js').TeamApprovalFields} */ (approval.fields);
+  const a = approval.fields;
   if (a.network !== network) return refuse('approval', `the approval is for ${a.network}`);
   if (!sameIdentity(a.fluxid, grant.fluxid)) return refuse('approval', 'the approval is not by the grant\'s Flux ID');
   if (a.key !== key.thumbprint) return refuse('approval', 'the approval names another session key');
@@ -247,8 +245,7 @@ async function checkDelegation(credential, ctx, grant) {
   // parseLine refuses an absent line.
   const delegation = parseLine(credential.delegation, DELEGATION_LINE);
   if (!delegation) return refuse('delegation', 'the delegation is not a delegation line');
-  // A delegation line parses only with every delegation field in its form.
-  const d = /** @type {import('./types.js').DelegationFields} */ (delegation.fields);
+  const d = delegation.fields;
   if (d.network !== network) return refuse('delegation', `the delegation is for ${d.network}`);
   if (!sameIdentity(d.fluxid, delegable.owner)) return refuse('delegation', 'the delegation is not by the app\'s owner');
   if (!sameIdentity(d.to, grant.fluxid)) return refuse('delegation', 'the delegation names another Flux ID');
@@ -463,8 +460,7 @@ export async function verifySocketConnect(auth, namespace, options) {
   if (!auth || typeof auth !== 'object') return refuse('malformed', 'the handshake carries no credential');
   const connect = parseLine(auth.connect, SOCKET_LINE);
   if (!connect) return refuse('malformed', 'connect is not a socket connect line');
-  // A connect line parses only with every connect field in its form.
-  const c = /** @type {import('./types.js').SocketFields} */ (connect.fields);
+  const c = connect.fields;
   if (c.target !== ctx.ownTarget) return refuse('target', `the connection is for ${c.target}, this is ${ctx.ownTarget}`);
   if (c.namespace !== namespace) return refuse('target', `the connection is for ${c.namespace}, not ${namespace}`);
   const clock = checkClock(c.created, ctx.now, ctx.limits);
@@ -499,8 +495,7 @@ export async function verifyGrantRevocation(line, signature, { network, now, cur
   const limits = SESSION_LIMITS;
   const parsed = parseLine(line, GRANT_REVOKE_LINE);
   if (!parsed) return refuse('malformed', 'not a grant revocation line');
-  // A revocation line parses only with every revocation field in its form.
-  const r = /** @type {import('./types.js').GrantRevokeFields} */ (parsed.fields);
+  const r = parsed.fields;
   if (r.network !== network) return refuse('network', `the revocation is for ${r.network}`);
   if (r.before > now + limits.window) return refuse('clock', 'the revocation\'s cutoff is ahead of this node\'s clock');
   if (!(await verifySignature(line, r.fluxid, signature, { curve }))) return refuse('grant-signature', 'not signed by its Flux ID');
@@ -525,8 +520,7 @@ export async function verifyDelegationRevocation(line, signature, { network, now
   const limits = SESSION_LIMITS;
   const parsed = parseLine(line, DELEGATION_REVOKE_LINE);
   if (!parsed) return refuse('malformed', 'not a delegation revocation line');
-  // A revocation line parses only with every revocation field in its form.
-  const r = /** @type {import('./types.js').DelegationRevokeFields} */ (parsed.fields);
+  const r = parsed.fields;
   if (r.network !== network) return refuse('network', `the revocation is for ${r.network}`);
   if (r.expires > now + limits.delegationLifetime + limits.window) {
     return refuse('delegation', 'the revocation names an expiry past the longest a delegation lasts');
@@ -568,8 +562,7 @@ export async function verifyAppInstruction(instruction, options) {
   const limits = SESSION_LIMITS;
   const parsed = parseLine(instruction?.line, APP_INSTRUCTION_LINE);
   if (!parsed) return refuse('malformed', 'not an app instruction line');
-  // An instruction line parses only with every instruction field in its form.
-  const i = /** @type {import('./types.js').AppInstructionFields} */ (parsed.fields);
+  const i = parsed.fields;
   if (i.network !== network) return refuse('network', `the instruction is for ${i.network}, this node is on ${network}`);
   if (i.app.toLowerCase() !== app.name.toLowerCase()) return refuse('instruction', 'the instruction is for another app');
   if (i.registration !== app.registration.toLowerCase()) return refuse('instruction', 'the instruction is for another registration of this app');

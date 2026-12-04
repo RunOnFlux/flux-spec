@@ -9,10 +9,7 @@ import { newNonce } from './sessionLines.js';
 /** @import { ApprovalCredential } from './types.js' */
 /** @import { SocketAuth } from './types.js' */
 
-/**
- * A grant line's fields, as parsing it against GRANT_LINE guarantees them.
- * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, key: string, issued: number, expires: number}} GrantFields
- */
+/** @import { GrantFields } from '@runonflux/flux-spec' */
 
 /** @typedef {{grant: string, sig: string, fields: GrantFields}} HeldGrant */
 
@@ -76,7 +73,7 @@ export class SessionClient {
     const parsed = parseLine(grant, GRANT_LINE);
     if (!parsed) throw new TypeError('not a grant line');
     if (parsed.fields.key !== this.#signer.keyid) throw new TypeError('the grant names another session key');
-    return { grant, sig, fields: /** @type {GrantFields} */ (parsed.fields) };
+    return { grant, sig, fields: parsed.fields };
   }
 
   /**

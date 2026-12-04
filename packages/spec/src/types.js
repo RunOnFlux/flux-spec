@@ -285,6 +285,58 @@ export * from './placement/types.js';
  */
 
 /**
+ * A grant line's fields.
+ * @typedef {{network: SessionNetwork, fluxid: string, key: string, issued: number, expires: number}} GrantFields
+ */
+
+/**
+ * A grant revocation line's fields.
+ * @typedef {{network: SessionNetwork, fluxid: string, before: number}} GrantRevokeFields
+ */
+
+/**
+ * A team approval line's fields.
+ * @typedef {{network: SessionNetwork, fluxid: string, key: string, id: string, request: string,
+ *   digest?: string, targets: number, root: string, issued: number, expires: number}} TeamApprovalFields
+ */
+
+/**
+ * A delegation line's fields; `scope` is the comma-separated scopes.
+ * @typedef {{network: SessionNetwork, fluxid: string, to: string, app: string, scope: string,
+ *   id: string, issued: number, expires: number}} DelegationFields
+ */
+
+/**
+ * A delegation revocation line's fields.
+ * @typedef {{network: SessionNetwork, fluxid: string, id: string, expires: number}} DelegationRevokeFields
+ */
+
+/**
+ * A socket connect line's fields.
+ * @typedef {{target: string, namespace: string, created: number, nonce: string}} SocketFields
+ */
+
+/**
+ * An app instruction line's fields.
+ * @typedef {{network: SessionNetwork, fluxid: string, app: string, registration: string,
+ *   component?: string, change: AppChange, force?: true, date: number}} AppInstructionFields
+ */
+
+/**
+ * Each line type's fields, by the line's type.
+ * @typedef {{'flux-session-grant': GrantFields, 'flux-session-revoke': GrantRevokeFields,
+ *   'flux-team-approval': TeamApprovalFields, 'flux-delegation': DelegationFields,
+ *   'flux-delegation-revoke': DelegationRevokeFields, 'flux-socket': SocketFields,
+ *   'flux-app-instruction': AppInstructionFields}} LineFieldsByType
+ */
+
+/**
+ * A parsed line of one of the types `T`: its type and that type's fields.
+ * @template {keyof LineFieldsByType} T
+ * @typedef {{[K in T]: {type: K, fields: LineFieldsByType[K]}}[T]} ParsedLine
+ */
+
+/**
  * The `Authorization` parameters of a FluxGrant credential, by lowercase name.
  * @typedef {{grant: string, sig: string, key: string, delegation?: string, 'delegation-sig'?: string,
  *   approval?: string, 'approval-sig'?: string, proof?: string}} AuthorizationParams

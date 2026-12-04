@@ -23,8 +23,9 @@ import { decodeBase64url, encodeBase64url } from './base64.js';
 import { parseContentDigest } from './contentDigest.js';
 import { component, signatureBase, serializeSignatureInput, serializeSignature, parseSignatureInput, parseSignature } from './httpMessageSignature.js';
 import { formDecode } from './formUrlencoded.js';
+import { present } from './present.js';
 
-/** @import { LineFields } from './types.js' */
+/** @import { LineFields, LineFieldsByType, ParsedLine } from './types.js' */
 
 /** @import { AuthorizationParams } from './types.js' */
 
@@ -290,9 +291,10 @@ export function buildLine(type, fields) {
 /**
  * Parse a line.
  *
+ * @template {keyof LineFieldsByType} [T=keyof LineFieldsByType]
  * @param {unknown} text
- * @param {string} [expectedType] - refuse any other type
- * @returns {{type: string, fields: LineFields}|null} timestamps, `created`,
+ * @param {T} [expectedType] - refuse any other type
+ * @returns {ParsedLine<T>|null} timestamps, `created`,
  *   `targets` and `date` as numbers, `force` as true when present,
  *   `request` without its quotes; null when the text is not exactly a line
  */
@@ -300,7 +302,7 @@ export function parseLine(text, expectedType) {
   if (typeof text !== 'string' || !/^[\x20-\x7e]+$/.test(text)) return null;
   const head = /^([a-z-]+) v1(?= |$)/.exec(text);
   if (!head) return null;
-  const type = /** @type {string} */ (head[1]);
+  const type = present(head[1]);
   const spec = LINES.get(type);
   if (!spec || (expectedType && type !== expectedType)) return null;
   /** @type {Array<[string, string]>} */
@@ -310,7 +312,7 @@ export function parseLine(text, expectedType) {
   while (field.lastIndex < text.length) {
     const m = field.exec(text);
     if (!m) return null;
-    tokens.push(/** @type {[string, string]} */ ([m[1], m[2]]));
+    tokens.push([present(m[1]), present(m[2])]);
   }
   /** @type {LineFields} */
   const fields = {};
@@ -329,7 +331,8 @@ export function parseLine(text, expectedType) {
       return null;
     }
   }
-  return i === tokens.length && consistentFields(type, fields) ? { type, fields } : null;
+  // Each field was checked against its form and its line's order above.
+  return i === tokens.length && consistentFields(type, fields) ? /** @type {ParsedLine<T>} */ ({ type, fields }) : null;
 }
 
 /**
@@ -365,7 +368,7 @@ export function encodeTargetProof({ index, path }) {
 export function parseTargetProof(text) {
   const m = /^(0|[1-9][0-9]{0,6}):([A-Za-z0-9_-]*)$/.exec(String(text));
   if (!m) return null;
-  const bytes = decodeBase64url(/** @type {string} */ (m[2]));
+  const bytes = decodeBase64url(present(m[2]));
   if (bytes === null || bytes.length % 32 !== 0 || bytes.length > 64 * 32) return null;
   /** @type {Uint8Array[]} */
   const path = [];
@@ -427,7 +430,7 @@ const TCHAR = /[!#$%&'*+\-.^_`|~0-9A-Za-z]/;
 export function parseAuthorization(fieldValue) {
   if (typeof fieldValue !== 'string' || !/^[\x20-\x7e\t]*$/.test(fieldValue)) return null;
   const head = /^([!#$%&'*+\-.^_`|~0-9A-Za-z]+) +/.exec(fieldValue);
-  if (!head || /** @type {string} */ (head[1]).toLowerCase() !== AUTH_SCHEME.toLowerCase()) return null;
+  if (!head || present(head[1]).toLowerCase() !== AUTH_SCHEME.toLowerCase()) return null;
   let pos = head[0].length;
   const s = fieldValue;
   /** @type {Record<string, string>} */
@@ -620,6 +623,6 @@ export function splitSignedUrl(target) {
  */
 export function signedUrl(target, credential) {
   const values = [credential.grant, credential.sig, credential.key, credential.signatureInput, credential.signature];
-  const query = URL_CREDENTIAL_PARAMS.map((name, i) => `${name}=${encodeURIComponent(/** @type {string} */ (values[i]))}`).join('&');
+  const query = URL_CREDENTIAL_PARAMS.map((name, i) => `${name}=${encodeURIComponent(present(values[i]))}`).join('&');
   return `${target}${target.includes('?') ? '&' : '?'}${query}`;
 }
