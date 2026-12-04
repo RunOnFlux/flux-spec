@@ -265,7 +265,7 @@ describe('sealed v9 fixtures', () => {
       description: 'rewritten',
       owner: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2',
       instances: 99,
-      ttl: 1,
+      ttl: 86400,
     };
 
     for (const [field, value] of Object.entries(rewrites)) {

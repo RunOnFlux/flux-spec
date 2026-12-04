@@ -833,6 +833,30 @@ describe('SealedSpecV9', () => {
       expect(error, 'fromSpec should have refused the spec').to.exist;
       expect(error.message).to.match(/without instances cannot be sealed/);
     });
+
+    it('refuses a stored document whose cleartext metadata is outside its rule', async () => {
+      const spec = FluxAppSpecV9.fromSubmission({
+        version: 9, name: 'metadata-check', description: 'Cleartext metadata',
+        owner: VALID_OWNER, instances: 1, ttl: 86400,
+        contacts: { email: ['admin@example.com'] },
+        components: {
+          web: {
+            name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2,
+          },
+        },
+      });
+      const doc = (await SealedSpecV9.fromSpec(spec, mockCryptoProvider)).serialize();
+      expect(SealedSpecV9.deserialize(structuredClone(doc)).ttl).to.equal(86400);
+      for (const [field, wrong] of [['name', 5], ['instances', 'three'], ['ttl', 'forever'], ['owner', null]]) {
+        expect(() => SealedSpecV9.deserialize({ ...structuredClone(doc), [field]: wrong }), `${field} = ${JSON.stringify(wrong)}`)
+          .to.throw(ValidationError);
+      }
+      for (const field of ['instances', 'ttl']) {
+        const { [field]: held, ...without } = structuredClone(doc);
+        expect(held, field).to.be.a('number');
+        expect(() => SealedSpecV9.deserialize(without), `no ${field}`).to.throw(ValidationError);
+      }
+    });
   });
 
   const expectAeadRejection = async (container) => {
@@ -974,8 +998,9 @@ describe('SealedSpecV9', () => {
     it('RAISES rather than reporting alive when ttl cannot be read', () => {
       // `registeredAt + undefined < tipBlockTime` is `NaN < n` → false, so an
       // unevaluable app would read as alive: it throws instead.
-      const { ttl, ...noTtl } = makeSealedSpecV9().serialize();
-      const enc = SealedSpecV9.deserialize(noTtl);
+      const sealed = makeSealedSpecV9();
+      const { ttl, ...noTtl } = sealed.metadata;
+      const enc = new SealedSpecV9({ metadata: noTtl, encrypted: sealed.encrypted, resources: null, features: null });
       expect(() => enc.isExpired(
         { registeredAt: 1, height: 1 }, { tipBlockTime: 2, currentHeight: 1 },
       )).to.throw(/ttl must be a number/);

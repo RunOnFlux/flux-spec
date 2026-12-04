@@ -15,7 +15,9 @@ import {
   remainingSecondsByTtl,
   termEndTimeByTtl,
   ValidationError,
+  validateSchema,
 } from '@runonflux/flux-spec';
+import { v9FieldsSchema } from '@runonflux/flux-spec/internal';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { SealedSpecBase, VIEW_MECHANISM } from './SealedSpecBase.js';
@@ -75,6 +77,25 @@ export const PAYLOAD_KEYS = Object.freeze(/** @type {const} */ ([
 ]));
 
 /**
+ * The cleartext metadata, each field held to the v9 submission schema's rule for
+ * it; a sealed record always states its instance count.
+ */
+const METADATA_SCHEMA = v9FieldsSchema(METADATA_KEYS, ['version', 'name', 'description', 'owner', 'instances', 'ttl']);
+
+/**
+ * Check a wire document's cleartext metadata before anything reads it: every node
+ * schedules, prices and expires the app on it without decrypting.
+ *
+ * @param {object} value - the document's metadata fields, and only those
+ * @returns {asserts value is SealedV9Metadata}
+ * @throws {ValidationError} when a field is missing or outside its rule
+ */
+function assertWireMetadata(value) {
+  const errors = validateSchema(value, METADATA_SCHEMA);
+  if (errors.length > 0) throw new ValidationError(errors);
+}
+
+/**
  * Copy `keys` from `source`, skipping absent ones. The wire form is sparse, so
  * a field at its default is simply not there and must stay not there.
  *
@@ -86,11 +107,6 @@ function pick(source, keys) {
   return Object.fromEntries(keys.filter((key) => Object.hasOwn(source, key)).map((key) => [key, Reflect.get(source, key)]));
 }
 
-/**
- * @param {object} source - a document whose metadata fields are a sealed v9 spec's
- * @returns {SealedV9Metadata}
- */
-const pickMetadata = (source) => /** @type {SealedV9Metadata} */ (pick(source, METADATA_KEYS));
 
 /**
  * The one cipher a v9 container may name, and the exact set of fields its sealed
@@ -714,8 +730,9 @@ export class SealedSpecV9 extends SealedSpecBase {
     if (resources !== undefined && resources !== null) assertWireResources(resources);
     if (features !== undefined && features !== null) assertWireFeatures(features);
 
+    assertWireMetadata(rest);
     return new SealedSpecV9({
-      metadata: pickMetadata(rest),
+      metadata: rest,
       encrypted,
       resources: resources ?? null,
       features: features ?? null,

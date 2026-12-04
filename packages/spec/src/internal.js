@@ -6,3 +6,4 @@
 export { present } from './present.js';
 export { asError } from './asError.js';
 export { entriesOf, fromKeys, hasOwnKey } from './typedObject.js';
+export { v9FieldsSchema } from './spec/v9Fields.js';
