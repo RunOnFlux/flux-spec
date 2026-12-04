@@ -13,6 +13,7 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 /** @import { ComposeComponentV7 } from './types.js' */
 /** @import { ComposeComponentV7Stored } from './types.js' */
 /** @import { ComposeContext } from './types.js' */
+/** @import { AppComponentV7Fields } from './types.js' */
 
 /**
  * v7 compose component.
@@ -30,6 +31,8 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
  * Signature quirk: before timestamp 1750273721000, the order was
  * secrets then repoauth. After, it's repoauth then secrets.
  * Both orderings need to be tried during verification.
+ *
+ * @extends {AppComponentBase<AppComponentV7Fields>}
  */
 export class AppComponentV7 extends AppComponentBase {
   /**
@@ -125,6 +128,21 @@ export class AppComponentV7 extends AppComponentBase {
    * @override
    */
   get dependsOn() { return null; }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get shutdown() { return this._field('shutdown'); }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get preStop() { return this._field('preStop'); }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get livenessProbe() { return this._field('livenessProbe'); }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
@@ -141,10 +159,8 @@ export class AppComponentV7 extends AppComponentBase {
    * @override
    */
   get loadBalancing() {
-    /** @type {Array<number|string>} */
     const raw = this._field('_ports') || [];
     const cPorts = this._field('_containerPorts') || [];
-    /** @type {string[]} */
     const domains = this._field('_domains') || [];
     /** @type {Record<string, LegacyHttpRoute>} */
     const result = {};
@@ -179,7 +195,6 @@ export class AppComponentV7 extends AppComponentBase {
    * @override
    */
   get env() {
-    /** @type {string[]} */
     const raw = this._field('_environmentParameters') || [];
     /** @type {Array<[string, string]>} */
     const entries = [];
@@ -197,11 +212,8 @@ export class AppComponentV7 extends AppComponentBase {
    * @override
    */
   get persistentStorage() {
-    /** @type {ComposeContext|null} */
     const ctx = this._field('_composeContext');
-    /** @type {string} */
     const containerData = this._field('_containerData') || '';
-    /** @type {number} */
     const hdd = this._field('_hdd');
 
     if (ctx) {
@@ -289,7 +301,6 @@ export class AppComponentV7 extends AppComponentBase {
     })));
 
     for (const field of /** @type {const} */ (['secrets', 'repoauth'])) {
-      /** @type {string} */
       const value = this._field(`_${field}`) || '';
       if (nodesSelected) {
         push(lengthEntry([field], value, { max: limits[/** @type {const} */ (`${field}MaxLength`)], echo: false }));

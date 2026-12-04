@@ -2,6 +2,43 @@
 // re-exports them whole and a consumer can name them.
 
 /**
+ * The fields every component version stores; what each version stores besides
+ * is its own record.
+ * @typedef {Object} AppComponentBaseFields
+ * @property {string} name
+ * @property {string|null} description
+ * @property {string} image - the image reference
+ * @property {string|null} imageAuth - credentials for a private registry; empty or null when none
+ * @property {number} cpu - cores
+ * @property {number} memory - MB
+ * @property {string[]} cmd
+ * @property {string[]} entrypoint
+ */
+
+/**
+ * What an AppComponentV9 stores: the scalar fields of its canonical form. Its
+ * parts (ports, storage, lifecycle, dependencies, load balancing, replica
+ * overrides) it builds into objects of their own.
+ * @typedef {Object} AppComponentV9Fields
+ * @property {string} name
+ * @property {string|null} renamedFrom
+ * @property {string|null} description
+ * @property {string} image
+ * @property {string|null} imageAuth
+ * @property {number} cpu
+ * @property {number} memory
+ * @property {number} swapGb
+ * @property {number} rootFsGb
+ * @property {Record<string, string>} env
+ * @property {Record<string, string>} secretEnvironment
+ * @property {string[]} cmd
+ * @property {string[]} entrypoint
+ * @property {boolean} init
+ * @property {boolean} autoUpdate
+ * @property {'always'|'onFailure'|'never'} restartPolicy
+ */
+
+/**
  * A v9 component's canonical form: every field present, null where unset.
  * @typedef {Object} AppComponentV9Data
  * @property {string} name

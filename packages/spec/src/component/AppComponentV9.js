@@ -25,9 +25,13 @@ import { utf8ByteLength } from '../bytes.js';
 
 /** @import { AppComponentV9Wire } from './types.js' */
 
+/** @import { AppComponentV9Fields } from './types.js' */
+
 /**
  * v9 app component. Constructed from a plain object (the value in the
  * components map). Immutable after construction.
+ *
+ * @extends {AppComponentBase<AppComponentV9Fields>}
  */
 export class AppComponentV9 extends AppComponentBase {
   /**
@@ -223,6 +227,42 @@ export class AppComponentV9 extends AppComponentBase {
    * @returns {string|null}
    */
   get renamedFrom() { return this._field('renamedFrom'); }
+
+  /**
+   * @returns {number}
+   * @override
+   */
+  get swapGb() { return this._field('swapGb'); }
+
+  /**
+   * @returns {number}
+   * @override
+   */
+  get rootFsGb() { return this._field('rootFsGb'); }
+
+  /**
+   * @returns {Readonly<Record<string, string>>}
+   * @override
+   */
+  get env() { return this._field('env'); }
+
+  /**
+   * @returns {boolean}
+   * @override
+   */
+  get init() { return this._field('init'); }
+
+  /**
+   * @returns {boolean}
+   * @override
+   */
+  get autoUpdate() { return this._field('autoUpdate'); }
+
+  /**
+   * @returns {'always'|'onFailure'|'never'}
+   * @override
+   */
+  get restartPolicy() { return this._field('restartPolicy'); }
 
   /**
    * @returns {Readonly<Record<string, string>>}

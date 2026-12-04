@@ -5,6 +5,8 @@ import { imageFitsRootFs } from '../imageFit.js';
 import { componentHostDiskGb } from '../resourceTotals.js';
 import { DomainObject } from '../DomainObject.js';
 
+/** @import { AppComponentBaseFields } from './types.js' */
+
 /**
  * The names a container answers to on its OWN app network. Free functions, not only
  * class methods: the docker layer derives these from a container's identity LABELS
@@ -57,6 +59,17 @@ export function containerHostnameFor({ component, replica = null }) {
 }
 
 /**
+ * A member every version provides from what it stores; the base has nothing to
+ * answer it with.
+ *
+ * @param {string} member
+ * @returns {never}
+ */
+function versionProvides(member) {
+  throw new Error(`Not implemented: ${member} — each component version provides it`);
+}
+
+/**
  * Abstract base class for app components.
  *
  * Each version is a sibling — they all implement the same interface but
@@ -64,13 +77,15 @@ export function containerHostnameFor({ component, replica = null }) {
  * map old field names (repotag, ram, hdd, etc.) to the base interface.
  *
  * Immutable after construction.
+ *
+ * @template {AppComponentBaseFields} [F=AppComponentBaseFields] - what the version stores
  */
 export class AppComponentBase extends DomainObject {
-  /** @type {Readonly<Record<string, unknown>>} */
+  /** @type {Readonly<F>} */
   #fields;
 
   /**
-   * @param {Record<string, unknown>} fields - the version's field bag, frozen deeply
+   * @param {F} fields - what the version stores, frozen deeply
    * @throws {Error} when constructed directly: the class is abstract
    */
   constructor(fields) {
@@ -86,15 +101,14 @@ export class AppComponentBase extends DomainObject {
   }
 
   /**
-   * Read a field from the version's bag. Its own getters use this; not part of
-   * the public interface.
-   * @template [T=unknown]
-   * @param {string} name
-   * @returns {T} the value the version stored under that name, undefined when it
-   *   stored none; the calling getter names its type
+   * Read a field the version stored. Its own getters use this; not part of the
+   * public interface.
+   * @template {keyof F} K
+   * @param {K} name
+   * @returns {F[K]}
    */
   _field(name) {
-    return /** @type {T} */ (this.#fields[name]);
+    return this.#fields[name];
   }
 
   // ── Base interface — all versions must expose these ─────────────────────
@@ -111,19 +125,23 @@ export class AppComponentBase extends DomainObject {
   get cpu() { return this._field('cpu'); }
   /** @returns {number} MB */
   get memory() { return this._field('memory'); }
+  /** @returns {string[]} frozen */
+  get cmd() { return this._field('cmd'); }
+  /** @returns {string[]} frozen */
+  get entrypoint() { return this._field('entrypoint'); }
   /** @returns {number} */
-  get swapGb() { return this._field('swapGb'); }
+  get swapGb() { return versionProvides('swapGb'); }
   /** @returns {number} */
-  get rootFsGb() { return this._field('rootFsGb'); }
+  get rootFsGb() { return versionProvides('rootFsGb'); }
   // Legacy (v1-v8) treats rootFsGb as a flat writable-layer floor — the image is
   // not counted against it, so the writable cap is not image-subtracted. v9
   // (AppComponentV9) overrides this: rootFsGb budgets image + writable.
   /** @returns {boolean} */
   get rootFsIncludesImage() { return false; }
   /** @returns {import('./ComponentPersistentStorage.js').ComponentPersistentStorage} */
-  get persistentStorage() { return this._field('persistentStorage'); }
+  get persistentStorage() { return versionProvides('persistentStorage'); }
   /** @returns {Readonly<Record<string, import('./Port.js').Port>>} frozen */
-  get ports() { return this._field('ports'); }
+  get ports() { return versionProvides('ports'); }
   /**
    * The ports whose keys are names the owner wrote, as `ports` keyed by them.
    * A platform variable is derived from a port only through a name the owner
@@ -134,35 +152,31 @@ export class AppComponentBase extends DomainObject {
   // v9-only: mesh-advertised internal named ports. Legacy (v1-v8) components
   // never carry the field, so this reads undefined there.
   /** @returns {Readonly<Record<string, import('./Port.js').MeshPort>>|undefined} */
-  get meshPorts() { return this._field('meshPorts'); }
+  get meshPorts() { return undefined; }
   /**
    * The load-balancing entries by port key: v9 load balancers on v9, legacy routes on
    * a legacy component.
    * @returns {Readonly<Record<string, import('../lb/LoadBalancerProvider.js').LoadBalancerProvider>>|null} null when none
    */
-  get loadBalancing() { return this._field('loadBalancing'); }
+  get loadBalancing() { return versionProvides('loadBalancing'); }
   /** @returns {Readonly<Record<string, string>>} */
-  get env() { return this._field('env'); }
+  get env() { return versionProvides('env'); }
   /** @returns {Readonly<Record<string, string>>|undefined} undefined on a version without the field */
-  get secretEnvironment() { return this._field('secretEnvironment'); }
-  /** @returns {string[]} frozen */
-  get cmd() { return this._field('cmd'); }
-  /** @returns {string[]} frozen */
-  get entrypoint() { return this._field('entrypoint'); }
+  get secretEnvironment() { return undefined; }
   /** @returns {boolean} */
-  get init() { return this._field('init'); }
+  get init() { return versionProvides('init'); }
   /** @returns {boolean} */
-  get autoUpdate() { return this._field('autoUpdate'); }
+  get autoUpdate() { return versionProvides('autoUpdate'); }
   /** @returns {'always'|'onFailure'|'never'} */
-  get restartPolicy() { return this._field('restartPolicy'); }
+  get restartPolicy() { return versionProvides('restartPolicy'); }
   /** @returns {import('./lifecycle.js').ShutdownSettings|null} */
-  get shutdown() { return this._field('shutdown'); }
+  get shutdown() { return versionProvides('shutdown'); }
   /** @returns {import('./lifecycle.js').PreStopHook|null} */
-  get preStop() { return this._field('preStop'); }
+  get preStop() { return versionProvides('preStop'); }
   /** @returns {import('./lifecycle.js').LivenessProbe|null} */
-  get livenessProbe() { return this._field('livenessProbe'); }
+  get livenessProbe() { return versionProvides('livenessProbe'); }
   /** @returns {Readonly<Record<string, import('./Dependency.js').Dependency>>|null} by sibling name; null when none */
-  get dependsOn() { return this._field('dependsOn'); }
+  get dependsOn() { return versionProvides('dependsOn'); }
 
   /**
    * The component view a given replica deploys — a component, so the whole

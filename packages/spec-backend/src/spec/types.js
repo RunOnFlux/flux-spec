@@ -9,17 +9,18 @@
 
 /**
  * The resources each tier of a tiered v1-v7 container is given, present when the
- * document states them: a tier without its own takes the plain cpu, ram and hdd.
+ * container is tiered and undefined where the document states none: a tier
+ * without its own takes the plain cpu, ram and hdd.
  * @typedef {Object} TierResources
- * @property {number} [cpubasic] - cores on a Cumulus node
- * @property {number} [cpusuper] - cores on a Nimbus node
- * @property {number} [cpubamf] - cores on a Stratus node
- * @property {number} [rambasic] - MB on a Cumulus node
- * @property {number} [ramsuper] - MB on a Nimbus node
- * @property {number} [rambamf] - MB on a Stratus node
- * @property {number} [hddbasic] - GB on a Cumulus node
- * @property {number} [hddsuper] - GB on a Nimbus node
- * @property {number} [hddbamf] - GB on a Stratus node
+ * @property {number|undefined} [cpubasic] - cores on a Cumulus node
+ * @property {number|undefined} [cpusuper] - cores on a Nimbus node
+ * @property {number|undefined} [cpubamf] - cores on a Stratus node
+ * @property {number|undefined} [rambasic] - MB on a Cumulus node
+ * @property {number|undefined} [ramsuper] - MB on a Nimbus node
+ * @property {number|undefined} [rambamf] - MB on a Stratus node
+ * @property {number|undefined} [hddbasic] - GB on a Cumulus node
+ * @property {number|undefined} [hddsuper] - GB on a Nimbus node
+ * @property {number|undefined} [hddbamf] - GB on a Stratus node
  */
 
 /**

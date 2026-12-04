@@ -1,7 +1,8 @@
 import { CODES } from '@runonflux/flux-spec';
 import { asError } from '@runonflux/flux-spec/internal';
 
-/** @import { AppComponent } from '@runonflux/flux-spec' */
+/** @import { AppComponentBase } from '@runonflux/flux-spec' */
+/** @import { LegacyComponentFields } from '../component/types.js' */
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 
 /**
@@ -48,7 +49,7 @@ function paddedSegment(containerData) {
  * validator, so the door reports a bad mount string beside anything else
  * wrong with the document.
  *
- * @param {Readonly<Record<string, AppComponent>>} components - constructed component instances
+ * @param {Readonly<Record<string, AppComponentBase<LegacyComponentFields>>>} components - constructed component instances
  * @param {(name: string) => Array<string|number>} componentPath - where this
  *   component sits in the document, for the error path
  * @returns {ErrorEntryInput[]}
