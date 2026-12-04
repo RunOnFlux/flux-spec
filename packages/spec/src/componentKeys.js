@@ -95,7 +95,7 @@ export function componentContinuations(spec, previousNames) {
   const continued = new Map();
   const claimedBy = new Map();
   for (const name of names) {
-    const from = /** @type {{renamedFrom?: ?string}} */ (spec.getComponent(name)).renamedFrom ?? null;
+    const from = spec.getComponent(name)?.renamedFrom ?? null;
     if (from === null) continue;
     if (previous === null) {
       errors.push(renamedFromEntry(name, 'a registration continues no component', CODES.UNKNOWN_REFERENCE, from));

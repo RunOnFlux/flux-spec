@@ -33,8 +33,7 @@ import { CODES, ValidationError, componentContinuations } from '@runonflux/flux-
  * @returns {string|null}
  */
 function readReferral(spec) {
-  const value = spec == null ? undefined : /** @type {{referral?: ?string}} */ (spec).referral;
-  return value === undefined ? null : value;
+  return spec?.referral ?? null;
 }
 
 /**

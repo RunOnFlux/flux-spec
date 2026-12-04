@@ -149,6 +149,12 @@ export class AppComponentBase extends DomainObject {
    * @returns {Readonly<Record<string, import('./Port.js').Port>>}
    */
   get namedPorts() { return {}; }
+
+  /**
+   * The predecessor component this one continues; null on a version without renames.
+   * @returns {string|null}
+   */
+  get renamedFrom() { return null; }
   // v9-only: mesh-advertised internal named ports. Legacy (v1-v8) components
   // never carry the field, so this reads undefined there.
   /** @returns {Readonly<Record<string, import('./Port.js').MeshPort>>|undefined} */

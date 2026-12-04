@@ -705,10 +705,30 @@ export class FluxAppSpecBase extends DomainObject {
   get placement() { return versionProvides('placement'); }
 
   /**
-   * The spec's components by name. Every version class defines it.
-   * @returns {Readonly<Record<string, AppComponent>> | undefined}
+   * The spec's components by name.
+   * @returns {Readonly<Record<string, AppComponent>>}
    */
-  get components() { return undefined; }
+  get components() { return versionProvides('components'); }
+
+  /**
+   * The referral code the owner names; null on a version without the field.
+   * @returns {?string}
+   */
+  get referral() { return null; }
+
+  /**
+   * The owner generation records the spec stands on, by role; null on a
+   * version without the field.
+   * @returns {?import('../v9Types.js').V9Grants}
+   */
+  get grants() { return null; }
+
+  /**
+   * The features that force this app onto an Arcane node; a version without
+   * such features answers none.
+   * @returns {ErrorEntryInput[]}
+   */
+  arcaneRequiredFeatures() { return []; }
 
   /** @returns {number} */
   get componentCount() {

@@ -667,7 +667,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   get contacts() { return this._field('contacts'); }
   /** @returns {?V9Marketplace} */
   get marketplace() { return this._field('marketplace'); }
-  /** @returns {?string} the referral code */
+  /**
+   * @returns {?string} the referral code
+   * @override
+   */
   get referral() { return this._field('referral'); }
   /** @returns {V9Activation} */
   get activation() { return this._field('activation'); }
@@ -683,6 +686,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /**
    * The owner generation records the spec stands on: null, or the roles set.
    * @returns {?V9Grants}
+   * @override
    */
   get grants() { return this._field('grants'); }
 
@@ -723,6 +727,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * with `renderPath(entry.path)` if a consumer wants the dotted form.
    *
    * @returns {ErrorEntryInput[]}
+   * @override
    */
   arcaneRequiredFeatures() {
     /** @type {ErrorEntryInput[]} */

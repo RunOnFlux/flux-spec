@@ -26,6 +26,8 @@ function catching(fn) {
 class TestSpec extends FluxAppSpecBase {
   static get specVersion() { return 99; }
 
+  get components() { return {}; }
+
   // Test-only: no canonical schema — opts out of the invariant check
   static get canonicalSchema() { return null; }
 

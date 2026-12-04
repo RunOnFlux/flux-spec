@@ -7,11 +7,6 @@ import { mapsEqual } from './component/partMaps.js';
 /** @import { SealedSpecIdentity } from './types.js' */
 
 /**
- * A spec of a version that has components.
- * @typedef {FluxAppSpecBase & {components: Record<string, import('./types.js').AppComponent>}} WithComponents
- */
-
-/**
  * Top-level fields to ignore when asking "did everything except the
  * expiry-clock change?" — the v9 TTL field, its v1-v8 cousin `expire`,
  * and any legacy fields that carry when-it-happened rather than what-it-is.
@@ -48,9 +43,8 @@ export const UpdatePolicy = {
     if (oldSpec.instances !== newSpec.instances) return false;
     if (!oldSpec.placement.equals(newSpec.placement)) return false;
 
-    // Every version class defines `components`; the base declares no getter for it.
-    const oldComponents = /** @type {WithComponents} */ (oldSpec).components;
-    const newComponents = /** @type {WithComponents} */ (newSpec).components;
+    const oldComponents = oldSpec.components;
+    const newComponents = newSpec.components;
     const oldNames = Object.keys(oldComponents).sort();
     const newNames = Object.keys(newComponents).sort();
 

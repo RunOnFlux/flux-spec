@@ -1,6 +1,7 @@
 import {
   UpdatePolicy, ValidationError, appUuid, registrationIdentity, isAppIdentity, v7SecretsRefusal, v7RepoauthRefusal,
 } from '@runonflux/flux-spec';
+import { SealedSpecBase } from '../domain/SealedSpecBase.js';
 import { AppDecision } from '../domain/AppDecision.js';
 import { authorizeAppEvent } from '../event/authorizeAppEvent.js';
 import { verifierFromRecovered } from '../signature/verify.js';
@@ -187,8 +188,8 @@ const SEALED_FIELDS = Object.freeze([
  * @returns {SealedComponent[]}
  */
 function sealedComponents(spec, read) {
-  const reader = /** @type {{[K in SealedField['read']]?: () => SealedComponent[]}} */ (spec)[read];
-  return typeof reader === 'function' ? reader.call(spec) : [];
+  if (spec instanceof SealedSpecBase) return [];
+  return read === 'getComponentSecrets' ? spec.getComponentSecrets() : spec.getComponentRepoauth();
 }
 
 /**

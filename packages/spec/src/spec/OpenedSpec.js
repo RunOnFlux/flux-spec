@@ -329,14 +329,11 @@ export class OpenedSpec {
   equals(other) { return this.#spec.equals(other); }
 
   /**
-   * The features that force this app onto an Arcane node. Delegated straight
-   * through rather than guarded: a version whose class has no such concept
-   * throws exactly as it would if the caller had asked the inner spec, and an
-   * invented answer would be worse than a missing one.
+   * The features that force this app onto an Arcane node.
    *
    * @returns {import('../types.js').ErrorEntryInput[]}
    */
-  arcaneRequiredFeatures() { return /** @type {V9HeldSpec} */ (this.#spec).arcaneRequiredFeatures(); }
+  arcaneRequiredFeatures() { return this.#spec.arcaneRequiredFeatures(); }
 
   get componentCount() { return this.#spec.componentCount; }
   componentNames() { return this.#spec.componentNames(); }

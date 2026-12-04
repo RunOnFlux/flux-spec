@@ -207,9 +207,8 @@ export class RegisteredSpec {
    */
   requiresArcane() {
     if (this.isEncrypted) return true;
-    const spec = /** @type {{arcaneRequiredFeatures?: () => string[]}} */ (this.#spec);
-    return typeof spec.arcaneRequiredFeatures === 'function'
-      && spec.arcaneRequiredFeatures().length > 0;
+    const spec = this.#spec;
+    return !(spec instanceof SealedSpecBase) && spec.arcaneRequiredFeatures().length > 0;
   }
 
   // ── Expiration (v1-v8: block-based with PON fork, v9: time-based) ──
@@ -245,7 +244,7 @@ export class RegisteredSpec {
    * The owner generation records the spec stands on, by role, or null.
    * @returns {?import('@runonflux/flux-spec').V9Grants}
    */
-  get grants() { return /** @type {{grants?: ?import('@runonflux/flux-spec').V9Grants}} */ (this.#spec).grants ?? null; }
+  get grants() { return this.#spec.grants; }
 
   /**
    * The length of this app's current term in seconds, whatever its version.

@@ -207,6 +207,7 @@ export class AppComponentV9 extends AppComponentBase {
    * In an update, the name this component had in the version it updates; null
    * when it continues the component of its own name, or is new.
    * @returns {string|null}
+   * @override
    */
   get renamedFrom() { return this._field('renamedFrom'); }
 
