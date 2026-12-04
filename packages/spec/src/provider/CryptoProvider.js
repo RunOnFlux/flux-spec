@@ -44,7 +44,7 @@ export class CryptoProvider {
    * An implementation that is GIVEN an `aad` MUST authenticate it — see the
    * class docstring. v8 is never given one and has nothing to do.
    *
-   * @param {Uint8Array} plaintext - Data to encrypt
+   * @param {Uint8Array<ArrayBuffer>} plaintext - Data to encrypt
    * @param {Uint8Array} [aad] - Additional Authenticated Data (v9 GCM); bind it
    * @returns {Promise<EncryptedPayload>}
    */

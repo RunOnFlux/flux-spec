@@ -63,7 +63,7 @@ export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
       key: encodeSessionKey({ crv: 'Ed25519', x }),
       keyid: jwkThumbprint(canonicalJwk({ crv: 'Ed25519', x })),
       publicKey: x,
-      sign: async (bytes) => new Uint8Array(await s.sign(ED25519, keyPair.privateKey, /** @type {Uint8Array<ArrayBuffer>} */ (bytes))),
+      sign: async (bytes) => new Uint8Array(await s.sign(ED25519, keyPair.privateKey, bytes)),
     };
   }
   if (jwk.kty === 'EC' && jwk.crv === 'P-256') {
@@ -81,7 +81,7 @@ export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
       key: encodeSessionKey(coords),
       keyid: jwkThumbprint(canonicalJwk(coords)),
       publicKey,
-      sign: async (bytes) => lowSP256Signature(new Uint8Array(await s.sign(P256_SIGN, keyPair.privateKey, /** @type {Uint8Array<ArrayBuffer>} */ (bytes)))),
+      sign: async (bytes) => lowSP256Signature(new Uint8Array(await s.sign(P256_SIGN, keyPair.privateKey, bytes))),
     };
   }
   throw new TypeError(`a session key is Ed25519 or P-256, not ${jwk.kty} ${jwk.crv}`);

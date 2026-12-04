@@ -63,7 +63,7 @@ export class EnterpriseSealProvider extends CryptoProvider {
   }
 
   /**
-   * @param {Uint8Array} plaintext
+   * @param {Uint8Array<ArrayBuffer>} plaintext
    * @param {undefined} [aad] - refused: a v8 blob binds none
    * @returns {Promise<EnterpriseBlob>}
    * @override
@@ -86,7 +86,7 @@ export class EnterpriseSealProvider extends CryptoProvider {
       throw new Error(`EnterpriseSealProvider: expected a ${RSA_BLOCK_BYTES}-byte RSA block (RSA-2048), got ${wrapped.length}`);
     }
     const gcmKey = await subtle.importKey('raw', aesKey, 'AES-GCM', false, ['encrypt']);
-    const sealed = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: nonce }, gcmKey, /** @type {Uint8Array<ArrayBuffer>} */ (plaintext)));
+    const sealed = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: nonce }, gcmKey, plaintext));
 
     const blob = new Uint8Array(wrapped.length + nonce.length + sealed.length);
     blob.set(wrapped);

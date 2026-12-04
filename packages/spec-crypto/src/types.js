@@ -64,7 +64,7 @@
  * @property {string} key - the base64url canonical JWK a request carries
  * @property {string} keyid - the key's thumbprint
  * @property {Uint8Array} publicKey - Ed25519: 32 bytes; P-256: the 65-byte uncompressed point
- * @property {(bytes: Uint8Array) => Promise<Uint8Array>} sign - K's 64-byte signature over the bytes
+ * @property {(bytes: Uint8Array<ArrayBuffer>) => Promise<Uint8Array>} sign - K's 64-byte signature over the bytes
  */
 
 /**

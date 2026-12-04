@@ -222,7 +222,7 @@ const aadDigest = (aad) => bytesToHex(sha256(aad));
  *
  * @param {object} doc - the sparse serialized spec
  * @param {Buffer} aad - the AAD this container is sealed under
- * @returns {Buffer}
+ * @returns {Buffer<ArrayBuffer>}
  */
 function sealedPlaintext(doc, aad) {
   return Buffer.from(JSON.stringify({
