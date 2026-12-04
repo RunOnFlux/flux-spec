@@ -18,7 +18,9 @@
     "src/testing/TestTransportNode.js",
     "src/testing/index.js",
     "src/testing/sessionGrantVectors.js",
+    "src/testing/types.js",
     "src/transportNode.js",
+    "src/types.js",
     "types/src/EnterpriseSealProvider.d.ts",
     "types/src/HpkeTransportProvider.d.ts",
     "types/src/X25519SealProvider.d.ts",
@@ -33,6 +35,8 @@
     "types/src/testing/TestTransportNode.d.ts",
     "types/src/testing/index.d.ts",
     "types/src/testing/sessionGrantVectors.d.ts",
-    "types/src/transportNode.d.ts"
+    "types/src/testing/types.d.ts",
+    "types/src/transportNode.d.ts",
+    "types/src/types.d.ts"
   ]
 }
