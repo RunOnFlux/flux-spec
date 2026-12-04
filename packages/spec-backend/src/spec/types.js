@@ -9,14 +9,14 @@
 
 /**
  * The fields every v1-v8 spec stores besides its version: the document's own,
- * and the hash and height of a document read from storage, kept as stored.
+ * and the hash and height of a document read from storage.
  * @typedef {Object} LegacySpecFields
  * @property {string} name
  * @property {string} description
  * @property {string} owner
  * @property {number} instances
- * @property {unknown} [_hash]
- * @property {unknown} [_height]
+ * @property {unknown} [_hash] - as the stored document carries it, unparsed: any value
+ * @property {unknown} [_height] - as the stored document carries it, unparsed: any value
  */
 
 /**
@@ -68,7 +68,8 @@
 
 /**
  * What a FluxAppSpecV8 stores: `datacenter` and the `enterprise` sentinel as the
- * document states them, present when it states them.
+ * document states them, present when it states them; the door does not parse
+ * either, so each is any value.
  * @typedef {LegacySpecFields & {version: 8, contacts: string[], geolocation: string[], expire: number,
  *   nodes: string[], staticip: boolean, datacenter?: unknown, _enterpriseSentinel?: unknown}} FluxAppSpecV8Fields
  */
