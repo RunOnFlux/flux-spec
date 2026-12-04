@@ -26,12 +26,7 @@ export class CanonicalInvariantError extends Error {
    *   normally straight from `validateSchema`.
    */
   constructor(errors) {
-    let normalised;
-    try {
-      normalised = normaliseEntries(errors);
-    } catch (err) {
-      throw new Error(`CanonicalInvariantError: ${/** @type {Error} */ (err).message}`);
-    }
+    const normalised = normaliseEntries('CanonicalInvariantError', errors);
     // The prefix is a statement about the class, not about any one entry, so
     // it belongs here rather than in an entry's prose.
     super(`fillDefaults() did not produce canonical form — ${composeMessage(normalised)}`);

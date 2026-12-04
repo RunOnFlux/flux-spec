@@ -89,15 +89,29 @@ function normaliseEntry(entry, index) {
 }
 
 /**
+ * The entries an error class is built from, each in the shared contract.
+ *
+ * Reading an entry runs the caller's code (a getter), which may throw anything;
+ * whatever it throws, the class is refused with an Error that names it. A
+ * value that is not an Error is named by its kind alone: turning it into text
+ * can throw again, or carry what the entry held.
+ *
+ * @param {string} owner - the error class being built
  * @param {import('./types.js').ErrorEntryInput[]} errors
  * @returns {import('./types.js').ErrorEntry[]}
- * @throws {Error} for an empty list or an entry without a path array or a known code
+ * @throws {Error} for an empty list, an entry without a path array or a known code,
+ *   or an entry that cannot be read
  */
-export function normaliseEntries(errors) {
+export function normaliseEntries(owner, errors) {
   if (!Array.isArray(errors) || errors.length === 0) {
-    throw new Error('requires a non-empty errors array');
+    throw new Error(`${owner}: requires a non-empty errors array`);
   }
-  return errors.map(normaliseEntry);
+  try {
+    return errors.map(normaliseEntry);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : `an entry could not be read (it threw ${err === null ? 'null' : typeof err})`;
+    throw new Error(`${owner}: ${reason}`);
+  }
 }
 
 /** @param {import('./types.js').ErrorEntry} entry */

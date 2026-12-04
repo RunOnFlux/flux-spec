@@ -44,12 +44,7 @@ export class ValidationError extends Error {
    * @param {import('./types.js').ErrorEntryInput[]} errors - At least one structured entry.
    */
   constructor(errors) {
-    let normalised;
-    try {
-      normalised = normaliseEntries(errors);
-    } catch (err) {
-      throw new Error(`ValidationError: ${/** @type {Error} */ (err).message}`);
-    }
+    const normalised = normaliseEntries('ValidationError', errors);
     super(composeMessage(normalised));
     this.name = 'ValidationError';
     /** @type {import('./types.js').ErrorEntry[]} */

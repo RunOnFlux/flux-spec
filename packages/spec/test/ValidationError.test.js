@@ -226,3 +226,16 @@ describe('recognising the class across duplicate package copies', () => {
     expect(ValidationError.isValidationError(canonical)).to.be.false;
   });
 });
+
+describe('an error built from an entry that cannot be read', () => {
+  for (const ErrorClass of [ValidationError, CanonicalInvariantError]) {
+    it(`${ErrorClass.name} is refused with an Error naming it, whatever the entry throws`, () => {
+      for (const thrown of [null, 'text', 5, { secret: 'x' }]) {
+        const unreadable = { get path() { throw thrown; } };
+        expect(() => new ErrorClass([unreadable])).to.throw(Error, `${ErrorClass.name}: an entry could not be read`);
+      }
+      const broken = { get path() { throw new Error('getter failed'); } };
+      expect(() => new ErrorClass([broken])).to.throw(Error, `${ErrorClass.name}: getter failed`);
+    });
+  }
+});
