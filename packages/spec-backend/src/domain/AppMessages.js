@@ -1,8 +1,11 @@
 import {
-  AppMessage, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
+  AppMessage, MESSAGE_CHECKS, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './AppMessage.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import {
+  required, optional, isBoolean, isString,
+} from '../provider/fieldChecks.js';
 import { asError } from '@runonflux/flux-spec/internal';
 
 /**
@@ -31,6 +34,15 @@ export const MESSAGE_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['name
 /** @import { ReplacedPayment } from './types.js' */
 /** @import { AppFilter } from './types.js' */
 /** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/** @type {FieldChecks<StoredAppMessage>} */
+const STORED_CHECKS = Object.freeze({
+  ...MESSAGE_CHECKS,
+  paid: required(isBoolean),
+  held: required(isBoolean),
+  nameKey: optional(isString),
+});
 
 const PAID = { paid: true, notOnChain: { ne: true } };
 const CONFIRMED = { ...PAID, held: true };
@@ -134,7 +146,7 @@ export class AppMessages {
       throw new Error('AppMessages requires a StorageProvider instance');
     }
     this.#provider = provider;
-    this.#records = new RecordStore(provider, AppMessages.STORE);
+    this.#records = new RecordStore(provider, AppMessages.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -145,12 +157,13 @@ export class AppMessages {
    * @returns {StoredAppMessage}
    */
   static toStored(record) {
-    const stored = /** @type {StoredAppMessage} */ (record.serialize());
-    stored.paid = record.payment !== null;
-    stored.held = record.contents !== null;
     const { name } = record;
-    if (name !== null && name !== undefined) stored.nameKey = nameKeyOf(name);
-    return stored;
+    return {
+      ...record.serialize(),
+      paid: record.payment !== null,
+      held: record.contents !== null,
+      ...(name === null || name === undefined ? {} : { nameKey: nameKeyOf(name) }),
+    };
   }
 
   /**
@@ -245,7 +258,10 @@ export class AppMessages {
   async payments(hashes) {
     if (hashes.length === 0) return new Map();
     const records = await this.#find({ hash: { in: hashes }, ...PAID });
-    return new Map(records.map((record) => [record.hash, /** @type {AppMessagePayment} */ (record.payment)]));
+    /** @type {Map<string, AppMessagePayment>} */
+    const byHash = new Map();
+    for (const { hash, payment } of records) if (payment !== null) byHash.set(hash, payment);
+    return byHash;
   }
 
   /**
@@ -387,8 +403,10 @@ export class AppMessages {
    * @returns {Promise<UnplacedPayment[]>}
    */
   async withoutPosition() {
-    const stored = /** @type {UnplacedPayment[]} */ (
-      await this.#records.find({ ...PAID, txIndex: { exists: false } }, { fields: ['hash', 'txid', 'height'] }));
+    const stored = await this.#records.find(
+      { ...PAID, txIndex: { exists: false } },
+      { fields: ['hash', 'txid', 'height'], required: ['txid', 'height'] },
+    );
     return stored.map(({ hash, txid, height }) => ({ hash, txid, height }));
   }
 
@@ -439,7 +457,7 @@ export class AppMessages {
       query.or = [{ nextRetryHeight: { exists: false } }, { nextRetryHeight: { lte: height } }];
     }
     const records = await this.#find(query, { sort: { height: 1 } });
-    return records.map((record) => ({ hash: record.hash, .../** @type {AppMessagePayment} */ (record.payment) }));
+    return records.flatMap(({ hash, payment }) => (payment === null ? [] : [{ hash, ...payment }]));
   }
 
   /**
@@ -526,8 +544,7 @@ export class AppMessages {
    * @returns {Promise<ReplacedPayment[]>}
    */
   async replacedPayments(height) {
-    const records = /** @type {ReplacedPayment[]} */ (
-      await this.#records.find({ ...PAID, replaced: { lt: height } }, { fields: ['hash', 'txid'] }));
+    const records = await this.#records.find({ ...PAID, replaced: { lt: height } }, { fields: ['hash', 'txid'], required: ['txid'] });
     return records.map(({ hash, txid }) => ({ hash, txid }));
   }
 

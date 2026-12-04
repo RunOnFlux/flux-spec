@@ -1,4 +1,4 @@
-import { AppDecision } from './AppDecision.js';
+import { AppDecision, DECISION_CHECKS } from './AppDecision.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
 import { asError } from '@runonflux/flux-spec/internal';
@@ -64,7 +64,7 @@ export class AppDecisions {
       throw new Error('AppDecisions requires a StorageProvider instance');
     }
     this.#provider = provider;
-    this.#records = new RecordStore(provider, AppDecisions.STORE);
+    this.#records = new RecordStore(provider, AppDecisions.STORE, DECISION_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 

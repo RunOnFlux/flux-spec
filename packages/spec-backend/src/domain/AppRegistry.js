@@ -1,8 +1,11 @@
 import { canonicalNodeAddress, requireChain } from '@runonflux/flux-spec';
-import { RegisteredSpec } from './RegisteredSpec.js';
+import { RegisteredSpec, REGISTERED_CHECKS } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
 import { asError } from '@runonflux/flux-spec/internal';
+import {
+  required, optional, listOf, isString, isNumber,
+} from '../provider/fieldChecks.js';
 
 /**
  * The fields the registry stores beside each record so that every query it
@@ -28,7 +31,25 @@ export const REGISTRY_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['regi
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { AppFilter } from './types.js' */
 /** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
-/** @import { StoredRegistryRecord } from './types.js' */
+/** @import { RegisteredOwnFields } from './RegisteredSpec.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * The fields a registry record holds beside the spec's own: the registered
+ * spec's, the app's name and the derived fields.
+ * @typedef {RegisteredOwnFields & {name: string, nameKey?: string, expiresAtHeight?: number,
+ *   expiresAtTime?: number, pinTargets?: string[]}} RegistryFields
+ */
+
+/** @type {FieldChecks<RegistryFields>} */
+const STORED_CHECKS = Object.freeze({
+  ...REGISTERED_CHECKS,
+  name: required(isString),
+  nameKey: optional(isString),
+  expiresAtHeight: optional(isNumber),
+  expiresAtTime: optional(isNumber),
+  pinTargets: optional(listOf(isString)),
+});
 
 /**
  * @param {'ip'|'outpoint'|'operator'} kind
@@ -74,7 +95,7 @@ export class AppRegistry {
   /** @type {StorageProvider} */
   #provider;
 
-  /** @type {RecordStore<StoredRegistryRecord>} */
+  /** @type {RecordStore<RegistryFields>} */
   #records;
 
   /** @type {(stored: object, error: Error) => void} */
@@ -100,7 +121,7 @@ export class AppRegistry {
       throw new Error('AppRegistry requires a StorageProvider instance');
     }
     this.#provider = provider;
-    this.#records = new RecordStore(provider, AppRegistry.STORE);
+    this.#records = new RecordStore(provider, AppRegistry.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
     this.#chain = requireChain(chain, 'AppRegistry');
   }

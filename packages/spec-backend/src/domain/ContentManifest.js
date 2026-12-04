@@ -7,7 +7,13 @@ export const MANIFEST_RECORD_FIELDS = Object.freeze(/** @type {const} */ ([
   'identity', 'hash', 'version', 'ownedFrom', 'signer', 'data', 'envelope', 'applied', 'receivedAt', 'expireAt',
 ]));
 
+import { validateContentManifest } from '@runonflux/flux-spec';
+import {
+  readRecord, required, optional, orNull, isText, isBoolean, isDate, isObject,
+} from '../provider/fieldChecks.js';
+
 /** @import { ContentManifestFields } from './types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
 /** @import { ContentManifestRecord } from './types.js' */
 /** @import { ManifestBody } from './types.js' */
 /** @import { ManifestBroadcast } from './types.js' */
@@ -31,13 +37,28 @@ function assertNonNegativeInteger(value, what) {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new Error(`ContentManifest: ${what} is a non-negative integer`);
 }
 
+/** @param {unknown} value @returns {value is number} */
+const isCount = (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+/** @param {unknown} value @returns {value is ManifestBody} */
+const isBody = (value) => isObject(value) && isObject(value['manifest']) && validateContentManifest(value['manifest']).length === 0
+  && (value['appName'] === undefined || typeof value['appName'] === 'string');
+
 /**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
+ * The check for each field of a stored content manifest record.
+ * @type {FieldChecks<ContentManifestRecord>}
  */
-function isObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
+export const MANIFEST_CHECKS = Object.freeze({
+  identity: required(isText),
+  hash: required(isText),
+  version: required(isCount),
+  ownedFrom: required(isCount),
+  signer: required(orNull(isText)),
+  data: required(isBody),
+  envelope: optional(isObject),
+  applied: required(isBoolean),
+  receivedAt: optional(isDate),
+  expireAt: optional(isDate),
+});
 
 /**
  * One manifest a node holds for an app: the manifest as it travels, the owner
@@ -74,20 +95,19 @@ export class ContentManifest {
    */
   static deserialize(doc) {
     if (!isObject(doc)) throw new Error('ContentManifest: a record is an object');
-    /** @type {Partial<Record<keyof ContentManifestRecord, unknown>>} */
-    const stored = doc;
-    return new ContentManifest(/** @type {ContentManifestFields} */ ({
+    const stored = readRecord(doc, MANIFEST_CHECKS, typeof doc['hash'] === 'string' ? `ContentManifest ${doc['hash']}` : 'ContentManifest');
+    return new ContentManifest({
       identity: stored.identity,
       hash: stored.hash,
       version: stored.version,
       ownedFrom: stored.ownedFrom,
-      signer: stored.signer ?? null,
+      signer: stored.signer,
       data: stored.data,
       envelope: stored.envelope ?? null,
-      applied: stored.applied === true,
+      applied: stored.applied,
       receivedAt: stored.receivedAt ?? null,
       expireAt: stored.expireAt ?? null,
-    }));
+    });
   }
 
   /**

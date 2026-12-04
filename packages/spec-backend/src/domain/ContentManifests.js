@@ -1,4 +1,4 @@
-import { ContentManifest } from './ContentManifest.js';
+import { ContentManifest, MANIFEST_CHECKS } from './ContentManifest.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
 import { asError } from '@runonflux/flux-spec/internal';
@@ -60,7 +60,7 @@ export class ContentManifests {
       throw new Error('ContentManifests requires a StorageProvider instance');
     }
     this.#provider = provider;
-    this.#records = new RecordStore(provider, ContentManifests.STORE);
+    this.#records = new RecordStore(provider, ContentManifests.STORE, MANIFEST_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -231,13 +231,14 @@ export class ContentManifests {
    * @returns {Promise<Array<ManifestRank & {identity: string, hash: string, signer: string, servable: boolean}>>}
    */
   async resolved() {
-    const stored = /** @type {Array<Pick<ContentManifestRecord, 'identity'|'hash'|'version'|'ownedFrom'|'envelope'> & {signer: string}>} */ (
-      await this.#records.find(RESOLVED, {
-        fields: ['identity', 'hash', 'version', 'ownedFrom', 'signer', 'envelope'],
-      }));
-    return stored.map((s) => ({
-      identity: s.identity, hash: s.hash, version: s.version, ownedFrom: s.ownedFrom, signer: s.signer, servable: s.envelope != null,
-    }));
+    const stored = await this.#records.find(RESOLVED, {
+      fields: ['identity', 'hash', 'version', 'ownedFrom', 'signer', 'envelope'],
+    });
+    return stored.flatMap(({
+      identity, hash, version, ownedFrom, signer, envelope,
+    }) => (signer === null ? [] : [{
+      identity, hash, version, ownedFrom, signer, servable: envelope !== undefined,
+    }]));
   }
 
   /**
@@ -258,10 +259,10 @@ export class ContentManifests {
    */
   async broadcasts(identities) {
     if (!Array.isArray(identities) || identities.length === 0) return [];
-    const stored = /** @type {Array<{envelope: Record<string, unknown>, data: ManifestBody}>} */ (await this.#records.find(
+    const stored = await this.#records.find(
       { identity: { in: identities }, ...RESOLVED, envelope: { exists: true } },
-      { fields: ['envelope', 'data'] },
-    ));
+      { fields: ['envelope', 'data'], required: ['envelope'] },
+    );
     return stored.map((s) => ({ ...s.envelope, data: s.data }));
   }
 

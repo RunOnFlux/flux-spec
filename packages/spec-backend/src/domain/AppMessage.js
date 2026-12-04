@@ -1,4 +1,7 @@
 import { validateContentManifest } from '@runonflux/flux-spec';
+import {
+  readFields, required, optional, orNull, shapeOf, isString, isText, isNumber, isBoolean, isDate, isObject,
+} from '../provider/fieldChecks.js';
 import { ConfirmedAppEvent } from '../event/ConfirmedAppEvent.js';
 import { ConfirmedAppEventLegacy } from '../event/ConfirmedAppEventLegacy.js';
 import { SignedAppEvent } from '../event/SignedAppEvent.js';
@@ -44,125 +47,101 @@ export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['cli
 /** @import { AppMessagePool } from './types.js' */
 /** @import { AppMessageFields } from './types.js' */
 /** @import { AppMessageRecord } from './types.js' */
-/** @import { StoredAppMessage } from './types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
 
-/**
- * @param {Record<string, unknown>} doc
- * @param {readonly string[]} fields
- * @returns {Record<string, unknown>} the fields `doc` defines
- */
-function pick(doc, fields) {
-  return Object.fromEntries(fields.filter((field) => doc[field] !== undefined).map((field) => [field, doc[field]]));
-}
-
-/**
- * A stored field of the type its record declares: absent passes, anything else
- * of another type refuses the record.
- * @template T
- * @param {Record<string, unknown>} doc
- * @param {string} field
- * @param {(value: unknown) => value is T} is
- * @param {string} hash - the record, for the message
- * @returns {T|undefined}
- */
-function optionalField(doc, field, is, hash) {
-  const value = doc[field];
-  if (value === undefined) return undefined;
-  if (!is(value)) throw new Error(`AppMessage: the record of ${hash} stores ${field} of the wrong type`);
-  return value;
-}
-
-/**
- * @template T
- * @param {Record<string, unknown>} doc
- * @param {string} field
- * @param {(value: unknown) => value is T} is
- * @param {string} hash
- * @returns {T}
- */
-function requiredField(doc, field, is, hash) {
-  const value = optionalField(doc, field, is, hash);
-  if (value === undefined) throw new Error(`AppMessage: the record of ${hash} stores no ${field}`);
-  return value;
-}
-
-/** @param {unknown} v @returns {v is string} */
-const isString = (v) => typeof v === 'string';
-/** @param {unknown} v @returns {v is number} */
-const isNumber = (v) => typeof v === 'number';
-/** @param {unknown} v @returns {v is boolean} */
-const isBoolean = (v) => typeof v === 'boolean';
-/** @param {unknown} v @returns {v is ?number} */
-const isNumberOrNull = (v) => v === null || typeof v === 'number';
-/** @param {unknown} v @returns {v is ?string} */
-const isStringOrNull = (v) => v === null || typeof v === 'string';
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** @param {unknown} v @returns {v is import('@runonflux/flux-spec').ContentManifest} */
 const isManifest = (v) => isObject(v) && validateContentManifest(v).length === 0;
 /** @param {unknown} v @returns {v is 'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} */
 const isEventType = (v) => v === 'fluxappregister' || v === 'fluxappupdate' || v === 'zelappregister' || v === 'zelappupdate';
+/** @param {unknown} v @returns {v is 1} */
+const isOne = (v) => v === 1;
 /** @param {unknown} v @returns {v is 1|2} */
 const isEnvelopeVersion = (v) => v === 1 || v === 2;
 
 /**
+ * The check for each field of a message's stored form. Every half is optional
+ * here; which fields a half requires once it is present, its reader says.
+ * @type {FieldChecks<AppMessageRecord>}
+ */
+export const MESSAGE_CHECKS = Object.freeze({
+  hash: required(isString),
+  txid: optional(isString),
+  height: optional(isNumber),
+  txIndex: optional(isNumber),
+  value: optional(isNumber),
+  blockTime: optional(orNull(isNumber)),
+  syncAttempts: optional(isNumber),
+  nextRetryHeight: optional(isNumber),
+  retryFromHeight: optional(isNumber),
+  messageNotFound: optional(isBoolean),
+  notOnChain: optional(isBoolean),
+  voided: optional(isBoolean),
+  replaced: optional(isNumber),
+  type: optional(isEventType),
+  version: optional(isEnvelopeVersion),
+  appSpecifications: optional(isObject),
+  contentHash: optional(isString),
+  timestamp: optional(isNumber),
+  extend: optional(isBoolean),
+  signature: optional(isString),
+  arcaneAttestation: optional(orNull(isString)),
+  contentManifest: optional(isManifest),
+  receivedAt: optional(isDate),
+  payableUntil: optional(isDate),
+  windowClosedAt: optional(isNumber),
+  clientTag: optional(isString),
+  clientTagHeight: optional(isNumber),
+  clientTagCap: optional(isNumber),
+  origin: optional(shapeOf({
+    version: isOne, timestamp: isNumber, pubKey: isText, signature: isText,
+  })),
+  originKey: optional(isString),
+});
+
+/**
+ * A field a present half requires.
+ * @template T
+ * @param {T|undefined} value
+ * @param {string} field
+ * @param {string} what
+ * @returns {T}
+ */
+function need(value, field, what) {
+  if (value === undefined) throw new Error(`${what} stores no ${field}`);
+  return value;
+}
+
+/**
  * A stored payment half, each field checked, in PAYMENT_FIELDS order.
- * @param {Record<string, unknown>} doc
- * @param {string} hash
+ * @param {object} doc
+ * @param {string} what
  * @returns {AppMessagePayment}
  */
-function readPayment(doc, hash) {
-  const txIndex = optionalField(doc, 'txIndex', isNumber, hash);
-  const blockTime = optionalField(doc, 'blockTime', isNumberOrNull, hash);
-  const syncAttempts = optionalField(doc, 'syncAttempts', isNumber, hash);
-  const nextRetryHeight = optionalField(doc, 'nextRetryHeight', isNumber, hash);
-  const retryFromHeight = optionalField(doc, 'retryFromHeight', isNumber, hash);
-  const messageNotFound = optionalField(doc, 'messageNotFound', isBoolean, hash);
-  const notOnChain = optionalField(doc, 'notOnChain', isBoolean, hash);
-  const voided = optionalField(doc, 'voided', isBoolean, hash);
-  const replaced = optionalField(doc, 'replaced', isNumber, hash);
+function readPayment(doc, what) {
+  const payment = readFields(doc, MESSAGE_CHECKS, PAYMENT_FIELDS, what);
   return {
-    txid: requiredField(doc, 'txid', isString, hash),
-    height: requiredField(doc, 'height', isNumber, hash),
-    ...(txIndex === undefined ? {} : { txIndex }),
-    value: requiredField(doc, 'value', isNumber, hash),
-    ...(blockTime === undefined ? {} : { blockTime }),
-    ...(syncAttempts === undefined ? {} : { syncAttempts }),
-    ...(nextRetryHeight === undefined ? {} : { nextRetryHeight }),
-    ...(retryFromHeight === undefined ? {} : { retryFromHeight }),
-    ...(messageNotFound === undefined ? {} : { messageNotFound }),
-    ...(notOnChain === undefined ? {} : { notOnChain }),
-    ...(voided === undefined ? {} : { voided }),
-    ...(replaced === undefined ? {} : { replaced }),
+    ...payment,
+    txid: need(payment.txid, 'txid', what),
+    height: need(payment.height, 'height', what),
+    value: need(payment.value, 'value', what),
   };
 }
 
 /**
  * A stored contents half, each field checked, in CONTENTS_FIELDS order.
- * @param {Record<string, unknown>} doc
- * @param {string} hash
+ * @param {object} doc
+ * @param {string} what
  * @returns {AppMessageContents}
  */
-function readContents(doc, hash) {
-  const type = requiredField(doc, 'type', isEventType, hash);
-  const version = requiredField(doc, 'version', isEnvelopeVersion, hash);
-  const appSpecifications = requiredField(doc, 'appSpecifications', isObject, hash);
-  const contentHash = optionalField(doc, 'contentHash', isString, hash);
-  const timestamp = requiredField(doc, 'timestamp', isNumber, hash);
-  const extend = optionalField(doc, 'extend', isBoolean, hash);
-  const signature = requiredField(doc, 'signature', isString, hash);
-  const arcaneAttestation = optionalField(doc, 'arcaneAttestation', isStringOrNull, hash);
-  const contentManifest = optionalField(doc, 'contentManifest', isManifest, hash);
+function readContents(doc, what) {
+  const contents = readFields(doc, MESSAGE_CHECKS, CONTENTS_FIELDS, what);
   return {
-    type,
-    version,
-    appSpecifications,
-    ...(contentHash === undefined ? {} : { contentHash }),
-    timestamp,
-    ...(extend === undefined ? {} : { extend }),
-    signature,
-    ...(arcaneAttestation === undefined ? {} : { arcaneAttestation }),
-    ...(contentManifest === undefined ? {} : { contentManifest }),
+    ...contents,
+    type: need(contents.type, 'type', what),
+    version: need(contents.version, 'version', what),
+    appSpecifications: need(contents.appSpecifications, 'appSpecifications', what),
+    timestamp: need(contents.timestamp, 'timestamp', what),
+    signature: need(contents.signature, 'signature', what),
   };
 }
 
@@ -195,15 +174,16 @@ export class AppMessage {
     if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) {
       throw new Error('AppMessage: a record is an object');
     }
-    /** @type {Record<string, unknown>} */
-    const doc = { ...stored };
-    const { hash } = doc;
+    const hash = Reflect.get(stored, 'hash');
     if (typeof hash !== 'string' || hash.length === 0) {
       throw new Error('AppMessage: a record names its hash');
     }
-    const payment = typeof doc['txid'] === 'string' ? readPayment(doc, hash) : null;
-    const contents = typeof doc['signature'] === 'string' ? readContents(doc, hash) : null;
-    const pool = contents !== null && doc['receivedAt'] !== undefined ? pick(doc, POOL_FIELDS) : null;
+    const what = `AppMessage: the record of ${hash}`;
+    const payment = Reflect.get(stored, 'txid') === undefined ? null : readPayment(stored, what);
+    const contents = Reflect.get(stored, 'signature') === undefined ? null : readContents(stored, what);
+    const pool = contents !== null && Reflect.get(stored, 'receivedAt') !== undefined
+      ? readFields(stored, MESSAGE_CHECKS, POOL_FIELDS, what)
+      : null;
     return new AppMessage({
       hash, payment, contents, pool,
     });

@@ -1,9 +1,12 @@
 import { requireChain } from '@runonflux/flux-spec';
-import { HostedInstance } from './HostedInstance.js';
-import { RegisteredSpec } from './RegisteredSpec.js';
+import { HostedInstance, HOSTED_CHECKS } from './HostedInstance.js';
+import { RegisteredSpec, REGISTERED_CHECKS } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
 import { asError } from '@runonflux/flux-spec/internal';
+import {
+  required, optional, isString, isObject,
+} from '../provider/fieldChecks.js';
 
 /**
  * The field the collection stores beside each record so that a query by name
@@ -26,7 +29,25 @@ export const HOSTED_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['compon
 /** @import { HostedInstanceFields } from './types.js' */
 /** @import { LegacyMove } from './types.js' */
 /** @import { StorageIndex } from '../provider/types.js' */
-/** @import { StoredHostedInstance } from './types.js' */
+/** @import { RegisteredOwnFields } from './RegisteredSpec.js' */
+/** @import { HostedOwnFields } from './HostedInstance.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * The fields a hosted record holds beside the spec's own: the registered
+ * spec's, the instance's, the app's name, the derived field and a legacy move.
+ * @typedef {RegisteredOwnFields & HostedOwnFields & {name: string, nameKey?: string,
+ *   move?: Record<string, unknown>}} HostedRecordFields
+ */
+
+/** @type {FieldChecks<HostedRecordFields>} */
+const STORED_CHECKS = Object.freeze({
+  ...REGISTERED_CHECKS,
+  ...HOSTED_CHECKS,
+  name: required(isString),
+  nameKey: optional(isString),
+  move: optional(isObject),
+});
 
 /**
  * @param {string} name
@@ -71,7 +92,7 @@ export class HostedInstances {
   /** @type {StorageProvider} */
   #provider;
 
-  /** @type {RecordStore<StoredHostedInstance>} */
+  /** @type {RecordStore<HostedRecordFields>} */
   #records;
 
   /** @type {(stored: object, error: Error) => void} */
@@ -97,7 +118,7 @@ export class HostedInstances {
       throw new Error('HostedInstances requires a StorageProvider instance');
     }
     this.#provider = provider;
-    this.#records = new RecordStore(provider, HostedInstances.STORE);
+    this.#records = new RecordStore(provider, HostedInstances.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
     this.#chain = requireChain(chain, 'HostedInstances');
   }
@@ -336,9 +357,10 @@ export class HostedInstances {
    */
   async legacyMoves() {
     const stored = (await this.#records.find({ move: { exists: true } }));
-    return /** @type {LegacyMove[]} */ (stored
-      .map((s) => ({ record: this.#read(s), move: s.move }))
-      .filter(({ record }) => record));
+    return stored.flatMap((s) => {
+      const record = this.#read(s);
+      return record === null || s.move === undefined ? [] : [{ record, move: s.move }];
+    });
   }
 
   /**

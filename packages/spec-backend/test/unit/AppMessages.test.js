@@ -57,10 +57,10 @@ describe('AppMessage', () => {
     expect(paidOnly.isPaid).to.equal(true);
     expect(paidOnly.isHeld).to.equal(false);
     expect(paidOnly.isConfirmed).to.equal(false);
-    const pooled = AppMessage.deserialize({ ...contents, receivedAt: 1, payableUntil: 2 });
+    const pooled = AppMessage.deserialize({ ...contents, receivedAt: new Date(1), payableUntil: new Date(2) });
     expect(pooled.isPaid).to.equal(false);
     expect(pooled.isHeld).to.equal(true);
-    expect(pooled.pool).to.deep.equal({ receivedAt: 1, payableUntil: 2 });
+    expect(pooled.pool).to.deep.equal({ receivedAt: new Date(1), payableUntil: new Date(2) });
     expect(pooled.name).to.equal('one');
     const confirmed = AppMessage.deserialize({ ...contents, txid: 't', height: 10, value: 5, blockTime: 99 });
     expect(confirmed.isConfirmed).to.equal(true);
@@ -76,7 +76,7 @@ describe('AppMessage', () => {
   it('refuses a record with no hash, no half, or pool facts without contents', () => {
     expect(() => AppMessage.deserialize({ txid: 't' })).to.throw(/names its hash/);
     expect(() => new AppMessage({ hash: 'h1' })).to.throw(/holds a payment or contents/);
-    expect(() => new AppMessage({ hash: 'h1', payment: { txid: 't' }, pool: { receivedAt: 1 } })).to.throw(/ride on contents/);
+    expect(() => new AppMessage({ hash: 'h1', payment: { txid: 't' }, pool: { receivedAt: new Date(1) } })).to.throw(/ride on contents/);
   });
 
   it('a confirmed v2 record is a ConfirmedAppEvent registered at the block time, and serves the permanent form', () => {
@@ -107,10 +107,10 @@ describe('AppMessage', () => {
 
   it('an unpaid record has no event and serves the temporary form', () => {
     const contents = v2Contents('four');
-    const record = AppMessage.deserialize({ ...contents, receivedAt: 1, payableUntil: 2 });
+    const record = AppMessage.deserialize({ ...contents, receivedAt: new Date(1), payableUntil: new Date(2) });
     expect(() => record.event()).to.throw(/not a confirmed message/);
     expect(() => record.permanentForm()).to.throw(/not a confirmed message/);
-    expect(record.temporaryForm()).to.deep.equal({ ...contents, receivedAt: 1, payableUntil: 2 });
+    expect(record.temporaryForm()).to.deep.equal({ ...contents, receivedAt: new Date(1), payableUntil: new Date(2) });
   });
 });
 
@@ -246,7 +246,7 @@ describe('AppMessages', () => {
     it('records payments in bulk: new hashes inserted, held contents confirmed, paid hashes standing, a repeated hash first', async () => {
       await messages.recordPayment(payment('paid', { txid: 'first' }));
       const contents = v2Contents('heldfirst');
-      await messages.storeContents(contents, { receivedAt: 1 });
+      await messages.storeContents(contents, { receivedAt: new Date(1) });
       const result = await messages.recordPayments([
         payment('new1', { height: 10 }),
         payment('paid', { txid: 'second' }),
@@ -328,7 +328,7 @@ describe('AppMessages', () => {
 
     it('a payment for contents the pool holds confirms them and takes the pool facts off', async () => {
       const contents = v2Contents('pooled');
-      await messages.storeContents(contents, { receivedAt: 1, payableUntil: 2 });
+      await messages.storeContents(contents, { receivedAt: new Date(1), payableUntil: new Date(2) });
       expect((await messages.byHash(contents.hash)).isConfirmed).to.equal(false);
       expect(await messages.recordPayment(payment(contents.hash, { blockTime: 77 }))).to.equal('recorded');
       const record = await messages.byHash(contents.hash);
@@ -507,10 +507,10 @@ describe('AppMessages', () => {
 
     it('stores unpaid contents in the pool with the pool\'s facts, and holds contents once', async () => {
       const contents = v2Contents('unpaid');
-      const first = await messages.storeContents(contents, { receivedAt: 5, payableUntil: 9 });
+      const first = await messages.storeContents(contents, { receivedAt: new Date(5), payableUntil: new Date(9) });
       expect(first.stored).to.equal(true);
-      expect(first.record.pool).to.deep.equal({ receivedAt: 5, payableUntil: 9 });
-      const again = await messages.storeContents({ ...contents, timestamp: 1 }, { receivedAt: 6 });
+      expect(first.record.pool).to.deep.equal({ receivedAt: new Date(5), payableUntil: new Date(9) });
+      const again = await messages.storeContents({ ...contents, timestamp: 1 }, { receivedAt: new Date(6) });
       expect(again.stored).to.equal(false);
       expect(again.record.contents.timestamp).to.equal(contents.timestamp);
       expect(await stored(contents.hash)).to.include({ paid: false, held: true });
@@ -522,8 +522,8 @@ describe('AppMessages', () => {
       const admission = {
         clientTag: 'c'.repeat(64), clientTagHeight: 100, clientTagCap: 12, origin, originKey: '04aa',
       };
-      const { record } = await messages.storeContents(contents, { receivedAt: 5, payableUntil: 9, ...admission });
-      expect(record.pool).to.deep.equal({ receivedAt: 5, payableUntil: 9, ...admission });
+      const { record } = await messages.storeContents(contents, { receivedAt: new Date(5), payableUntil: new Date(9), ...admission });
+      expect(record.pool).to.deep.equal({ receivedAt: new Date(5), payableUntil: new Date(9), ...admission });
       expect(record.temporaryForm()).to.deep.include(admission);
       expect(record.contents, 'the contents stay as signed').to.not.have.any.keys('clientTag', 'origin', 'originKey');
 
@@ -539,10 +539,10 @@ describe('AppMessages', () => {
       const two = v2Contents('two');
       const three = v2Contents('three');
       const paidOne = v2Contents('paidone');
-      await messages.storeContents(one, { receivedAt: 1, clientTag: tagA, originKey: 'k1' });
-      await messages.storeContents(two, { receivedAt: 2, clientTag: tagA, originKey: 'k2' });
-      await messages.storeContents(three, { receivedAt: 3, clientTag: tagB, originKey: 'k1' });
-      await messages.storeContents(paidOne, { receivedAt: 4, clientTag: tagA, originKey: 'k1' });
+      await messages.storeContents(one, { receivedAt: new Date(1), clientTag: tagA, originKey: 'k1' });
+      await messages.storeContents(two, { receivedAt: new Date(2), clientTag: tagA, originKey: 'k2' });
+      await messages.storeContents(three, { receivedAt: new Date(3), clientTag: tagB, originKey: 'k1' });
+      await messages.storeContents(paidOne, { receivedAt: new Date(4), clientTag: tagA, originKey: 'k1' });
       await messages.recordPayment(payment(paidOne.hash));
 
       expect(await messages.pooledHashesBy({ clientTag: tagA })).to.have.members([one.hash, two.hash]);
@@ -668,8 +668,8 @@ describe('AppMessages', () => {
     it('closes the windows a block stamp has passed once, reopens those a rewind moved below, lists the closed, and drops only unpaid ones', async () => {
       const early = v2Contents('early');
       const late = v2Contents('late');
-      await messages.storeContents(early, { receivedAt: 1, payableUntil: new Date(1000) });
-      await messages.storeContents(late, { receivedAt: 1, payableUntil: new Date(5000) });
+      await messages.storeContents(early, { receivedAt: new Date(1), payableUntil: new Date(1000) });
+      await messages.storeContents(late, { receivedAt: new Date(1), payableUntil: new Date(5000) });
       const paid = v2Contents('kept');
       await messages.recordPayment(payment(paid.hash));
       await messages.storeContents(paid);
@@ -753,8 +753,8 @@ describe('AppMessages', () => {
         identity: 'id-1', appName: 'withmanifest', version: 3, ownedFrom: 10, timestamp: 1_700_000_000_000,
         ownerSignature: 'sig', slots: { config: { hash: `sha256:${'a'.repeat(64)}` } }, rollout: { strategy: 'immediate' },
       };
-      await messages.storeContents(v2Contents('withmanifest', { manifest, type: 'fluxappupdate' }), { receivedAt: 1 });
-      await messages.storeContents(v2Contents('other', { manifest: { ...manifest, identity: 'id-2' }, type: 'fluxappupdate' }), { receivedAt: 1 });
+      await messages.storeContents(v2Contents('withmanifest', { manifest, type: 'fluxappupdate' }), { receivedAt: new Date(1) });
+      await messages.storeContents(v2Contents('other', { manifest: { ...manifest, identity: 'id-2' }, type: 'fluxappupdate' }), { receivedAt: new Date(1) });
       expect(await messages.carriedManifestRanks('id-1')).to.deep.equal([{ version: 3, ownedFrom: 10 }]);
     });
   });
@@ -771,7 +771,7 @@ describe('AppMessages', () => {
       await messages.recordPayment({ ...legacy.payment, txIndex: 0 });
       await messages.storeContents(legacy.contents);
       await messages.recordPayment(payment('unheld'));
-      await messages.storeContents(v2Contents('pooled'), { receivedAt: 1 });
+      await messages.storeContents(v2Contents('pooled'), { receivedAt: new Date(1) });
     });
 
     it('lists every confirmed message and their summaries', async () => {
@@ -836,5 +836,40 @@ describe('AppMessages', () => {
       expect(toStored).to.include({ paid: true, held: true, nameKey: 'alpha' });
       expect(AppMessages.fromStored(toStored).serialize()).to.deep.equal(record.serialize());
     });
+  });
+});
+
+describe('AppMessages reading a stored record that fails its checks', () => {
+  let provider;
+  let messages;
+  let unreadable;
+
+  beforeEach(() => {
+    provider = new InMemoryStorageProvider();
+    unreadable = [];
+    messages = new AppMessages(provider, { onUnreadable: (stored, error) => unreadable.push([stored.hash, error.message]) });
+  });
+
+  it('tells of each and leaves it out of a read of named fields', async () => {
+    await provider.insert(AppMessages.STORE, [
+      { hash: 'good', txid: 'tg', height: 50, value: 1, paid: true, held: false },
+      { hash: 'heightless', txid: 'th', value: 1, paid: true, held: false },
+      { hash: 'textheight', txid: 'tt', height: '50', value: 1, paid: true, held: false },
+    ]);
+    expect(await messages.withoutPosition()).to.deep.equal([{ hash: 'good', txid: 'tg', height: 50 }]);
+    expect(unreadable).to.deep.equal([
+      ['heightless', 'appMessages: a record stores no height'],
+      ['textheight', 'appMessages: a record stores height of the wrong type'],
+    ]);
+  });
+
+  it('tells of each and leaves it out of a read of whole records, its derived fields checked too', async () => {
+    await provider.insert(AppMessages.STORE, [
+      { hash: 'good', txid: 'tg', height: 50, value: 1, paid: true, held: false },
+      { hash: 'textheld', txid: 'tt', height: 50, value: 1, paid: true, held: 'no' },
+    ]);
+    await provider.insert(AppMessages.STORE, [{ hash: 'tagless', txid: 'tn', height: 50, value: 1, paid: true, held: false, nameKey: 5 }]);
+    expect((await messages.paid()).map((record) => record.hash)).to.deep.equal(['good']);
+    expect(unreadable.map(([hash]) => hash).sort()).to.deep.equal(['tagless', 'textheld']);
   });
 });

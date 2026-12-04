@@ -233,3 +233,23 @@ describe('InstanceResourceStore', () => {
     });
   });
 });
+
+describe('InstanceResourceStore reading a stored record that fails its checks', () => {
+  it('tells of a record whose block is not whole and leaves it out', async () => {
+    const provider = new InMemoryStorageProvider();
+    const unreadable = [];
+    const store = new InstanceResourceStore(provider, { onUnreadable: (stored, error) => unreadable.push(error.message) });
+    await store.put(resourcesOf('consumer', { replica: 'r1' }));
+    const broken = InstanceResourceStore.toStored(resourcesOf('consumer', { replica: 'r2' }));
+    delete broken.components.web.hostPorts;
+    await provider.insert(InstanceResourceStore.STORE, [broken]);
+    expect((await store.instancesOf('consumer')).map((resources) => resources.replica)).to.deep.equal(['r1']);
+    expect(unreadable).to.deep.equal(['instanceResources: a record stores components of the wrong type']);
+  });
+
+  it('refuses to write a syncthing folder that is not an id and a path', async () => {
+    const store = new InstanceResourceStore(new InMemoryStorageProvider());
+    await store.put(resourcesOf('consumer'));
+    await rejects(store.setComponent('consumer', null, 'web', 'syncFolder', { id: 'web_idx' }), /a syncFolder is an id and a path, or null/, 'pathless');
+  });
+});

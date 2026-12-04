@@ -70,10 +70,10 @@ describe('HostedInstances', () => {
     it('holds every instance of a name, and replaces an instance by its name and replica', async () => {
       await apps.put(hosted(v7a, { replica: 'r1' }));
       await apps.put(hosted(v7a, { replica: 'r2' }));
-      await apps.put(hosted(v7a, { replica: 'r1', owed: { since: 1 } }));
+      await apps.put(hosted(v7a, { replica: 'r1', owed: { since: 1, reason: null, force: true, broadcast: false } }));
       const instances = await apps.instancesOf(v7a.name.toUpperCase(), { includeOwed: true });
       expect(instances.map((r) => r.replica).sort()).to.deep.equal(['r1', 'r2']);
-      expect(instances.find((r) => r.replica === 'r1').owed).to.deep.equal({ since: 1 });
+      expect(instances.find((r) => r.replica === 'r1').owed).to.deep.equal({ since: 1, reason: null, force: true, broadcast: false });
       expect(await apps.names()).to.deep.equal([v7a.name]);
     });
 
@@ -122,14 +122,14 @@ describe('HostedInstances', () => {
 
     it('stores a registered record as every instance\'s, keeping each replica, removal and stored identity, or as the loose instance', async () => {
       await apps.put(hosted(v7a, { replica: 'r1' }));
-      await apps.put(hosted(v7a, { replica: 'r2', owed: { since: 5 } }));
+      await apps.put(hosted(v7a, { replica: 'r2', owed: { since: 5, reason: null, force: false, broadcast: true } }));
       const updated = RegisteredSpec.deserialize(registered({ ...v7a, cpu: v7a.cpu + 0.1 }, { hash: 'h-new', identity: null }), { chain: Chain.MAIN });
 
       await apps.updateRecord(updated, { componentKeys: null, formerNames: new Map() });
 
       const instances = await apps.instancesOf(v7a.name, { includeOwed: true });
       expect(instances.map((r) => [r.replica, r.hash, r.identity, r.owed])).to.deep.equal([
-        ['r1', 'h-new', `id-${v7a.name}`, null], ['r2', 'h-new', `id-${v7a.name}`, { since: 5 }],
+        ['r1', 'h-new', `id-${v7a.name}`, null], ['r2', 'h-new', `id-${v7a.name}`, { since: 5, reason: null, force: false, broadcast: true }],
       ]);
 
       const named = RegisteredSpec.deserialize(registered(v7a, { hash: 'h-named', identity: 'id-minted' }), { chain: Chain.MAIN });
@@ -276,5 +276,22 @@ describe('HostedInstances', () => {
       const [stored] = await provider.find(HostedInstances.STORE, { nameKey: v8.name.toLowerCase() });
       expect(stored, 'the legacy fields are gone with the put').to.not.have.any.keys('componentIdentifiers', 'move');
     });
+  });
+});
+
+describe('HostedInstances reading a stored record that fails its checks', () => {
+  it('tells of it and leaves it out of a read of named fields', async () => {
+    const provider = new InMemoryStorageProvider();
+    const unreadable = [];
+    const apps = new HostedInstances(provider, { chain: Chain.MAIN, onUnreadable: (stored, error) => unreadable.push(error.message) });
+    await provider.insert(HostedInstances.STORE, [{ name: 5, nameKey: '5', owed: null }, { name: 'named', nameKey: 'named', owed: null }]);
+    expect(await apps.names()).to.deep.equal(['named']);
+    expect(unreadable).to.deep.equal(['hostedInstances: a record stores name of the wrong type']);
+  });
+
+  it('refuses a registered record whose own fields are of the wrong type', () => {
+    const v8 = specs.v8.find((spec) => !spec.enterprise);
+    expect(() => RegisteredSpec.deserialize(registered(v8, { hash: 5 }), { chain: Chain.MAIN })).to.throw('stores hash of the wrong type');
+    expect(() => RegisteredSpec.deserialize(registered(v8, { height: '3000000' }), { chain: Chain.MAIN })).to.throw('stores height of the wrong type');
   });
 });

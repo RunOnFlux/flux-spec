@@ -154,3 +154,20 @@ describe('AppDecisions', () => {
     expect(unreadable).to.deep.equal(['bad']);
   });
 });
+
+describe('AppDecisions reading a stored decision that fails its checks', () => {
+  it('tells of it and leaves it out of a read of named fields', async () => {
+    const provider = new InMemoryStorageProvider();
+    const unreadable = [];
+    const decisions = new AppDecisions(provider, { onUnreadable: (stored, error) => unreadable.push(error.message) });
+    await decisions.write([applied('h1')]);
+    await provider.insert(AppDecisions.STORE, [{ ...applied('h2').serialize(), hash: 5 }]);
+    expect([...await decisions.decidedHashes(3)]).to.deep.equal(['h1']);
+    expect(unreadable).to.deep.equal(['appDecisions: a record stores hash of the wrong type']);
+  });
+
+  it('refuses a stored form that leaves a field out', () => {
+    const { termStart, ...stored } = applied('h1').serialize();
+    expect(() => AppDecision.deserialize(stored)).to.throw('AppDecision h1 stores no termStart');
+  });
+});

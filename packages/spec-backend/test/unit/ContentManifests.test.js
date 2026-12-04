@@ -11,7 +11,14 @@ const T1 = new Date('2026-10-09T06:05:00Z');
 const EXPIRY = new Date('2026-10-09T08:00:00Z');
 
 function body(hash, { identity = IDENTITY, version = 1, ownedFrom = 0, appName = 'myapp' } = {}) {
-  return { type: 'fluxappcontentmanifest', appName, manifest: { identity, hash, version, ownedFrom, slots: {} } };
+  return {
+    type: 'fluxappcontentmanifest',
+    appName,
+    manifest: {
+      identity, appName, version, ownedFrom, timestamp: 1_700_000_000_000, ownerSignature: `sig-${hash}`,
+      slots: { config: { hash: `sha256:${'a'.repeat(64)}` } }, rollout: { strategy: 'immediate' },
+    },
+  };
 }
 
 function envelope(n = 1) {
@@ -48,7 +55,7 @@ describe('ContentManifest', () => {
     expect(record.receivedAt).to.equal(T0);
     expect(record.expireAt).to.equal(null);
     expect(record.appName).to.equal('myapp');
-    expect(record.manifest).to.deep.equal({ identity: IDENTITY, hash: 'h1', version: 3, ownedFrom: 100, slots: {} });
+    expect(record.manifest).to.deep.equal(body('h1', { version: 3, ownedFrom: 100 }).manifest);
     expect(record.broadcast()).to.deep.equal({ ...envelope(), data: body('h1', { version: 3, ownedFrom: 100 }) });
   });
 
@@ -65,12 +72,15 @@ describe('ContentManifest', () => {
   });
 
   it('refuses a record without its key, its rank, or a body carrying the manifest', () => {
-    const good = { identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, data: body('h1') };
+    const good = {
+      identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, signer: OWNER, data: body('h1'), applied: false,
+    };
     expect(() => ContentManifest.deserialize({ ...good, identity: '' })).to.throw('identity');
     expect(() => ContentManifest.deserialize({ ...good, hash: undefined })).to.throw('hash');
     expect(() => ContentManifest.deserialize({ ...good, version: 1.5 })).to.throw('version');
     expect(() => ContentManifest.deserialize({ ...good, ownedFrom: -1 })).to.throw('ownedFrom');
-    expect(() => ContentManifest.deserialize({ ...good, data: { appName: 'x' } })).to.throw('manifest');
+    expect(() => ContentManifest.deserialize({ ...good, data: { appName: 'x' } })).to.throw('data');
+    expect(() => ContentManifest.deserialize({ ...good, data: { ...body('h1'), manifest: { identity: IDENTITY } } })).to.throw('data');
     expect(() => ContentManifest.deserialize({ ...good, signer: '' })).to.throw('signer');
     expect(() => ContentManifest.deserialize(null)).to.throw('object');
   });
@@ -269,5 +279,17 @@ describe('ContentManifests', () => {
       expect(await manifests.dropHashless()).to.equal(1);
       expect(await provider.count(ContentManifests.STORE, {})).to.equal(1);
     });
+  });
+});
+
+describe('ContentManifests reading a stored record that fails its checks', () => {
+  it('tells of it and leaves it out of a read of named fields', async () => {
+    const provider = new InMemoryStorageProvider();
+    const unreadable = [];
+    const manifests = new ContentManifests(provider, { onUnreadable: (stored, error) => unreadable.push(error.message) });
+    await manifests.put(manifest('h1'));
+    await provider.insert(ContentManifests.STORE, [{ ...ContentManifests.toStored(new ContentManifest(manifest('h2'))), version: '2' }]);
+    expect((await manifests.ranks()).map((rank) => rank.version)).to.deep.equal([1]);
+    expect(unreadable).to.deep.equal(['contentManifests: a record stores version of the wrong type']);
   });
 });

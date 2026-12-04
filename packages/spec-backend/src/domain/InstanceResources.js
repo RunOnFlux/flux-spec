@@ -1,4 +1,7 @@
 import { deepFreeze } from '@runonflux/flux-spec';
+import {
+  readRecord, required, optional, orNull, listOf, tableOf, shapeOf, isString, isText, isNumber, isDate, isObject,
+} from '../provider/fieldChecks.js';
 
 /**
  * A component's block in an instance's resources: what the node created for
@@ -25,6 +28,8 @@ export const COMPONENT_RESOURCE_FIELDS = Object.freeze(/** @type {const} */ ([
 export const RESOURCES_DOCUMENT_FIELDS = Object.freeze(/** @type {const} */ (['name', 'replica', 'placedAt', 'network', 'components']));
 
 /** @import { ComponentResourceBlock } from './types.js' */
+/** @import { SyncFolder } from './types.js' */
+/** @import { FieldChecks, Guard } from '../provider/fieldChecks.js' */
 /** @import { NewBlockFacts } from './types.js' */
 /** @import { InstanceResourcesFields } from './types.js' */
 /** @import { InstanceResourcesDocument } from './types.js' */
@@ -34,11 +39,45 @@ export const RESOURCES_DOCUMENT_FIELDS = Object.freeze(/** @type {const} */ (['n
  * @param {unknown} block
  */
 function assertBlock(component, block) {
-  if (block === null || typeof block !== 'object' || Array.isArray(block)
-    || typeof /** @type {{identifier?: unknown}} */ (block).identifier !== 'string' || !/** @type {{identifier: string}} */ (block).identifier) {
+  if (!isObject(block) || !isText(block['identifier'])) {
     throw new Error(`InstanceResources: component ${component} has no identifier`);
   }
 }
+
+/** @type {Guard<SyncFolder>} */
+export const isSyncFolder = shapeOf({ id: isString, path: isString });
+/** @param {unknown} value @returns {value is 'ufw'|'upnp'} */
+const isOpener = (value) => value === 'ufw' || value === 'upnp';
+/** @param {unknown} value @returns {value is 'file'|'dir'} */
+const isSourceKind = (value) => value === 'file' || value === 'dir';
+
+/** @type {Guard<ComponentResourceBlock>} */
+const isBlock = shapeOf({
+  identifier: isText,
+  image: shapeOf({ reference: isString, digest: orNull(isString) }),
+  hostPorts: listOf(shapeOf({ port: isNumber, opened: listOf(isOpener) })),
+  volume: orNull(shapeOf({
+    file: isString, disk: isString, fsUuid: isString, mountDir: isString,
+  })),
+  mountSources: listOf(shapeOf({ path: isString, kind: isSourceKind })),
+  syncFolder: orNull(isSyncFolder),
+  aliases: listOf(isString),
+  mesh: orNull(shapeOf({ name: isString })),
+  tls: orNull(shapeOf({ dir: isString })),
+});
+
+/**
+ * The check for each field of a stored resources document: the fields the
+ * constructor takes, each one but the name absent on a document stored before it.
+ * @type {FieldChecks<InstanceResourcesFields>}
+ */
+export const RESOURCES_DOCUMENT_CHECKS = Object.freeze({
+  name: required(isText),
+  replica: optional(orNull(isString)),
+  placedAt: optional(orNull(isDate)),
+  network: optional(orNull(shapeOf({ name: isString }))),
+  components: optional(tableOf(isBlock)),
+});
 
 /**
  * InstanceResources — every physical resource this node created for an app
@@ -109,7 +148,7 @@ export class InstanceResources {
   static deserialize(doc) {
     const foreign = Object.keys(doc).filter((key) => !RESOURCES_DOCUMENT_FIELDS.some((known) => known === key));
     if (foreign.length) throw new Error(`InstanceResources: not a resources field: ${foreign.join(', ')}`);
-    return new InstanceResources(/** @type {InstanceResourcesFields} */ (doc));
+    return new InstanceResources(readRecord(doc, RESOURCES_DOCUMENT_CHECKS, 'InstanceResources: a stored document'));
   }
 
   /**

@@ -1,6 +1,9 @@
-import { InstanceResources, COMPONENT_RESOURCE_FIELDS } from './InstanceResources.js';
+import {
+  InstanceResources, COMPONENT_RESOURCE_FIELDS, RESOURCES_DOCUMENT_CHECKS, isSyncFolder,
+} from './InstanceResources.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { required, listOf, isString } from '../provider/fieldChecks.js';
 import { asError } from '@runonflux/flux-spec/internal';
 
 /**
@@ -19,7 +22,22 @@ export const RESOURCES_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['na
 /** @import { ComponentResourceBlock } from './types.js' */
 /** @import { NewBlockFacts } from './types.js' */
 /** @import { StoredInstanceResources } from './types.js' */
+/** @import { InstanceResourcesFields } from './types.js' */
 /** @import { StorageIndex } from '../provider/types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * A stored record's fields: the document's and the derived fields.
+ * @typedef {InstanceResourcesFields & {nameKey: string, identifiers: string[], syncFolderIds: string[]}} StoredResourcesFields
+ */
+
+/** @type {FieldChecks<StoredResourcesFields>} */
+const STORED_CHECKS = Object.freeze({
+  ...RESOURCES_DOCUMENT_CHECKS,
+  nameKey: required(isString),
+  identifiers: required(listOf(isString)),
+  syncFolderIds: required(listOf(isString)),
+});
 
 /**
  * @param {string} name
@@ -70,7 +88,7 @@ export class InstanceResourceStore {
   /** @type {StorageProvider} */
   #provider;
 
-  /** @type {RecordStore<StoredInstanceResources>} */
+  /** @type {RecordStore<StoredResourcesFields>} */
   #records;
 
   /** @type {(stored: object, error: Error) => void} */
@@ -86,7 +104,7 @@ export class InstanceResourceStore {
       throw new Error('InstanceResourceStore requires a StorageProvider instance');
     }
     this.#provider = provider;
-    this.#records = new RecordStore(provider, InstanceResourceStore.STORE);
+    this.#records = new RecordStore(provider, InstanceResourceStore.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -133,7 +151,7 @@ export class InstanceResourceStore {
   /**
    * @param {string} name
    * @param {?string} replica
-   * @returns {Promise<Partial<StoredInstanceResources>>}
+   * @returns {Promise<StoredResourcesFields>}
    */
   async #stored(name, replica) {
     const stored = (await this.#records.findOne(keyOf(name, replica)));
@@ -197,7 +215,7 @@ export class InstanceResourceStore {
    */
   async keys() {
     const stored = await this.#records.find({}, { fields: ['name', 'replica'] });
-    return stored.map((s) => ({ name: s.name, replica: s.replica }));
+    return stored.map((s) => ({ name: s.name, replica: s.replica ?? null }));
   }
 
   /**
@@ -293,9 +311,10 @@ export class InstanceResourceStore {
     /** @type {Record<string, unknown> & {syncFolderIds?: string[]}} */
     const set = { [`components.${component}.${field}`]: value };
     if (field === 'syncFolder') {
+      if (value !== null && !isSyncFolder(value)) throw new Error(`InstanceResourceStore: ${name}: a syncFolder is an id and a path, or null`);
       set.syncFolderIds = syncFolderIdsOf({
         ...stored.components,
-        [component]: { ...stored.components[component], syncFolder: /** @type {ComponentResourceBlock['syncFolder']} */ (value) },
+        [component]: { ...stored.components[component], syncFolder: value },
       });
     }
     await this.#provider.update(InstanceResourceStore.STORE, keyOf(name, replica), { set });

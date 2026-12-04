@@ -38,6 +38,18 @@ describe('HostedInstance', () => {
     expect(record.owed).to.deep.equal(owed);
   });
 
+  it('reads a removal stored without a reason, with the host\'s own facts beside it, as stored', () => {
+    const owed = {
+      since: 1, reason: null, force: true, broadcast: false, budgetSeconds: 30, attempts: 2,
+    };
+    expect(HostedInstance.deserialize({ ...registered(v8), owed }, { chain: Chain.MAIN }).owed).to.deep.equal(owed);
+  });
+
+  it('refuses a stored removal that does not say how to remove', () => {
+    expect(() => HostedInstance.deserialize({ ...registered(v8), owed: { since: 1, reason: null } }, { chain: Chain.MAIN }))
+      .to.throw('owed of the wrong type');
+  });
+
   it('reads a record stored without a replica or a removal as a loose instance with none', () => {
     const record = HostedInstance.deserialize(registered(v8), { chain: Chain.MAIN });
     expect(record.replica).to.equal(null);
@@ -47,17 +59,17 @@ describe('HostedInstance', () => {
   it('serializes its own document: the registered form and its own fields, flat', () => {
     const doc = registered(v8);
     const record = HostedInstance.deserialize({
-      ...doc, replica: 'r1', owed: { since: 1 }, componentKeys: { cloudgit: 'cloudgit' },
+      ...doc, replica: 'r1', owed: { since: 1, reason: null, force: true, broadcast: false }, componentKeys: { cloudgit: 'cloudgit' },
     }, { chain: Chain.MAIN });
     expect(record.serialize()).to.deep.equal({
-      ...RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).serialize(), replica: 'r1', owed: { since: 1 }, componentKeys: { cloudgit: 'cloudgit' },
+      ...RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).serialize(), replica: 'r1', owed: { since: 1, reason: null, force: true, broadcast: false }, componentKeys: { cloudgit: 'cloudgit' },
     });
     expect(HostedInstance.deserialize(record.serialize(), { chain: Chain.MAIN }).serialize()).to.deep.equal(record.serialize());
   });
 
   it('serves nothing of its own: the registered form carries none of its fields', () => {
     const record = HostedInstance.deserialize({
-      ...registered(v8), replica: 'r1', owed: { since: 1 }, componentKeys: { cloudgit: 'cloudgit' },
+      ...registered(v8), replica: 'r1', owed: { since: 1, reason: null, force: true, broadcast: false }, componentKeys: { cloudgit: 'cloudgit' },
     }, { chain: Chain.MAIN });
     for (const field of HOSTED_FIELDS) expect(record.record.serialize(), field).to.not.have.property(field);
   });
@@ -156,7 +168,7 @@ describe('HostedInstance', () => {
   });
 
   it('keeps the removal as it was given it', () => {
-    const record = HostedInstance.deserialize({ ...registered(v8), owed: { since: 1, reason: 'expired' } }, { chain: Chain.MAIN });
+    const record = HostedInstance.deserialize({ ...registered(v8), owed: { since: 1, reason: 'expired', force: false, broadcast: true } }, { chain: Chain.MAIN });
     expect(() => { record.owed.reason = 'other'; }).to.throw();
     expect(record.owed.reason).to.equal('expired');
   });

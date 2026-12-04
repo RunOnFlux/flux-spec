@@ -1,10 +1,14 @@
 import { SealedSpecBase } from './SealedSpecBase.js';
 import { deserializeSpec } from './deserializeSpec.js';
+import {
+  readFields, required, optional, orNull, isString, isText, isInteger, isNumber,
+} from '../provider/fieldChecks.js';
 
 /** @import { FluxAppSpecBase, TermExpiry } from '@runonflux/flux-spec' */
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { StoredSpec } from '../types.js' */
 /** @import { RegisteredSpecFields } from './types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
 
 /**
  * RegisteredSpec — the current state of a deployed app on the network.
@@ -29,6 +33,24 @@ import { deserializeSpec } from './deserializeSpec.js';
 export const REGISTERED_FIELDS = Object.freeze(/** @type {const} */ ([
   'hash', 'height', 'registeredAt', 'contentHash', 'identity', 'uuid',
 ]));
+
+/**
+ * A registered spec's own fields, as a stored record holds them beside the spec's.
+ * @typedef {Omit<RegisteredSpecFields, 'spec'>} RegisteredOwnFields
+ */
+
+/**
+ * The check for each of a registered spec's own fields in a stored record.
+ * @type {FieldChecks<RegisteredOwnFields>}
+ */
+export const REGISTERED_CHECKS = Object.freeze({
+  hash: required(isText),
+  height: required(isInteger),
+  registeredAt: optional(orNull(isNumber)),
+  contentHash: optional(orNull(isString)),
+  identity: optional(orNull(isString)),
+  uuid: optional(orNull(isString)),
+});
 
 export class RegisteredSpec {
   /** @type {StoredSpec} */
@@ -95,9 +117,8 @@ export class RegisteredSpec {
   static deserialize(doc, context = {}) {
     /** @param {string} key */
     const isOwn = (key) => REGISTERED_FIELDS.some((known) => known === key);
-    const entries = Object.entries(doc);
-    const own = /** @type {Omit<RegisteredSpecFields, 'spec'>} */ (Object.fromEntries(entries.filter(([key]) => isOwn(key))));
-    const specDoc = Object.fromEntries(entries.filter(([key]) => !isOwn(key)));
+    const own = readFields(doc, REGISTERED_CHECKS, REGISTERED_FIELDS, 'RegisteredSpec: a stored record');
+    const specDoc = Object.fromEntries(Object.entries(doc).filter(([key]) => !isOwn(key)));
     return new RegisteredSpec({
       spec: deserializeSpec(specDoc, { chain: context.chain, height: own.height }),
       hash: own.hash,

@@ -1,4 +1,7 @@
 import { RegisteredSpec } from './RegisteredSpec.js';
+import {
+  readFields, optional, orNull, listOf, tableOf, shapeOf, isString, isNumber, isBoolean,
+} from '../provider/fieldChecks.js';
 
 /**
  * HostedInstance — this node's record of an app instance it runs: the app as
@@ -16,6 +19,27 @@ export const HOSTED_FIELDS = Object.freeze(/** @type {const} */ (['replica', 'ow
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { HostedInstanceFields } from './types.js' */
 /** @import { OwedRemoval } from './types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * A hosted instance's own fields, as a stored record holds them beside the
+ * registered record's.
+ * @typedef {{replica?: ?string, owed?: ?OwedRemoval, componentKeys?: ?Record<string, string>,
+ *   formerNames?: Record<string, string[]>}} HostedOwnFields
+ */
+
+/**
+ * The check for each of a hosted instance's own fields in a stored record.
+ * @type {FieldChecks<HostedOwnFields>}
+ */
+export const HOSTED_CHECKS = Object.freeze({
+  replica: optional(orNull(isString)),
+  owed: optional(orNull(shapeOf({
+    since: isNumber, reason: orNull(isString), force: isBoolean, broadcast: isBoolean,
+  }))),
+  componentKeys: optional(orNull(tableOf(isString))),
+  formerNames: optional(tableOf(listOf(isString))),
+});
 
 /**
  * @param {unknown} componentKeys
@@ -87,10 +111,8 @@ export class HostedInstance {
   static deserialize(doc, context = {}) {
     /** @param {string} key */
     const isOwn = (key) => HOSTED_FIELDS.some((known) => known === key);
-    const entries = Object.entries(doc);
-    /** @typedef {{replica?: ?string, owed?: ?OwedRemoval, componentKeys?: ?Record<string, string>, formerNames?: Record<string, string[]>}} StoredHostedFields */
-    const own = /** @type {StoredHostedFields} */ (Object.fromEntries(entries.filter(([key]) => isOwn(key))));
-    const rest = Object.fromEntries(entries.filter(([key]) => !isOwn(key)));
+    const own = readFields(doc, HOSTED_CHECKS, HOSTED_FIELDS, 'HostedInstance: a stored record');
+    const rest = Object.fromEntries(Object.entries(doc).filter(([key]) => !isOwn(key)));
     return new HostedInstance({
       record: RegisteredSpec.deserialize(rest, context),
       replica: own.replica ?? null,
