@@ -63,7 +63,7 @@ export function appPaymentOutputs({
   if (!Number.isSafeInteger(valueSat) || valueSat <= 0) {
     throw new TypeError(`appPaymentOutputs: valueSat must be a positive integer, got ${valueSat}`);
   }
-  if (height < /** @type {number} */ (APP_PAYMENTS_FROM.heightOn(chain))) {
+  if (height < (APP_PAYMENTS_FROM.heightOn(chain) ?? 0)) {
     throw new Error(`appPaymentOutputs: app payments count from height ${APP_PAYMENTS_FROM.heightOn(chain)}, got ${height}`);
   }
   /** @type {Array<{address: string, valueSat: number}|{opReturn: string}>} */

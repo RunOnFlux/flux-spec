@@ -91,7 +91,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecV3, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -101,8 +101,8 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV3.fromSubmission');
     assertLegacyWireBounds(blob);
-    rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV3} */ (/** @type {unknown} */ (this)).knownKeys);
-    rejectDeprecatedKeys(blob, /** @type {typeof FluxAppSpecV3} */ (/** @type {unknown} */ (this)).deprecatedKeys, TIERED_STILL_SIGNED);
+    rejectUnknownKeys(blob, this.knownKeys);
+    rejectDeprecatedKeys(blob, this.deprecatedKeys, TIERED_STILL_SIGNED);
     parseFlatDocument(blob, 3);
     validateOwnerIdentity(blob.owner);
     const instance = new FluxAppSpecV3({
@@ -192,7 +192,10 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     this.#component = AppComponentFlat.fromFlatSpec(/** @type {string} */ (fields.name), 3, doc);
   }
 
-  /** @returns {Record<string, AppComponentFlat>} the one container, under the spec's name */
+  /**
+   * @returns {Record<string, AppComponentFlat>} the one container, under the spec's name
+   * @override
+   */
   get components() { return { [this.name]: this.#component }; }
   /**
    * @param {string} name
@@ -238,7 +241,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   serialize() {
     // `instances` is written last, after the tier sub-fields, as the signed bytes order it.
     const doc = /** @type {SpecDocumentV3} */ ({
-      version: /** @type {3} */ (this.version),
+      version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
@@ -288,7 +291,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   /** @returns {SpecDocumentV3} */
   #buildWithRepotagBeforeOwner() {
     const doc = /** @type {SpecDocumentV3} */ ({
-      version: /** @type {3} */ (this.version),
+      version: this.version,
       name: this.name,
       description: this.description,
       repotag: this._field('_repotag'),

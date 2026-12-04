@@ -69,10 +69,11 @@ export class SyncSettings extends DomainObject {
 
   /**
    * The sparse form: `exclude` is omitted when empty, its default.
-   * @returns {{mode: string, exclude?: string[]}}
+   * @returns {{mode: import('../types.js').SyncModeName, exclude?: string[]}}
    */
   serialize() {
-    const out = /** @type {{mode: string, exclude?: string[]}} */ ({ mode: this.mode });
+    /** @type {{mode: import('../types.js').SyncModeName, exclude?: string[]}} */
+    const out = { mode: this.mode };
     if (this.exclude.length > 0) out.exclude = [...this.exclude];
     return out;
   }

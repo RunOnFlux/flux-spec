@@ -106,7 +106,7 @@ export const SEALED_SLOTS_KEY = 'sealed';
 export function sealedSlots(slots) {
   if (slots == null || typeof slots !== 'object' || Array.isArray(slots)) return false;
   const keys = Object.keys(slots);
-  const envelope = /** @type {Record<string, unknown>} */ (slots)[SEALED_SLOTS_KEY];
+  const envelope = SEALED_SLOTS_KEY in slots ? slots[SEALED_SLOTS_KEY] : undefined;
   return keys.length === 1 && keys[0] === SEALED_SLOTS_KEY && envelope != null && typeof envelope === 'object' && !Array.isArray(envelope);
 }
 const CONTENT_HASH_PATTERN = /^sha256:[a-f0-9]{64}$/;
@@ -174,7 +174,7 @@ export function contentManifestSealAad(manifest) {
  * @returns {boolean}
  */
 function isEpochMillis(v) {
-  return Number.isInteger(v) && /** @type {number} */ (v) > 0;
+  return typeof v === 'number' && Number.isInteger(v) && v > 0;
 }
 
 /**

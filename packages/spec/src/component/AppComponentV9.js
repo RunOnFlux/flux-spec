@@ -59,7 +59,7 @@ export class AppComponentV9 extends AppComponentBase {
     entrypoint: [],
     init: true,
     autoUpdate: true,
-    restartPolicy: /** @type {'always'|'onFailure'|'never'} */ ('always'),
+    restartPolicy: 'always',
     shutdown: null,
     preStop: null,
     livenessProbe: null,
@@ -223,6 +223,12 @@ export class AppComponentV9 extends AppComponentBase {
    * @returns {string|null}
    */
   get renamedFrom() { return this._field('renamedFrom'); }
+
+  /**
+   * @returns {Readonly<Record<string, string>>}
+   * @override
+   */
+  get secretEnvironment() { return this._field('secretEnvironment'); }
 
   /**
    * @returns {Readonly<Record<string, Dependency>>|null} by sibling name, frozen; null when it depends on none
@@ -415,7 +421,7 @@ export class AppComponentV9 extends AppComponentBase {
       meshPorts: formsOf(this.meshPorts, 'toCanonical'),
       loadBalancing: lb,
       env: this.env,
-      secretEnvironment: /** @type {Record<string, string>} */ (this.secretEnvironment),
+      secretEnvironment: this.secretEnvironment,
       replicaOverrides: formsOf(this.replicaOverrides, 'toCanonical'),
       cmd: this.cmd,
       entrypoint: this.entrypoint,
@@ -441,13 +447,14 @@ export class AppComponentV9 extends AppComponentBase {
    */
   serialize() {
     const d = AppComponentV9.DEFAULTS;
-    const out = /** @type {AppComponentV9Wire} */ ({
+    /** @type {AppComponentV9Wire} */
+    const out = {
       name: this.name,
       image: this.image,
       cpu: this.cpu,
       memory: this.memory,
       persistentStorage: this.#persistentStorage.serialize(),
-    });
+    };
 
     if (this.renamedFrom !== d.renamedFrom) out.renamedFrom = this.renamedFrom;
     if (!deepEqual(this.description, d.description)) out.description = this.description;
@@ -462,7 +469,8 @@ export class AppComponentV9 extends AppComponentBase {
     // loadBalancing: omit if equal to default (null). When present, delegate
     // each entry to its provider's own sparse serialize().
     if (this.#loadBalancing !== null) {
-      const lb = /** @type {Record<string, LoadBalancingEntryWire>} */ ({});
+      /** @type {Record<string, LoadBalancingEntryWire>} */
+      const lb = {};
       for (const [portName, provider] of Object.entries(this.#loadBalancing)) {
         lb[portName] = provider.serialize();
       }

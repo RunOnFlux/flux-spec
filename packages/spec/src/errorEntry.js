@@ -45,9 +45,9 @@ const MESSAGE_LIMIT = 5;
  */
 export function describeValue(value, secret = false) {
   if (value === undefined) return {};
-  const scalar = value === null || ['string', 'number', 'boolean'].includes(typeof value);
+  const scalar = value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
   // consensus: error-entry-no-container
-  return secret || !scalar ? { redacted: true } : { value: /** @type {string | number | boolean | null} */ (value) };
+  return secret || !scalar ? { redacted: true } : { value };
 }
 
 /**

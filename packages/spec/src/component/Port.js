@@ -91,8 +91,8 @@ export class Port extends DomainObject {
 
   /** @returns {PortWire} the protocol omitted at its default */
   serialize() {
-    const out = /** @type {PortWire} */ (
-      { containerPort: this.containerPort, hostPort: this.hostPort });
+    /** @type {PortWire} */
+    const out = { containerPort: this.containerPort, hostPort: this.hostPort };
     if (this.protocol !== Port.DEFAULTS.protocol) out.protocol = this.protocol;
     return out;
   }
@@ -168,7 +168,8 @@ export class MeshPort extends DomainObject {
 
   /** @returns {MeshPortWire} the protocol omitted at its default */
   serialize() {
-    const out = /** @type {MeshPortWire} */ ({ containerPort: this.containerPort });
+    /** @type {MeshPortWire} */
+    const out = { containerPort: this.containerPort };
     if (this.protocol !== MeshPort.DEFAULTS.protocol) out.protocol = this.protocol;
     return out;
   }

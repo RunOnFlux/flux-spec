@@ -32,7 +32,7 @@ export function buildTransportAad({ contentHash, timestamp, type }) {
   if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
     throw new Error('buildTransportAad: timestamp must be a finite number');
   }
-  if (!/** @type {readonly string[]} */ (Object.values(TRANSPORT_PURPOSE)).includes(type)) {
+  if (!Object.values(TRANSPORT_PURPOSE).some((purpose) => purpose === type)) {
     throw new Error('buildTransportAad: type must be one of TRANSPORT_PURPOSE');
   }
 

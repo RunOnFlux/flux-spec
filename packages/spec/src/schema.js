@@ -148,7 +148,7 @@ function indexNodes(schema) {
     // refs `$defs/envKeyName`, which plain `env` shares, and marking a shared
     // definition would withhold values that are not secret. A failure there is
     // reported against the map, so it is an object, which is never echoed.
-    const marked = inherited || /** @type {Record<string, unknown>} */ (node)['x-secret'] === true;
+    const marked = inherited || ('x-secret' in node && node['x-secret'] === true);
     if (!Array.isArray(node)) {
       nodes.set(node, pointer);
       if (marked) secret.add(node);
@@ -242,8 +242,7 @@ function mapError(err, prefix, data, messages, codes, nodes, secret) {
   // keyword mapping is the answer for everything else. An entry is a code, or a
   // code and the meta that separates two rules sharing one.
   const declared = lookup(codes, rule);
-  const { code: declaredCode, meta: declaredMeta } = /** @type {{code?: string, meta?: Record<string, unknown>}} */ (
-    typeof declared === 'string' ? { code: declared } : (declared || {}));
+  const { code: declaredCode, meta: declaredMeta } = typeof declared === 'string' ? { code: declared } : (declared || {});
 
   /** @type {import('./types.js').ErrorEntry} */
   const result = {
@@ -375,8 +374,8 @@ const COMPLEX_BRANCH_KEYWORDS = new Set([
  */
 export function validateSchema(blob, schema, prefix, knownBytes) {
   const { strict, verbose, nodes, secret } = getValidator(schema);
-  const messages = SCHEMA_MESSAGES[/** @type {string} */ (schema.$id)];
-  const codes = SCHEMA_CODES[/** @type {string} */ (schema.$id)];
+  const messages = schema.$id === undefined ? undefined : SCHEMA_MESSAGES[schema.$id];
+  const codes = schema.$id === undefined ? undefined : SCHEMA_CODES[schema.$id];
 
   // Strict first, always. A valid document costs the same either way — it has
   // to be read in full — so this is free on the path that matters, and on an

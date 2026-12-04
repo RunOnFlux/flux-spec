@@ -34,11 +34,6 @@ import { finishDraft } from './SpecDraft.js';
 
 /** @import { DependencyEdge } from './types.js' */
 
-/**
- * A spec of a version that has components; each version class defines the getter.
- * @typedef {FluxAppSpecBase & {components?: Object<string, AppComponent>}} WithComponents
- */
-
 /** @import { UpgradeOptions } from './types.js' */
 
 /** @import { UpgradeResult } from './types.js' */
@@ -323,7 +318,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {typeof FluxAppSpecBase | undefined}
    */
   static getVersionClass(version) {
-    return versionRegistry.get(/** @type {number} */ (version));
+    return typeof version === 'number' ? versionRegistry.get(version) : undefined;
   }
 
   /**
@@ -587,7 +582,7 @@ export class FluxAppSpecBase extends DomainObject {
    */
   isExpired(state, clock) {
     return isExpiredByHeight({
-      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: /** @type {import('../Chain.js').Chain} */ (this.#chain),
+      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'isExpiredByHeight'),
     });
   }
 
@@ -599,7 +594,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {TermExpiry}
    */
   expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this._field('expire'), chain: /** @type {import('../Chain.js').Chain} */ (this.#chain) });
+    return expiryByHeight({ height: state.height, expire: this._field('expire'), chain: requireChain(this.#chain, 'expiryByHeight') });
   }
 
   /**
@@ -615,7 +610,7 @@ export class FluxAppSpecBase extends DomainObject {
    *   `clock.blockTimeAt` answers with one
    */
   termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this._field('expire'), chain: /** @type {import('../Chain.js').Chain} */ (this.#chain) }, clock);
+    return termEndTimeByHeight({ height: state.height, expire: this._field('expire'), chain: requireChain(this.#chain, 'termEndTimeByHeight') }, clock);
   }
 
   /**
@@ -628,7 +623,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {number}
    */
   termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this._field('expire'), chain: /** @type {import('../Chain.js').Chain} */ (this.#chain) });
+    return subscriptionSeconds({ height: state.height, expire: this._field('expire'), chain: requireChain(this.#chain, 'subscriptionSeconds') });
   }
 
   /**
@@ -641,7 +636,7 @@ export class FluxAppSpecBase extends DomainObject {
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByHeight({
-      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: /** @type {import('../Chain.js').Chain} */ (this.#chain),
+      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'remainingSecondsByHeight'),
     });
   }
 
@@ -692,14 +687,20 @@ export class FluxAppSpecBase extends DomainObject {
   /** @returns {import('../placement/Placement.js').Placement} */
   get placement() { return this._field('placement'); }
 
+  /**
+   * The spec's components by name. Every version class defines it.
+   * @returns {Readonly<Record<string, AppComponent>> | undefined}
+   */
+  get components() { return undefined; }
+
   /** @returns {number} */
   get componentCount() {
-    return Object.keys(/** @type {WithComponents} */ (this).components || {}).length;
+    return Object.keys(this.components || {}).length;
   }
 
   /** @returns {string[]} */
   componentNames() {
-    return Object.keys(/** @type {WithComponents} */ (this).components || {});
+    return Object.keys(this.components || {});
   }
 
   /**
@@ -713,8 +714,8 @@ export class FluxAppSpecBase extends DomainObject {
     if (!(otherSpec instanceof FluxAppSpecBase)) {
       throw new Error('hasSameComponents requires a FluxAppSpecBase instance');
     }
-    const ours = Object.keys(/** @type {WithComponents} */ (this).components || {});
-    const theirs = Object.keys(/** @type {WithComponents} */ (otherSpec).components || {});
+    const ours = Object.keys(this.components || {});
+    const theirs = Object.keys(otherSpec.components || {});
     if (ours.length !== theirs.length) return false;
     const theirSet = new Set(theirs);
     return ours.every((name) => theirSet.has(name));
@@ -722,12 +723,12 @@ export class FluxAppSpecBase extends DomainObject {
 
   /** @returns {[string, AppComponent][]} */
   componentEntries() {
-    return Object.entries(/** @type {WithComponents} */ (this).components || {});
+    return Object.entries(this.components || {});
   }
 
   /** @returns {AppComponent|undefined} */
   firstComponent() {
-    const vals = Object.values(/** @type {WithComponents} */ (this).components || {});
+    const vals = Object.values(this.components || {});
     return vals.length > 0 ? vals[0] : undefined;
   }
 
@@ -736,7 +737,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {AppComponent|undefined}
    */
   getComponent(name) {
-    return (/** @type {WithComponents} */ (this).components || {})[name];
+    return (this.components || {})[name];
   }
 
   /**
@@ -784,7 +785,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {boolean}
    */
   hasActiveStandbySyncthing() {
-    return Object.values(/** @type {WithComponents} */ (this).components || {}).some(
+    return Object.values(this.components || {}).some(
       (c) => c.hasActiveStandbySyncthing(),
     );
   }
@@ -794,14 +795,14 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {boolean}
    */
   hasSyncthing() {
-    return Object.values(/** @type {WithComponents} */ (this).components || {}).some(
+    return Object.values(this.components || {}).some(
       (c) => c.hasSyncthing(),
     );
   }
 
   /** @returns {string[]} each component's image */
   allImages() {
-    return Object.values(/** @type {WithComponents} */ (this).components || {}).map((c) => c.image);
+    return Object.values(this.components || {}).map((c) => c.image);
   }
 
   // v7 components carry PGP-encrypted secrets and repository credentials that
@@ -821,7 +822,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {number}
    */
   reservableHostDiskGb() {
-    return Object.values(/** @type {WithComponents} */ (this).components || {})
+    return Object.values(this.components || {})
       .reduce((sum, c) => sum + c.reservableHostDiskGb(), 0);
   }
 
@@ -836,7 +837,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {import('../types.js').ResourceTotals|null}
    */
   resourceTotals() {
-    return sumResourceTotals(/** @type {WithComponents} */ (this).components || {});
+    return sumResourceTotals(this.components || {});
   }
 
   /**

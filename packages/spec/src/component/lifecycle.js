@@ -199,7 +199,8 @@ export class LivenessProbe extends DomainObject {
 
   /** @returns {{cmd: string[]} & Partial<Record<ProbeTiming, number>>} the command, and each timing off its default */
   serialize() {
-    const out = /** @type {{cmd: string[]} & Partial<Record<ProbeTiming, number>>} */ ({ cmd: [...this.cmd] });
+    /** @type {{cmd: string[]} & Partial<Record<ProbeTiming, number>>} */
+    const out = { cmd: [...this.cmd] };
     for (const field of PROBE_TIMINGS) {
       if (this[field] !== LivenessProbe.DEFAULTS[field]) out[field] = this[field];
     }

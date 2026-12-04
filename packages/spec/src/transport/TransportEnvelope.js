@@ -110,13 +110,13 @@ export class TransportEnvelope {
    * @returns {{ algorithm: string, encapsulatedKey: string, nonce?: string, ciphertext: string }}
    */
   toJSON() {
-    const out = /** @type {{ algorithm: string, encapsulatedKey: string, nonce?: string, ciphertext: string }} */ ({
-      algorithm: this.#algorithm,
-      encapsulatedKey: bytesToBase64(this.#encapsulatedKey),
-    });
-    if (this.#nonce) out.nonce = bytesToBase64(this.#nonce);
-    out.ciphertext = bytesToBase64(this.#ciphertext);
-    return out;
+    const algorithm = this.#algorithm;
+    const encapsulatedKey = bytesToBase64(this.#encapsulatedKey);
+    if (this.#nonce) {
+      const nonce = bytesToBase64(this.#nonce);
+      return { algorithm, encapsulatedKey, nonce, ciphertext: bytesToBase64(this.#ciphertext) };
+    }
+    return { algorithm, encapsulatedKey, ciphertext: bytesToBase64(this.#ciphertext) };
   }
 
   /**

@@ -164,9 +164,10 @@ export function componentKeysFor(spec, { previous, appIdentity, messageHash } = 
   const holders = new Map([[MESH_NODE_SLOT, null]]);
   const errors = [];
   for (const name of names) {
-    const from = /** @type {?string} */ (continuations.get(name));
-    if (from === null) continue;
-    const key = /** @type {string} */ (/** @type {Map<string, string>} */ (previous).get(from));
+    const from = continuations.get(name);
+    if (from === null || from === undefined) continue;
+    const key = previous?.get(from);
+    if (key === undefined) continue;
     const slot = meshComponentSlot(spec.name, key);
     if (holders.has(slot)) {
       const holder = holders.get(slot);

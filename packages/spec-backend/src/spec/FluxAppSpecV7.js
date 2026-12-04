@@ -94,7 +94,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecV7, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -104,8 +104,8 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV7.fromSubmission');
     assertLegacyWireBounds(blob);
-    rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV7} */ (/** @type {unknown} */ (this)).knownKeys);
-    const { knownComponentKeys, deprecatedComponentKeys } = /** @type {typeof FluxAppSpecV7} */ (/** @type {unknown} */ (this));
+    rejectUnknownKeys(blob, this.knownKeys);
+    const { knownComponentKeys, deprecatedComponentKeys } = this;
     parseComposeDocument(blob, 7, {
       known: knownComponentKeys,
       deprecated: deprecatedComponentKeys,
@@ -139,7 +139,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   static deserialize(doc, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV7.deserialize');
     assertLegacyWireBounds(doc);
-    parseComposeDocument(doc, 7, { known: /** @type {typeof FluxAppSpecV7} */ (/** @type {unknown} */ (this)).knownComponentKeys });
+    parseComposeDocument(doc, 7, { known: this.knownComponentKeys });
     const instance = new FluxAppSpecV7({
       version: doc.version,
       name: doc.name,
@@ -180,8 +180,17 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   // ── Getters ─────────────────────────────────────────────────────────
 
-  /** @returns {Readonly<Record<string, AppComponentV7>>} by name */
+  /**
+   * @returns {Readonly<Record<string, AppComponentV7>>} by name
+   * @override
+   */
   get components() { return this.#componentsByName; }
+
+  /**
+   * @returns {7}
+   * @override
+   */
+  get version() { return this._field('version'); }
   /** @returns {string[]} */
   get contacts() { return this._field('contacts'); }
   /** @returns {string[]} */
@@ -279,7 +288,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
    */
   serialize() {
     return {
-      version: /** @type {7} */ (this.version),
+      version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
@@ -315,7 +324,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     // verifier always answers.
     const { componentFieldOrderings } = AppComponentV7;
     return componentFieldOrderings.map((tailFields) => ({
-      version: /** @type {7} */ (this.version),
+      version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
@@ -371,7 +380,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     this.nodes.forEach((node, i) => push(lengthEntry(['nodes', i], node, { max: limits.nodeMaxLength })));
     const nodesSelected = this.nodes.length > 0;
     this.#inOrder().forEach((comp, index) => {
-      for (const entry of comp.validateRestrictions(height, { nodesSelected, chain: /** @type {Chain} */ (this.chain) })) {
+      for (const entry of comp.validateRestrictions(height, { nodesSelected, chain: this.chain })) {
         errors.push({ ...entry, path: composeEntryPath(comp.name, index, entry.path) });
       }
     });

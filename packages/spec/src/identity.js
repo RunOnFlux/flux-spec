@@ -72,8 +72,8 @@ const DUPLICATE_REPORTED = sharedKey('duplicateReported');
  * @param {string} detail - What was seen twice.
  */
 export function reportDuplicateCopy(detail) {
-  if (/** @type {Record<symbol, unknown>} */ (/** @type {unknown} */ (globalThis))[DUPLICATE_REPORTED]) return;
-  /** @type {Record<symbol, unknown>} */ (/** @type {unknown} */ (globalThis))[DUPLICATE_REPORTED] = true;
+  if (/** @type {Record<symbol, unknown>} */ (globalThis)[DUPLICATE_REPORTED]) return;
+  /** @type {Record<symbol, unknown>} */ (globalThis)[DUPLICATE_REPORTED] = true;
   console.warn(
     `@runonflux/flux-spec: two copies of this package are loaded in one process (${detail}). `
     + 'Identity is branded so this is survivable, but it wastes memory and means the '

@@ -71,7 +71,7 @@ export class TelemetryProvider extends DomainObject {
    * @param {string} name
    * @returns {T} the field's value; the calling getter names its type
    */
-  _field(name) { return /** @type {T} */ (/** @type {Record<string, unknown>} */ (this.#entry)[name]); }
+  _field(name) { return /** @type {T} */ (this.#entry[name]); }
 
   // ── Serialization ───────────────────────────────────────────────────
   //

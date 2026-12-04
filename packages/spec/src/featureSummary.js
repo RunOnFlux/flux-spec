@@ -96,7 +96,10 @@ export function boundHostPorts(comp, replicaNames) {
       'boundHostPorts: a spec that names its replicas must be constructed; a plain component has no per-replica view',
     );
   }
-  return replicaNames.flatMap((name) => declaredHostPorts(/** @type {Required<PortedComponent>} */ (comp).effectiveForReplica(name)));
+  /** @type {number[]} */
+  const ports = [];
+  for (const name of replicaNames) ports.push(...declaredHostPorts(comp.effectiveForReplica(name)));
+  return ports;
 }
 
 /** @type {(value: unknown) => value is Record<string, unknown>} */
@@ -139,7 +142,7 @@ export function featureSummary(spec) {
     }
 
     if (isObject(comp.loadBalancing)) {
-      for (const entry of Object.values(/** @type {Record<string, LoadBalancerEntry>} */ (comp.loadBalancing))) {
+      for (const entry of Object.values(comp.loadBalancing)) {
         if (!isObject(entry)) continue;
         if (entry.provider === 'powerdns') {
           // PowerDNS entries carry no HAProxy fields.
@@ -200,7 +203,8 @@ export function featureSummaryShapeError(summary) {
   const unknown = Object.keys(summary).filter((key) => !FEATURE_SUMMARY_KEYS.includes(key));
   if (unknown.length > 0) return `has unexpected fields: ${unknown.join(', ')}`;
   for (const key of FEATURE_COUNT_KEYS) {
-    if (!Number.isSafeInteger(summary[key]) || /** @type {number} */ (summary[key]) < 0) {
+    const count = summary[key];
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
       return `${key} must be a non-negative integer, got ${JSON.stringify(summary[key])}`;
     }
   }

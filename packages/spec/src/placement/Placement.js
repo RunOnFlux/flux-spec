@@ -371,18 +371,19 @@ export class Placement extends DomainObject {
     // so a guard on those alone would leave the one method the spawner actually
     // calls answering from a geo rule it knows is incomplete.
     if (this.#geoAllow !== null || this.#geoDeny !== null) {
-      if (!nodeInfo.location) return false;
+      const { location } = nodeInfo;
+      if (!location) return false;
 
       // Deny first — if node matches ANY deny entry, rejected
       if (this.#geoDeny !== null) {
         for (const entry of this.#geoDeny) {
-          if (this.#entryMatches(entry, nodeInfo.location)) return false;
+          if (this.#entryMatches(entry, location)) return false;
         }
       }
 
       // If allow is set, node must match at least one allow entry
       if (this.#geoAllow !== null) {
-        if (!this.#geoAllow.some((entry) => this.#entryMatches(entry, /** @type {GeoLocation} */ (nodeInfo.location)))) {
+        if (!this.#geoAllow.some((entry) => this.#entryMatches(entry, location))) {
           return false;
         }
       }
@@ -446,7 +447,8 @@ export class Placement extends DomainObject {
   serialize() {
     // The wire/storage form, for the same reason as toCanonical().
     const d = Placement.DEFAULTS;
-    const out = /** @type {Partial<FrozenPlacementData>} */ ({});
+    /** @type {Partial<FrozenPlacementData>} */
+    const out = {};
     if (!deepEqual(this.#staticIp, d.staticIp)) out.staticIp = this.#staticIp;
     if (!deepEqual(this.#dataCenter, d.dataCenter)) out.dataCenter = this.#dataCenter;
     if (!deepEqual(this.#geoAllow, d.geoAllow)) out.geoAllow = this.#geoAllow;

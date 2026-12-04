@@ -145,7 +145,7 @@ export class LoadBalancerProvider extends DomainObject {
    * @returns {E}
    */
   toCanonical() {
-    return /** @type {E} */ ({ ...this.#entry });
+    return { ...this.#entry };
   }
 
   /**
@@ -223,8 +223,9 @@ export class LoadBalancerProvider extends DomainObject {
         const [p, m] = key.split('/');
         if (p === entry.provider) candidates.push(m);
       }
-      if (candidates.length !== 1) return entry;
-      mode = /** @type {string} */ (candidates[0]);
+      const [only, another] = candidates;
+      if (only === undefined || another !== undefined) return entry;
+      mode = only;
     }
 
     const VariantClass = variants.get(variantKey(entry.provider, mode));

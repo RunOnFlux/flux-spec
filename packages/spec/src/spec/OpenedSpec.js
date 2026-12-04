@@ -10,7 +10,6 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 
 /** @import { AppComponent, TermExpiry } from '../types.js' */
 /** @import { SpecBlob } from './types.js' */
-/** @import { WithComponents } from './FluxAppSpecBase.js' */
 /** @import { FluxAppSpecV9 } from './FluxAppSpecV9.js' */
 /** @import { ValidationContext } from './types.js' */
 /** @import { CryptoProvider } from '../provider/CryptoProvider.js' */
@@ -19,7 +18,7 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * The spec an OpenedSpec holds: FluxAppSpecV9, or a v1-v8 class flux-spec-backend
  * defines. A member only some versions have is undefined on the others; the
  * legacy members are typed by the versions that define them.
- * @typedef {WithComponents
+ * @typedef {FluxAppSpecBase
  *   & Partial<Pick<FluxAppSpecV9, 'assignment'|'activation'|'network'|'marketplace'|'referral'
  *     |'telemetry'|'content'|'grants'|'dependencies'|'matchesTemplate'|'arcaneRequiredFeatures'>>
  *   & {contacts?: string[]|import('./types.js').V9Contacts, enterprise?: string,
@@ -179,6 +178,7 @@ export class OpenedSpec {
   /**
    * An encrypted app: what this wrapper is. NOT delegated to #spec: the inner
    * spec instance is the cleartext form, so its own isEncrypted is false.
+   * @returns {true}
    */
   // eslint-disable-next-line class-methods-use-this
   get isEncrypted() { return true; }

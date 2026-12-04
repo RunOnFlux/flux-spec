@@ -89,8 +89,8 @@ export function findReservedKeys(value) {
   // array is materialised only for the few nodes that actually hit.
   /** @type {Array<[any, ?Trail]>} */
   const stack = [[value, null]];
-  while (stack.length > 0) {
-    const [node, trail] = /** @type {[any, ?Trail]} */ (stack.pop());
+  for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
+    const [node, trail] = top;
     if (node === null || typeof node !== 'object') continue;
 
     if (Array.isArray(node)) {

@@ -126,6 +126,14 @@ export function serializeInnerList(innerList) {
 }
 
 /**
+ * @param {Item | InnerList} member
+ * @returns {member is InnerList}
+ */
+function isInnerList(member) {
+  return Array.isArray(member.value);
+}
+
+/**
  * @param {Map<string, Item | InnerList>} dictionary - a member whose value is `true` is written
  *   as its key and parameters alone
  * @returns {string}
@@ -133,12 +141,12 @@ export function serializeInnerList(innerList) {
 export function serializeDictionary(dictionary) {
   const members = [];
   for (const [key, member] of dictionary) {
-    if (Array.isArray(member.value)) {
-      members.push(`${serializeKey(key)}=${serializeInnerList(/** @type {InnerList} */ (member))}`);
+    if (isInnerList(member)) {
+      members.push(`${serializeKey(key)}=${serializeInnerList(member)}`);
     } else if (member.value === true) {
       members.push(`${serializeKey(key)}${serializeParams(member.params)}`);
     } else {
-      members.push(`${serializeKey(key)}=${serializeItem(/** @type {Item} */ (member))}`);
+      members.push(`${serializeKey(key)}=${serializeItem(member)}`);
     }
   }
   return members.join(', ');
@@ -181,7 +189,7 @@ function parseKey(input) {
   const c = input.next;
   if (c === undefined || !((c >= 'a' && c <= 'z') || c === '*')) fail('key');
   let out = '';
-  while (!input.empty && /[a-z0-9_\-.*]/.test(/** @type {string} */ (input.next))) out += input.take();
+  while (input.next !== undefined && /[a-z0-9_\-.*]/.test(input.next)) out += input.take();
   return out;
 }
 
@@ -192,9 +200,9 @@ function parseKey(input) {
 function parseInteger(input) {
   let sign = 1;
   if (input.next === '-') { input.take(); sign = -1; }
-  if (input.empty || !isDigit(/** @type {string} */ (input.next))) fail('integer');
+  if (input.next === undefined || !isDigit(input.next)) fail('integer');
   let digits = '';
-  while (!input.empty && isDigit(/** @type {string} */ (input.next))) {
+  while (input.next !== undefined && isDigit(input.next)) {
     digits += input.take();
     if (digits.length > 15) fail('integer too long');
   }
@@ -209,8 +217,7 @@ function parseInteger(input) {
 function parseString(input) {
   if (input.take() !== '"') fail('string');
   let out = '';
-  while (!input.empty) {
-    const c = /** @type {string} */ (input.take());
+  for (let c = input.take(); c !== undefined; c = input.take()) {
     if (c === '\\') {
       if (input.empty) fail('string escape');
       const n = input.take();
@@ -235,7 +242,7 @@ function parseToken(input) {
   const c = input.next;
   if (c === undefined || !(isAlpha(c) || c === '*')) fail('token');
   let out = '';
-  while (!input.empty && /[!#$%&'*+\-.^_`|~0-9A-Za-z:/]/.test(/** @type {string} */ (input.next))) out += input.take();
+  while (input.next !== undefined && /[!#$%&'*+\-.^_`|~0-9A-Za-z:/]/.test(input.next)) out += input.take();
   return new Token(out);
 }
 
@@ -371,7 +378,7 @@ function parseTop(text, parse) {
 }
 
 /**
- * @param {string} text - a field value
+ * @param {unknown} text - a field value; anything else answers null
  * @returns {ParsedDictionary|null} the Dictionary, or null when parsing fails
  */
 export function parseDictionary(text) {
@@ -400,7 +407,7 @@ export function parseDictionary(text) {
 }
 
 /**
- * @param {string} text - a field value
+ * @param {unknown} text - a field value; anything else answers null
  * @returns {ParsedItem|null} the Item, or null when parsing fails
  */
 export function parseItem(text) {

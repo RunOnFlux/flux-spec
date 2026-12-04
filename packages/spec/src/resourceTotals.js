@@ -57,7 +57,7 @@ export function componentHostDiskGb(comp) {
  * @returns {number} the value if it is a finite number, otherwise 0
  */
 function finiteOrZero(value) {
-  return Number.isFinite(value) ? /** @type {number} */ (value) : 0;
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
 /**
@@ -85,12 +85,12 @@ function finiteOrZero(value) {
  * @throws {TypeError} if the value is absent or not a finite number
  */
 export function readResourceField(value, component, field, subject = 'sumResourceTotals') {
-  if (!Number.isFinite(value)) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new TypeError(
       `${subject}: component "${component}" field ${field} must be a finite number, got ${JSON.stringify(value)}`,
     );
   }
-  return /** @type {number} */ (value);
+  return value;
 }
 
 /**
@@ -109,7 +109,7 @@ export function readResourceField(value, component, field, subject = 'sumResourc
  */
 export function sumResourceTotals(components) {
   const entries = Array.isArray(components)
-    ? components.map((c, index) => /** @type {[string, ComponentResources]} */ ([String(index), c]))
+    ? components.map((c, index) => /** @satisfies {[string, ComponentResources]} */ ([String(index), c]))
     : Object.entries(components || {});
 
   // Cores are the one fractional figure. Each is read into whole millionths

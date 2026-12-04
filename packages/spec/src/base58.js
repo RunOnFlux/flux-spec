@@ -25,8 +25,8 @@ export function base58Encode(bytes) {
   const size = Math.ceil(bytes.length * 1366 / 1000) + 1;
   const digits = new Uint8Array(size);
 
-  for (let i = leadingZeros; i < bytes.length; i += 1) {
-    let carry = /** @type {number} */ (bytes[i]);
+  for (const byte of bytes.slice(leadingZeros)) {
+    let carry = byte;
     for (let j = size - 1; j >= 0; j -= 1) {
       carry += 256 * /** @type {number} */ (digits[j]);
       digits[j] = carry % 58;
@@ -70,10 +70,11 @@ export function base58Decode(str) {
 
   for (let i = leadingZeros; i < str.length; i += 1) {
     const charCode = str.charCodeAt(i);
-    if (charCode >= 128 || ALPHABET_MAP[charCode] === 0xff) {
+    const digit = ALPHABET_MAP[charCode];
+    if (digit === undefined || digit === 0xff) {
       throw new Error(`base58Decode: invalid character '${str[i]}' at position ${i}`);
     }
-    let carry = /** @type {number} */ (ALPHABET_MAP[charCode]);
+    let carry = digit;
     for (let j = size - 1; j >= 0; j -= 1) {
       carry += 58 * /** @type {number} */ (buf[j]);
       buf[j] = carry & 0xff;

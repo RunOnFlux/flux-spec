@@ -84,7 +84,7 @@ export class ComponentPersistentStorage extends DomainObject {
     super();
     const {
       sizeGb, mounts, crossComponentMounts, sync,
-    } = /** @type {PersistentStorageInit} */ (data ?? {});
+    } = (data ?? {});
     this.#sizeGb = sizeGb;
     this.#mounts = mapOf(mounts, Mount);
     this.#crossComponentMounts = mapOf(crossComponentMounts, CrossComponentMount);
@@ -236,14 +236,17 @@ export class ComponentPersistentStorage extends DomainObject {
    * when empty.
    *
    * @returns {{sizeGb: number, mounts: Record<string, MountWire>,
-   *   crossComponentMounts?: Record<string, CrossComponentMountData>, sync?: {mode: string, exclude?: string[]}}}
+   *   crossComponentMounts?: Record<string, CrossComponentMountData>,
+   *   sync?: {mode: import('../types.js').SyncModeName, exclude?: string[]}}}
    */
   serialize() {
-    const out = /** @type {{sizeGb: number, mounts: Record<string, MountWire>,
-      crossComponentMounts?: Record<string, CrossComponentMountData>, sync?: {mode: string, exclude?: string[]}}} */ ({
+    /** @type {{sizeGb: number, mounts: Record<string, MountWire>,
+      crossComponentMounts?: Record<string, CrossComponentMountData>,
+      sync?: {mode: import('../types.js').SyncModeName, exclude?: string[]}}} */
+    const out = {
       sizeGb: this.sizeGb,
       mounts: formsOf(this.mounts, 'serialize'),
-    });
+    };
     if (Object.keys(this.crossComponentMounts).length > 0) {
       out.crossComponentMounts = formsOf(this.crossComponentMounts, 'serialize');
     }

@@ -39,7 +39,7 @@ export const ValidationPurpose = Object.freeze({
  * @throws {ValidationError} UNKNOWN_VALIDATION_PURPOSE
  */
 export function assertKnownPurpose(purpose) {
-  if (purpose === undefined || Object.values(ValidationPurpose).includes(/** @type {typeof ValidationPurpose[keyof typeof ValidationPurpose]} */ (purpose))) return;
+  if (purpose === undefined || Object.values(ValidationPurpose).some((known) => known === purpose)) return;
   throw new ValidationError([{
     path: [],
     code: CODES.UNKNOWN_VALIDATION_PURPOSE,

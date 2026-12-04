@@ -52,7 +52,8 @@ export class ReplicaOverride extends DomainObject {
 
   /** @returns {ReplicaOverrideData} the fields it overrides */
   toCanonical() {
-    const out = /** @type {ReplicaOverrideData} */ ({});
+    /** @type {ReplicaOverrideData} */
+    const out = {};
     if (this.#ports !== undefined) out.ports = structuredClone(this.#ports);
     if (this.#env !== undefined) out.env = { ...this.#env };
     return out;

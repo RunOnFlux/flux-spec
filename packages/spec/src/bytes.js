@@ -32,7 +32,7 @@ export function bytesToBase64(bytes) {
 /**
  * Decode base64 into raw bytes.
  * @param {string} b64
- * @returns {Uint8Array}
+ * @returns {Uint8Array<ArrayBuffer>}
  */
 export function base64ToBytes(b64) {
   const binary = atob(b64);

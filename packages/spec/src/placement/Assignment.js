@@ -239,8 +239,9 @@ export class Assignment extends DomainObject {
    */
   serialize() {
     const d = Assignment.DEFAULTS;
-    const out = /** @type {{targetIps?: Readonly<Record<string, readonly string[]>>,
-      targetOutpoints?: Readonly<Record<string, readonly string[]>>}} */ ({});
+    /** @type {{targetIps?: Readonly<Record<string, readonly string[]>>,
+      targetOutpoints?: Readonly<Record<string, readonly string[]>>}} */
+    const out = {};
     if (!deepEqual(this.#targetIps, d.targetIps)) out.targetIps = this.#targetIps;
     if (!deepEqual(this.#targetOutpoints, d.targetOutpoints)) out.targetOutpoints = this.#targetOutpoints;
     return out;

@@ -199,6 +199,6 @@ export class AppEvent {
     if (this.#spec.isEncrypted) {
       throw new Error('AppEvent: a private spec is carried sealed; build its message with appEventFor and a seal');
     }
-    return /** @type {import('../spec/FluxAppSpecBase.js').FluxAppSpecBase} */ (this.#spec).serialize();
+    return this.#spec.serialize();
   }
 }

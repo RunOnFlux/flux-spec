@@ -74,11 +74,13 @@ export class MarketplaceTemplate {
       .map((path) => ({ path, code: CODES.RESERVED_PROPERTY_NAME, message: 'reserved property name' }));
     const { uuid, templateVersion, spec, useConfig, configs, userConfigurable } = document;
 
-    if (typeof uuid !== 'string' || !UUID.test(uuid)) {
+    const checkedUuid = typeof uuid === 'string' && UUID.test(uuid) ? uuid : null;
+    if (checkedUuid === null) {
       errors.push({ path: ['uuid'], code: CODES.INVALID_VALUE, message: 'uuid must be a lowercase UUID', value: uuid });
     }
-    if (!Number.isSafeInteger(templateVersion) || /** @type {number} */ (templateVersion) < 1
-      || /** @type {number} */ (templateVersion) > MAX_TEMPLATE_VERSION) {
+    const checkedVersion = typeof templateVersion === 'number' && Number.isSafeInteger(templateVersion)
+      && templateVersion >= 1 && templateVersion <= MAX_TEMPLATE_VERSION ? templateVersion : null;
+    if (checkedVersion === null) {
       errors.push({
         path: ['templateVersion'],
         code: CODES.OUT_OF_RANGE,
@@ -87,7 +89,8 @@ export class MarketplaceTemplate {
         value: templateVersion,
       });
     }
-    if (!isPlainObject(spec)) {
+    const checkedSpec = isPlainObject(spec) ? spec : null;
+    if (checkedSpec === null) {
       errors.push({ path: ['spec'], code: CODES.WRONG_TYPE, message: 'spec must be an object', meta: { expected: 'object' } });
     }
     if (useConfig !== undefined && typeof useConfig !== 'boolean') {
@@ -114,19 +117,26 @@ export class MarketplaceTemplate {
       }
     }
 
-    if (userConfigurable !== undefined
-      && !(Array.isArray(userConfigurable) && userConfigurable.every((entry) => typeof entry === 'string'))) {
+    /** @type {?string[]} */
+    let checkedUserConfigurable = null;
+    if (userConfigurable === undefined) {
+      checkedUserConfigurable = [];
+    } else if (Array.isArray(userConfigurable) && userConfigurable.every((entry) => typeof entry === 'string')) {
+      checkedUserConfigurable = userConfigurable;
+    } else {
       errors.push({ path: ['userConfigurable'], code: CODES.WRONG_TYPE, message: 'userConfigurable must be an array of strings', meta: { expected: 'array' } });
     }
 
-    if (errors.length > 0) throw new ValidationError(errors);
+    if (errors.length > 0 || checkedUuid === null || checkedVersion === null || checkedSpec === null || checkedUserConfigurable === null) {
+      throw new ValidationError(errors);
+    }
     return new MarketplaceTemplate({
-      uuid: /** @type {string} */ (uuid),
-      templateVersion: /** @type {number} */ (templateVersion),
-      spec: /** @type {SpecBlob} */ (spec),
+      uuid: checkedUuid,
+      templateVersion: checkedVersion,
+      spec: checkedSpec,
       useConfig: useConfig === true,
       tiers,
-      userConfigurable: /** @type {string[] | undefined} */ (userConfigurable) ?? [],
+      userConfigurable: checkedUserConfigurable,
     });
   }
 
@@ -178,9 +188,9 @@ export class MarketplaceTemplate {
       }]);
     }
     const base = configId ? deepMerge(this.#spec, this.#tiers.get(configId)) : structuredClone(this.#spec);
-    return /** @type {FluxAppSpecV9} */ (FluxAppSpecV9.fromSubmission({
+    return FluxAppSpecV9.fromSubmission({
       .../** @type {SpecBlob} */ (base), name, owner, contacts,
-    }));
+    });
   }
 
   /**

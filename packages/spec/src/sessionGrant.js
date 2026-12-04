@@ -115,7 +115,7 @@ export const URL_TARGET_PARAM = 'flux-target';
 export const AUTH_SCHEME = 'FluxGrant';
 
 /** The `Authorization` parameters, in the order they are written. */
-export const AUTH_PARAMS = Object.freeze(['grant', 'sig', 'key', 'delegation', 'delegation-sig', 'approval', 'approval-sig', 'proof']);
+export const AUTH_PARAMS = Object.freeze(/** @type {const} */ (['grant', 'sig', 'key', 'delegation', 'delegation-sig', 'approval', 'approval-sig', 'proof']));
 
 /**
  * The limits a node applies, each a FluxOS config value, in milliseconds. A
@@ -290,7 +290,7 @@ export function buildLine(type, fields) {
 /**
  * Parse a line.
  *
- * @param {string} text
+ * @param {unknown} text
  * @param {string} [expectedType] - refuse any other type
  * @returns {{type: string, fields: LineFields}|null} timestamps, `created`,
  *   `targets` and `date` as numbers, `force` as true when present,
@@ -359,7 +359,7 @@ export function encodeTargetProof({ index, path }) {
 }
 
 /**
- * @param {string} text
+ * @param {unknown} text
  * @returns {{index: number, path: Uint8Array[]}|null}
  */
 export function parseTargetProof(text) {
@@ -374,6 +374,14 @@ export function parseTargetProof(text) {
 }
 
 // ── Authorization (RFC 9110 §11.6.2, auth-param syntax §11.2) ─────────
+
+/**
+ * @param {Record<string, string>} params
+ * @returns {params is AuthorizationParams}
+ */
+function carriesCredential(params) {
+  return params.grant !== undefined && params.sig !== undefined && params.key !== undefined;
+}
 
 /**
  * @param {unknown} value
@@ -393,13 +401,13 @@ function quote(value) {
  */
 export function buildAuthorization(params) {
   for (const name of Object.keys(params)) {
-    if (!AUTH_PARAMS.includes(name)) throw new TypeError(`Authorization has no parameter ${name}`);
+    if (!AUTH_PARAMS.some((known) => known === name)) throw new TypeError(`Authorization has no parameter ${name}`);
   }
-  for (const name of ['grant', 'sig', 'key']) {
-    if (/** @type {Record<string, string | undefined>} */ (params)[name] === undefined) throw new TypeError(`Authorization needs ${name}`);
+  for (const name of /** @type {const} */ (['grant', 'sig', 'key'])) {
+    if (params[name] === undefined) throw new TypeError(`Authorization needs ${name}`);
   }
-  const pairs = AUTH_PARAMS.filter((n) => /** @type {Record<string, string | undefined>} */ (params)[n] !== undefined)
-    .map((n) => `${n}=${quote(/** @type {Record<string, string | undefined>} */ (params)[n])}`);
+  const pairs = AUTH_PARAMS.filter((n) => params[n] !== undefined)
+    .map((n) => `${n}=${quote(params[n])}`);
   return `${AUTH_SCHEME} ${pairs.join(', ')}`;
 }
 
@@ -412,7 +420,7 @@ const TCHAR = /[!#$%&'*+\-.^_`|~0-9A-Za-z]/;
  * case-insensitive, a value is a token or a quoted-string. A repeated parameter
  * refuses the value; an unknown one is ignored (RFC 9110 §16.4.2).
  *
- * @param {string} fieldValue
+ * @param {unknown} fieldValue
  * @returns {AuthorizationParams|null} the parameters by lowercase name; null when the value
  *   is not a FluxGrant credential carrying grant, sig and key
  */
@@ -427,7 +435,7 @@ export function parseAuthorization(fieldValue) {
   const ows = () => { while (s[pos] === ' ' || s[pos] === '\t') pos += 1; };
   for (;;) {
     let name = '';
-    while (pos < s.length && TCHAR.test(/** @type {string} */ (s[pos]))) name += s[pos++];
+    while (pos < s.length && TCHAR.test(s.charAt(pos))) name += s[pos++];
     if (name === '') return null;
     ows();
     if (s[pos] !== '=') return null;
@@ -448,7 +456,7 @@ export function parseAuthorization(fieldValue) {
         }
       }
     } else {
-      while (pos < s.length && TCHAR.test(/** @type {string} */ (s[pos]))) value += s[pos++];
+      while (pos < s.length && TCHAR.test(s.charAt(pos))) value += s[pos++];
       if (value === '') return null;
     }
     const key = name.toLowerCase();
@@ -461,9 +469,9 @@ export function parseAuthorization(fieldValue) {
     ows();
   }
   for (const key of Object.keys(out)) {
-    if (!AUTH_PARAMS.includes(key)) delete out[key];
+    if (!AUTH_PARAMS.some((known) => known === key)) delete out[key];
   }
-  return out.grant !== undefined && out.sig !== undefined && out.key !== undefined ? /** @type {AuthorizationParams} */ (out) : null;
+  return carriesCredential(out) ? out : null;
 }
 
 // ── Request signature profile (RFC 9421) ─────────────────────────────
@@ -478,7 +486,9 @@ function signatureParams({ created, nonce, keyid, alg }) {
   if (!isNonce(nonce)) throw new TypeError('nonce is 16 bytes as unpadded base64url');
   if (!THUMBPRINT.test(keyid)) throw new TypeError('keyid is the key\'s thumbprint');
   if (alg !== 'ed25519' && alg !== 'ecdsa-p256-sha256') throw new TypeError(`alg ${alg} is not a session key algorithm`);
-  return new Map(/** @type {Array<[string, string | number]>} */ ([['created', created], ['nonce', nonce], ['keyid', keyid], ['alg', alg]]));
+  /** @type {Array<[string, string | number]>} */
+  const entries = [['created', created], ['nonce', nonce], ['keyid', keyid], ['alg', alg]];
+  return new Map(entries);
 }
 
 /**
@@ -527,8 +537,8 @@ export function requestSignatureFields(params, signature, form = 'header') {
  * exactly `created`, `nonce`, `keyid` and `alg` in that order, a 64-byte
  * signature, each field in its one serialization.
  *
- * @param {string} signatureInput
- * @param {string} signature
+ * @param {unknown} signatureInput
+ * @param {unknown} signature
  * @param {'header'|'url'} [form]
  * @returns {{params: RequestSignatureParams, signature: Uint8Array}|null}
  */
@@ -541,17 +551,21 @@ export function parseRequestSignature(signatureInput, signature, form = 'header'
   if (!input || !bytes || bytes.length !== 64) return null;
   const p = input.params;
   if ([...p.keys()].join(',') !== 'created,nonce,keyid,alg') return null;
-  const params = { created: p.get('created'), nonce: p.get('nonce'), keyid: p.get('keyid'), alg: p.get('alg') };
-  if (typeof params.nonce !== 'string' || typeof params.keyid !== 'string' || typeof params.alg !== 'string') return null;
+  const created = p.get('created');
+  const nonce = p.get('nonce');
+  const keyid = p.get('keyid');
+  const alg = p.get('alg');
+  if (typeof created !== 'number' || typeof nonce !== 'string' || typeof keyid !== 'string' || typeof alg !== 'string') return null;
+  const params = { created, nonce, keyid, alg };
   let expected;
   try {
-    // `created` is checked here: signatureParams refuses anything but a whole number.
-    expected = requestSignatureFields(/** @type {RequestSignatureParams} */ (params), bytes, form);
+    // signatureParams refuses a `created` that is not a whole number.
+    expected = requestSignatureFields(params, bytes, form);
   } catch {
     return null;
   }
   if (expected.signatureInput !== signatureInput || expected.signature !== signature) return null;
-  return { params: /** @type {RequestSignatureParams} */ (params), signature: bytes };
+  return { params, signature: bytes };
 }
 
 // ── Signed URLs ──────────────────────────────────────────────────────
@@ -563,7 +577,7 @@ export function parseRequestSignature(signatureInput, signature, form = 'header'
  * Each of the five credential parameters must appear exactly once; they are
  * removed and the remaining query is kept as sent, in order.
  *
- * @param {string} target - the request's path and query, as sent
+ * @param {unknown} target - the request's path and query, as sent
  * @returns {{target: string, credential: UrlCredential}|null}
  */
 export function splitSignedUrl(target) {
@@ -584,18 +598,16 @@ export function splitSignedUrl(target) {
       kept.push(part);
     }
   }
-  if (URL_CREDENTIAL_PARAMS.some((n) => !Object.hasOwn(found, n))) return null;
+  const grant = found['flux-grant'];
+  const sig = found['flux-grant-sig'];
+  const key = found['flux-key'];
+  const signatureInput = found['flux-sig-input'];
+  const signature = found['flux-sig'];
+  if (grant === undefined || sig === undefined || key === undefined || signatureInput === undefined || signature === undefined) return null;
   const path = target.slice(0, q);
-  const present = /** @type {Record<'flux-grant'|'flux-grant-sig'|'flux-key'|'flux-sig-input'|'flux-sig', string>} */ (found);
   return {
     target: kept.length > 0 ? `${path}?${kept.join('&')}` : path,
-    credential: {
-      grant: present['flux-grant'],
-      sig: present['flux-grant-sig'],
-      key: present['flux-key'],
-      signatureInput: present['flux-sig-input'],
-      signature: present['flux-sig'],
-    },
+    credential: { grant, sig, key, signatureInput, signature },
   };
 }
 

@@ -38,7 +38,7 @@ export const EMPTY_CONTENT_DIGEST = contentDigest(new Uint8Array(0));
  * Accepts only the one spelling `contentDigestFromHash` writes, so a signed
  * digest has one text.
  *
- * @param {string} fieldValue
+ * @param {unknown} fieldValue
  * @returns {Uint8Array|null} the 32-byte hash, or null when the value is not exactly one sha-256 member
  */
 export function parseContentDigest(fieldValue) {

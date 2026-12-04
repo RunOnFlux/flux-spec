@@ -244,10 +244,11 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
    */
   serialize() {
     const d = HAProxyHttpLoadBalancer.DEFAULTS;
-    const out = /** @type {HAProxyHttpWire} */ ({
+    /** @type {HAProxyHttpWire} */
+    const out = {
       provider: this._field('provider'),
       mode: this._field('mode'),
-    });
+    };
 
     // Top-level scalars
     if (!deepEqual(this.customDomains, d.customDomains)) out.customDomains = this.customDomains;
@@ -263,7 +264,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     // otherwise emit with only the non-default sub-fields.
     const t = /** @type {HttpTimeouts} */ (this.timeouts);
     if (!deepEqual(t, d.timeouts)) {
-      const ts = /** @type {Partial<HttpTimeouts>} */ ({});
+      /** @type {Partial<HttpTimeouts>} */
+      const ts = {};
       if (!deepEqual(t.connect, d.timeouts.connect)) ts.connect = t.connect;
       if (!deepEqual(t.server, d.timeouts.server)) ts.server = t.server;
       if (!deepEqual(t.httpRequest, d.timeouts.httpRequest)) ts.httpRequest = t.httpRequest;
@@ -273,7 +275,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
 
     const r = /** @type {HttpRetries} */ (this.retries);
     if (!deepEqual(r, d.retries)) {
-      const rs = /** @type {Partial<HttpRetries>} */ ({});
+      /** @type {Partial<HttpRetries>} */
+      const rs = {};
       if (!deepEqual(r.count, d.retries.count)) rs.count = r.count;
       if (!deepEqual(r.retryOn, d.retries.retryOn)) rs.retryOn = r.retryOn;
       if (!deepEqual(r.redispatch, d.retries.redispatch)) rs.redispatch = r.redispatch;
@@ -285,7 +288,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     if (!deepEqual(this.stickySessions, d.stickySessions)) {
       const ss = /** @type {HttpStickySessions} */ (this.stickySessions);
       const ssd = d.stickySessionsInner;
-      const sss = /** @type {Partial<HttpStickySessions>} */ ({});
+      /** @type {Partial<HttpStickySessions>} */
+      const sss = {};
       if (!deepEqual(ss.cookieName, ssd.cookieName)) sss.cookieName = ss.cookieName;
       if (!deepEqual(ss.maxIdle, ssd.maxIdle)) sss.maxIdle = ss.maxIdle;
       if (!deepEqual(ss.maxLife, ssd.maxLife)) sss.maxLife = ss.maxLife;
@@ -295,7 +299,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     if (!deepEqual(this.healthCheck, d.healthCheck)) {
       const hc = /** @type {HttpHealthCheck} */ (this.healthCheck);
       const hcd = d.healthCheckInner;
-      const hcs = /** @type {Partial<HttpHealthCheck>} */ ({});
+      /** @type {Partial<HttpHealthCheck>} */
+      const hcs = {};
       if (!deepEqual(hc.method, hcd.method)) hcs.method = hc.method;
       if (!deepEqual(hc.expectedStatus, hcd.expectedStatus)) hcs.expectedStatus = hc.expectedStatus;
       if (!deepEqual(hc.expectString, hcd.expectString)) hcs.expectString = hc.expectString;
@@ -309,7 +314,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
 
     if (!deepEqual(this.backendTls, d.backendTls)) {
       const bt = /** @type {BackendTls} */ (this.backendTls);
-      const bts = /** @type {Partial<BackendTls>} */ ({});
+      /** @type {Partial<BackendTls>} */
+      const bts = {};
       if (!deepEqual(bt.verify, d.backendTlsInner.verify)) bts.verify = bt.verify;
       // What reload would be re-derived as, so the sparse form omits it: SIGHUP
       // under verify:required, null under verify:none.
@@ -320,7 +326,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
 
     if (!deepEqual(this.drain, d.drain)) {
       const dr = /** @type {LbDrain} */ (this.drain);
-      const drs = /** @type {Partial<LbDrain>} */ ({});
+      /** @type {Partial<LbDrain>} */
+      const drs = {};
       if (!deepEqual(dr.timeout, d.drainInner.timeout)) drs.timeout = dr.timeout;
       if (!deepEqual(dr.waitForConnections, d.drainInner.waitForConnections)) {
         drs.waitForConnections = dr.waitForConnections;

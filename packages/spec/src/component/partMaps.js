@@ -27,7 +27,8 @@ export function assertCanonical(className, data, fields) {
  * @returns {Readonly<Record<string, P>>}
  */
 export function mapOf(entries, Part) {
-  const out = /** @type {Record<string, P>} */ ({});
+  /** @type {Record<string, P>} */
+  const out = {};
   for (const [key, value] of Object.entries(entries ?? {})) out[key] = Part.from(value);
   return Object.freeze(out);
 }

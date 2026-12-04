@@ -167,10 +167,11 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
    */
   serialize() {
     const d = PowerDnsLoadBalancer.DEFAULTS;
-    const out = /** @type {PowerDnsWire} */ ({
+    /** @type {PowerDnsWire} */
+    const out = {
       provider: this._field('provider'),
       mode: this._field('mode'),
-    });
+    };
     if (!deepEqual(this.strategy, d.strategy)) out.strategy = this.strategy;
     if (!deepEqual(this.ttl, d.ttl)) out.ttl = this.ttl;
     return out;

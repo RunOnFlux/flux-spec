@@ -91,7 +91,7 @@ export class Chain {
     if (BUILT_IN_NAMES.has(name) && builtIn !== BUILT_IN) {
       throw new TypeError(`Chain: "${name}" is a built-in chain; use Chain.named('${name}')`);
     }
-    for (const [field, value] of /** @type {Array<[string, number]>} */ ([['powBlockSeconds', powBlockSeconds], ['ponBlockSeconds', ponBlockSeconds]])) {
+    for (const [field, value] of /** @satisfies {Array<[string, number]>} */ ([['powBlockSeconds', powBlockSeconds], ['ponBlockSeconds', ponBlockSeconds]])) {
       if (!Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Chain: ${field} must be a positive integer, got ${value}`);
     }
     if (!Number.isSafeInteger(ponActivationHeight) || ponActivationHeight <= 0) {
@@ -140,10 +140,11 @@ export class Chain {
    */
   attestationKey(purpose) {
     if (!PURPOSES.has(purpose)) throw new Error(`Chain.attestationKey: "${purpose}" is not an attestation purpose`);
-    if (!Object.hasOwn(this.#attestationKeys, purpose)) {
+    const key = Object.hasOwn(this.#attestationKeys, purpose) ? this.#attestationKeys[purpose] : undefined;
+    if (key === undefined) {
       throw new Error(`Chain.attestationKey: chain "${this.#name}" holds no ${purpose} attestation key`);
     }
-    return base64ToBytes(/** @type {string} */ (this.#attestationKeys[purpose]));
+    return base64ToBytes(key);
   }
 
   /**

@@ -60,7 +60,8 @@ export const UpdatePolicy = {
     }
 
     for (const [name, oldComp] of Object.entries(oldComponents)) {
-      const newComp = /** @type {import('./types.js').AppComponent} */ (newComponents[name]);
+      const newComp = newComponents[name];
+      if (newComp === undefined) return false;
 
       if (oldComp.image !== newComp.image) return false;
       if (oldComp.cpu !== newComp.cpu) return false;

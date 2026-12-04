@@ -554,8 +554,8 @@ export const MUTATIONS = [
     why: 'a legacy credential reaches an error inside a container, and an entry that echoes the container hands a caller the credential',
     package: 'spec-backend',
     file: 'packages/spec/src/errorEntry.js',
-    from: '  return secret || !scalar ? { redacted: true } : { value: /** @type {string | number | boolean | null} */ (value) };',
-    to: '  return secret ? { redacted: true } : { value: /** @type {string | number | boolean | null} */ (value) };',
+    from: '  return secret || !scalar ? { redacted: true } : { value };',
+    to: '  return secret ? { redacted: true } : { value };',
   },
   {
     id: 'flat-host-port-unique',

@@ -34,6 +34,8 @@ import { formDecode, formEncode } from './formUrlencoded.js';
 
 /** @import { ComponentIdentifier } from './types.js' */
 
+/** @import { ParsedItem } from './types.js' */
+
 /** Thrown when a signature base cannot be built for a message. */
 export class SignatureBaseError extends Error {
   /** @param {string} message */
@@ -49,6 +51,14 @@ export class SignatureBaseError extends Error {
  */
 function refuse(why) {
   throw new SignatureBaseError(why);
+}
+
+/**
+ * @param {ParsedItem} item
+ * @returns {item is ComponentIdentifier}
+ */
+function isComponentIdentifier(item) {
+  return typeof item.value === 'string';
 }
 
 /**
@@ -89,13 +99,13 @@ function headerValue(message, name) {
 
 /**
  * @param {HttpMessage} message
- * @returns {{path: string, query: string}}
+ * @returns {{target: string, path: string, query: string}}
  */
 function splitTarget(message) {
   const { target } = message;
   if (typeof target !== 'string' || !target.startsWith('/')) refuse('the message has no origin-form request target');
   const q = target.indexOf('?');
-  return q < 0 ? { path: target, query: '' } : { path: target.slice(0, q), query: target.slice(q + 1) };
+  return q < 0 ? { target, path: target, query: '' } : { target, path: target.slice(0, q), query: target.slice(q + 1) };
 }
 
 /**
@@ -107,7 +117,7 @@ function authorityOf(message) {
   if (typeof authority !== 'string' || authority === '') refuse('the message has no authority');
   // RFC 9110 §4.2.3: the host lowercase and the scheme's default port omitted.
   const lower = authority.toLowerCase();
-  const defaultPort = /** @type {Record<string, string | undefined>} */ ({ http: ':80', https: ':443' })[String(scheme).toLowerCase()];
+  const defaultPort = ({ http: ':80', https: ':443' })[String(scheme).toLowerCase()];
   return defaultPort && lower.endsWith(defaultPort) ? lower.slice(0, -defaultPort.length) : lower;
 }
 
@@ -168,8 +178,7 @@ function derivedValue(message, id) {
     case '@scheme':
       return schemeOf(message);
     case '@request-target':
-      splitTarget(message);
-      return /** @type {string} */ (message.target);
+      return splitTarget(message).target;
     case '@path': {
       const { path } = splitTarget(message);
       return path === '' ? '/' : path;
@@ -179,13 +188,13 @@ function derivedValue(message, id) {
     case '@query-param': {
       const wanted = id.params.get('name');
       if (typeof wanted !== 'string') refuse('@query-param needs a String name parameter');
-      const matches = queryParams(splitTarget(message).query).filter(([n]) => n === wanted);
-      if (matches.length === 0) refuse(`the query has no parameter ${wanted}`);
-      if (matches.length > 1) refuse(`the query has parameter ${wanted} more than once`);
-      return /** @type {[string, string]} */ (matches[0])[1];
+      const [match, repeated] = queryParams(splitTarget(message).query).filter(([n]) => n === wanted);
+      if (match === undefined) refuse(`the query has no parameter ${wanted}`);
+      if (repeated !== undefined) refuse(`the query has parameter ${wanted} more than once`);
+      return match[1];
     }
     case '@status':
-      if (!Number.isInteger(message.status) || /** @type {number} */ (message.status) < 100 || /** @type {number} */ (message.status) > 999) {
+      if (message.status === undefined || !Number.isInteger(message.status) || message.status < 100 || message.status > 999) {
         refuse('the message has no status code');
       }
       return String(message.status);
@@ -222,7 +231,8 @@ function componentValue(message, id) {
 function sameIdentifier(a, b) {
   if (a.value !== b.value || a.params.size !== b.params.size) return false;
   for (const [key, value] of a.params) {
-    if (!b.params.has(key) || serializeItem({ value: /** @type {BareItem} */ (b.params.get(key)) }) !== serializeItem({ value })) return false;
+    const other = b.params.get(key);
+    if (other === undefined || serializeItem({ value: other }) !== serializeItem({ value })) return false;
   }
   return true;
 }
@@ -290,7 +300,7 @@ export function serializeSignature(label, signature) {
 /**
  * The members of a `Signature-Input` field, by label.
  *
- * @param {string} fieldValue
+ * @param {unknown} fieldValue
  * @returns {Map<string, {components: ComponentIdentifier[], params: Params}>|null}
  *   null when the field is not a Dictionary of Inner Lists of Strings
  */
@@ -300,8 +310,8 @@ export function parseSignatureInput(fieldValue) {
   /** @type {Map<string, {components: ComponentIdentifier[], params: Params}>} */
   const out = new Map();
   for (const [label, member] of dictionary) {
-    if (!Array.isArray(member.value) || member.value.some((item) => typeof item.value !== 'string')) return null;
-    out.set(label, { components: /** @type {ComponentIdentifier[]} */ (member.value), params: member.params });
+    if (!Array.isArray(member.value) || !member.value.every(isComponentIdentifier)) return null;
+    out.set(label, { components: member.value, params: member.params });
   }
   return out;
 }
@@ -309,7 +319,7 @@ export function parseSignatureInput(fieldValue) {
 /**
  * The members of a `Signature` field, by label.
  *
- * @param {string} fieldValue
+ * @param {unknown} fieldValue
  * @returns {Map<string, Uint8Array>|null} null when the field is not a Dictionary of Byte Sequences
  */
 export function parseSignature(fieldValue) {

@@ -48,7 +48,7 @@ export class CanonicalInvariantError extends Error {
    */
   static isCanonicalInvariantError(err) {
     return err instanceof CanonicalInvariantError
-      || (err instanceof Error && err.name === 'CanonicalInvariantError' && Array.isArray(/** @type {Error & {errors?: unknown}} */ (err).errors));
+      || (err instanceof Error && err.name === 'CanonicalInvariantError' && 'errors' in err && Array.isArray(err.errors));
   }
 }
 

@@ -195,10 +195,11 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
    */
   serialize() {
     const d = HAProxyTcpLoadBalancer.DEFAULTS;
-    const out = /** @type {HAProxyTcpWire} */ ({
+    /** @type {HAProxyTcpWire} */
+    const out = {
       provider: this._field('provider'),
       mode: this._field('mode'),
-    });
+    };
 
     // Top-level scalars
     if (!deepEqual(this.customDomains, d.customDomains)) out.customDomains = this.customDomains;
@@ -212,7 +213,8 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     if (!deepEqual(this.stickySessions, d.stickySessions)) {
       const ss = /** @type {TcpStickySessions} */ (this.stickySessions);
       const ssd = d.stickySessionsInner;
-      const sss = /** @type {Partial<TcpStickySessions>} */ ({});
+      /** @type {Partial<TcpStickySessions>} */
+      const sss = {};
       if (!deepEqual(ss.expire, ssd.expire)) sss.expire = ss.expire;
       if (!deepEqual(ss.tableSize, ssd.tableSize)) sss.tableSize = ss.tableSize;
       out.stickySessions = sss;
@@ -221,7 +223,8 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     if (!deepEqual(this.healthCheck, d.healthCheck)) {
       const hc = /** @type {TcpHealthCheck} */ (this.healthCheck);
       const hcd = d.healthCheckInner;
-      const hcs = /** @type {Partial<TcpHealthCheck>} */ ({});
+      /** @type {Partial<TcpHealthCheck>} */
+      const hcs = {};
       if (!deepEqual(hc.interval, hcd.interval)) hcs.interval = hc.interval;
       if (!deepEqual(hc.timeout, hcd.timeout)) hcs.timeout = hc.timeout;
       if (!deepEqual(hc.rise, hcd.rise)) hcs.rise = hc.rise;
@@ -235,7 +238,8 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     if (!deepEqual(this.timeouts, d.timeouts)) {
       const t = /** @type {TcpTimeouts} */ (this.timeouts);
       const td = d.timeouts;
-      const ts = /** @type {Partial<TcpTimeouts>} */ ({});
+      /** @type {Partial<TcpTimeouts>} */
+      const ts = {};
       if (!deepEqual(t.connect, td.connect)) ts.connect = t.connect;
       if (!deepEqual(t.server, td.server)) ts.server = t.server;
       if (!deepEqual(t.tunnel, td.tunnel)) ts.tunnel = t.tunnel;
@@ -245,7 +249,8 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     if (!deepEqual(this.retries, d.retries)) {
       const r = /** @type {TcpRetries} */ (this.retries);
       const rd = d.retries;
-      const rs = /** @type {Partial<TcpRetries>} */ ({});
+      /** @type {Partial<TcpRetries>} */
+      const rs = {};
       if (!deepEqual(r.count, rd.count)) rs.count = r.count;
       if (!deepEqual(r.redispatch, rd.redispatch)) rs.redispatch = r.redispatch;
       out.retries = rs;
@@ -253,7 +258,8 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
 
     if (!deepEqual(this.drain, d.drain)) {
       const dr = /** @type {LbDrain} */ (this.drain);
-      const drs = /** @type {Partial<LbDrain>} */ ({});
+      /** @type {Partial<LbDrain>} */
+      const drs = {};
       if (!deepEqual(dr.timeout, d.drainInner.timeout)) drs.timeout = dr.timeout;
       if (!deepEqual(dr.waitForConnections, d.drainInner.waitForConnections)) {
         drs.waitForConnections = dr.waitForConnections;

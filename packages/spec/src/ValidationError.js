@@ -64,7 +64,7 @@ export class ValidationError extends Error {
    */
   static isValidationError(err) {
     return err instanceof ValidationError
-      || (err instanceof Error && err.name === 'ValidationError' && Array.isArray(/** @type {Error & {errors?: unknown}} */ (err).errors));
+      || (err instanceof Error && err.name === 'ValidationError' && 'errors' in err && Array.isArray(err.errors));
   }
 }
 

@@ -80,7 +80,8 @@ export class Mount extends DomainObject {
   constructor(data) {
 
     super();
-    const fields = /** @type {Record<string, unknown>} */ ({});
+    /** @type {Record<string, unknown>} */
+    const fields = {};
     for (const field of SCALAR_FIELDS) fields[field] = data[field];
     for (const field of DATA_FIELDS) fields[field] = data[field] === null ? null : deepFreeze(structuredClone(data[field]));
     this.#fields = /** @type {Readonly<MountData>} */ (Object.freeze(fields));
@@ -133,7 +134,8 @@ export class Mount extends DomainObject {
    * @returns {MountWire}
    */
   serialize() {
-    const out = /** @type {Record<string, unknown>} */ ({ source: this.source, destination: this.destination });
+    /** @type {Record<string, unknown>} */
+    const out = { source: this.source, destination: this.destination };
     for (const [field, fallback] of Object.entries(Mount.DEFAULTS)) {
       if (!deepEqual(this[/** @type {keyof MountData} */ (field)], fallback)) out[field] = this[/** @type {keyof MountData} */ (field)];
     }
@@ -170,7 +172,8 @@ export class CrossComponentMount extends DomainObject {
   constructor(data) {
 
     super();
-    const fields = /** @type {Record<string, unknown>} */ ({});
+    /** @type {Record<string, unknown>} */
+    const fields = {};
     for (const field of CROSS_FIELDS) fields[field] = data[field];
     this.#fields = /** @type {Readonly<CrossComponentMountData>} */ (Object.freeze(fields));
   }

@@ -129,7 +129,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
+   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecV8, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -140,8 +140,8 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     const chain = requireChain(context.chain, 'FluxAppSpecV8.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectEncryptedBlob(blob);
-    rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownKeys);
-    const { knownComponentKeys, deprecatedComponentKeys } = /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this));
+    rejectUnknownKeys(blob, this.knownKeys);
+    const { knownComponentKeys, deprecatedComponentKeys } = this;
     parseComposeDocument(blob, 8, {
       known: knownComponentKeys,
       deprecated: deprecatedComponentKeys,
@@ -183,7 +183,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     const chain = requireChain(context.chain, 'FluxAppSpecV8.deserialize');
     assertLegacyWireBounds(doc);
     rejectEncryptedBlob(doc);
-    parseComposeDocument(doc, 8, { known: /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownComponentKeys });
+    parseComposeDocument(doc, 8, { known: this.knownComponentKeys });
     /** @type {SpecBlob} */
     const fields = {
       version: doc.version,
@@ -235,8 +235,17 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   // ── Getters ──────���───────────────���──────────────────────────────────
 
-  /** @returns {Readonly<Record<string, AppComponentV8>>} by name */
+  /**
+   * @returns {Readonly<Record<string, AppComponentV8>>} by name
+   * @override
+   */
   get components() { return this.#componentsByName; }
+
+  /**
+   * @returns {8}
+   * @override
+   */
+  get version() { return this._field('version'); }
   /** @returns {string[]} */
   get contacts() { return this._field('contacts'); }
   /** @returns {string[]} */
@@ -376,7 +385,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   toCanonical() {
     /** @type {SpecDocumentV8} */
     const doc = {
-      version: /** @type {8} */ (this.version),
+      version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
@@ -465,7 +474,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     push(countEntry(['nodes'], this.nodes, { max: limits.nodesMax }));
     this.nodes.forEach((node, i) => push(lengthEntry(['nodes', i], node, { max: limits.nodeMaxLength })));
     this.#inOrder().forEach((comp, index) => {
-      for (const entry of comp.validateRestrictions(height, { chain: /** @type {Chain} */ (this.chain) })) {
+      for (const entry of comp.validateRestrictions(height, { chain: this.chain })) {
         errors.push({ ...entry, path: composeEntryPath(comp.name, index, entry.path) });
       }
     });

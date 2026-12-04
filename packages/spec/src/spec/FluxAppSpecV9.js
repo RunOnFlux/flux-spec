@@ -40,6 +40,7 @@ import { AppEvent } from '../event/AppEvent.js';
 /** @import { SpecBlob } from './types.js' */
 /** @import { ErrorEntryInput, TermExpiry } from '../types.js' */
 /** @import { DependencyEdge } from './types.js' */
+/** @import { GeoEntry } from '../placement/types.js' */
 /** @import { ValidationContext } from './types.js' */
 
 /** @import { V9Network } from './types.js' */
@@ -309,8 +310,8 @@ const ARCANE_REQUIRING_FIELDS = Object.freeze([
       // up. verify:none is exempt: the owner supplies their own cert.
       const occurrences = [];
       for (const [key, comp] of Object.entries(spec.components || {})) {
-        for (const [portName, entry] of Object.entries(/** @type {Record<string, {backendTls?: import('../lb/types.js').BackendTls|null}>} */ (comp.loadBalancing || {}))) {
-          if (entry && entry.backendTls && entry.backendTls.verify === 'required') {
+        for (const [portName, entry] of Object.entries(comp.loadBalancing || {})) {
+          if (entry && 'backendTls' in entry && entry.backendTls && entry.backendTls.verify === 'required') {
             occurrences.push({
               path: ['components', key, 'loadBalancing', portName, 'backendTls'],
               code: CODES.ARCANE_REQUIRED,
@@ -587,7 +588,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       AppComponentV9.fillDefaults(comp);
     }
 
-    return /** @type {V9Document} */ (/** @type {unknown} */ (blob));
+    return /** @type {V9Document} */ (blob);
   }
 
   /**
@@ -629,8 +630,23 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   // ── Getters ─────────────────────────────────────────────────────────────
 
-  /** @returns {Object<string, AppComponentV9>} */
+  /**
+   * @returns {Object<string, AppComponentV9>}
+   * @override
+   */
   get components() { return this.#components; }
+
+  /**
+   * @returns {9}
+   * @override
+   */
+  get version() { return this._field('version'); }
+
+  /**
+   * @returns {number} seconds the app is paid for
+   * @override
+   */
+  get ttl() { return this._field('ttl'); }
   /**
    * @returns {Placement}
    * @override
@@ -782,12 +798,12 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   toCanonical() {
     return {
-      version: /** @type {9} */ (this.version),
+      version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
       instances: this.instances,
-      ttl: /** @type {number} */ (this.ttl),
+      ttl: this.ttl,
       network: this.network,
       placement: this.#placement.toCanonical(),
       // assignment is a toggle: null when the app declares no named replicas
@@ -819,7 +835,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   isExpired(state, clock) {
     return isExpiredByTtl({
-      registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl), tipBlockTime: clock.tipBlockTime,
+      registeredAt: state.registeredAt, ttl: this.ttl, tipBlockTime: clock.tipBlockTime,
     });
   }
 
@@ -832,7 +848,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   expiresAt(state) {
-    return expiryByTtl({ registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl) });
+    return expiryByTtl({ registeredAt: state.registeredAt, ttl: this.ttl });
   }
 
   /**
@@ -844,7 +860,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   termEndTime(state) {
-    return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: /** @type {number} */ (this.ttl) });
+    return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: this.ttl });
   }
 
   /**
@@ -855,7 +871,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   termSeconds(state) {
-    return /** @type {number} */ (this.ttl);
+    return this.ttl;
   }
 
   /**
@@ -869,7 +885,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByTtl({
-      registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl), tipBlockTime: clock.tipBlockTime,
+      registeredAt: state.registeredAt, ttl: this.ttl, tipBlockTime: clock.tipBlockTime,
     });
   }
 
@@ -917,7 +933,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       description: this.description,
       owner: this.owner,
       instances: this.instances,
-      ttl: /** @type {number} */ (this.ttl),
+      ttl: this.ttl,
       components: Object.fromEntries(
         Object.entries(this.#components).map(([k, c]) => [k, c.serialize()]),
       ),
@@ -1174,7 +1190,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // Geo entries: the schema enforces the ISO 3166-2 shape of a region; the
     // prefix relationship — a region code belongs to its own country — is
     // semantic and lives here.
-    for (const [geoField, geoList] of /** @type {Array<[string, ?Array<{country: string, region?: string}>]>} */ ([
+    for (const [geoField, geoList] of /** @satisfies {Array<[string, ?ReadonlyArray<GeoEntry>]>} */ ([
       ['geoAllow', this.placement.geoAllow],
       ['geoDeny', this.placement.geoDeny],
     ])) {
@@ -1542,7 +1558,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
         [['components', key, 'env'], comp.env],
         [['components', key, 'secretEnvironment'], comp.secretEnvironment],
         ...Object.entries(comp.replicaOverrides || {}).map(
-          ([replicaName, override]) => /** @type {[string[], Readonly<Record<string, string>>|undefined]} */ ([
+          ([replicaName, override]) => /** @satisfies {[string[], Readonly<Record<string, string>>|undefined]} */ ([
             ['components', key, 'replicaOverrides', replicaName, 'env'],
             override.env,
           ]),
@@ -1637,7 +1653,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
           // haproxy rejects the entire configuration file for a status range that runs
           // downwards, and that file carries every app on a director.
-          const expectedStatus = /** @type {Partial<import('../lb/types.js').HAProxyHttpEntry>} */ (lbCanonical).healthCheck?.expectedStatus;
+          const healthCheck = 'healthCheck' in lbCanonical ? lbCanonical.healthCheck : undefined;
+          const expectedStatus = healthCheck && 'expectedStatus' in healthCheck ? healthCheck.expectedStatus : undefined;
           if (expectedStatus !== undefined && expectedStatus !== null) {
             const range = SpecConstraintsV9.validateStatusRange(expectedStatus);
             if (!range.valid) {
@@ -1663,15 +1680,15 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
           // cannot do that, not have the request quietly rewritten. The check
           // is per-component, so a mixed app is judged component by component
           // and an active-active sibling stays free to use roundRobin.
-          if (lbEntry.provider === 'powerdns'
-              && /** @type {import('../lb/types.js').PowerDnsEntry} */ (lbCanonical).strategy === 'roundRobin'
+          if (lbCanonical.provider === 'powerdns'
+              && lbCanonical.strategy === 'roundRobin'
               && comp.hasActiveStandbySyncthing()) {
             errors.push({
               path: [...basePath, 'strategy'],
               code: CODES.UNSUPPORTED_COMBINATION,
               message: `strategy "roundRobin" cannot be used on a component whose persistentStorage.sync.mode is "activeStandby" — only one instance of it ever runs, so the other addresses would point at stopped containers`,
-              meta: { strategy: /** @type {import('../lb/types.js').PowerDnsEntry} */ (lbCanonical).strategy, syncMode: 'activeStandby' },
-              value: /** @type {import('../lb/types.js').PowerDnsEntry} */ (lbCanonical).strategy,
+              meta: { strategy: lbCanonical.strategy, syncMode: 'activeStandby' },
+              value: lbCanonical.strategy,
             });
           }
         }
@@ -2351,7 +2368,7 @@ function compareValue(template, deployed, path, locations, mismatches) {
  * `SpecConstraintsV9.durationRanges` key the bound is looked up under (which
  * is a dotted lookup key, not a path).
  */
-const LB_DURATION_FIELDS = Object.freeze(/** @type {Array<[string, string]>} */ ([
+const LB_DURATION_FIELDS = Object.freeze(/** @satisfies {Array<[string, string]>} */ ([
   ['healthCheck', 'interval'],
   ['healthCheck', 'timeout'],
   ['timeouts', 'connect'],
