@@ -18,6 +18,10 @@
       "types": "./types/src/index.d.ts",
       "default": "./src/index.js"
     },
+    "./internal": {
+      "types": "./types/src/internal.d.ts",
+      "default": "./src/internal.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

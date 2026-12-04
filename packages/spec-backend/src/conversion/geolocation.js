@@ -1,4 +1,4 @@
-import { present } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { regionCodeFor } from '@runonflux/flux-region-map';
 import { COUNTRY_CONTINENTS } from './countryContinents.js';
 
@@ -290,7 +290,7 @@ function convertDenyEntry(parts, entry, warnings, unresolved) {
   }
   if (parts.length === 1) return { continent };
 
-  const country = present(parts[1]);
+  const country = present(parts[1], "a geolocation entry's country");
   if (!/^[A-Z]{2}$/.test(country)) {
     // Covers ALL and NONE in the country slot as well as a malformed name:
     // none of them matched a node at install time, and a ban that could not be

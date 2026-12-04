@@ -13,5 +13,5 @@ const SECONDS_PER_UNIT = new Map([['s', 1], ['m', 60], ['h', 3600]]);
 export function parseDuration(str) {
   const match = str.match(/^(\d+)([smh])$/);
   if (!match) throw new Error(`Invalid duration format: "${str}"`);
-  return parseInt(present(match[1]), 10) * present(SECONDS_PER_UNIT.get(present(match[2])));
+  return parseInt(present(match[1], "a duration's number"), 10) * present(SECONDS_PER_UNIT.get(present(match[2], "a duration's unit")), "a unit's seconds");
 }

@@ -4,7 +4,8 @@ import * as PriceModifierMessage from './PriceModifierMessage.js';
 import * as OracleKeyMessage from './OracleKeyMessage.js';
 import * as UnclaimedPaymentMessage from './UnclaimedPaymentMessage.js';
 import * as PolicyGroupMessage from './PolicyGroupMessage.js';
-import { ValidationError, CODES, present } from '@runonflux/flux-spec';
+import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 
 /**
  * First-byte dispatch to the right soft-fork message parser.
@@ -70,7 +71,7 @@ export function dispatch(bytes) {
     }]);
   }
 
-  const firstByte = present(bytes[0]);
+  const firstByte = present(bytes[0], 'the first byte of a policy payload');
 
   if (firstByte === PriceMessage.PRICE_MESSAGE_VERSION_BYTE) {
     return {

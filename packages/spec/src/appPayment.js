@@ -35,7 +35,7 @@ const MESSAGE_HASH = /^[0-9a-f]{64}$/;
  */
 export function appPaymentAddress(chain, height) {
   requireChain(chain, 'appPaymentAddress');
-  return present(APP_PAYMENT_ADDRESSES.at(chain, height).at(-1));
+  return present(APP_PAYMENT_ADDRESSES.at(chain, height).at(-1), 'the newest app payment address');
 }
 
 /**

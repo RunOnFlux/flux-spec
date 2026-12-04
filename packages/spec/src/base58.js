@@ -29,7 +29,7 @@ export function base58Encode(bytes) {
   for (const byte of bytes.slice(leadingZeros)) {
     let carry = byte;
     for (let j = size - 1; j >= 0; j -= 1) {
-      carry += 256 * present(digits[j]);
+      carry += 256 * present(digits[j], 'a base58 digit');
       digits[j] = carry % 58;
       carry = Math.floor(carry / 58);
     }
@@ -77,7 +77,7 @@ export function base58Decode(str) {
     }
     let carry = digit;
     for (let j = size - 1; j >= 0; j -= 1) {
-      carry += 58 * present(buf[j]);
+      carry += 58 * present(buf[j], 'a decoded byte');
       buf[j] = carry & 0xff;
       carry >>= 8;
     }

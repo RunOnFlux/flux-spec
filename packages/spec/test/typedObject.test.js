@@ -1,12 +1,11 @@
 import { expect } from 'chai';
-import { entriesOf, keysOf, fromKeys, hasOwnKey } from '../src/typedObject.js';
+import { entriesOf, fromKeys, hasOwnKey } from '../src/typedObject.js';
 
 describe('typedObject', () => {
   const table = Object.freeze({ a: 1, b: 2 });
 
-  it('entriesOf and keysOf answer as Object.entries and Object.keys', () => {
+  it('entriesOf answers as Object.entries', () => {
     expect(entriesOf(table)).to.deep.equal([['a', 1], ['b', 2]]);
-    expect(keysOf(table)).to.deep.equal(['a', 'b']);
   });
 
   it('fromKeys builds a table of every key, in order', () => {

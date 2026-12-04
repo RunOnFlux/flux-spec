@@ -1,7 +1,8 @@
 import {
   CODES, FluxAppSpecBase, Placement, ValidationError, ValidationPurpose, expireAllowanceEntry, isAppIdentity, requireChain, MAX_SUBSCRIPTION_SECONDS,
-  VIEW_MECHANISM, submissionContext, present,
+  VIEW_MECHANISM, submissionContext,
 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { AppComponentV8 } from '../component/AppComponentV8.js';
 
 // App-name shape (mixed case allowed through v8). Parsed link names failing
@@ -589,7 +590,7 @@ function parseNetworkWith(description) {
   const names = [];
   const seen = new Set();
   // The pattern's one group always takes part in a match.
-  for (const raw of present(match[1]).split(',')) {
+  for (const raw of present(match[1], 'the names a networkWith list holds').split(',')) {
     const name = raw.trim().replace(/^["']+|["']+$/g, '').trim();
     const key = name.toLowerCase();
     if (name && APP_NAME_REGEX.test(name) && !seen.has(key)) {

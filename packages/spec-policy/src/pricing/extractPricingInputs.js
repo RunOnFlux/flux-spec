@@ -1,5 +1,4 @@
-import { buildFeatureDetectorMap } from '../features/registry.js';
-import { entriesOf } from '@runonflux/flux-spec';
+import { buildFeatureDetectorMap, FEATURE_REGISTRY } from '../features/registry.js';
 
 /**
  * Read a constructed v9 spec and produce a flat structured count object
@@ -153,8 +152,8 @@ export const FEATURE_DETECTORS = buildFeatureDetectorMap();
 export function usedFeaturesFromInputs(inputs) {
   /** @type {Set<FeatureKey>} */
   const features = new Set();
-  for (const [name, detector] of entriesOf(FEATURE_DETECTORS)) {
-    if (detector(inputs)) features.add(name);
+  for (const { key } of FEATURE_REGISTRY) {
+    if (FEATURE_DETECTORS[key](inputs)) features.add(key);
   }
   return features;
 }

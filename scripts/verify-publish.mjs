@@ -388,6 +388,13 @@ for (const [name, ns] of [['flux-spec-backend', backend], ['flux-spec-crypto', c
 }
 console.log('both /testing subpaths resolve, and the insecure providers stay off every main entry');
 
+const specInternal = await import('@runonflux/flux-spec/internal');
+for (const name of ['present', 'entriesOf', 'fromKeys', 'hasOwnKey']) {
+  if (typeof specInternal[name] !== 'function') throw new Error('flux-spec/internal: ' + name + ' missing');
+  if (name in spec) throw new Error('flux-spec: ' + name + ' is internal and leaked onto the main entry');
+}
+console.log('flux-spec/internal resolves, and its helpers stay off the main entry');
+
 const { load, CONTRACT_VERSION } = require('@runonflux/flux-spec-cjs');
 const api = await load();
 if (!api.FluxAppSpecV9 || !api.X25519SealProvider) throw new Error('cjs bridge: flattened namespace incomplete');

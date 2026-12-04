@@ -1,10 +1,8 @@
 /**
- * Object.entries, Object.keys and Object.fromEntries keyed as a table's type keys
- * it. For a table whose own enumerable keys are exactly its type's keys: one
- * this library declares, or one built from a list of its keys.
- */
-
-/**
+ * A table's entries keyed as its type keys it, for a table this library declares
+ * whose own enumerable keys are exactly its type's and which has no list of its
+ * keys to loop over instead.
+ *
  * @template {string} K
  * @template V
  * @param {Readonly<Record<K, V>>} table
@@ -12,15 +10,6 @@
  */
 export function entriesOf(table) {
   return /** @type {Array<[K, V]>} */ (Object.entries(table));
-}
-
-/**
- * @template {string} K
- * @param {Readonly<Record<K, unknown>>} table
- * @returns {K[]}
- */
-export function keysOf(table) {
-  return /** @type {K[]} */ (Object.keys(table));
 }
 
 /**

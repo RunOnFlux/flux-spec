@@ -1,4 +1,5 @@
-import { ValidationError, CODES, entriesOf, hasOwnKey, present } from '@runonflux/flux-spec';
+import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { entriesOf, hasOwnKey, present } from '@runonflux/flux-spec/internal';
 import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { MAX_DISCOUNT_BASIS_POINTS, MAX_SURCHARGE_BASIS_POINTS } from '../pricing/AdjustmentEntry.js';
 
@@ -297,7 +298,7 @@ export function parse(bytes) {
       meta: { bufferLength: 0, minimumLength: 1 },
     }]);
   }
-  const versionByte = present(bytes[0]);
+  const versionByte = present(bytes[0], 'the version byte');
   if (versionByte !== PRICE_MODIFIER_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],

@@ -37,12 +37,12 @@ function globRangeError(text) {
     let hi = null;
     let chars = '';
     if (runes[i + 1] === '-') {
-      lo = present(runes[i]);
+      lo = present(runes[i], "a range's low character");
       i += 2;
       if (i >= runes.length) return 'unexpected end of input';
-      hi = present(runes[i]);
+      hi = present(runes[i], "a range's high character");
       i += 1;
-      if (present(hi.codePointAt(0)) < present(lo.codePointAt(0))) return `hi character '${hi}' should be greater than lo '${lo}'`;
+      if (present(hi.codePointAt(0), "the high character's code point") < present(lo.codePointAt(0), "the low character's code point")) return `hi character '${hi}' should be greater than lo '${lo}'`;
     } else {
       while (i < runes.length && runes[i] !== ']') {
         if (runes[i] === '\\') {

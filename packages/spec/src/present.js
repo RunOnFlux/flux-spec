@@ -5,10 +5,11 @@
  *
  * @template T
  * @param {T|undefined} value
+ * @param {string} what - what the value is, for the error when it is not there
  * @returns {T}
  * @throws {Error} when it is not there
  */
-export function present(value) {
-  if (value === undefined) throw new Error('a value its caller established is not there');
+export function present(value, what) {
+  if (value === undefined) throw new Error(`${what} is not there`);
   return value;
 }

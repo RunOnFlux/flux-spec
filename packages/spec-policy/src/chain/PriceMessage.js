@@ -1,4 +1,5 @@
-import { ValidationError, CODES, entriesOf, hasOwnKey, present } from '@runonflux/flux-spec';
+import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { entriesOf, hasOwnKey, present } from '@runonflux/flux-spec/internal';
 import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { buildFeatureFeeTagMap } from '../features/registry.js';
 import { MIN_STANDARD_PERIOD_SECONDS } from '../pricing/PricingEngine.js';
@@ -258,7 +259,7 @@ export function parse(bytes) {
       meta: { bufferLength: 0, minimumLength: 1 },
     }]);
   }
-  const versionByte = present(bytes[0]);
+  const versionByte = present(bytes[0], 'the version byte');
   if (versionByte !== PRICE_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],

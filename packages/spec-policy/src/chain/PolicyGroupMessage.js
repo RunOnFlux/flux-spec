@@ -24,7 +24,8 @@
  * Both fit comfortably within the 80-byte OP_RETURN limit.
  */
 
-import { ValidationError, CODES, base58CheckDecode, isValidSigningIdentity, present, entriesOf } from '@runonflux/flux-spec';
+import { ValidationError, CODES, base58CheckDecode, isValidSigningIdentity } from '@runonflux/flux-spec';
+import { present, entriesOf } from '@runonflux/flux-spec/internal';
 import { decodeGrantBitmap, FEATURE_PARENT, FEATURE_REQUIRES_ANY } from './featureBits.js';
 
 // ── Constants ──────────────────────────────────────────────────────────
@@ -93,7 +94,7 @@ const ADDR_BYTE_LENGTH = new Map([
  * @returns {GroupActionName | null}
  */
 function actionName(actionByte) {
-  return Object.hasOwn(GROUP_ACTION_NAME, actionByte) ? present(GROUP_ACTION_NAME[actionByte]) : null;
+  return Object.hasOwn(GROUP_ACTION_NAME, actionByte) ? present(GROUP_ACTION_NAME[actionByte], "an action byte's name") : null;
 }
 
 // ── Wire format lengths ────────────────────────────────────────────────
@@ -134,7 +135,7 @@ export function parse(bytes) {
     }]);
   }
   // The length check above holds both header reads.
-  const versionByte = present(bytes[0]);
+  const versionByte = present(bytes[0], 'the version byte');
   if (versionByte !== POLICY_GROUP_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
@@ -144,7 +145,7 @@ export function parse(bytes) {
     }]);
   }
 
-  const subtypeByte = present(bytes[1]);
+  const subtypeByte = present(bytes[1], 'the subtype byte');
 
   if (subtypeByte === SUBTYPE.definition) {
     return parseDefinition(bytes);
@@ -177,10 +178,10 @@ function parseDefinition(bytes) {
   }
 
   // The length check above holds every index read here.
-  const groupId = present(bytes[2]);
+  const groupId = present(bytes[2], 'the group id byte');
   const view = new DataView(bytes.buffer, bytes.byteOffset + 3, 4);
   const bitmap = view.getUint32(0, /* littleEndian = */ true);
-  const actionByte = present(bytes[7]);
+  const actionByte = present(bytes[7], "a definition's action byte");
 
   return {
     subtype: 'definition',
@@ -207,14 +208,14 @@ function parseMembership(bytes) {
   }
 
   // The length check above holds both header reads, and the loop condition the address type.
-  const groupId = present(bytes[2]);
-  const actionByte = present(bytes[3]);
+  const groupId = present(bytes[2], 'the group id byte');
+  const actionByte = present(bytes[3], "a membership's action byte");
   /** @type {ParsedMembershipFluxid[]} */
   const fluxids = [];
 
   let offset = MEMBERSHIP_HEADER_LENGTH;
   while (offset < bytes.length) {
-    const addrType = present(bytes[offset]);
+    const addrType = present(bytes[offset], "a member's address type byte");
     const addrLen = ADDR_BYTE_LENGTH.get(addrType);
     if (addrLen === undefined) {
       throw new ValidationError([{
@@ -240,7 +241,7 @@ function parseMembership(bytes) {
 
     fluxids.push({
       addrType,
-      addrTypeName: Object.hasOwn(ADDR_TYPE_NAME, addrType) ? present(ADDR_TYPE_NAME[addrType]) : null,
+      addrTypeName: Object.hasOwn(ADDR_TYPE_NAME, addrType) ? present(ADDR_TYPE_NAME[addrType], "an address type's name") : null,
       bytes: bytes.slice(offset, offset + addrLen),
     });
     offset += addrLen;

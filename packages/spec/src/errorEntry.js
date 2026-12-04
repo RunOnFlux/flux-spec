@@ -143,7 +143,7 @@ export function composeMessage(entries) {
 
   const codes = new Set(entries.map((e) => e.code));
   if (entries.length > 1 && codes.size === 1) {
-    const phrase = present(PHRASES[present(entries[0]).code]);
+    const phrase = present(PHRASES[present(entries[0], 'the first entry').code], "the entries' code's phrase");
     return detail ? `${phrase} — ${detail}` : phrase;
   }
   return detail;

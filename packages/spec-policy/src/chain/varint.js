@@ -20,7 +20,8 @@
  * carrying a WIRE code — that is what lets a chain walker tell "the sender
  * published rubbish" apart from "our parser has a bug".
  */
-import { ValidationError, CODES, present } from '@runonflux/flux-spec';
+import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 
 /**
  * Maximum value encodable as a single byte (1-byte varint ceiling).
@@ -117,7 +118,7 @@ export function decodeVarint(bytes, offset = 0) {
 
   while (offset + bytesRead < bytes.length && bytesRead < MAX_BYTES) {
     // The loop condition keeps the index inside the buffer.
-    const byte = present(bytes[offset + bytesRead]);
+    const byte = present(bytes[offset + bytesRead], 'a varint byte below the buffer length');
     bytesRead += 1;
 
     // Low 7 bits carry data, multiplied by the current shift factor.

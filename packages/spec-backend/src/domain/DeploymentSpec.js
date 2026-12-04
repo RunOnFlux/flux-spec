@@ -1,5 +1,6 @@
 import path from 'path';
-import { sumResourceTotals, componentDependencyEdges, appNetworkNameFor, present } from '@runonflux/flux-spec';
+import { sumResourceTotals, componentDependencyEdges, appNetworkNameFor } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { DeploymentComponent } from './DeploymentComponent.js';
 import { CONTAINER_TLS_DIR, hostTlsDir, requiresBackendTls } from './platformTls.js';
 
@@ -345,7 +346,7 @@ export class DeploymentSpec {
    */
   static identityFromIdentifier(identifier) {
     const parts = identifier.split('_');
-    return parts.length <= 1 ? identifier : present(parts[1]);
+    return parts.length <= 1 ? identifier : present(parts[1], "an identifier's component name");
   }
 
   /**
@@ -367,7 +368,7 @@ export class DeploymentSpec {
    */
   static replicaFromIdentifier(identifier) {
     const parts = identifier.split('_');
-    return parts.length >= 3 ? present(parts[2]) : null;
+    return parts.length >= 3 ? present(parts[2], "an identifier's replica") : null;
   }
 
   /** @returns {number} */

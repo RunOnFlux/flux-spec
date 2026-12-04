@@ -98,7 +98,7 @@ function packetsOf(data) {
     } else {
       tag = (header >> 2) & 0x0f;
       const lengthType = header & 3;
-      chunks.push(take(lengthType === 3 ? data.length - p : number(present([1, 2, 4][lengthType]))));
+      chunks.push(take(lengthType === 3 ? data.length - p : number(present([1, 2, 4][lengthType], "a length type's byte count"))));
     }
     const body = new Uint8Array(chunks.reduce((n, chunk) => n + chunk.length, 0));
     chunks.reduce((at, chunk) => { body.set(chunk, at); return at + chunk.length; }, 0);

@@ -1568,7 +1568,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       for (const [envPath, envMap] of envSurfaces) {
         for (const [envKey, envValue] of Object.entries(envMap || {})) {
           for (const match of String(envValue).matchAll(platformEnvTokenRe())) {
-            if (!resolvableNames.has(present(match[1]))) {
+            if (!resolvableNames.has(present(match[1], "a platform env token's name"))) {
               errors.push({
                 path: [...envPath, envKey],
                 code: CODES.UNKNOWN_REFERENCE,

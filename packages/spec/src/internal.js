@@ -1,0 +1,7 @@
+/**
+ * Helpers flux-spec's own packages share. They serve those packages and are not
+ * part of the API: a release may change or remove any of them.
+ */
+
+export { present } from './present.js';
+export { entriesOf, fromKeys, hasOwnKey } from './typedObject.js';

@@ -117,7 +117,7 @@ export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageR
   }
   const upgraded = await upgrade(spec, { confirmationHeight, resolveStorageRef });
   return finishDraft(upgraded, {
-    VersionClass: present(versionRegistry.get(upgraded.document.version)),
+    VersionClass: present(versionRegistry.get(upgraded.document.version), "the upgraded document's version class"),
     encrypted: encrypted || upgraded.inlinedSecrets,
   });
 }

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { SyncMode, isPlatformVolumeEntry, present } from '@runonflux/flux-spec';
+import { SyncMode, isPlatformVolumeEntry } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 
 /** @import { SyncModeName } from '@runonflux/flux-spec' */
 /** @import { LegacyMount } from './types.js' */
@@ -61,7 +62,7 @@ const SYNC_FLAG_MODES = Object.freeze({
 function splitPrimarySegment(segment) {
   const match = segment.match(/^([grs]):(.*)$/);
   return match
-    ? { syncMode: SYNC_FLAG_MODES[/** @type {'g'|'r'|'s'} */ (match[1])], mountPath: present(match[2]) }
+    ? { syncMode: SYNC_FLAG_MODES[/** @type {'g'|'r'|'s'} */ (match[1])], mountPath: present(match[2], "a primary segment's mount path") }
     : { syncMode: null, mountPath: segment };
 }
 
@@ -287,7 +288,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
 
   const parts = segment.split(':');
   // split yields at least one part
-  const kind = present(parts[0]);
+  const kind = present(parts[0], "a containerData segment's first part");
 
   // Component reference: <number>:<path>  e.g., 0:/shared
   if (/^\d+$/.test(kind)) {
@@ -299,7 +300,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
     assertReferencedIndexIsLower(refIndex, ownIndex);
     assertValidMountPath(destination);
     // Below ownIndex, so a position in composeNames.
-    const sourceComponent = present(composeNames[refIndex]);
+    const sourceComponent = present(composeNames[refIndex], 'the component a mount reference names');
     result.crossMount = { sourceComponent, source: PRIMARY_SOURCE, destination };
     return result;
   }
@@ -344,7 +345,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
     assertReferencedIndexIsLower(refIndex, ownIndex);
     assertValidSubdirOrFilename(source);
     assertValidMountPath(destination);
-    result.crossMount = { sourceComponent: present(composeNames[refIndex]), source, destination };
+    result.crossMount = { sourceComponent: present(composeNames[refIndex], 'the component a mount reference names'), source, destination };
     if (kind === 'cf') {
       result.crossMount.type = 'file';
     }

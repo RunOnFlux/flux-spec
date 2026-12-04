@@ -1,4 +1,4 @@
-import { fromKeys } from '@runonflux/flux-spec';
+import { fromKeys } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields of a decision, in its stored order.
