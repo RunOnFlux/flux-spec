@@ -4,7 +4,7 @@ import { Port, MeshPort } from './Port.js';
 import { ShutdownSettings, PreStopHook, LivenessProbe } from './lifecycle.js';
 import { Dependency } from './Dependency.js';
 import { ReplicaOverride } from './ReplicaOverride.js';
-import { mapOf, formsOf } from './partMaps.js';
+import { mapOf, canonicalsOf, wiresOf } from './partMaps.js';
 import { LoadBalancerProvider } from '../lb/LoadBalancerProvider.js';
 // Side-effect imports: register LB provider variants with the factory
 import '../lb/HAProxyHttpLoadBalancer.js';
@@ -439,12 +439,12 @@ export class AppComponentV9 extends AppComponentBase {
       swapGb: this.swapGb,
       rootFsGb: this.rootFsGb,
       persistentStorage: this.#persistentStorage.toCanonical(),
-      ports: formsOf(this.ports, 'toCanonical'),
-      meshPorts: formsOf(this.meshPorts, 'toCanonical'),
+      ports: canonicalsOf(this.ports),
+      meshPorts: canonicalsOf(this.meshPorts),
       loadBalancing: lb,
       env: this.env,
       secretEnvironment: this.secretEnvironment,
-      replicaOverrides: formsOf(this.replicaOverrides, 'toCanonical'),
+      replicaOverrides: canonicalsOf(this.replicaOverrides),
       cmd: this.cmd,
       entrypoint: this.entrypoint,
       init: this.init,
@@ -453,7 +453,7 @@ export class AppComponentV9 extends AppComponentBase {
       shutdown: this.shutdown === null ? null : this.shutdown.toCanonical(),
       preStop: this.preStop === null ? null : this.preStop.toCanonical(),
       livenessProbe: this.livenessProbe === null ? null : this.livenessProbe.toCanonical(),
-      dependsOn: this.dependsOn === null ? null : formsOf(this.dependsOn, 'toCanonical'),
+      dependsOn: this.dependsOn === null ? null : canonicalsOf(this.dependsOn),
     };
   }
 
@@ -485,8 +485,8 @@ export class AppComponentV9 extends AppComponentBase {
     if (!deepEqual(this.rootFsGb, d.rootFsGb)) out.rootFsGb = this.rootFsGb;
 
     // ports and meshPorts: omitted when empty, each entry in its own sparse form.
-    if (Object.keys(this.ports).length > 0) out.ports = formsOf(this.ports, 'serialize');
-    if (Object.keys(this.meshPorts).length > 0) out.meshPorts = formsOf(this.meshPorts, 'serialize');
+    if (Object.keys(this.ports).length > 0) out.ports = wiresOf(this.ports);
+    if (Object.keys(this.meshPorts).length > 0) out.meshPorts = wiresOf(this.meshPorts);
 
     // loadBalancing: omit if equal to default (null). When present, delegate
     // each entry to its provider's own sparse serialize().
@@ -502,7 +502,7 @@ export class AppComponentV9 extends AppComponentBase {
     if (!deepEqual(this.env, d.env)) out.env = this.env;
     const { secretEnvironment } = this;
     if (secretEnvironment !== undefined && !deepEqual(secretEnvironment, d.secretEnvironment)) out.secretEnvironment = secretEnvironment;
-    if (Object.keys(this.replicaOverrides).length > 0) out.replicaOverrides = formsOf(this.replicaOverrides, 'serialize');
+    if (Object.keys(this.replicaOverrides).length > 0) out.replicaOverrides = wiresOf(this.replicaOverrides);
     if (!deepEqual(this.cmd, d.cmd)) out.cmd = this.cmd;
     if (!deepEqual(this.entrypoint, d.entrypoint)) out.entrypoint = this.entrypoint;
 
@@ -513,7 +513,7 @@ export class AppComponentV9 extends AppComponentBase {
     if (this.preStop !== null) out.preStop = this.preStop.serialize();
     if (this.livenessProbe !== null) out.livenessProbe = this.livenessProbe.serialize();
 
-    if (this.dependsOn !== null) out.dependsOn = formsOf(this.dependsOn, 'serialize');
+    if (this.dependsOn !== null) out.dependsOn = wiresOf(this.dependsOn);
 
     return out;
   }

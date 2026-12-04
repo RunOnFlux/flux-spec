@@ -33,13 +33,12 @@ export function deepEqual(a, b) {
  * Top-level only. If nested-path omission is needed later, extend this
  * helper rather than adding a second one.
  *
- * @template {object} T
- * @param {T} obj
+ * @param {object} obj
  * @param {string[]} keys - Top-level field names to exclude.
- * @returns {Partial<T>} `obj` itself when no key is named
+ * @returns {object} `obj` itself when no key is named
  */
 export function omit(obj, keys) {
   if (!keys || keys.length === 0) return obj;
   const skip = new Set(keys);
-  return /** @type {Partial<T>} */ (Object.fromEntries(Object.entries(obj).filter(([key]) => !skip.has(key))));
+  return Object.fromEntries(Object.entries(obj).filter(([key]) => !skip.has(key)));
 }

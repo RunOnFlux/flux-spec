@@ -2,7 +2,7 @@ import { deepFreeze } from '../deepFreeze.js';
 import { SyncMode } from '../SyncMode.js';
 import { SyncSettings } from './SyncSettings.js';
 import { Mount, CrossComponentMount } from './Mount.js';
-import { mapOf, formsOf, mapsEqual } from './partMaps.js';
+import { mapOf, canonicalsOf, wiresOf, mapsEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 import { given } from '../given.js';
 
@@ -201,8 +201,8 @@ export class ComponentPersistentStorage extends DomainObject {
   toCanonical() {
     return {
       sizeGb: this.sizeGb,
-      mounts: formsOf(this.mounts, 'toCanonical'),
-      crossComponentMounts: formsOf(this.crossComponentMounts, 'toCanonical'),
+      mounts: canonicalsOf(this.mounts),
+      crossComponentMounts: canonicalsOf(this.crossComponentMounts),
       sync: this.sync === null ? null : this.sync.toCanonical(),
     };
   }
@@ -243,10 +243,10 @@ export class ComponentPersistentStorage extends DomainObject {
       sync?: {mode: import('../types.js').SyncModeName, exclude?: string[]}}} */
     const out = {
       sizeGb: this.sizeGb,
-      mounts: formsOf(this.mounts, 'serialize'),
+      mounts: wiresOf(this.mounts),
     };
     if (Object.keys(this.crossComponentMounts).length > 0) {
-      out.crossComponentMounts = formsOf(this.crossComponentMounts, 'serialize');
+      out.crossComponentMounts = wiresOf(this.crossComponentMounts);
     }
     if (this.sync !== null) out.sync = this.sync.serialize();
     return out;

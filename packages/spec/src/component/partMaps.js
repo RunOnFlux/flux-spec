@@ -34,16 +34,29 @@ export function mapOf(entries, Part) {
 }
 
 /**
- * The same map with each part replaced by one of its forms.
- * @template {'toCanonical'|'serialize'} F
- * @template {Record<F, () => object>} P
- * @param {Readonly<Record<string, P>>} parts
- * @param {F} form
- * @returns {Record<string, ReturnType<P[F]>>}
+ * The same map with each part replaced by its canonical form.
+ * @template C
+ * @param {Readonly<Record<string, {toCanonical: () => C}>>} parts
+ * @returns {Record<string, C>}
  */
-export function formsOf(parts, form) {
-  return /** @type {Record<string, ReturnType<P[F]>>} */ (
-    Object.fromEntries(Object.entries(parts).map(([key, part]) => [key, part[form]()])));
+export function canonicalsOf(parts) {
+  /** @type {Record<string, C>} */
+  const out = {};
+  for (const [key, part] of Object.entries(parts)) out[key] = part.toCanonical();
+  return out;
+}
+
+/**
+ * The same map with each part replaced by its sparse form.
+ * @template W
+ * @param {Readonly<Record<string, {serialize: () => W}>>} parts
+ * @returns {Record<string, W>}
+ */
+export function wiresOf(parts) {
+  /** @type {Record<string, W>} */
+  const out = {};
+  for (const [key, part] of Object.entries(parts)) out[key] = part.serialize();
+  return out;
 }
 
 /**
