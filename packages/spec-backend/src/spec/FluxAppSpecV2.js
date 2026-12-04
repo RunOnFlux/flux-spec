@@ -16,6 +16,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @import { LegacyReadContext } from './types.js' */
 /** @import { FlatContainerFields } from '../component/types.js' */
 /** @import { SpecDocumentV2 } from './types.js' */
+/** @import { FluxAppSpecV2Fields } from './types.js' */
 
 /**
  * v2 app spec. Flat single-container, no instances.
@@ -30,7 +31,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * Note: "enviromentParameters" typo is intentional (v1-v3).
  * Note: ports/containerPorts are STRING arrays in the DB.
- * @extends {FluxAppSpecBase<Chain>}
+ * @extends {FluxAppSpecBase<Chain, FluxAppSpecV2Fields>}
  */
 export class FluxAppSpecV2 extends FluxAppSpecBase {
 
@@ -89,7 +90,7 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, doc: FlatContainerFields & {name: string}, chain: Chain): T & FluxAppSpecV2} & Omit<typeof FluxAppSpecV2, 'prototype'>}
+   * @this {{new (fields: FluxAppSpecV2Fields, doc: FlatContainerFields & {name: string}, chain: Chain): T & FluxAppSpecV2} & Omit<typeof FluxAppSpecV2, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -180,7 +181,7 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
   }
 
   /**
-   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {FluxAppSpecV2Fields} fields - the spec's fields, validated
    * @param {FlatContainerFields & {name: string}} doc - the document its container is read from
    * @param {Chain} chain - the chain the spec was checked against
    */
@@ -212,7 +213,10 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
    * @override
    */
   get ttl() { return undefined; }
-  /** @returns {undefined} */
+  /**
+   * @returns {undefined}
+   * @override
+   */
   get expire() { return undefined; }
 
   /**

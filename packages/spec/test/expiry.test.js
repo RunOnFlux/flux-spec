@@ -462,7 +462,7 @@ describe('remainingSecondsAtTime', () => {
   });
 
   it('reads a v1-v8 term as its block count in seconds from the time of the block that began it', () => {
-    class HeightTerm extends FluxAppSpecBase {}
+    class HeightTerm extends FluxAppSpecBase { get expire() { return this._field('expire'); } }
     const spec = new HeightTerm({ version: 8, expire: 22000 }, MAIN);
     const state = { registeredAt: 1_700_000_000, height: 2_900_000 };
     const length = spec.termSeconds(state);
@@ -495,7 +495,7 @@ describe('termEndTime: when a term ends, as a time', () => {
   });
 
   it('a v1-v8 term ends at its end height: that block\'s time once mined, a projection from the tip before', () => {
-    class HeightTerm extends FluxAppSpecBase {}
+    class HeightTerm extends FluxAppSpecBase { get expire() { return this._field('expire'); } }
     const spec = new HeightTerm({ version: 8, expire: 22000 }, MAIN);
     const height = 2_900_000;
     const endHeight = expiresAtHeightFor({ chain: MAIN, height, expire: 22000 });

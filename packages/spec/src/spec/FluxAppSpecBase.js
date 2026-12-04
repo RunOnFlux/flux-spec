@@ -28,6 +28,7 @@ import { finishDraft } from './SpecDraft.js';
 /** @import { UnresolvedRegion } from './types.js' */
 
 /** @import { SpecBlob } from './types.js' */
+/** @import { FluxAppSpecBaseFields } from './types.js' */
 
 /** @import { AppSpecClass } from '../types.js' */
 
@@ -115,6 +116,16 @@ export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageR
 }
 
 /**
+ * A member every version provides; the base has nothing to answer it with.
+ *
+ * @param {string} member
+ * @returns {never}
+ */
+function versionProvides(member) {
+  throw new Error(`Not implemented: ${member} — each spec version provides it`);
+}
+
+/**
  * Abstract base class for all Flux app spec versions.
  *
  * Each version is a sibling, not a child of the previous version. They all
@@ -149,6 +160,7 @@ export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageR
 /**
  * @template {?import('../Chain.js').Chain} [C=?import('../Chain.js').Chain] - the chain
  *   the version's constructor takes: a Chain for v1-v8, which every door supplies
+ * @template {FluxAppSpecBaseFields} [F=FluxAppSpecBaseFields] - what the version stores
  */
 export class FluxAppSpecBase extends DomainObject {
   /**
@@ -175,14 +187,14 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {false} */
   get sealed() { return false; }
 
-  /** @type {Readonly<SpecBlob>} */
+  /** @type {Readonly<F>} */
   #fields;
 
   /** @type {C} */
   #chain;
 
   /**
-   * @param {SpecBlob} fields - Validated, fully-populated field values.
+   * @param {F} fields - what the version stores, validated
    * @param {?import('../Chain.js').Chain} [chain] - the chain the spec was
    *   checked against; every v1-v8 door supplies it, v9 needs none
    */
@@ -386,7 +398,7 @@ export class FluxAppSpecBase extends DomainObject {
    * instance or throws.
    *
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
+   * @this {{new (fields: never, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - Raw user input.
    * @param {ValidationContext} [context] - Validation context, forwarded to
    *   `validateSemantics`. `context.purpose` names WHICH question is being
@@ -425,7 +437,8 @@ export class FluxAppSpecBase extends DomainObject {
     // (recomputing would silently mask tampering). Distinct from fillDefaults,
     // which only materializes absent fields to their static defaults.
     const derived = this.derive(withDefaults);
-    const instance = new this(derived);
+    // The version's constructor takes the document its schema has accepted.
+    const instance = new this(/** @type {never} */ (derived));
 
     // Semantic validation (cross-field + single-field rules beyond schema)
     const semanticErrors = instance.validateSemantics(submissionContext(context, 'FluxAppSpecBase.fromSubmission'));
@@ -467,7 +480,7 @@ export class FluxAppSpecBase extends DomainObject {
    * use `fromSubmission` instead.
    *
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
+   * @this {{new (fields: never, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
    * @param {SpecBlob} blob - Canonical blob.
    * @param {ValidationContext} [context] - forwarded to `validateSemantics`;
    *   `purpose` defaults to INSPECTION
@@ -489,7 +502,8 @@ export class FluxAppSpecBase extends DomainObject {
 
     // No fillDefaults — canonical form is already complete. Clone to keep
     // the caller's blob isolated from internal state.
-    const instance = new this(structuredClone(blob));
+    // The version's constructor takes the document its schema has accepted.
+    const instance = new this(/** @type {never} */ (structuredClone(blob)));
 
     // Semantic validation still applies — rules beyond JSON Schema. Canonical
     // form is a document that already exists, so it is read under INSPECTION
@@ -534,18 +548,18 @@ export class FluxAppSpecBase extends DomainObject {
   // ── Field access ────────────────────────────────────────────────────────
 
   /**
-   * Read a field value by name. Used internally by getters.
-   * @template [T=unknown]
-   * @param {string} name
-   * @returns {T} the field's value; the calling getter names its type
+   * Read a field the version stored. Used internally by getters.
+   * @template {keyof F} K
+   * @param {K} name
+   * @returns {F[K]}
    */
   _field(name) {
-    return /** @type {T} */ (this.#fields[name]);
+    return this.#fields[name];
   }
 
   /**
    * Returns the full internal fields object (shallow copy).
-   * @returns {SpecBlob}
+   * @returns {Readonly<F>}
    */
   _fields() {
     return { ...this.#fields };
@@ -565,8 +579,10 @@ export class FluxAppSpecBase extends DomainObject {
   get owner() { return this._field('owner'); }
   /** @returns {number} */
   get instances() { return this._field('instances'); }
-  /** @returns {number|undefined} */
-  get ttl() { return this._field('ttl'); }
+  /** @returns {number|undefined} seconds the app is paid for; undefined on a version that pays by blocks */
+  get ttl() { return undefined; }
+  /** @returns {number|undefined} the term in blocks; undefined on a version without one */
+  get expire() { return undefined; }
 
   /**
    * Has this app reached the end of its paid life?
@@ -582,7 +598,7 @@ export class FluxAppSpecBase extends DomainObject {
    */
   isExpired(state, clock) {
     return isExpiredByHeight({
-      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'isExpiredByHeight'),
+      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'isExpiredByHeight'),
     });
   }
 
@@ -594,7 +610,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {TermExpiry}
    */
   expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this._field('expire'), chain: requireChain(this.#chain, 'expiryByHeight') });
+    return expiryByHeight({ height: state.height, expire: this.expire, chain: requireChain(this.#chain, 'expiryByHeight') });
   }
 
   /**
@@ -610,7 +626,7 @@ export class FluxAppSpecBase extends DomainObject {
    *   `clock.blockTimeAt` answers with one
    */
   termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this._field('expire'), chain: requireChain(this.#chain, 'termEndTimeByHeight') }, clock);
+    return termEndTimeByHeight({ height: state.height, expire: this.expire, chain: requireChain(this.#chain, 'termEndTimeByHeight') }, clock);
   }
 
   /**
@@ -623,7 +639,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {number}
    */
   termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this._field('expire'), chain: requireChain(this.#chain, 'subscriptionSeconds') });
+    return subscriptionSeconds({ height: state.height, expire: this.expire, chain: requireChain(this.#chain, 'subscriptionSeconds') });
   }
 
   /**
@@ -636,7 +652,7 @@ export class FluxAppSpecBase extends DomainObject {
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByHeight({
-      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'remainingSecondsByHeight'),
+      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'remainingSecondsByHeight'),
     });
   }
 
@@ -685,7 +701,7 @@ export class FluxAppSpecBase extends DomainObject {
   }
 
   /** @returns {import('../placement/Placement.js').Placement} */
-  get placement() { return this._field('placement'); }
+  get placement() { return versionProvides('placement'); }
 
   /**
    * The spec's components by name. Every version class defines it.

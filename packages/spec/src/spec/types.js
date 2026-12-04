@@ -20,6 +20,38 @@
  */
 
 /**
+ * The fields every spec version stores; what each version stores besides is
+ * its own record.
+ * @typedef {Object} FluxAppSpecBaseFields
+ * @property {number} version
+ * @property {string} name
+ * @property {string} description
+ * @property {string} owner
+ * @property {number} instances
+ */
+
+/**
+ * What a FluxAppSpecV9 stores: the fields of its canonical document but the
+ * components, placement, assignment and telemetry, which it builds into
+ * objects of their own.
+ * @typedef {Object} FluxAppSpecV9Fields
+ * @property {9} version
+ * @property {string} name
+ * @property {string} description
+ * @property {string} owner
+ * @property {number} instances
+ * @property {number} ttl - seconds
+ * @property {V9Network} network
+ * @property {V9Contacts} contacts
+ * @property {V9Marketplace|null} marketplace
+ * @property {V9Content|null} content
+ * @property {V9Grants|null} grants
+ * @property {string|null} referral
+ * @property {V9Activation} activation
+ * @property {Object<string, DependencyEdge>|null} dependencies - by target app name
+ */
+
+/**
  * A validated spec document: every version carries its version, name and owner.
  * @typedef {SpecBlob & {version: number, name: string, owner: string}} SpecDocument
  */

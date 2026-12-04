@@ -19,6 +19,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @import { LegacyReadContext } from './types.js' */
 /** @import { ComposeComponentV7Stored } from '../component/types.js' */
 /** @import { SpecDocumentV7 } from './types.js' */
+/** @import { FluxAppSpecV7Fields } from './types.js' */
 /** @import { ComponentSecrets } from '@runonflux/flux-spec' */
 /** @import { ComponentRepoauth } from '@runonflux/flux-spec' */
 
@@ -31,7 +32,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * v7 added: nodes, staticip
  * v7 components have: tiered, repoauth, secrets
- * @extends {FluxAppSpecBase<Chain>}
+ * @extends {FluxAppSpecBase<Chain, FluxAppSpecV7Fields>}
  */
 export class FluxAppSpecV7 extends FluxAppSpecBase {
   /** @override */
@@ -95,7 +96,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, compose: ComposeComponentV7Stored[], chain: Chain): T & FluxAppSpecV7} & Omit<typeof FluxAppSpecV7, 'prototype'>}
+   * @this {{new (fields: FluxAppSpecV7Fields, compose: ComposeComponentV7Stored[], chain: Chain): T & FluxAppSpecV7} & Omit<typeof FluxAppSpecV7, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -160,7 +161,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   }
 
   /**
-   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {FluxAppSpecV7Fields} fields - the spec's fields, validated
    * @param {ComposeComponentV7Stored[]} compose - the document's components, in order
    * @param {Chain} chain - the chain the spec was checked against
    */
@@ -195,7 +196,10 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   get contacts() { return this._field('contacts'); }
   /** @returns {string[]} */
   get geolocation() { return this._field('geolocation'); }
-  /** @returns {number} */
+  /**
+   * @returns {number}
+   * @override
+   */
   get expire() { return this._field('expire'); }
 
   /**

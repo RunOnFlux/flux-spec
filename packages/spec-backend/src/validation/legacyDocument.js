@@ -30,9 +30,24 @@ import {
  */
 
 /**
+ * A v1-v3 document once parsed, by version: v3 states its instance count.
+ * @typedef {{1: FlatDocument & {version: 1}, 2: FlatDocument & {version: 2},
+ *   3: FlatDocument & {version: 3, instances: number}}} FlatDocumentByVersion
+ */
+
+/**
  * A v4-v8 document once parsed, its components in their version's stored form.
  * @template C
  * @typedef {SpecBlob & CommonDocumentFields & {instances: number, compose: C[]}} ComposeDocument
+ */
+
+/**
+ * The fields a v4-v8 document states besides its components, by version.
+ * @typedef {{4: {version: 4},
+ *   5: {version: 5, contacts: string[], geolocation: string[]},
+ *   6: {version: 6, contacts: string[], geolocation: string[], expire: number},
+ *   7: {version: 7, contacts: string[], geolocation: string[], expire: number, nodes: string[], staticip: boolean},
+ *   8: {version: 8, contacts: string[], geolocation: string[], expire: number, nodes: string[], staticip: boolean}}} ComposeFieldsByVersion
  */
 
 /**
@@ -142,9 +157,10 @@ function assertFieldTypes(fields, rules, prefix) {
 
 /**
  * Parse a v1-v3 (flat) document.
+ * @template {1|2|3} V
  * @param {unknown} doc - the raw document, past the wire bounds
- * @param {1|2|3} version
- * @returns {asserts doc is FlatDocument}
+ * @param {V} version
+ * @returns {asserts doc is FlatDocumentByVersion[V]}
  * @throws {ValidationError}
  */
 export function parseFlatDocument(doc, version) {
@@ -160,7 +176,7 @@ export function parseFlatDocument(doc, version) {
  * @param {unknown} doc - the raw document, past the wire bounds
  * @param {V} version
  * @param {ComponentKeyRules} keys
- * @returns {asserts doc is ComposeDocument<StoredComponentByVersion[V]>}
+ * @returns {asserts doc is ComposeDocument<StoredComponentByVersion[V]> & ComposeFieldsByVersion[V]}
  * @throws {ValidationError}
  */
 export function parseComposeDocument(doc, version, keys) {

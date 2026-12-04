@@ -57,6 +57,7 @@ import { present } from '../present.js';
 /** @import { V9Grants } from './types.js' */
 
 /** @import { V9Document } from '../types.js' */
+/** @import { FluxAppSpecV9Fields } from './types.js' */
 /** @import { V9Submission } from '../types.js' */
 /** @import { ChainClock, ExpiryClock } from '../types.js' */
 
@@ -350,6 +351,9 @@ export const ARCANE_REQUIRING_FEATURES = Object.freeze(
 );
 
 
+/**
+ * @extends {FluxAppSpecBase<?import('../Chain.js').Chain, FluxAppSpecV9Fields>}
+ */
 export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @override */
   static get specVersion() { return 9; }
@@ -367,7 +371,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @type {TelemetryProvider|null} */
   #telemetry;
 
-  /** @param {SpecBlob} fields - the document, every field present */
+  /** @param {V9Document} fields - the document, every field present */
   constructor(fields) {
     // Strip complex fields that V9 promotes into richer wrapper objects.
     // The base #fields bag only needs the scalars that base getters serve
@@ -380,7 +384,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       assignment: rawAssignment,
       telemetry: rawTelemetry,
       ...scalarFields
-    } = /** @type {V9Document} */ (fields);
+    } = fields;
     super(scalarFields);
 
     // Build AppComponentV9 instances from plain component objects

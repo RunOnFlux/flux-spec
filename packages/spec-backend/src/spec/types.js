@@ -8,6 +8,72 @@
  */
 
 /**
+ * The fields every v1-v8 spec stores besides its version: the document's own,
+ * and the hash and height of a document read from storage, kept as stored.
+ * @typedef {Object} LegacySpecFields
+ * @property {string} name
+ * @property {string} description
+ * @property {string} owner
+ * @property {number} instances
+ * @property {unknown} [_hash]
+ * @property {unknown} [_height]
+ */
+
+/**
+ * The container fields a v1-v3 spec stores, each list and string its default
+ * when the document leaves it out.
+ * @typedef {import('../component/types.js').LegacyTierFields & {
+ *   _repotag: string, _enviromentParameters: string[], _commands: string[], _containerData: string,
+ *   _cpu: number, _ram: number, _hdd: number}} FlatSpecContainerFields
+ */
+
+/**
+ * What a FluxAppSpecV1 stores: its one port as the document states it.
+ * @typedef {LegacySpecFields & FlatSpecContainerFields & {version: 1,
+ *   _port: number|string|null|undefined, _containerPort: number|string|null|undefined}} FluxAppSpecV1Fields
+ */
+
+/**
+ * What a FluxAppSpecV2 stores.
+ * @typedef {LegacySpecFields & FlatSpecContainerFields & {version: 2,
+ *   _ports: Array<number|string>, _domains: string[], _containerPorts: Array<number|string>}} FluxAppSpecV2Fields
+ */
+
+/**
+ * What a FluxAppSpecV3 stores.
+ * @typedef {LegacySpecFields & FlatSpecContainerFields & {version: 3,
+ *   _ports: Array<number|string>, _domains: string[], _containerPorts: Array<number|string>}} FluxAppSpecV3Fields
+ */
+
+/**
+ * What a FluxAppSpecV4 stores; its components it builds from the document's compose.
+ * @typedef {LegacySpecFields & {version: 4}} FluxAppSpecV4Fields
+ */
+
+/**
+ * What a FluxAppSpecV5 stores.
+ * @typedef {LegacySpecFields & {version: 5, contacts: string[], geolocation: string[]}} FluxAppSpecV5Fields
+ */
+
+/**
+ * What a FluxAppSpecV6 stores.
+ * @typedef {LegacySpecFields & {version: 6, contacts: string[], geolocation: string[], expire: number}} FluxAppSpecV6Fields
+ */
+
+/**
+ * What a FluxAppSpecV7 stores.
+ * @typedef {LegacySpecFields & {version: 7, contacts: string[], geolocation: string[], expire: number,
+ *   nodes: string[], staticip: boolean}} FluxAppSpecV7Fields
+ */
+
+/**
+ * What a FluxAppSpecV8 stores: `datacenter` and the `enterprise` sentinel as the
+ * document states them, present when it states them.
+ * @typedef {LegacySpecFields & {version: 8, contacts: string[], geolocation: string[], expire: number,
+ *   nodes: string[], staticip: boolean, datacenter?: unknown, _enterpriseSentinel?: unknown}} FluxAppSpecV8Fields
+ */
+
+/**
  * The resources each tier of a tiered v1-v7 container is given, present when the
  * container is tiered and undefined where the document states none: a tier
  * without its own takes the plain cpu, ram and hdd.
