@@ -78,9 +78,7 @@ export function insertByChainPosition(list, entry) {
     list.push(entry);
     return;
   }
-  let i = list.length - 1;
-  while (i >= 0 && isAfter(/** @type {T} */ (list[i]), entry)) i -= 1;
-  list.splice(i + 1, 0, entry);
+  list.splice(list.findLastIndex((held) => !isAfter(held, entry)) + 1, 0, entry);
 }
 
 /**

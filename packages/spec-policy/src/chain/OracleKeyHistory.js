@@ -93,13 +93,9 @@ export class OracleKeyHistory {
       throw new TypeError(`OracleKeyHistory.resolveAt: role must be a value of ROLE, got ${role}`);
     }
 
-    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = /** @type {import('./types.js').OracleKeyEntry} */ (this.#entries[i]);
-      if (entry.message.role === role && entry.chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight) {
-        return entry.message;
-      }
-    }
-    return null;
+    return this.#entries.findLast(
+      (entry) => entry.message.role === role && entry.chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight,
+    )?.message ?? null;
   }
 
   /**

@@ -100,11 +100,7 @@ export class RateMessageHistory {
    */
   resolveAt(at) {
     assertPriceMoment('RateMessageHistory.resolveAt', at);
-    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = /** @type {import('./types.js').RateMessageEntry} */ (this.#entries[i]);
-      if (countsAt(entry, at)) return entry.message;
-    }
-    return null;
+    return this.#entries.findLast((entry) => countsAt(entry, at))?.message ?? null;
   }
 
   /**

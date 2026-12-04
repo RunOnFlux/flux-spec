@@ -143,13 +143,11 @@ export class PriceMessageHistory {
     let later = null;
     /** @type {import('./types.js').PriceMessageEntry | null} */
     let groupLast = null;
-    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = /** @type {import('./types.js').PriceMessageEntry} */ (this.#entries[i]);
+    for (const entry of this.#entries.toReversed()) {
       const joinsLater = later !== null
         // consensus: price-message-group
         && !countsAt(entry, { time: later.blockTime, height: later.chainHeight });
-      // An entry joins a later one's group only once a later entry has set it.
-      groupLast = joinsLater ? /** @type {import('./types.js').PriceMessageEntry} */ (groupLast) : entry;
+      groupLast = joinsLater && groupLast !== null ? groupLast : entry;
       later = entry;
       if (!countsAt(groupLast, at)) {
         // Not in force at the moment — skip without blocking older

@@ -232,7 +232,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   /** @returns {AppComponentV8[]} the components in `compose` order */
   #inOrder() {
-    return this.#componentOrder.map((name) => /** @type {AppComponentV8} */ (this.#componentsByName[name]));
+    return this.#componentOrder.map((name) => present(this.#componentsByName[name], `component ${name}`));
   }
 
   // ── Getters ──────���───────────────���──────────────────────────────────

@@ -52,13 +52,7 @@ function bytesToHex(bytes) {
  * @returns {T | null}
  */
 function findEffective(list, queryHeight) {
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    const entry = /** @type {T} */ (list[i]);
-    if (entry.chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight) {
-      return entry;
-    }
-  }
-  return null;
+  return list.findLast((entry) => entry.chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight) ?? null;
 }
 
 // ── PolicyGroupHistory ─────────────────────────────────────────────────

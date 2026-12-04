@@ -1,4 +1,5 @@
 import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { AppComponentV4 } from '../component/AppComponentV4.js';
 import { buildComposeContext } from '../component/composeContext.js';
 import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
@@ -149,7 +150,7 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
 
   /** @returns {AppComponentV4[]} the components in `compose` order */
   #inOrder() {
-    return this.#componentOrder.map((name) => /** @type {AppComponentV4} */ (this.#componentsByName[name]));
+    return this.#componentOrder.map((name) => present(this.#componentsByName[name], `component ${name}`));
   }
 
   /**

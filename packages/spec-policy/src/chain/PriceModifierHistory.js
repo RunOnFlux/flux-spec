@@ -75,8 +75,7 @@ export class PriceModifierHistory {
     assertPriceMoment('PriceModifierHistory.resolveAt', at);
     /** @type {import('./types.js').ModifierFields} */
     const result = {};
-    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = /** @type {import('./types.js').PriceModifierEntry} */ (this.#entries[i]);
+    for (const entry of this.#entries.toReversed()) {
       // consensus: price-modifier-counts
       if (!countsAt(entry, at)) continue;
       const { fields } = entry.message;
