@@ -153,7 +153,7 @@ function microdollarsToUsd(v) {
  */
 function annotateFields(fields, formatter) {
   return Object.fromEntries(
-    Object.entries(fields).map(([name, value]) => [name, formatter(name, /** @type {number} */ (value))]),
+    Object.entries(fields).map(([name, value]) => [name, formatter(name, value)]),
   );
 }
 
@@ -524,7 +524,7 @@ const FOUNDATION_SENDER = 'Foundation multisig (messageAuthorityAddress)';
  */
 function planContents(summary) {
   const { type, versionByte, warnings, ...contents } = summary;
-  return /** @type {BroadcastStep['contents']} */ (contents);
+  return contents;
 }
 
 /**

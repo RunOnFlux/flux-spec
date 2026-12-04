@@ -122,7 +122,7 @@ export function ancestorsOf(feature) {
  * @returns {string|null|undefined} the parent FEATURE_PARENT lists for it; undefined for a name it does not list
  */
 function parentOf(feature) {
-  return Object.hasOwn(FEATURE_PARENT, feature) ? FEATURE_PARENT[/** @type {keyof typeof FEATURE_PARENT} */ (feature)] : undefined;
+  return Object.hasOwn(FEATURE_PARENT, feature) ? FEATURE_PARENT[feature] : undefined;
 }
 
 /**
@@ -156,10 +156,11 @@ export function encodeGrantBitmap(grants) {
     }
     if (!enabled) continue;
 
-    if (!Object.hasOwn(FEATURE_BIT, name)) {
+    const bit = Object.hasOwn(FEATURE_BIT, name) ? FEATURE_BIT[name] : undefined;
+    if (bit === undefined) {
       throw new Error(`encodeGrantBitmap: unknown feature name "${name}"`);
     }
-    bitmap |= (1 << /** @type {number} */ (FEATURE_BIT[name]));
+    bitmap |= (1 << bit);
   }
   return bitmap >>> 0;
 }

@@ -1,6 +1,6 @@
 import { ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '@runonflux/flux-spec';
 
-/** @import { FeatureRegistryEntry } from './types.js' */
+/** @import { FeatureRegistryEntry, FeatureKey } from './types.js' */
 /** @import { PricingInputs } from '../pricing/types.js' */
 
 /**
@@ -88,12 +88,29 @@ export const FEATURE_REGISTRY = Object.freeze([
  * key -> grant-bitmap position, for the gated features only (featureBit != null).
  * Sorted by bit so the projection reads in ascending bit order.
  */
+/**
+ * @param {Readonly<FeatureRegistryEntry>} e
+ * @returns {e is Readonly<FeatureRegistryEntry> & {featureBit: number}}
+ */
+const isGated = (e) => e.featureBit != null;
+
+/**
+ * @param {Readonly<FeatureRegistryEntry>} e
+ * @returns {e is Readonly<FeatureRegistryEntry> & {parent: FeatureKey}}
+ */
+const hasParent = (e) => e.parent != null;
+
+/**
+ * @param {Readonly<FeatureRegistryEntry>} e
+ * @returns {e is Readonly<FeatureRegistryEntry> & {requiresAny: readonly FeatureKey[]}}
+ */
+const isMultiMode = (e) => Array.isArray(e.requiresAny);
+
 /** @returns {Readonly<Record<string, number>>} */
 export function buildFeatureBitMap() {
-  // featureBit is non-null on every entry past the filter.
-  const gated = FEATURE_REGISTRY.filter((e) => e.featureBit != null)
-    .sort((a, b) => /** @type {number} */ (a.featureBit) - /** @type {number} */ (b.featureBit));
-  return Object.freeze(Object.fromEntries(gated.map((e) => [e.key, /** @type {number} */ (e.featureBit)])));
+  const gated = FEATURE_REGISTRY.filter(isGated)
+    .sort((a, b) => a.featureBit - b.featureBit);
+  return Object.freeze(Object.fromEntries(gated.map((e) => [e.key, e.featureBit])));
 }
 
 /**
@@ -101,8 +118,8 @@ export function buildFeatureBitMap() {
  * @returns {Readonly<Record<string, string>>}
  */
 export function buildFeatureParentMap() {
-  const withParent = FEATURE_REGISTRY.filter((e) => e.parent != null);
-  return Object.freeze(Object.fromEntries(withParent.map((e) => [e.key, /** @type {string} */ (e.parent)])));
+  const withParent = FEATURE_REGISTRY.filter(hasParent);
+  return Object.freeze(Object.fromEntries(withParent.map((e) => [e.key, e.parent])));
 }
 
 /**
@@ -110,9 +127,9 @@ export function buildFeatureParentMap() {
  * @returns {Readonly<Record<string, readonly string[]>>}
  */
 export function buildFeatureRequiresAnyMap() {
-  const multi = FEATURE_REGISTRY.filter((e) => Array.isArray(e.requiresAny));
+  const multi = FEATURE_REGISTRY.filter(isMultiMode);
   return Object.freeze(Object.fromEntries(multi.map((e) => [
-    e.key, Object.freeze([.../** @type {readonly string[]} */ (e.requiresAny)]),
+    e.key, Object.freeze([...e.requiresAny]),
   ])));
 }
 

@@ -52,8 +52,9 @@ export function requiredGrantsFor(used) {
     required.add(f);
     // consensus: required-grants-ancestor-walk
     for (const ancestor of ancestorsOf(f)) required.add(ancestor);
-    if (Object.hasOwn(FEATURE_REQUIRES_ANY, f)) {
-      anyOfGroups.push({ feature: f, hosts: /** @type {readonly string[]} */ (FEATURE_REQUIRES_ANY[f]) });
+    const hosts = Object.hasOwn(FEATURE_REQUIRES_ANY, f) ? FEATURE_REQUIRES_ANY[f] : undefined;
+    if (hosts !== undefined) {
+      anyOfGroups.push({ feature: f, hosts });
     }
   }
   return { required, anyOfGroups };

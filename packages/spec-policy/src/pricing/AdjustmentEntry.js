@@ -40,7 +40,7 @@ export function validateAdjustmentEntry(entry, direction) {
     }
   }
   if (entry.type === 'perUnit') {
-    if (!Number.isFinite(entry.units) || /** @type {number} */ (entry.units) < 0) {
+    if (entry.units === undefined || !Number.isFinite(entry.units) || entry.units < 0) {
       throw new TypeError(
         `${direction} "${entry.name}": perUnit entry requires non-negative finite units, got ${entry.units}`,
       );

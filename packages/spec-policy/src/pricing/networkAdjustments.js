@@ -24,15 +24,15 @@ import { checkFreeUpdate } from './freeUpdatePolicy.js';
 export function networkSurcharges(spec, modifiers) {
   const instances = typeof spec.instances === 'number' ? spec.instances : 1;
   // consensus: network-instance-tier-highest
-  for (const tier of [3, 2, 1]) {
-    const breakpoint = modifiers[/** @type {ModifierFieldName} */ (`instanceTier${tier}Breakpoint`)];
+  for (const tier of /** @type {const} */ ([3, 2, 1])) {
+    const breakpoint = modifiers[`instanceTier${tier}Breakpoint`];
     // consensus: network-instance-tier-reached
     if (breakpoint && instances >= breakpoint) {
       return [{
         name: `instance-tier-${tier}`,
         type: 'basisPoints',
         // A modifier message sets a table whole: a tier with a breakpoint has its surcharge.
-        value: /** @type {number} */ (modifiers[/** @type {ModifierFieldName} */ (`instanceTier${tier}SurchargeBp`)]),
+        value: /** @type {number} */ (modifiers[`instanceTier${tier}SurchargeBp`]),
         // consensus: network-instance-surcharge-on-resources
         target: 'commodity',
         reason: `${instances} instances reach instance tier ${tier} (${breakpoint}+)`,
@@ -43,11 +43,8 @@ export function networkSurcharges(spec, modifiers) {
 }
 
 // consensus: network-duration-bucket-longest
-/**
- * The duration buckets, longest first, by the term length each names.
- * @type {Array<[number, string]>}
- */
-const DURATION_BUCKETS = [[3, 'duration-365d'], [2, 'duration-180d'], [1, 'duration-90d']];
+/** The duration buckets, longest first, by the term length each names. */
+const DURATION_BUCKETS = /** @type {const} */ ([[3, 'duration-365d'], [2, 'duration-180d'], [1, 'duration-90d']]);
 
 /**
  * The duration discount, on the whole price: the longest bucket the term
@@ -59,14 +56,14 @@ const DURATION_BUCKETS = [[3, 'duration-365d'], [2, 'duration-180d'], [1, 'durat
  */
 export function networkDiscounts(duration, modifiers) {
   for (const [bucket, name] of DURATION_BUCKETS) {
-    const minSeconds = modifiers[/** @type {ModifierFieldName} */ (`durationBucket${bucket}MinSeconds`)];
+    const minSeconds = modifiers[`durationBucket${bucket}MinSeconds`];
     // consensus: network-duration-bucket-reached
     if (minSeconds && duration >= minSeconds) {
       return [{
         name,
         type: 'basisPoints',
         // A modifier message sets a table whole: a bucket with a threshold has its discount.
-        value: /** @type {number} */ (modifiers[/** @type {ModifierFieldName} */ (`durationBucket${bucket}DiscountBp`)]),
+        value: /** @type {number} */ (modifiers[`durationBucket${bucket}DiscountBp`]),
         target: 'total',
         reason: `a term of ${duration}s reaches duration bucket ${bucket} (${minSeconds}s+)`,
       }];

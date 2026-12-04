@@ -182,7 +182,7 @@ export function applyLegacyDiscounts(price, entries) {
   /** @type {P | number} */
   let result = price;
   for (const entry of entries) {
-    result = /** @type {number} */ (result) * ((10_000 - entry.value) / 10_000);
+    result = Number(result) * ((10_000 - entry.value) / 10_000);
   }
   return result;
 }
@@ -434,13 +434,13 @@ export class LegacyPricingEngine {
 
     // Before this height the previous term was read off a field a price does
     // not have, so a default term was credited. Reproduced, not corrected.
-    const previousExpireIn = height > /** @type {number} */ (LEGACY_PRICING_HEIGHTS.previousExpireFromSpec.heightOn(chain))
+    const previousExpireIn = height > (LEGACY_PRICING_HEIGHTS.previousExpireFromSpec.heightOn(chain) ?? 0)
       ? previous.spec.expire || previousDefaultExpire
       : previousDefaultExpire;
 
     // Both terms at the rate in force when the subscription was bought. The
     // fork only matters for how much is left, which is answered in seconds.
-    previousPrice = /** @type {number} */ (previousPrice) * (previousExpireIn / previousDefaultExpire);
+    previousPrice = Number(previousPrice) * (previousExpireIn / previousDefaultExpire);
     previousPrice = round(previousPrice);
 
     const unused = unusedSubscriptionFraction(
@@ -449,7 +449,7 @@ export class LegacyPricingEngine {
       previous.spec.expire || previousDefaultExpire,
       height,
     );
-    return unused > 0 ? unused * /** @type {number} */ (previousPrice) : 0;
+    return unused > 0 ? unused * Number(previousPrice) : 0;
   }
 
   /**
@@ -468,7 +468,7 @@ export class LegacyPricingEngine {
     const defaultExpire = legacyDefaultExpire(/** @type {Chain} */ (spec.chain), height);
     const expireIn = spec.expire || defaultExpire;
 
-    let price = /** @type {number} */ (this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
+    let price = Number(this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
     price = ceil(price);
 
     if (previous) price -= this.#earlyUpdateCredit(previous, height, null, ceil);
@@ -530,7 +530,7 @@ export class LegacyPricingEngine {
 
     // Coerced between a number and a fixed-2 string as the network's quote does.
     /** @type {number | string} */
-    let price = /** @type {number} */ (this.monthlyPrice(spec, height, usd)) * (expireIn / defaultExpire);
+    let price = Number(this.monthlyPrice(spec, height, usd)) * (expireIn / defaultExpire);
     price = fixed(price);
 
     if (previous) price = Number(price) - this.#earlyUpdateCredit(previous, height, usd, fixed);
@@ -592,7 +592,7 @@ export class LegacyPricingEngine {
   termPrice(spec, height) {
     const defaultExpire = legacyDefaultExpire(/** @type {Chain} */ (spec.chain), height);
     const expireIn = spec.expire || defaultExpire;
-    const price = /** @type {number} */ (this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
+    const price = Number(this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
     return Math.ceil(price * 100) / 100;
   }
 

@@ -55,9 +55,9 @@ export class TestTransportNode {
     const publicKey = new Uint8Array(await hpke.kem.serializePublicKey(keyPair.publicKey));
     const attestationKey = ed25519.utils.randomSecretKey();
     // Every chain's block times are a proof-of-work entry, then a proof-of-node entry.
-    const [pow, pon] = /** @type {readonly [{fromHeight: number, seconds: number}, {fromHeight: number, seconds: number}]} */ (
+    const [pow, pon] = 
       Chain.MAIN.blockTimes
-    );
+    ;
     const chain = new Chain({
       name,
       powBlockSeconds: pow.seconds,

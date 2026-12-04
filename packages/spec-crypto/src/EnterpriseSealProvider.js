@@ -57,7 +57,7 @@ export class EnterpriseSealProvider extends CryptoProvider {
     }
     const body = key.replace(/-----(BEGIN|END) PUBLIC KEY-----/g, '').replace(/\s+/g, '');
     const publicKey = await globalThis.crypto.subtle.importKey(
-      'spki', /** @type {Uint8Array<ArrayBuffer>} */ (base64ToBytes(body)), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt'],
+      'spki', base64ToBytes(body), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt'],
     );
     return new EnterpriseSealProvider(publicKey);
   }

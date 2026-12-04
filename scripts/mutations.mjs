@@ -158,8 +158,8 @@ export const MUTATIONS = [
     why: 'reversed, every app past the first breakpoint pays the first tier\'s surcharge',
     package: 'spec-policy',
     file: 'packages/spec-policy/src/pricing/networkAdjustments.js',
-    from: '  for (const tier of [3, 2, 1]) {',
-    to: '  for (const tier of [1, 2, 3]) {',
+    from: '  for (const tier of /** @type {const} */ ([3, 2, 1])) {',
+    to: '  for (const tier of /** @type {const} */ ([1, 2, 3])) {',
   },
   {
     id: 'network-instance-surcharge-on-resources',
@@ -185,8 +185,8 @@ export const MUTATIONS = [
     why: 'reversed, every term past the first bucket takes the smallest discount',
     package: 'spec-policy',
     file: 'packages/spec-policy/src/pricing/networkAdjustments.js',
-    from: "const DURATION_BUCKETS = [[3, 'duration-365d'], [2, 'duration-180d'], [1, 'duration-90d']];",
-    to: "const DURATION_BUCKETS = [[1, 'duration-90d'], [2, 'duration-180d'], [3, 'duration-365d']];",
+    from: "const DURATION_BUCKETS = /** @type {const} */ ([[3, 'duration-365d'], [2, 'duration-180d'], [1, 'duration-90d']]);",
+    to: "const DURATION_BUCKETS = /** @type {const} */ ([[1, 'duration-90d'], [2, 'duration-180d'], [3, 'duration-365d']]);",
   },
   {
     id: 'network-free-update-collapse',

@@ -388,7 +388,7 @@ export function encode(fields) {
     let valueBytes;
     try {
       tagBytes = encodeTag(fieldNumber, WIRE_TYPE_VARINT);
-      valueBytes = encodeVarint(/** @type {number} */ (value));
+      valueBytes = encodeVarint(value);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new TypeError(
