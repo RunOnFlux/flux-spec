@@ -90,10 +90,10 @@ export class RegisteredSpec {
    * The spec is judged at the record's own height, on the chain given.
    *
    * @param {object} doc - A record as serialize() wrote it
-   * @param {{chain: Chain}} [context] - the chain the record is on
+   * @param {{chain?: Chain|undefined}} [context] - the chain the record is on, which a v1-v8 record's door requires
    * @returns {RegisteredSpec}
    */
-  static deserialize(doc, context = /** @type {{chain: Chain}} */ ({})) {
+  static deserialize(doc, context = {}) {
     /** @param {string} key */
     const isOwn = (key) => REGISTERED_FIELDS.some((known) => known === key);
     const entries = Object.entries(doc);
@@ -295,6 +295,7 @@ export class RegisteredSpec {
    * @returns {import('@runonflux/flux-spec').SpecBlob}
    */
   serialize() {
+    /** @type {import('@runonflux/flux-spec').SpecBlob & {registeredAt?: number, contentHash?: string, identity?: string, uuid?: string}} */
     const doc = this.#spec.serialize();
     doc.hash = this.#hash;
     doc.height = this.#height;

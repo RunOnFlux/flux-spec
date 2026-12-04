@@ -138,14 +138,21 @@ export class PricingEngine {
   }
 
   /**
+   * @overload
    * @param {PricingEngineOptions} opts
+   */
+  /**
+   * @param {{commodityRates?: PricingEngineOptions['commodityRates']|undefined,
+   *   featureFees?: PricingEngineOptions['featureFees']|undefined,
+   *   modifiers?: PricingEngineOptions['modifiers']|undefined,
+   *   fluxUsdPriceE4?: number|null|undefined}} [opts] - absent only from an untyped caller, and refused below
    */
   constructor({
     commodityRates,
     featureFees,
     modifiers,
     fluxUsdPriceE4,
-  } = /** @type {PricingEngineOptions} */ ({})) {
+  } = {}) {
     if (commodityRates == null || typeof commodityRates !== 'object') {
       throw new TypeError('PricingEngine: commodityRates must be an object');
     }

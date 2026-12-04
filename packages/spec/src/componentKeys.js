@@ -128,22 +128,29 @@ export function componentContinuations(spec, previousNames) {
  * predecessor (componentContinuations) takes its key, and the new ones, in
  * name order, are minted a key from this message whose mesh address is free.
  *
+ * @overload
  * @param {import('./spec/FluxAppSpecBase.js').FluxAppSpecBase} spec
  * @param {object} context
  * @param {?Map<string, string>} context.previous - the keys of the version this
  *   spec updates, by name; null for a registration. A v1-v8 predecessor's are
  *   its names.
- * @param {string} [context.appIdentity] - the identity of the app the spec is a
+ * @param {string|undefined} [context.appIdentity] - the identity of the app the spec is a
  *   version of: a v9 registration's minted identity, or the name of an app
  *   registered before v9. Needed only for a v9 spec, the only one that mints
- * @param {string} [context.messageHash] - the hash of the message carrying the spec;
+ * @param {string|undefined} [context.messageHash] - the hash of the message carrying the spec;
  *   needed only for a v9 spec
  * @returns {Map<string, string>}
  * @throws {ValidationError} as componentContinuations; DUPLICATE_VALUE for two
  *   continuing components whose keys give one mesh address, or one whose key
  *   gives the node's
  */
-export function componentKeysFor(spec, { previous, appIdentity, messageHash } = /** @type {{previous: ?Map<string, string>}} */ ({})) {
+/**
+ * @param {import('./spec/FluxAppSpecBase.js').FluxAppSpecBase} spec
+ * @param {{previous?: ?Map<string, string>|undefined, appIdentity?: string|undefined, messageHash?: string|undefined}} [context]
+ *   absent only from an untyped caller, and refused below
+ * @returns {Map<string, string>}
+ */
+export function componentKeysFor(spec, { previous, appIdentity, messageHash } = {}) {
   if (previous !== null && !(previous instanceof Map)) {
     throw new TypeError('componentKeysFor: previous must be a Map of name to key, or null for a registration');
   }

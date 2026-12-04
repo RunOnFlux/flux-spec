@@ -81,10 +81,10 @@ export class HostedInstance {
    * record's fields, flat. A store's own fields are the store's to take off
    * before this is called.
    * @param {object} doc
-   * @param {{chain: Chain}} [context] - the chain the record is on
+   * @param {{chain?: Chain|undefined}} [context] - the chain the record is on, which a v1-v8 record's door requires
    * @returns {HostedInstance}
    */
-  static deserialize(doc, context = /** @type {{chain: Chain}} */ ({})) {
+  static deserialize(doc, context = {}) {
     /** @param {string} key */
     const isOwn = (key) => HOSTED_FIELDS.some((known) => known === key);
     const entries = Object.entries(doc);
@@ -149,6 +149,8 @@ export class HostedInstance {
    * @returns {import('@runonflux/flux-spec').SpecBlob}
    */
   serialize() {
+    /** @type {import('@runonflux/flux-spec').SpecBlob & {replica?: ?string, owed?: ?OwedRemoval,
+     *   componentKeys?: Record<string, string>, formerNames?: Record<string, string[]>}} */
     const doc = this.#record.serialize();
     doc.replica = this.#replica;
     doc.owed = this.#owed === null ? null : structuredClone(this.#owed);

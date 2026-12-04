@@ -118,16 +118,24 @@ export class SessionClient {
   /**
    * Send a signed request.
    *
+   * @overload
    * @param {string|URL} input
-   * @param {RequestInit} [init] - a body is a string, Uint8Array or ArrayBuffer; any other body needs `contentDigest`
+   * @param {RequestInit|undefined} init - a body is a string, Uint8Array or ArrayBuffer; any other body needs `contentDigest`
    * @param {object} options
    * @param {string} options.target - the canonical address of the node the request is for, or the service's name
-   * @param {string} [options.contentDigest] - for a body hashed by the caller, e.g. a file hashed in a worker
-   * @param {DelegationCredential} [options.delegation]
-   * @param {ApprovalCredential} [options.approval] - from `approvalFor`
+   * @param {string|undefined} [options.contentDigest] - for a body hashed by the caller, e.g. a file hashed in a worker
+   * @param {DelegationCredential|undefined} [options.delegation]
+   * @param {ApprovalCredential|undefined} [options.approval] - from `approvalFor`
    * @returns {Promise<Response>}
    */
-  async fetch(input, init = {}, { target, contentDigest, delegation, approval } = /** @type {{target: string}} */ ({})) {
+  /**
+   * @param {string|URL} input
+   * @param {RequestInit} [init]
+   * @param {{target?: string|undefined, contentDigest?: string|undefined, delegation?: DelegationCredential|undefined,
+   *   approval?: ApprovalCredential|undefined}} [options] - absent only from an untyped caller, and refused below
+   * @returns {Promise<Response>}
+   */
+  async fetch(input, init = {}, { target, contentDigest, delegation, approval } = {}) {
     if (typeof target !== 'string' || target === '') throw new TypeError('a session request names its target');
     const url = new URL(input, globalThis.location?.href);
     const method = (init.method ?? 'GET').toUpperCase();
