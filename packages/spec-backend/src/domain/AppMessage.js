@@ -187,12 +187,15 @@ export class AppMessage {
    * @returns {AppMessageContents & {hash: string, contentHash: string, extend: boolean, arcaneAttestation: ?string}}
    */
   #v2Contents(contents) {
-    return /** @type {AppMessageContents & {hash: string, contentHash: string, extend: boolean, arcaneAttestation: ?string}} */ ({
+    const { contentHash } = contents;
+    if (typeof contentHash !== 'string') throw new Error(`AppMessage: the v2 message ${this.#hash} carries no content hash`);
+    return {
       ...contents,
+      contentHash,
       hash: this.#hash,
       extend: contents.extend === undefined ? false : contents.extend,
       arcaneAttestation: contents.arcaneAttestation ?? null,
-    });
+    };
   }
 
   /**

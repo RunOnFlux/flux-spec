@@ -294,7 +294,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
     if (parts.length !== 2) {
       throw new Error(`Invalid component reference syntax: ${segment}`);
     }
-    const [, destination] = /** @type {[string, string]} */ (parts);
+    const [, destination = ''] = parts;
     const refIndex = parseInt(kind, 10);
     assertReferencedIndexIsLower(refIndex, ownIndex);
     assertValidMountPath(destination);
@@ -316,7 +316,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
       const placeholder = kind === 'f' ? '<filename>' : '<subdir>';
       throw new Error(`Invalid ${kinds[kind]} mount syntax: ${segment}. Expected ${kind}:${placeholder}:<path>`);
     }
-    const [, source, destination] = /** @type {[string, string, string]} */ (parts);
+    const [, source = '', destination = ''] = parts;
     assertValidSubdirOrFilename(source);
     assertValidMountPath(destination);
     result.mount = { source, destination };
@@ -336,7 +336,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
       const description = kind === 'c' ? 'component directory' : 'component file';
       throw new Error(`Invalid ${description} mount syntax: ${segment}. Expected ${kind}:<number>:<subdir>:<path>`);
     }
-    const [, ref, source, destination] = /** @type {[string, string, string, string]} */ (parts);
+    const [, ref = '', source = '', destination = ''] = parts;
     const refIndex = parseInt(ref, 10);
     if (Number.isNaN(refIndex) || refIndex < 0) {
       throw new Error(`Invalid component index in: ${segment}`);

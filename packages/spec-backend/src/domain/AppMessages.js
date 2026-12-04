@@ -609,7 +609,9 @@ export class AppMessages {
         hash: contents.hash, ...held, ...poolFacts, paid: false, held: true, ...nameKey,
       }]);
     }
-    return { record: /** @type {AppMessage} */ (await this.byHash(contents.hash)), stored: true };
+    const stored = await this.byHash(contents.hash);
+    if (stored === null) throw new Error(`AppMessages: the contents of ${contents.hash} are stored and not read back`);
+    return { record: stored, stored: true };
   }
 
   /**
@@ -761,12 +763,12 @@ export class AppMessages {
   async pooledHashesBy(sender) {
     const fields = Object.keys(sender ?? {});
     const [field] = fields;
-    const given = /** @type {Record<string, unknown>} */ (sender);
+    const value = field === undefined || sender == null ? undefined : Reflect.get(sender, field);
     if (fields.length !== 1 || field === undefined || !ADMISSION_SENDER_FIELDS.some((known) => known === field)
-      || typeof given[field] !== 'string' || given[field].length === 0) {
+      || typeof value !== 'string' || value.length === 0) {
       throw new Error(`AppMessages: a sender is one of ${ADMISSION_SENDER_FIELDS.join(', ')}`);
     }
-    const stored = await this.#records.find({ ...POOLED, [field]: given[field] }, { fields: ['hash'] });
+    const stored = await this.#records.find({ ...POOLED, [field]: value }, { fields: ['hash'] });
     return stored.map((s) => s.hash);
   }
 
@@ -818,7 +820,7 @@ export class AppMessages {
   async carriedManifestRanks(identity) {
     const records = await this.#find({ ...POOLED, 'contentManifest.identity': identity });
     return records
-      .map((record) => /** @type {AppMessageContents} */ (record.contents).contentManifest)
+      .map((record) => record.contents?.contentManifest)
       .filter((manifest) => manifest !== null && typeof manifest === 'object')
       .map(({ version, ownedFrom }) => ({ version, ownedFrom }));
   }

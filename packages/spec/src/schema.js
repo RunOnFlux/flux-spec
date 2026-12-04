@@ -68,6 +68,17 @@ const AJV_OPTIONS = {
 // document can miss its mapped message and get ajv's default wording instead.
 // The declarations type each default import as its module object; at run time it
 // is the CommonJS `module.exports`, which is the class and the plugin themselves.
+/**
+ * The errors a failed validation reports, which ajv always does.
+ * @param {import('ajv').ValidateFunction} validate - a validator that has just refused
+ * @returns {ErrorObject[]}
+ */
+function errorsOf(validate) {
+  const { errors } = validate;
+  if (!errors) throw new Error('schema: a refused validation reports its errors');
+  return errors;
+}
+
 const ajvStrict = new Ajv2020({ ...AJV_OPTIONS, allErrors: false });
 const ajvVerbose = new Ajv2020({ ...AJV_OPTIONS, allErrors: true, verbose: true });
 
@@ -397,7 +408,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // at 1.97MB, which would be the largest single cost in this function.
   const bytes = knownBytes ?? utf8ByteLength(JSON.stringify(blob));
   if (bytes > MAX_DETAILED_ERROR_BYTES) {
-    return /** @type {ErrorObject[]} */ (strict.errors).map(
+    return errorsOf(strict).map(
       (err) => mapError(err, prefix || [], blob, messages, codes, nodes, secret),
     );
   }
@@ -429,7 +440,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // ("must be a Bitcoin P2PKH address (1...) or an Ethereum address") describes
   // the whole choice, so it supersedes the raw per-branch errors underneath it.
   const messagePaths = new Set();
-  for (const err of /** @type {ErrorObject[]} */ (validate.errors)) {
+  for (const err of errorsOf(validate)) {
     if (err.keyword === 'oneOf' || err.keyword === 'anyOf' || err.keyword === 'if') {
       oneOfPaths.add(err.instancePath);
       if (lookup(messages, absolutePath(err, nodes))) messagePaths.add(err.instancePath);
@@ -446,7 +457,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // errors x depth rather than errors x weak-keyword paths, both of which grow
   // with the document.
   const pathsWithBranchPicked = new Set();
-  for (const err of /** @type {ErrorObject[]} */ (validate.errors)) {
+  for (const err of errorsOf(validate)) {
     const path = err.instancePath;
 
     // Same path, complex branch keyword: the branch was picked here.
@@ -464,7 +475,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
     if (path !== '' && effectiveOneOfPaths.has('')) pathsWithBranchPicked.add('');
   }
 
-  const kept = /** @type {ErrorObject[]} */ (validate.errors)
+  const kept = errorsOf(validate)
     .filter((err) => {
       // Case 1: branch picked — drop wrapper noise, keep the branch's own errors
       if (pathsWithBranchPicked.has(err.instancePath)) {
@@ -501,7 +512,7 @@ export function validateSchema(blob, schema, prefix, knownBytes) {
   // length, so a document ajv rejected but that reports no errors is reported
   // VALID. Falling back to the unfiltered errors makes an over-matching filter
   // ugly rather than invisible.
-  const all = kept.length > 0 ? kept : /** @type {ErrorObject[]} */ (validate.errors);
+  const all = kept.length > 0 ? kept : errorsOf(validate);
   const reported = all
     .slice(0, MAX_REPORTED_ERRORS)
     .map((err) => mapError(err, prefix || [], blob, messages, codes, nodes, secret));

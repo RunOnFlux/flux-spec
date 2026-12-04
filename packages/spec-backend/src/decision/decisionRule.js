@@ -4,6 +4,7 @@ import {
 import { AppDecision } from '../domain/AppDecision.js';
 import { authorizeAppEvent } from '../event/authorizeAppEvent.js';
 import { verifierFromRecovered } from '../signature/verify.js';
+import { present } from '@runonflux/flux-spec/internal';
 
 /**
  * The rule that decides app messages: for one name, each paid message in chain
@@ -238,6 +239,15 @@ async function sealedFieldsRefusal(spec, { name, record, isRegistration, entries
 }
 
 /**
+ * Whether a decided entry was applied: an applied decision is made only on a parsed spec.
+ * @param {DecisionEntry} entry
+ * @returns {entry is AppliedEntry}
+ */
+function isApplied(entry) {
+  return entry.decision?.decision === APPLIED && entry.spec != null;
+}
+
+/**
  * The latest applied entry before index `i`, or null.
  * @param {DecisionEntry[]} entries
  * @param {number} i
@@ -245,7 +255,7 @@ async function sealedFieldsRefusal(spec, { name, record, isRegistration, entries
  */
 function latestApplied(entries, i) {
   for (const earlier of entries.slice(0, i).reverse()) {
-    if (earlier.decision?.decision === APPLIED) return /** @type {AppliedEntry} */ (earlier);
+    if (isApplied(earlier)) return earlier;
   }
   return null;
 }
@@ -319,7 +329,7 @@ async function appliedUpdatesBefore(entries, i, chain, uuid) {
  * @returns {Promise<AppDecision>}
  */
 async function decideOne(entries, i, name, chain) {
-  const entry = /** @type {DecisionEntry} */ (entries[i]);
+  const entry = present(entries[i], 'the entry being decided');
   const { record, spec } = entry;
 
   // A voided payment, first of all: an UnclaimedPaymentMessage inside the
@@ -487,7 +497,7 @@ export async function decideName({
   const decisions = [];
   const walked = entries.map((entry, index) => (index < from ? entry : { ...entry, decision: null }));
   for (let i = from; i < walked.length; i += 1) {
-    const entry = /** @type {DecisionEntry} */ (walked[i]);
+    const entry = present(walked[i], 'an entry the walk reaches');
     let decision;
     try {
       // eslint-disable-next-line no-await-in-loop
