@@ -176,12 +176,12 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
 
   /**
    * @param {SpecBlob} fields - the spec's fields, validated
-   * @param {FlatContainerFields} doc - the document its container is read from
+   * @param {FlatContainerFields & {name: string}} doc - the document its container is read from
    * @param {Chain} chain - the chain the spec was checked against
    */
   constructor(fields, doc, chain) {
     super(fields, chain);
-    this.#component = AppComponentFlat.fromFlatSpec(/** @type {string} */ (fields.name), 1, doc);
+    this.#component = AppComponentFlat.fromFlatSpec(doc.name, 1, doc);
   }
 
   /**

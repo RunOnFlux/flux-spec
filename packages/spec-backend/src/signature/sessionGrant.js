@@ -378,7 +378,7 @@ export async function verifySessionRequest(request, options) {
   let credential;
   /** @type {ReturnType<typeof parseRequestSignature>} */
   let signed;
-  /** @type {string} */
+  /** @type {string|string[]|undefined} */
   let target;
   /** @type {string} */
   let contentDigestValue;
@@ -388,9 +388,12 @@ export async function verifySessionRequest(request, options) {
     if (!authorization) return refuse('malformed', 'Authorization is not a FluxGrant credential');
     credential = authorization;
     signed = parseRequestSignature(headers['signature-input'], headers['signature'], 'header');
-    target = /** @type {string} */ (headers['flux-target']);
-    contentDigestValue = /** @type {string} */ (headers['content-digest']);
-    if (parseContentDigest(contentDigestValue) === null) return refuse('malformed', 'Content-Digest is not one sha-256 member');
+    target = headers['flux-target'];
+    const digestHeader = headers['content-digest'];
+    if (typeof digestHeader !== 'string' || parseContentDigest(digestHeader) === null) {
+      return refuse('malformed', 'Content-Digest is not one sha-256 member');
+    }
+    contentDigestValue = digestHeader;
     request = { method: request.method, target: request.target, headers: { 'flux-target': target, 'content-digest': contentDigestValue } };
   } else if (form === 'url') {
     const split = splitSignedUrl(request.target);
@@ -399,8 +402,10 @@ export async function verifySessionRequest(request, options) {
     signed = parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url');
     const q = split.target.indexOf('?');
     const targets = q < 0 ? [] : split.target.slice(q + 1).split('&')
-      // split yields at least one part
-      .filter((p) => formDecode(/** @type {string} */ (p.split('=')[0])) === URL_TARGET_PARAM)
+      .filter((p) => {
+        const [name = ''] = p.split('=');
+        return formDecode(name) === URL_TARGET_PARAM;
+      })
       .map((p) => formDecode(p.slice(p.indexOf('=') + 1)));
     if (targets.length !== 1) return refuse('malformed', 'the URL names its target once');
     [target] = /** @type {[string]} */ (targets);

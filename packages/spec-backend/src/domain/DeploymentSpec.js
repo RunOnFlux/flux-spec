@@ -94,8 +94,6 @@ export class DeploymentSpec {
     if (componentKeys !== undefined) assertComponentKeys(componentKeys, componentNames);
 
     // Build normalized component data from class getters.
-    // loadBalancing entries may be class instances (v9 LoadBalancerProvider)
-    // or plain objects (legacy) — normalize via toCanonical() when available.
     /** @type {Record<string, NormalizedComponent>} */
     const normalized = {};
     for (const [compName, comp] of Object.entries(specComponents)) {
@@ -103,9 +101,7 @@ export class DeploymentSpec {
       /** @type {Record<string, DeploymentLbEntry>} */
       const lb = {};
       for (const [portName, lbEntry] of Object.entries(rawLb)) {
-        lb[portName] = typeof lbEntry.toCanonical === 'function'
-          ? lbEntry.toCanonical()
-          : /** @type {DeploymentLbEntry} */ ({ ...lbEntry });
+        lb[portName] = lbEntry.toCanonical();
       }
 
       // A replica deploys the component's EFFECTIVE view — the component with
@@ -120,21 +116,26 @@ export class DeploymentSpec {
       // names; the registration names a component it has not.
       const componentKey = componentKeys?.get(compName) ?? compName;
       const recorded = names && Object.hasOwn(names, componentKey) ? names[componentKey] ?? null : null;
-      /** @type {?string|undefined} */
-      let syncFolderId;
-      if (recorded) syncFolderId = recorded.syncFolderId;
-      else if (registrationVersion !== undefined) syncFolderId = syncFolderIdFor(comp, appName, replica, identity ?? null, registrationVersion, componentKey);
-      else if (names !== undefined) syncFolderId = null;
       // A container of an app registered before v9 was addressed by its 8.x name,
       // on its own network and on every network it is linked to, and keeps that
       // name as an alias for the app's life: a sibling or a linked app configured
       // with it goes on resolving it. The 8.x name is the folder id, fixed by the
       // same registration, so a recorded component keeps it where its recorded
       // aliases hold the folder id.
+      /** @type {?string|undefined} */
+      let syncFolderId;
       /** @type {string[]} */
       let keptAliases = [];
-      if (recorded) keptAliases = recorded.syncFolderId !== null && recorded.aliases.includes(recorded.syncFolderId) ? [recorded.syncFolderId] : [];
-      else if (registrationVersion !== undefined && registrationVersion < 9) keptAliases = [/** @type {string} */ (syncFolderId)];
+      if (recorded) {
+        syncFolderId = recorded.syncFolderId;
+        if (recorded.syncFolderId !== null && recorded.aliases.includes(recorded.syncFolderId)) keptAliases = [recorded.syncFolderId];
+      } else if (registrationVersion !== undefined) {
+        const folderId = syncFolderIdFor(comp, appName, replica, identity ?? null, registrationVersion, componentKey);
+        syncFolderId = folderId;
+        if (registrationVersion < 9) keptAliases = [folderId];
+      } else if (names !== undefined) {
+        syncFolderId = null;
+      }
 
       normalized[compName] = {
         // A bound replica qualifies the identifier (compName_identity_replica) -
@@ -202,9 +203,7 @@ export class DeploymentSpec {
     // can route it without reaching back into the spec class hierarchy.
     const telemetry = spec.telemetry === null || spec.telemetry === undefined
       ? null
-      : (typeof spec.telemetry.toCanonical === 'function'
-        ? spec.telemetry.toCanonical()
-        : /** @type {import('@runonflux/flux-spec').TelemetryEntry} */ ({ ...spec.telemetry }));
+      : spec.telemetry.toCanonical();
 
     // The apps this app shares a docker network with — its network-bearing
     // dependencies edges, an app-level concern like telemetry: each maps to a
@@ -245,7 +244,7 @@ export class DeploymentSpec {
     this.#telemetry = telemetry === null ? null : Object.freeze({ ...telemetry });
     this.#linkedApps = Object.freeze([...linkedApps]);
     this.#appDependencies = Object.freeze(appDependencies.map(
-      ([target, edge]) => /** @type {Readonly<[string, Readonly<DependencyEdge>]>} */ (Object.freeze([target, Object.freeze({ ...edge })])),
+      ([target, edge]) => Object.freeze(/** @type {const} */ ([target, Object.freeze({ ...edge })])),
     ));
     this.#meshEnabled = meshEnabled === true;
     this.#replica = replica;
@@ -380,7 +379,7 @@ export class DeploymentSpec {
    */
   componentEntries({ reverse = false } = {}) {
     const order = reverse ? [...this.#startupOrder].reverse() : this.#startupOrder;
-    return order.map((name) => [name, /** @type {DeploymentComponent} */ (this.#components[name])]);
+    return order.map((name) => [name, present(this.#components[name], 'a component in the startup order')]);
   }
 
   /**
@@ -562,13 +561,27 @@ export class DeploymentSpec {
  * @returns {?MountPerms}
  */
 function resolveMountPerms(mount) {
-  if (mount.uid != null || mount.gid != null || mount.mode != null) {
-    return { uid: mount.uid ?? 0, gid: mount.gid ?? 0, mode: mount.mode ?? '0644' };
-  }
-  if (mount.contentRef != null || mount.contentSlot != null) {
-    return { uid: 0, gid: 0, mode: '0644' };
-  }
-  return null;
+  if (mount.contentRef != null || mount.contentSlot != null) return contentMountPerms(mount);
+  return declaredMountPerms(mount);
+}
+
+/**
+ * A mount's declared ownership and mode, or null when it declares none.
+ * @param {Pick<import('@runonflux/flux-spec').MountData, 'uid'|'gid'|'mode'>} mount
+ * @returns {?MountPerms}
+ */
+function declaredMountPerms(mount) {
+  if (mount.uid == null && mount.gid == null && mount.mode == null) return null;
+  return { uid: mount.uid ?? 0, gid: mount.gid ?? 0, mode: mount.mode ?? '0644' };
+}
+
+/**
+ * A content mount's ownership and mode: as declared, else root-owned 0644.
+ * @param {Pick<import('@runonflux/flux-spec').MountData, 'uid'|'gid'|'mode'>} mount
+ * @returns {MountPerms}
+ */
+function contentMountPerms(mount) {
+  return declaredMountPerms(mount) ?? { uid: 0, gid: 0, mode: '0644' };
 }
 
 // Host dirs are the identifier with the platform's `flux` namespace prefix —
@@ -584,11 +597,11 @@ function assertRecordedNames(names) {
   if (names === null || typeof names !== 'object' || Array.isArray(names)) {
     throw new Error('DeploymentSpec.fromSpec: names is a record per component');
   }
-  for (const [component, value] of Object.entries(names)) {
-    const recorded = /** @type {?{syncFolderId?: unknown, aliases?: unknown}} */ (value);
-    const folderIdOk = recorded && typeof recorded === 'object'
-      && (recorded.syncFolderId === null || (typeof recorded.syncFolderId === 'string' && recorded.syncFolderId !== ''));
-    const aliasesOk = folderIdOk && Array.isArray(recorded.aliases)
+  for (const [component, recorded] of Object.entries(names)) {
+    const aliasesOk = recorded !== null && typeof recorded === 'object'
+      && 'syncFolderId' in recorded
+      && (recorded.syncFolderId === null || (typeof recorded.syncFolderId === 'string' && recorded.syncFolderId !== ''))
+      && 'aliases' in recorded && Array.isArray(recorded.aliases)
       && recorded.aliases.every((/** @type {unknown} */ alias) => typeof alias === 'string' && alias !== '');
     if (!aliasesOk) {
       throw new Error(`DeploymentSpec.fromSpec: names.${component} is { syncFolderId: string | null, aliases: string[] }`);
@@ -642,7 +655,7 @@ function syncFolderIdFor(comp, appName, replica, identity, registrationVersion, 
  */
 function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   const compDir = path.join(appsFolder, comp.identifier);
-  const ps = /** @type {Partial<ComponentPersistentStorage>} */ (comp.persistentStorage || {});
+  const ps = comp.persistentStorage;
 
   // Resolve mounts. Atomic content slots are special: a single-file bind pins the
   // inode, so the only atomic+visible update (an in-dir rename) would never reach
@@ -650,7 +663,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   // slot's file lives inside it and is atomic-renamed in place. Validation
   // guarantees atomic destinations sit under the reserved /io.runonflux/
   // namespace, so the managed dir shadows nothing.
-  const rawMounts = ps.mountEntries ? ps.mountEntries() : [];
+  const rawMounts = ps ? ps.mountEntries() : [];
   /** @param {{contentSlot: ?string, atomic: boolean}} m */
   const isAtomicSlot = (m) => m.contentSlot != null && m.atomic === true;
 
@@ -718,16 +731,16 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
 
   // Resolve cross-component mounts
   /** @type {DeploymentMount[]} */
-  const crossMounts = ps.crossMountEntries
+  const crossMounts = ps
     ? ps.crossMountEntries().map(([, xMount]) => {
-      const sourceDir = path.join(appsFolder, /** @type {string} */ (identifiers.get(xMount.sourceComponent)));
+      const sourceDir = path.join(appsFolder, present(identifiers.get(xMount.sourceComponent), "a cross-mount's source component identifier"));
       return {
         Type: 'bind',
         Source: path.join(sourceDir, xMount.source),
         Target: xMount.destination,
         ReadOnly: false,
         BindOptions: { Propagation: 'rprivate' },
-        sourceType: /** @type {{type?: string}} */ (xMount).type || 'directory',
+        sourceType: 'directory',
       };
     })
     : [];
@@ -752,9 +765,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   // Per-component host dir: only set when the component has persistent
   // state (mounts, cross-component mounts, or active syncthing replication).
   // Stateless components get null so FluxOS skips mkdir entirely.
-  const hasState = (ps.hasMounts && ps.hasMounts())
-    || (ps.hasCrossMounts && ps.hasCrossMounts())
-    || (ps.sync != null);
+  const hasState = ps !== null && (ps.hasMounts() || ps.hasCrossMounts() || ps.sync != null);
   const dir = hasState ? compDir : null;
 
   // Port views derived from the component's port map. Pre-materialize
@@ -776,10 +787,10 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   // Pre-materialize the content-blob view: the resolved host source path and the
   // signed plaintext hash for each contentRef mount. Built here (like the port
   // views above) so FluxOS never iterates raw mounts hunting for contentRef.
-  const contentBlobs = ps.getMountsWithContentRef
+  const contentBlobs = ps
     ? ps.getMountsWithContentRef().map((m) => ({
       source: path.join(compDir, m.source),
-      hash: /** @type {{hash: string}} */ (m.contentRef).hash,
+      hash: m.contentRef.hash,
     }))
     : [];
 
@@ -787,9 +798,9 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   // delivery (atomic) and reaction (onUpdate) axes per contentSlot mount. No
   // hash — a slot's hash is mutable, supplied by the owner-signed manifest at
   // apply time rather than the signed spec (the blob/slot asymmetry).
-  const contentSlots = ps.getMountsWithContentSlot
+  const contentSlots = ps
     ? ps.getMountsWithContentSlot().map((m) => ({
-      slot: /** @type {string} */ (m.contentSlot),
+      slot: m.contentSlot,
       // Atomic slots write into the managed parent-dir mount, so the host path
       // mirrors the in-container destination (compDir + destination). Non-atomic
       // slots are the single-file bind at the declared source.
@@ -801,7 +812,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
       // Resolved ownership/mode for the injected file (declared per-mount uid/gid/mode,
       // else root-owned 0644) — so content delivery applies the same perms the volume
       // layer would, instead of a blanket chmod that drops a declared mode.
-      perms: /** @type {MountPerms} */ (resolveMountPerms(m)),
+      perms: contentMountPerms(m),
     }))
     : [];
 
@@ -847,7 +858,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
     imageAuth: comp.imageAuth,
     cpu: comp.cpu,
     memory: comp.memory,
-    storage: ps.sizeGb || 0,
+    storage: ps?.sizeGb || 0,
     swapGb: comp.swapGb,
     rootFsGb: comp.rootFsGb,
     rootFsIncludesImage: comp.rootFsIncludesImage,
@@ -876,7 +887,7 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
     preStop: comp.preStop,
     livenessProbe: comp.livenessProbe,
     dependsOn: comp.dependsOn,
-    sync: ps.sync || null,
+    sync: ps?.sync || null,
   });
 }
 
@@ -914,13 +925,12 @@ function topologicalSort(graph, allNames) {
   /** @type {string[]} */
   const order = [];
 
-  while (queue.length > 0) {
-    const current = /** @type {string} */ (queue.shift());
+  for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
     order.push(current);
 
     for (const [node, deps] of graph) {
       if (deps.has(current)) {
-        const newDegree = /** @type {number} */ (inDegree.get(node)) - 1;
+        const newDegree = present(inDegree.get(node), 'the in-degree of a graph node') - 1;
         inDegree.set(node, newDegree);
         if (newDegree === 0) queue.push(node);
       }

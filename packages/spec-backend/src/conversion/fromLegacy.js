@@ -104,8 +104,7 @@ export function fromLegacy(oldSpec, options = {}) {
   // internal hyphens. Legacy names may carry uppercase, '_' or '.'; lowercase
   // them and replace any disallowed char with '-', warning on each transform.
 
-  const componentEntries = Object.entries(oldSpec.components);
-  const v9Names = componentEntries.map(([name]) => {
+  const named = Object.entries(oldSpec.components).map(([name, comp]) => {
     const lower = name.toLowerCase();
     if (lower !== name) {
       warnings.push(
@@ -118,8 +117,9 @@ export function fromLegacy(oldSpec, options = {}) {
         `${lower}: component name sanitized to "${sanitized}" (v9 allows lowercase alphanumeric and internal hyphens only)`,
       );
     }
-    return sanitized;
+    return { legacyName: name, comp, v9Name: sanitized };
   });
+  const v9Names = named.map((c) => c.v9Name);
 
   // Two names that sanitize to one are refused rather than renamed: mounts and
   // the loadBalancing map refer to components by name, so a rename would change
@@ -129,9 +129,7 @@ export function fromLegacy(oldSpec, options = {}) {
   // replacement collides too, so `web_1` and `web.1` both arrive as `web-1`.
   /** @type {Map<string, string>} */
   const byV9Name = new Map();
-  for (const [i, v9Name] of v9Names.entries()) {
-    // v9Names maps componentEntries one to one.
-    const [legacyName] = /** @type {[string, LegacyComponent]} */ (componentEntries[i]);
+  for (const { legacyName, v9Name } of named) {
     const taken = byV9Name.get(v9Name);
     if (taken !== undefined) {
       throw new Error(
@@ -148,9 +146,7 @@ export function fromLegacy(oldSpec, options = {}) {
   // the update keeps its container and its data.
   /** @type {Record<string, AppComponentV9Wire>} */
   const components = {};
-  for (const [i, [legacyName, comp]] of componentEntries.entries()) {
-    // v9Names maps componentEntries one to one.
-    const v9Name = /** @type {string} */ (v9Names[i]);
+  for (const { legacyName, comp, v9Name } of named) {
     const converted = convertComponent(v9Name, comp, v9Names);
     if (v9Name !== legacyName) {
       converted.component.renamedFrom = legacyName;
@@ -529,7 +525,7 @@ function sparsePersistentStorage(ps) {
   if (ps.crossComponentMounts && Object.keys(ps.crossComponentMounts).length > 0) {
     sparse.crossComponentMounts = ps.crossComponentMounts;
   }
-  if (ps.sync && /** @type {string} */ (ps.sync.mode) !== 'none') {
+  if (ps.sync) {
     /** @type {{mode: import('@runonflux/flux-spec').SyncModeName, exclude?: string[]}} */
     const sync = { mode: ps.sync.mode };
     if (ps.sync.exclude && ps.sync.exclude.length > 0) {
@@ -554,12 +550,11 @@ function sparsePersistentStorage(ps) {
  * @returns {number} seconds
  */
 function termSecondsOf(oldSpec, confirmationHeight) {
-  const statesTerm = oldSpec.expire !== undefined && oldSpec.expire !== null;
-  if (statesTerm && (confirmationHeight === undefined || confirmationHeight === null)) {
+  if (oldSpec.expire === undefined || oldSpec.expire === null) return oldSpec.termSeconds({ height: 0 });
+  if (confirmationHeight === undefined || confirmationHeight === null) {
     throw new Error('confirmationHeight is required for TTL conversion (needed to determine block rate relative to PON fork)');
   }
-  // A spec that states a term has a confirmation height: refused above otherwise.
-  return oldSpec.termSeconds({ height: statesTerm ? /** @type {number} */ (confirmationHeight) : 0 });
+  return oldSpec.termSeconds({ height: confirmationHeight });
 }
 
 /**

@@ -142,14 +142,18 @@ export class ComponentPersistentStorage extends DomainObject {
     return (this.mounts || {})[path];
   }
 
-  /** @returns {Mount[]} */
+  /** @returns {Array<Mount & {readonly contentRef: Readonly<{hash: string}>}>} */
   getMountsWithContentRef() {
-    return Object.values(this.mounts || {}).filter((m) => m.contentRef != null);
+    return Object.values(this.mounts || {}).filter(
+      /** @returns {m is Mount & {readonly contentRef: Readonly<{hash: string}>}} */ (m) => m.contentRef != null,
+    );
   }
 
-  /** @returns {Mount[]} */
+  /** @returns {Array<Mount & {readonly contentSlot: string}>} */
   getMountsWithContentSlot() {
-    return Object.values(this.mounts || {}).filter((m) => m.contentSlot != null);
+    return Object.values(this.mounts || {}).filter(
+      /** @returns {m is Mount & {readonly contentSlot: string}} */ (m) => m.contentSlot != null,
+    );
   }
 
   /** @returns {number} */
