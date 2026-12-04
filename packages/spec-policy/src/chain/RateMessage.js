@@ -1,4 +1,4 @@
-import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { ValidationError, CODES, present } from '@runonflux/flux-spec';
 
 /**
  * v9.x on-chain rate message — FLUX/USD exchange rate oracle payload.
@@ -75,7 +75,7 @@ export function parse(bytes) {
       meta: { expected: RATE_MESSAGE_LENGTH, actual: bytes.length },
     }]);
   }
-  const versionByte = /** @type {number} */ (bytes[0]);
+  const versionByte = present(bytes[0]);
   if (versionByte !== RATE_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],

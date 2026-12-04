@@ -1,4 +1,4 @@
-import { FluxAppSpecV9, NodeTierV9 } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, NodeTierV9, present } from '@runonflux/flux-spec';
 import { parseContainerData } from './containerData.js';
 import { convertGeolocation } from './geolocation.js';
 import { customDomainsFromLegacy } from './domains.js';
@@ -591,7 +591,7 @@ function convertContacts(rawContacts) {
   const fscRaw = rawContacts.find((c) => c && /^F_S_CONTACTS=/.test(c));
   if (fscRaw) {
     const m = fscRaw.match(/^F_S_CONTACTS=+(.+)$/);
-    const url = m ? /** @type {string} */ (m[1]).trim() : '';
+    const url = m ? present(m[1]).trim() : '';
     if (url.startsWith('https://storage.runonflux.io/v1/contacts/')) {
       return { contacts: { storageRef: url } };
     }

@@ -1,4 +1,4 @@
-import { ValidationError, CODES, hasOwnKey } from '@runonflux/flux-spec';
+import { ValidationError, CODES, hasOwnKey, present } from '@runonflux/flux-spec';
 import * as PriceMessage from './PriceMessage.js';
 import * as RateMessage from './RateMessage.js';
 import * as PriceModifierMessage from './PriceModifierMessage.js';
@@ -101,7 +101,7 @@ export function unwrapOpReturnScript(scriptBytes) {
     }]);
   }
   // The length check above holds the push opcode's index.
-  const pushOpcode = /** @type {number} */ (scriptBytes[1]);
+  const pushOpcode = present(scriptBytes[1]);
   let pushLen;
   let dataStart;
   if (pushOpcode === 0x4c) { // OP_PUSHDATA1

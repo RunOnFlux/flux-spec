@@ -1,3 +1,4 @@
+import { present } from '@runonflux/flux-spec';
 import { getPublicKey, signAsync, utils } from '@noble/secp256k1';
 import { btcMagicHash, pubkeyToP2PKH } from '../signature/verify.js';
 
@@ -48,7 +49,7 @@ export class TestNodeKey {
     const recovered = await signAsync(btcMagicHash(message), this.#privateKey, { prehash: false, format: 'recovered' });
     const out = Buffer.alloc(65);
     // A recovered signature is 65 bytes, its recovery id first.
-    out[0] = 27 + /** @type {number} */ (recovered[0]);
+    out[0] = 27 + present(recovered[0]);
     Buffer.from(recovered.subarray(1)).copy(out, 1);
     return out.toString('base64');
   }

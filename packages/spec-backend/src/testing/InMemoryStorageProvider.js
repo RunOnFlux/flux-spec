@@ -1,3 +1,4 @@
+import { present } from '@runonflux/flux-spec';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { queryMatches, valueAt } from '../provider/query.js';
 
@@ -14,7 +15,7 @@ import { queryMatches, valueAt } from '../provider/query.js';
 /** @param {string} path */
 function keysOf(path) {
   const keys = path.split('.');
-  return { through: keys.slice(0, -1), last: /** @type {string} */ (keys[keys.length - 1]) };
+  return { through: keys.slice(0, -1), last: present(keys[keys.length - 1]) };
 }
 
 // The object a dotted path's last key lives in, created along the way.

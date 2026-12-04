@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { recoverPublicKeyAsync, Point } from '@noble/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3.js';
-import { base58CheckEncode, btcMagicHash, assertPairedSurrogates } from '@runonflux/flux-spec';
+import { base58CheckEncode, btcMagicHash, assertPairedSurrogates, present } from '@runonflux/flux-spec';
 import {
   assertCanonicalRS, assertScalarsInRange, decodeP2pkhHeader, decodeEthV, ethRecoveryId,
   assertCanonicalText,
@@ -84,7 +84,7 @@ function decodeBtcSignature(signatureBase64, allowLegacyEncoding) {
   // The header decode is not relaxed on the replay door: it names the address
   // TYPE, and reinterpreting a segwit header as its P2PKH counterpart is the
   // one thing `decodeP2pkhHeader` exists to refuse.
-  const { recovery, compressed } = decodeP2pkhHeader(/** @type {number} */ (buf[0]));
+  const { recovery, compressed } = decodeP2pkhHeader(present(buf[0]));
   const r = buf.subarray(1, 33);
   const s = buf.subarray(33, 65);
   if (allowLegacyEncoding) {
@@ -197,7 +197,7 @@ export async function recoverEthAddress(message, signatureHex, options = {}) {
     const s = sigBuf.subarray(32, 64);
     let v;
     // 65 bytes, checked above.
-    const vByte = /** @type {number} */ (sigBuf[64]);
+    const vByte = present(sigBuf[64]);
     if (allowLegacyEncoding) {
       v = ethRecoveryId(vByte);
       assertScalarsInRange(r, s);

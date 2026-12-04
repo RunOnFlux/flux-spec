@@ -1,4 +1,4 @@
-import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { ValidationError, CODES, present } from '@runonflux/flux-spec';
 
 /**
  * OracleKeyMessage — on-chain establishment of a scoped signing key.
@@ -118,7 +118,7 @@ export function parse(bytes) {
       meta: { expected: ORACLE_KEY_MESSAGE_LENGTH, actual: bytes.length },
     }]);
   }
-  const versionByte = /** @type {number} */ (bytes[0]);
+  const versionByte = present(bytes[0]);
   if (versionByte !== ORACLE_KEY_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
@@ -128,7 +128,7 @@ export function parse(bytes) {
     }]);
   }
   // The length check above holds every index read here.
-  const role = /** @type {number} */ (bytes[1]);
+  const role = present(bytes[1]);
   if (!isRole(role)) {
     throw new ValidationError([{
       path: ['role'],
@@ -138,7 +138,7 @@ export function parse(bytes) {
       value: role,
     }]);
   }
-  const prefix = /** @type {number} */ (bytes[2]);
+  const prefix = present(bytes[2]);
   if (prefix !== 0x02 && prefix !== 0x03) {
     throw new ValidationError([{
       path: ['pubkey', 0],
@@ -180,7 +180,7 @@ export function encode({ role, pubkey }) {
       `OracleKeyMessage.encode: pubkey must be ${COMPRESSED_PUBKEY_LENGTH} bytes (compressed secp256k1), got ${pubkey.length}`,
     );
   }
-  const prefix = /** @type {number} */ (pubkey[0]);
+  const prefix = present(pubkey[0]);
   if (prefix !== 0x02 && prefix !== 0x03) {
     throw new Error(
       `OracleKeyMessage.encode: pubkey prefix must be 0x02 or 0x03, got 0x${prefix.toString(16).padStart(2, '0')}`,

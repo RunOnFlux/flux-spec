@@ -36,6 +36,7 @@ import { isAppIdentity } from '../appIdentity.js';
 import v9SubmissionSchema from '../../schemas/v9/submission.schema.js';
 import v9CanonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { AppEvent } from '../event/AppEvent.js';
+import { present } from '../present.js';
 
 /** @import { SpecBlob } from './types.js' */
 /** @import { ErrorEntryInput, TermExpiry } from '../types.js' */
@@ -1567,7 +1568,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       for (const [envPath, envMap] of envSurfaces) {
         for (const [envKey, envValue] of Object.entries(envMap || {})) {
           for (const match of String(envValue).matchAll(platformEnvTokenRe())) {
-            if (!resolvableNames.has(/** @type {string} */ (match[1]))) {
+            if (!resolvableNames.has(present(match[1]))) {
               errors.push({
                 path: [...envPath, envKey],
                 code: CODES.UNKNOWN_REFERENCE,

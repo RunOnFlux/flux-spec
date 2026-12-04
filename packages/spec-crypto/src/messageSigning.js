@@ -4,7 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { ripemd160 } from '@noble/hashes/legacy.js';
 import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import {
-  assertPairedSurrogates, base58CheckDecode, base58CheckEncode, btcMagicHash,
+  assertPairedSurrogates, base58CheckDecode, base58CheckEncode, btcMagicHash, present,
 } from '@runonflux/flux-spec';
 
 /**
@@ -64,7 +64,7 @@ export function signBtcMessage(message, privateKey, { compressed = true } = {}) 
     format: 'recovered',
   });
   const signature = new Uint8Array(65);
-  signature[0] = 27 + /** @type {number} */ (recovered[0]) + (compressed ? 4 : 0);
+  signature[0] = 27 + present(recovered[0]) + (compressed ? 4 : 0);
   signature.set(recovered.subarray(1), 1);
   let binary = '';
   for (const byte of signature) binary += String.fromCharCode(byte);
@@ -93,7 +93,7 @@ export function signEthMessage(message, privateKey) {
   const recovered = secp256k1.sign(digest, privateKey, { prehash: false, lowS: true, format: 'recovered' });
   const out = new Uint8Array(65);
   out.set(recovered.subarray(1), 0);
-  out[64] = 27 + /** @type {number} */ (recovered[0]);
+  out[64] = 27 + present(recovered[0]);
   return `0x${Array.from(out, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 

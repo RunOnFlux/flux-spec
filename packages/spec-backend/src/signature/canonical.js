@@ -64,6 +64,8 @@
  * through the CJS bridge, so both sides run identical code.
  */
 
+import { present } from '@runonflux/flux-spec';
+
 // consensus: secp256k1-n
 /** Order of the secp256k1 curve. */
 export const SECP256K1_N = BigInt('0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141');
@@ -194,14 +196,14 @@ export function isCanonicalSignature(signature, kind) {
       // 130 hex digits, checked above: 65 pairs.
       const pairs = /** @type {RegExpMatchArray} */ (hex.match(/../g));
       const bytes = Uint8Array.from(pairs.map((b) => parseInt(b, 16)));
-      decodeEthV(/** @type {number} */ (bytes[64]));
+      decodeEthV(present(bytes[64]));
       assertCanonicalRS(bytes.subarray(0, 32), bytes.subarray(32, 64));
       assertCanonicalText(signature, bytes, 'eth');
       return true;
     }
     const bytes = Uint8Array.from(Buffer.from(signature, 'base64'));
     if (bytes.length !== 65) return false;
-    decodeP2pkhHeader(/** @type {number} */ (bytes[0]));
+    decodeP2pkhHeader(present(bytes[0]));
     assertCanonicalRS(bytes.subarray(1, 33), bytes.subarray(33, 65));
     assertCanonicalText(signature, bytes, 'btc');
     return true;

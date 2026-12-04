@@ -1,4 +1,4 @@
-import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { ValidationError, CODES, present } from '@runonflux/flux-spec';
 
 /**
  * UnclaimedPaymentMessage — the void of a paid app message whose contents
@@ -111,7 +111,7 @@ export function parse(bytes) {
       meta: { expected: UNCLAIMED_PAYMENT_MESSAGE_LENGTH, actual: bytes.length },
     }]);
   }
-  const versionByte = /** @type {number} */ (bytes[0]);
+  const versionByte = present(bytes[0]);
   if (versionByte !== UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
