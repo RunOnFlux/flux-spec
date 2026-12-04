@@ -285,6 +285,12 @@ describe('SealedSpecV8', () => {
       expect(enc.encrypted.ciphertext).to.equal(Buffer.from('sealed').toString('base64'));
     });
 
+    it('refuses a cleartext list holding an entry that is not a string, as the cleartext door does', () => {
+      expectRejection({ geolocation: [5] }, ['geolocation', 0], CODES.WRONG_TYPE);
+      expectRejection({ nodes: [7] }, ['nodes', 0], CODES.WRONG_TYPE);
+      expectRejection({ contacts: [{}] }, ['contacts', 0], CODES.WRONG_TYPE);
+    });
+
     it('refuses an owner no signature can ever be made for', () => {
       // The owner is the key to the app. Registration hides an unsignable one,
       // because there it doubles as the verification key and simply fails to

@@ -12,21 +12,23 @@ import { convertGeolocation } from '../conversion/geolocation.js';
 import { convertNodes } from '../conversion/nodes.js';
 import {
   assertLegacyWireBounds,
-  validateCommonFields,
-  validateInstances,
-  validateContactsGeo,
-  validateExpire,
-  validateNodesStaticip,
-  validateDatacenter,
   validateOwnerIdentity,
   rejectUnknownKeys,
   LEGACY_MAX_WIRE_BYTES,
 } from '../validation/documentValidator.js';
+import { parseLegacyHeader } from '../validation/legacyDocument.js';
 
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
 /** @import { EncryptedPayload } from '@runonflux/flux-spec' */
 /** @import { SealedV8Metadata } from './types.js' */
+
+/**
+ * A sealed v8 wire document once its cleartext fields are checked.
+ * @typedef {SpecBlob & import('../validation/documentValidator.js').CommonDocumentFields & {instances: number, version: 8,
+ *   contacts: string[], geolocation: string[], expire: number, nodes: string[], staticip: boolean, datacenter?: boolean,
+ *   enterprise: string}} SealedV8Wire
+ */
 
 /**
  * SealedSpecV8 — sealed container for v8 enterprise-encrypted apps.
@@ -143,17 +145,12 @@ function readDecryptedFields(fields) {
  * the network.
  *
  * @param {unknown} doc - the raw wire document
- * @returns {asserts doc is SpecBlob & {version: number, name: string, description: string, owner: string, enterprise: string}}
+ * @returns {asserts doc is SealedV8Wire}
  * @throws {ValidationError}
  */
 function validateWireDocument(doc) {
   assertLegacyWireBounds(doc);
-  validateCommonFields(doc, 8);
-  validateInstances(doc.instances);
-  validateContactsGeo(doc);
-  validateExpire(doc.expire);
-  validateNodesStaticip(doc);
-  validateDatacenter(doc);
+  parseLegacyHeader(doc, 8);
   if (typeof doc.enterprise !== 'string' || doc.enterprise === '') {
     throw new ValidationError([{
       path: ['enterprise'],
@@ -510,11 +507,12 @@ OpenedSpec.registerSealedForm(VIEW_MECHANISM.ENTERPRISE_KEY, SealedSpecV8);
  * exact field order expected by the metadata contract. Ignores every field
  * outside that contract.
  *
- * @param {SpecBlob} source - a wire document validateWireDocument accepted
+ * @param {SealedV8Wire} source - a wire document validateWireDocument accepted
  * @returns {SealedV8Metadata}
  */
 function buildMetadata(source) {
-  const metadata = /** @type {SealedV8Metadata} */ ({
+  /** @type {SealedV8Metadata} */
+  const metadata = {
     version: source.version,
     name: source.name,
     description: source.description || '',
@@ -524,7 +522,7 @@ function buildMetadata(source) {
     expire: source.expire,
     nodes: source.nodes || [],
     staticip: source.staticip || false,
-  });
+  };
   const { datacenter } = source;
   if (typeof datacenter === 'boolean') metadata.datacenter = datacenter;
   return metadata;

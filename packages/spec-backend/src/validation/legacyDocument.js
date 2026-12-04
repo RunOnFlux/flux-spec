@@ -214,15 +214,15 @@ export function parseFlatDocument(doc, version) {
 }
 
 /**
- * Parse a v4-v8 (compose) document.
+ * Parse the fields a v4-v8 document states besides its components and its
+ * enterprise marker: the fields a sealed v8 document holds in the clear.
  * @template {4|5|6|7|8} V
  * @param {unknown} doc - the raw document, past the wire bounds
  * @param {V} version
- * @param {ComponentKeyRules} keys
- * @returns {asserts doc is ComposeDocument<StoredComponentByVersion[V]> & ComposeFieldsByVersion[V]}
+ * @returns {asserts doc is SpecBlob & CommonDocumentFields & {instances: number} & Omit<ComposeFieldsByVersion[V], 'enterprise'>}
  * @throws {ValidationError}
  */
-export function parseComposeDocument(doc, version, keys) {
+export function parseLegacyHeader(doc, version) {
   validateCommonFields(doc, version);
   validateInstances(doc.instances);
   if (version >= 5) {
@@ -234,10 +234,21 @@ export function parseComposeDocument(doc, version, keys) {
     validateNodesStaticip(doc);
     assertFieldTypes(doc, [['nodes', stringList]], []);
   }
-  if (version === 8) {
-    validateDatacenter(doc);
-    assertFieldTypes(doc, [['enterprise', clearMarker]], []);
-  }
+  if (version === 8) validateDatacenter(doc);
+}
+
+/**
+ * Parse a v4-v8 (compose) document.
+ * @template {4|5|6|7|8} V
+ * @param {unknown} doc - the raw document, past the wire bounds
+ * @param {V} version
+ * @param {ComponentKeyRules} keys
+ * @returns {asserts doc is ComposeDocument<StoredComponentByVersion[V]> & ComposeFieldsByVersion[V]}
+ * @throws {ValidationError}
+ */
+export function parseComposeDocument(doc, version, keys) {
+  parseLegacyHeader(doc, version);
+  if (version === 8) assertFieldTypes(doc, [['enterprise', clearMarker]], []);
   validateCompose(doc.compose);
   rejectUnknownComponentKeys(doc.compose, keys.known);
   rejectDeprecatedComponentKeys(doc.compose, keys.deprecated, keys.stillSigned);
