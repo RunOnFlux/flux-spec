@@ -55,7 +55,7 @@ export function resolvePointer(data, instancePath) {
   for (const part of raw) {
     const key = part.replace(/~1/g, '/').replace(/~0/g, '~');
     segments.push(Array.isArray(current) && /^\d+$/.test(key) ? Number(key) : key);
-    current = current === null || current === undefined ? undefined : /** @type {Record<string, unknown>} */ (current)[key];
+    current = current === null || current === undefined ? undefined : Reflect.get(Object(current), key, current);
   }
 
   return { segments, value: current };

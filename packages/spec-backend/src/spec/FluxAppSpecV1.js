@@ -85,7 +85,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecV1, 'prototype'>}
+   * @this {{new (fields: SpecBlob, doc: FlatContainerFields & {name: string}, chain: Chain): T & FluxAppSpecV1} & Omit<typeof FluxAppSpecV1, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -99,7 +99,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
     rejectDeprecatedKeys(blob, this.deprecatedKeys, TIERED_STILL_SIGNED);
     parseFlatDocument(blob, 1);
     validateOwnerIdentity(blob.owner);
-    const instance = new FluxAppSpecV1({
+    const instance = new this({
       version: blob.version,
       name: blob.name,
       description: blob.description || '',
@@ -126,8 +126,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
       instances: 3,
     }, blob, chain);
     assertRestrictionsValid(instance, context.height);
-    assertSemanticValid(instance, context);
-    return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
+    return assertSemanticValid(instance, context);
   }
 
   /**

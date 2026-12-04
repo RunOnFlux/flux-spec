@@ -86,7 +86,7 @@ export class FluxAppSpecV5 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecV5, 'prototype'>}
+   * @this {{new (fields: SpecBlob, compose: ComposeComponentV4Stored[], chain: Chain): T & FluxAppSpecV5} & Omit<typeof FluxAppSpecV5, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -104,7 +104,7 @@ export class FluxAppSpecV5 extends FluxAppSpecBase {
       stillSigned: TIERED_STILL_SIGNED,
     });
     validateOwnerIdentity(blob.owner);
-    const instance = new FluxAppSpecV5({
+    const instance = new this({
       version: blob.version,
       name: blob.name,
       description: blob.description || '',
@@ -114,8 +114,7 @@ export class FluxAppSpecV5 extends FluxAppSpecBase {
       geolocation: blob.geolocation || [],
     }, blob.compose, chain);
     assertRestrictionsValid(instance, context.height);
-    assertSemanticValid(instance, context);
-    return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
+    return assertSemanticValid(instance, context);
   }
 
   /**

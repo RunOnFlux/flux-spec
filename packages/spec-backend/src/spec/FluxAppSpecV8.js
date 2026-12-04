@@ -131,7 +131,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, ...rest: never[]): T} & Omit<typeof FluxAppSpecV8, 'prototype'>}
+   * @this {{new (fields: SpecBlob, compose: ComposeComponentV8Stored[], chain: Chain): T & FluxAppSpecV8} & Omit<typeof FluxAppSpecV8, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -164,10 +164,9 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     };
     if ('datacenter' in blob) fields.datacenter = blob.datacenter;
     if ('enterprise' in blob) fields._enterpriseSentinel = blob.enterprise;
-    const instance = new FluxAppSpecV8(fields, blob.compose, chain);
+    const instance = new this(fields, blob.compose, chain);
     assertRestrictionsValid(instance, context.height);
-    assertSemanticValid(instance, submissionContext(context, 'FluxAppSpecV8.fromSubmission'));
-    return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
+    return assertSemanticValid(instance, submissionContext(context, 'FluxAppSpecV8.fromSubmission'));
   }
 
   /**

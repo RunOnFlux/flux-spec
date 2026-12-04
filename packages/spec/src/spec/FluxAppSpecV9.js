@@ -1068,7 +1068,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
     for (const key of new Set([...Object.keys(template), ...Object.keys(deployed)])) {
       if (TEMPLATE_KEYS_NOT_COMPARED.has(key)) continue;
-      compareValue(/** @type {Record<string, unknown>} */ (template)[key], /** @type {Record<string, unknown>} */ (deployed)[key], [key], locations, mismatches);
+      compareValue(Reflect.get(template, key), Reflect.get(deployed, key), [key], locations, mismatches);
     }
 
     // A component can be neither added nor removed.

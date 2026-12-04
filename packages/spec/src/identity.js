@@ -54,7 +54,7 @@ export function brandClass(cls, name) {
   Object.defineProperty(cls, Symbol.hasInstance, {
     value: function hasInstance(/** @type {unknown} */ obj) {
       if (this !== cls) return Function.prototype[Symbol.hasInstance].call(this, obj);
-      return obj != null && /** @type {Record<symbol, unknown>} */ (obj)[tag] === true;
+      return obj != null && Reflect.get(Object(obj), tag, obj) === true;
     },
   });
   return cls;

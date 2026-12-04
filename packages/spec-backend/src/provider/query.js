@@ -26,7 +26,7 @@ export function valueAt(record, path) {
   let value = record;
   for (const key of path.split('.')) {
     if (value === null || typeof value !== 'object') return undefined;
-    value = /** @type {Record<string, unknown>} */ (value)[key];
+    value = Reflect.get(value, key);
   }
   return value;
 }
