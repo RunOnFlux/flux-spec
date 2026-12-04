@@ -562,7 +562,7 @@ export const MUTATIONS = [
     what: 'the flat host port claimed twice',
     why: 'every node past v1 refuses it, and the port map keyed by host port would silently drop the other binding',
     package: 'spec-backend',
-    file: 'packages/spec-backend/src/component/AppComponentFlat.js',
+    file: 'packages/spec-backend/src/component/AppComponentFlatV2.js',
     from: '      if (seenHostPorts.has(key)) {',
     to: '      if (false) {',
   },

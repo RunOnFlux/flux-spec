@@ -84,15 +84,31 @@
  */
 
 /**
- * The container fields of a v1-v3 flat spec. v1 states one port as `port` and
- * `containerPort`; v2 and v3 state `ports` and `containerPorts` lists, and
- * `domains`. The environment is `enviromentParameters`, the field's v1-v3 spelling.
- * A field stated as null is absent; a tier field is kept as written.
+ * The container fields every v1-v3 flat spec states. The environment is
+ * `enviromentParameters`, the field's v1-v3 spelling. A field stated as null is
+ * absent; a tier field is kept as written.
  * @typedef {LegacyTiers & {
  *   description?: string, repotag: string, enviromentParameters?: string[]|null, commands?: string[]|null,
- *   containerData: string, cpu: number, ram: number, hdd: number, tiered?: boolean|null,
- *   port?: number|string|null, containerPort?: number|string|null, ports?: Array<number|string>|null,
- *   containerPorts?: Array<number|string>|null, domains?: string[]|null}} FlatContainerFields
+ *   containerData: string, cpu: number, ram: number, hdd: number, tiered?: boolean|null}} FlatContainerFields
+ */
+
+/**
+ * A v1 container's fields: its one port pair.
+ * @typedef {FlatContainerFields & {port: number, containerPort: number}} FlatContainerV1Fields
+ */
+
+/**
+ * A v2 or v3 container's fields: its port lists, and a domain per host port.
+ * A port may be a number or the numeric text the network converts.
+ * @typedef {FlatContainerFields & {ports?: Array<number|string>|null, containerPorts?: Array<number|string>|null,
+ *   domains?: string[]|null}} FlatContainerV2Fields
+ */
+
+/**
+ * One port a legacy component declares, read from its stored form: the host
+ * port, the container port bound to it, and the route the node gives it, with
+ * the domain stated beside it; null for a port the node does not route.
+ * @typedef {{hostPort: number, containerPort: number, route: ?{domain: string|undefined}}} LegacyPortPair
  */
 
 /**
@@ -172,16 +188,22 @@
  */
 
 /**
- * What an AppComponentFlat stores: a v1-v3 document's container fields. v1
- * states `port` and `containerPort`, v2 and v3 the lists; each field a version
- * does not state is undefined.
+ * What every v1-v3 flat container stores.
  * @typedef {LegacyComponentBaseFields & LegacyTierFields & {
- *   _version: 1|2|3, _name: string, _description: string, _repotag: string,
+ *   _name: string, _description: string, _repotag: string,
  *   _enviromentParameters: string[], _commands: string[], _containerData: string,
- *   _cpu: number, _ram: number, _hdd: number,
- *   _port: number|string|null|undefined, _containerPort: number|string|null|undefined,
- *   _ports: Array<number|string>|null|undefined, _containerPorts: Array<number|string>|null|undefined,
- *   _domains: string[]|null|undefined}} AppComponentFlatFields
+ *   _cpu: number, _ram: number, _hdd: number}} AppComponentFlatFields
+ */
+
+/**
+ * What an AppComponentFlatV1 stores: its one port pair.
+ * @typedef {AppComponentFlatFields & {_port: number, _containerPort: number}} AppComponentFlatV1Fields
+ */
+
+/**
+ * What an AppComponentFlatV2 stores: its port lists and their domains.
+ * @typedef {AppComponentFlatFields & {_ports: Array<number|string>, _containerPorts: Array<number|string>,
+ *   _domains: string[]}} AppComponentFlatV2Fields
  */
 
 /**
@@ -190,13 +212,10 @@
  * @typedef {LegacyComponentBaseFields & {
  *   _name: string, _description: string, _repotag: string, _commands: string[], _containerData: string,
  *   _cpu: number, _ram: number, _hdd: number,
- *   _version?: 1|2|3|undefined, _tiered?: boolean|undefined,
+ *   _tiered?: boolean|undefined,
  *   _cpubasic?: number|undefined, _cpusuper?: number|undefined, _cpubamf?: number|undefined,
  *   _rambasic?: number|undefined, _ramsuper?: number|undefined, _rambamf?: number|undefined,
  *   _hddbasic?: number|undefined, _hddsuper?: number|undefined, _hddbamf?: number|undefined,
- *   _port?: number|string|null|undefined, _containerPort?: number|string|null|undefined,
- *   _ports?: Array<number|string>|null|undefined, _containerPorts?: Array<number|string>|null|undefined,
- *   _domains?: string[]|null|undefined,
  *   _environmentParameters?: string[]|undefined, _enviromentParameters?: string[]|undefined,
  *   _repoauth?: string|undefined, _secrets?: string|undefined}} LegacyComponentFields
  */

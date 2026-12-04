@@ -8,10 +8,13 @@ import { customDomainsFromLegacy } from './domains.js';
 /** @import { V9Submission } from '@runonflux/flux-spec' */
 /** @import { UnresolvedRegion } from '@runonflux/flux-spec' */
 /** @import { ParsedPersistentStorage } from './types.js' */
+/** @import { LegacyPortPair } from '../component/types.js' */
 
 /**
- * A component of a v1-v8 spec, read without knowing its version.
- * @typedef {import('@runonflux/flux-spec').AppComponentBase<import('../component/types.js').LegacyComponentFields>} LegacyComponent
+ * A component of a v1-v8 spec, read without knowing its version, with the
+ * ports and the environment entries it declares.
+ * @typedef {import('@runonflux/flux-spec').AppComponentBase<import('../component/types.js').LegacyComponentFields>
+ *   & {portPairs(): LegacyPortPair[], environmentEntries(): string[]}} LegacyComponent
  */
 
 /**
@@ -356,63 +359,47 @@ function convertComponent(name, comp, composeNames) {
   /** @type {Record<string, import('@runonflux/flux-spec').LoadBalancingEntryWire>} */
   const loadBalancing = {};
 
-  const version = comp._field('_version');
-  if (version === 1) {
-    // v1: singular port/containerPort
-    const hp = /** @type {number|undefined} */ (comp._field('_port'));
-    const cp = /** @type {number|undefined} */ (comp._field('_containerPort'));
-    if (hp !== undefined && cp !== undefined) {
-      ports[`tcp_${hp}`] = { containerPort: cp, hostPort: hp };
-    }
-  } else {
-    // v2-v8: parallel arrays
-    const rawPorts = comp._field('_ports') || [];
-    const rawCPorts = comp._field('_containerPorts') || [];
-    const rawDomains = comp._field('_domains') || [];
+  // Dedupe domains across ports — in v9 a domain maps a host-header ACL to
+  // exactly one backend, so the same domain on multiple ports is invalid.
+  // Legacy specs sometimes list the same domain for every port (positional
+  // array padding); keep it only on the first port that requested it and
+  // warn about the rest.
+  /** @type {Map<string, string>} */
+  const seenDomains = new Map(); // domain → first port name
 
-    // Dedupe domains across ports — in v9 a domain maps a host-header ACL to
-    // exactly one backend, so the same domain on multiple ports is invalid.
-    // Legacy specs sometimes list the same domain for every port (positional
-    // array padding); keep it only on the first port that requested it and
-    // warn about the rest.
-    /** @type {Map<string, string>} */
-    const seenDomains = new Map(); // domain → first port name
+  for (const { hostPort: hp, containerPort: cp, route } of comp.portPairs()) {
+    // Named for the HOST port: two host ports may publish one container
+    // port, and a name taken from the container port would give them one
+    // v9 entry and drop a port the owner is paying for.
+    const portName = `tcp_${hp}`;
+    ports[portName] = { containerPort: cp, hostPort: hp };
+    if (route === null) continue;
 
-    for (let i = 0; i < rawPorts.length; i++) {
-      const hp = Number(rawPorts[i]);
-      const cp = Number(rawCPorts[i]);
-      // Named for the HOST port: two host ports may publish one container
-      // port, and a name taken from the container port would give them one
-      // v9 entry and drop a port the owner is paying for.
-      const portName = `tcp_${hp}`;
-      ports[portName] = { containerPort: cp, hostPort: hp };
-
-      // Every port is routed to its platform FQDN; a non-empty domain adds the
-      // owner's custom domain on top. A legacy port can pack several domains into one
-      // comma-separated string, so split it first. A domain repeated across ports maps
-      // to a single backend in v9, so keep it on the first port that requested it and
-      // warn about the rest — that port still routes, just without the duplicate.
-      /** @type {string[]} */
-      const customDomains = [];
-      for (const domain of customDomainsFromLegacy(rawDomains[i]) ?? []) {
-        if (seenDomains.has(domain)) {
-          warnings.push(
-            `${name}: domain "${domain}" already used on port ${seenDomains.get(domain)}; dropping duplicate on port ${portName}`,
-          );
-        } else {
-          seenDomains.set(domain, portName);
-          customDomains.push(domain);
-        }
+    // A routed port reaches its platform FQDN; a non-empty domain adds the
+    // owner's custom domain on top. A legacy port can pack several domains into one
+    // comma-separated string, so split it first. A domain repeated across ports maps
+    // to a single backend in v9, so keep it on the first port that requested it and
+    // warn about the rest — that port still routes, just without the duplicate.
+    /** @type {string[]} */
+    const customDomains = [];
+    for (const domain of customDomainsFromLegacy(route.domain) ?? []) {
+      if (seenDomains.has(domain)) {
+        warnings.push(
+          `${name}: domain "${domain}" already used on port ${seenDomains.get(domain)}; dropping duplicate on port ${portName}`,
+        );
+      } else {
+        seenDomains.set(domain, portName);
+        customDomains.push(domain);
       }
-      loadBalancing[portName] = {
-        provider: 'haproxy',
-        mode: 'http',
-        // null, not [], when the port ends up with no custom domain — dropping every
-        // domain as a duplicate lands here too, not just an absent legacy value.
-        customDomains: customDomains.length > 0 ? customDomains : null,
-        managedCertificates: true,
-      };
     }
+    loadBalancing[portName] = {
+      provider: 'haproxy',
+      mode: 'http',
+      // null, not [], when the port ends up with no custom domain — dropping every
+      // domain as a duplicate lands here too, not just an absent legacy value.
+      customDomains: customDomains.length > 0 ? customDomains : null,
+      managedCertificates: true,
+    };
   }
 
   // Legacy ports are converted as TCP only. If the app needs UDP,
@@ -425,8 +412,7 @@ function convertComponent(name, comp, composeNames) {
 
   // Convert env — strip keys v9 refuses as a variable name
   const ENV_KEY = new RegExp(FluxAppSpecV9.submissionSchema.$defs.envKeyName.pattern);
-  const rawEnvKey = version !== undefined && version <= 3 ? '_enviromentParameters' : '_environmentParameters';
-  const rawEnv = comp._field(rawEnvKey) || [];
+  const rawEnv = comp.environmentEntries();
   /** @type {Array<[string, string]>} */
   const envEntries = [];
   for (const entry of rawEnv) {

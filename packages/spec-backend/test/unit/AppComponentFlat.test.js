@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
-import { AppComponentFlat } from '../../src/component/AppComponentFlat.js';
+import { AppComponentFlatV1 } from '../../src/component/AppComponentFlatV1.js';
+import { AppComponentFlatV2 } from '../../src/component/AppComponentFlatV2.js';
 import '../../src/index.js';
 
 const require = createRequire(import.meta.url);
@@ -12,13 +13,13 @@ const v1Docs = messages.v1.map((m) => m.appSpecifications);
 const v2Docs = specs.v2;
 const v3Docs = specs.v3;
 
-describe('AppComponentFlat', () => {
+describe('AppComponentFlatV1 and AppComponentFlatV2', () => {
   describe('v1 — singular port', () => {
     const doc = v1Docs[0];
     let comp;
 
     before(() => {
-      comp = AppComponentFlat.fromFlatSpec(doc.name, doc.version, doc);
+      comp = AppComponentFlatV1.fromFlatSpec(doc.name, doc);
     });
 
     it('constructs from v1 spec', () => {
@@ -66,6 +67,11 @@ describe('AppComponentFlat', () => {
     it('reservableHostDiskGb sums persistentStorage + imageReserve + platform swap', () => {
       expect(comp.reservableHostDiskGb()).to.equal(doc.hdd + 10 + 2);
     });
+
+    it('publishes its port pair without a route', () => {
+      expect(comp.portPairs()).to.deep.equal([{ hostPort: doc.port, containerPort: doc.containerPort, route: null }]);
+      expect(comp.loadBalancing).to.deep.equal({});
+    });
   });
 
   describe('v2 — string ports in arrays', () => {
@@ -73,7 +79,7 @@ describe('AppComponentFlat', () => {
     let comp;
 
     before(() => {
-      comp = AppComponentFlat.fromFlatSpec(doc.name, doc.version, doc);
+      comp = AppComponentFlatV2.fromFlatSpec(doc.name, doc);
     });
 
     it('names no port: its keys are labels the library made from the host port', () => {
@@ -101,10 +107,10 @@ describe('AppComponentFlat', () => {
     it('keeps every binding when the host ports are distinct, and refuses a repeated one', () => {
       // The map is keyed by host port, so a repeat would collapse two bindings
       // into one; the restriction rule refuses it before the map is read.
-      const distinct = AppComponentFlat.fromFlatSpec('x', 2, { ...doc, ports: ['31000', '31001'], containerPorts: ['80', '443'] });
+      const distinct = AppComponentFlatV2.fromFlatSpec('x', { ...doc, ports: ['31000', '31001'], containerPorts: ['80', '443'] });
       expect(Object.keys(distinct.ports)).to.have.length(4);
       expect(distinct.validateRestrictions()).to.deep.equal([]);
-      const repeated = AppComponentFlat.fromFlatSpec('x', 2, { ...doc, ports: ['31000', '31000'], containerPorts: ['80', '443'] });
+      const repeated = AppComponentFlatV2.fromFlatSpec('x', { ...doc, ports: ['31000', '31000'], containerPorts: ['80', '443'] });
       const [entry] = repeated.validateRestrictions();
       expect(entry.code).to.equal('DUPLICATE_VALUE');
       expect(entry.path).to.deep.equal(['ports']);
@@ -115,7 +121,7 @@ describe('AppComponentFlat', () => {
   describe('v3 — same as v2 structurally', () => {
     it('constructs from all v3 fixtures', () => {
       for (const doc of v3Docs) {
-        const comp = AppComponentFlat.fromFlatSpec(doc.name, doc.version, doc);
+        const comp = AppComponentFlatV2.fromFlatSpec(doc.name, doc);
         expect(comp.name).to.equal(doc.name);
         expect(comp.image).to.equal(doc.repotag);
       }

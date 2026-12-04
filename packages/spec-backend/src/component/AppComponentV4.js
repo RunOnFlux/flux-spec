@@ -1,5 +1,5 @@
 import { LegacyHttpRoute, AppComponentBase, ComponentPersistentStorage } from '@runonflux/flux-spec';
-import { legacyPorts } from './legacyPorts.js';
+import { legacyPorts, listedPortPairs } from './legacyPorts.js';
 import { LegacyComponentPersistentStorage } from './LegacyComponentPersistentStorage.js';
 import { customDomainsFromLegacy } from '../conversion/domains.js';
 import {
@@ -13,6 +13,7 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 /** @import { ComposeComponentV4 } from './types.js' */
 /** @import { ComposeComponentV4Stored } from './types.js' */
 /** @import { ComposeContext } from './types.js' */
+/** @import { LegacyPortPair } from './types.js' */
 /** @import { AppComponentV4Fields } from './types.js' */
 
 /**
@@ -146,6 +147,11 @@ export class AppComponentV4 extends AppComponentBase {
     return legacyPorts(this._field('_ports') || [], this._field('_containerPorts') || []);
   }
 
+  /** @returns {LegacyPortPair[]} */
+  portPairs() {
+    return listedPortPairs(this._field('_ports') || [], this._field('_containerPorts') || [], this._field('_domains') || []);
+  }
+
   /**
    * @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports`
    * @override
@@ -180,6 +186,11 @@ export class AppComponentV4 extends AppComponentBase {
    */
   routesEveryPort() {
     return true;
+  }
+
+  /** @returns {string[]} the environment entries as stated, each `KEY=value` */
+  environmentEntries() {
+    return this._field('_environmentParameters') || [];
   }
 
   /**

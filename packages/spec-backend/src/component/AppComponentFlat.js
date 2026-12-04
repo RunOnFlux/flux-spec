@@ -1,26 +1,25 @@
-import { LegacyHttpRoute, AppComponentBase } from '@runonflux/flux-spec';
-import { legacyPorts } from './legacyPorts.js';
+import { AppComponentBase } from '@runonflux/flux-spec';
 import { LegacyComponentPersistentStorage } from './LegacyComponentPersistentStorage.js';
-import { customDomainsFromLegacy } from '../conversion/domains.js';
-import { CODES } from '@runonflux/flux-spec';
-import { lengthEntry, countEntry, asPort } from '../validation/documentValidator.js';
+import { lengthEntry, countEntry } from '../validation/documentValidator.js';
 
-/** @import { Port } from '@runonflux/flux-spec' */
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { ComponentPersistentStorage } from '@runonflux/flux-spec' */
 /** @import { AppComponentFlatFields } from './types.js' */
+/** @import { FlatContainerFields } from './types.js' */
 
 /**
- * Synthetic component wrapper for v1-v3 flat specs.
+ * The container of a v1-v3 flat spec: what the three versions share.
  *
  * v1-v3 are single-container — there is no compose array. The flat spec
  * fields (repotag, cpu, ram, hdd, ports, etc.) ARE the component. This
  * class wraps them so the base interface `spec.components` always returns
- * an object keyed by name.
+ * an object keyed by name. The ports are each version's own:
+ * AppComponentFlatV1 holds v1's one pair, AppComponentFlatV2 v2's and v3's lists.
  *
  * The component name is the spec name (the only component).
  *
- * @extends {AppComponentBase<AppComponentFlatFields>}
+ * @template {AppComponentFlatFields} [F=AppComponentFlatFields] - what the version stores
+ * @extends {AppComponentBase<F>}
  */
 export class AppComponentFlat extends AppComponentBase {
   /**
@@ -40,14 +39,13 @@ export class AppComponentFlat extends AppComponentBase {
   });
 
   /**
+   * The fields every flat container stores, read from its document.
    * @param {string} name - The app/component name
-   * @param {1|2|3} version - Spec version
-   * @param {import('./types.js').FlatContainerFields} fields - The raw flat spec fields
-   * @returns {AppComponentFlat}
+   * @param {FlatContainerFields} fields - The flat spec's fields
+   * @returns {AppComponentFlatFields}
    */
-  static fromFlatSpec(name, version, fields) {
-    return new AppComponentFlat({
-      _version: version,
+  static flatFields(name, fields) {
+    return {
       _name: name,
       _description: fields.description || '',
       _repotag: fields.repotag,
@@ -68,14 +66,6 @@ export class AppComponentFlat extends AppComponentBase {
       _hddsuper: fields.hddsuper,
       _hddbamf: fields.hddbamf,
 
-      // v1 has singular port/containerPort (integers)
-      // v2-v3 have ports/containerPorts arrays (strings in DB!)
-      _port: fields.port,
-      _containerPort: fields.containerPort,
-      _ports: fields.ports,
-      _containerPorts: fields.containerPorts,
-      _domains: fields.domains,
-
       // Base interface
       name,
       description: fields.description || '',
@@ -88,7 +78,7 @@ export class AppComponentFlat extends AppComponentBase {
       shutdown: null,
       preStop: null,
       livenessProbe: null,
-    });
+    };
   }
 
   // ── Base interface getters (normalized) ─────────────────────────────
@@ -150,49 +140,6 @@ export class AppComponentFlat extends AppComponentBase {
    */
   get livenessProbe() { return this._field('livenessProbe'); }
 
-  // Keyed by HOST port: a container port can receive many host ports, but a
-  // host port binds once, so it is what identifies a binding.
-  /**
-   * @returns {Readonly<Record<string, Port>>} each host port on both protocols, frozen
-   * @override
-   */
-  get ports() {
-    if (this._field('_version') === 1) {
-      const port = this._field('_port');
-      const containerPort = this._field('_containerPort');
-      return legacyPorts([port], [containerPort]);
-    }
-    return legacyPorts(this._field('_ports') || [], this._field('_containerPorts') || []);
-  }
-
-  /**
-   * @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports`
-   * @override
-   */
-  get loadBalancing() {
-    const version = this._field('_version');
-    if (version === 1) return {}; // v1 has no domains
-    const rawPorts = this._field('_ports') || [];
-    const rawCPorts = this._field('_containerPorts') || [];
-    const domains = this._field('_domains') || [];
-    /** @type {Record<string, LegacyHttpRoute>} */
-    const result = {};
-    for (let i = 0; i < rawPorts.length; i++) {
-      const hp = Number(rawPorts[i]);
-      const domain = domains[i];
-      // Every legacy port is routed to its platform FQDN; a non-empty domain adds
-      // the owner's custom domain on top. v9 owners opt in per port instead.
-      // Keyed to match `ports`, which v9 requires of a loadBalancing entry.
-      result[`tcp_${hp}`] = new LegacyHttpRoute({
-        provider: 'haproxy',
-        mode: 'http',
-        customDomains: customDomainsFromLegacy(domain),
-        managedCertificates: true,
-      });
-    }
-    return result;
-  }
-
   // Legacy specs have no per-port opt-in: an entry is synthesized for every declared
   // port, so its presence says nothing about whether the owner wanted it published.
   /**
@@ -201,6 +148,11 @@ export class AppComponentFlat extends AppComponentBase {
    */
   routesEveryPort() {
     return true;
+  }
+
+  /** @returns {string[]} the environment entries as stated, each `KEY=value` */
+  environmentEntries() {
+    return this._field('_enviromentParameters');
   }
 
   /**
@@ -253,26 +205,6 @@ export class AppComponentFlat extends AppComponentBase {
       max: limits.commandEntryMaxLength, echo: false,
     })));
 
-    // One host port, one binding: `ports` is keyed by host port, so a repeat
-    // would resolve to one entry and silently drop the other binding, and the
-    // network refuses it at every version past v1, whose single `port` cannot
-    // repeat.
-    const seenHostPorts = new Set();
-    for (const port of list(this._field('_ports'))) {
-      const key = String(asPort(port));
-      // consensus: flat-host-port-unique
-      if (seenHostPorts.has(key)) {
-        errors.push({
-          path: ['ports'],
-          code: CODES.DUPLICATE_VALUE,
-          message: `Duplicate hostPort ${port}`,
-          meta: { hostPort: asPort(port) },
-          value: port,
-        });
-        break;
-      }
-      seenHostPorts.add(key);
-    }
     return errors;
   }
 

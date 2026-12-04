@@ -28,9 +28,9 @@
  */
 
 /**
- * What a FluxAppSpecV1 stores: its one port as the document states it.
+ * What a FluxAppSpecV1 stores: its one port pair.
  * @typedef {LegacySpecFields & FlatSpecContainerFields & {version: 1,
- *   _port: number|string|null|undefined, _containerPort: number|string|null|undefined}} FluxAppSpecV1Fields
+ *   _port: number, _containerPort: number}} FluxAppSpecV1Fields
  */
 
 /**

@@ -1,5 +1,5 @@
 import { LegacyHttpRoute, AppComponentBase, ComponentPersistentStorage, ShutdownSettings } from '@runonflux/flux-spec';
-import { legacyPorts } from './legacyPorts.js';
+import { legacyPorts, listedPortPairs } from './legacyPorts.js';
 import { LegacyComponentPersistentStorage } from './LegacyComponentPersistentStorage.js';
 import { customDomainsFromLegacy } from '../conversion/domains.js';
 import {
@@ -13,6 +13,7 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 /** @import { ComposeComponentV8 } from './types.js' */
 /** @import { ComposeComponentV8Stored } from './types.js' */
 /** @import { ComposeContext } from './types.js' */
+/** @import { LegacyPortPair } from './types.js' */
 /** @import { AppComponentV8Fields } from './types.js' */
 
 const GRACEFUL_MIN_S = 1;
@@ -132,6 +133,11 @@ export class AppComponentV8 extends AppComponentBase {
     return legacyPorts(this._field('_ports') || [], this._field('_containerPorts') || []);
   }
 
+  /** @returns {LegacyPortPair[]} */
+  portPairs() {
+    return listedPortPairs(this._field('_ports') || [], this._field('_containerPorts') || [], this._field('_domains') || []);
+  }
+
   /**
    * @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports`
    * @override
@@ -182,6 +188,11 @@ export class AppComponentV8 extends AppComponentBase {
   get shutdown() {
     const seconds = parseGracefulShutdownSec(this.description);
     return seconds === null ? null : ShutdownSettings.from({ gracefulTimeout: seconds });
+  }
+
+  /** @returns {string[]} the environment entries as stated, each `KEY=value` */
+  environmentEntries() {
+    return this._field('_environmentParameters') || [];
   }
 
   /**

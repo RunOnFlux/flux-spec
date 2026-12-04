@@ -12,7 +12,7 @@ import { ValidationError } from '@runonflux/flux-spec';
 import {
   validateCommonFields, validateFlatFields, validateCompose, validateInstances, validateContactsGeo,
   validateExpire, validateNodesStaticip, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys,
-  optionalArrayEntry, optionalTypedEntry, presentTypedEntry, listEntryTypeEntry,
+  optionalArrayEntry, typedEntry, optionalTypedEntry, presentTypedEntry, listEntryTypeEntry,
 } from './documentValidator.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
@@ -22,6 +22,8 @@ import {
 /** @import { ComposeComponentV7Stored } from '../component/types.js' */
 /** @import { ComposeComponentV8Stored } from '../component/types.js' */
 /** @import { FlatContainerFields } from '../component/types.js' */
+/** @import { FlatContainerV1Fields } from '../component/types.js' */
+/** @import { FlatContainerV2Fields } from '../component/types.js' */
 
 /** @import { CommonDocumentFields } from './documentValidator.js' */
 /**
@@ -30,9 +32,10 @@ import {
  */
 
 /**
- * A v1-v3 document once parsed, by version: v3 states its instance count.
- * @typedef {{1: FlatDocument & {version: 1}, 2: FlatDocument & {version: 2},
- *   3: FlatDocument & {version: 3, instances: number}}} FlatDocumentByVersion
+ * A v1-v3 document once parsed, by version: v1 states its one port pair, v2
+ * and v3 their port lists, and v3 its instance count.
+ * @typedef {{1: FlatDocument & FlatContainerV1Fields & {version: 1}, 2: FlatDocument & FlatContainerV2Fields & {version: 2},
+ *   3: FlatDocument & FlatContainerV2Fields & {version: 3, instances: number}}} FlatDocumentByVersion
  */
 
 /**
@@ -88,7 +91,7 @@ const optionalString = (path, value) => optionalTypedEntry(path, value, 'string'
 /** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
 const optionalBoolean = (path, value) => optionalTypedEntry(path, value, 'boolean', isBoolean);
 /** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
-const optionalPort = (path, value) => optionalTypedEntry(path, value, 'number', isPortValue);
+const requiredNumber = (path, value) => typedEntry(path, value, 'number', isNumber);
 /** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
 const tierNumber = (path, value) => presentTypedEntry(path, value, 'number', isNumber);
 /** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
@@ -133,13 +136,18 @@ const COMPONENT_RULES_BY_VERSION = Object.freeze({
 const FLAT_RULES = [
   ['enviromentParameters', privateStringList],
   ['commands', privateStringList],
-  ['port', optionalPort],
-  ['containerPort', optionalPort],
   ['ports', portList],
   ['containerPorts', portList],
   ['domains', stringList],
   ...TIER_RULES,
 ];
+
+/** @type {Readonly<Record<1|2|3, readonly FieldRule[]>>} */
+const FLAT_RULES_BY_VERSION = Object.freeze({
+  1: [...FLAT_RULES, ['port', requiredNumber], ['containerPort', requiredNumber]],
+  2: FLAT_RULES,
+  3: FLAT_RULES,
+});
 
 /**
  * Throw the first breach of `rules` in `fields`.
@@ -166,7 +174,7 @@ function assertFieldTypes(fields, rules, prefix) {
 export function parseFlatDocument(doc, version) {
   validateCommonFields(doc, version);
   validateFlatFields(doc);
-  assertFieldTypes(doc, FLAT_RULES, []);
+  assertFieldTypes(doc, FLAT_RULES_BY_VERSION[version], []);
   if (version === 3) validateInstances(doc.instances);
 }
 

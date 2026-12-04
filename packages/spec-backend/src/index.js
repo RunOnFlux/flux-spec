@@ -1,4 +1,6 @@
 export { AppComponentFlat } from './component/AppComponentFlat.js';
+export { AppComponentFlatV1 } from './component/AppComponentFlatV1.js';
+export { AppComponentFlatV2 } from './component/AppComponentFlatV2.js';
 export { AppComponentV4 } from './component/AppComponentV4.js';
 export { AppComponentV5 } from './component/AppComponentV5.js';
 export { AppComponentV6 } from './component/AppComponentV6.js';

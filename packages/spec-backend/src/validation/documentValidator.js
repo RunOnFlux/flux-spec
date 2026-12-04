@@ -101,7 +101,7 @@ function stringEntry(path, value, { allowEmpty = false } = {}) {
  * @param {(value: unknown) => boolean} test
  * @returns {?ErrorEntryInput}
  */
-function typedEntry(path, value, expected, test) {
+export function typedEntry(path, value, expected, test) {
   if (absent(value)) {
     return { path, code: CODES.MISSING_FIELD, message: `Missing ${fieldName(path)}` };
   }

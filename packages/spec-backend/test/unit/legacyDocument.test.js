@@ -209,14 +209,18 @@ describe('parseFlatDocument', () => {
         });
       }
 
-      for (const field of ['port', 'containerPort']) {
-        it(`refuses a ${field} that is neither a number nor a string, and takes null as absent`, () => {
-          const doc = flatFixture(version);
-          doc[field] = {};
-          expect(refusal(() => parseFlatDocument(doc, version)).path).to.deep.equal([field]);
-          doc[field] = null;
-          expect(() => parseFlatDocument(doc, version)).to.not.throw();
-        });
+      if (version === 1) {
+        for (const field of ['port', 'containerPort']) {
+          it(`refuses a ${field} that is not a number, and one left out or null`, () => {
+            const doc = flatFixture(version);
+            for (const [value, code] of [[{}, CODES.WRONG_TYPE], [String(doc[field]), CODES.WRONG_TYPE], [null, CODES.MISSING_FIELD], [undefined, CODES.MISSING_FIELD]]) {
+              doc[field] = value;
+              const entry = refusal(() => parseFlatDocument(doc, version));
+              expect(entry.path).to.deep.equal([field]);
+              expect(entry.code, String(value)).to.equal(code);
+            }
+          });
+        }
       }
 
       it('refuses a tiered that is not a boolean and a tier field that is not a number', () => {

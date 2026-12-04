@@ -1,5 +1,5 @@
 import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
-import { AppComponentFlat } from '../component/AppComponentFlat.js';
+import { AppComponentFlatV1 } from '../component/AppComponentFlatV1.js';
 import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
 import { parseFlatDocument } from '../validation/legacyDocument.js';
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
@@ -14,7 +14,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { LegacyReadContext } from './types.js' */
-/** @import { FlatContainerFields } from '../component/types.js' */
+/** @import { FlatContainerV1Fields } from '../component/types.js' */
 /** @import { SpecDocumentV1 } from './types.js' */
 /** @import { FluxAppSpecV1Fields } from './types.js' */
 
@@ -81,12 +81,12 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
     containerPortMax: 65535,
   });
 
-  /** @type {AppComponentFlat} */
+  /** @type {AppComponentFlatV1} */
   #component;
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: FluxAppSpecV1Fields, doc: FlatContainerFields & {name: string}, chain: Chain): T & FluxAppSpecV1} & Omit<typeof FluxAppSpecV1, 'prototype'>}
+   * @this {{new (fields: FluxAppSpecV1Fields, doc: FlatContainerV1Fields & {name: string}, chain: Chain): T & FluxAppSpecV1} & Omit<typeof FluxAppSpecV1, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -176,16 +176,16 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
 
   /**
    * @param {FluxAppSpecV1Fields} fields - the spec's fields, validated
-   * @param {FlatContainerFields & {name: string}} doc - the document its container is read from
+   * @param {FlatContainerV1Fields & {name: string}} doc - the document its container is read from
    * @param {Chain} chain - the chain the spec was checked against
    */
   constructor(fields, doc, chain) {
     super(fields, chain);
-    this.#component = AppComponentFlat.fromFlatSpec(doc.name, 1, doc);
+    this.#component = AppComponentFlatV1.fromFlatSpec(doc.name, doc);
   }
 
   /**
-   * @returns {Record<string, AppComponentFlat>} the one container, under the spec's name
+   * @returns {Record<string, AppComponentFlatV1>} the one container, under the spec's name
    * @override
    */
   get components() { return { [this.name]: this.#component }; }
@@ -197,7 +197,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
   get version() { return this._field('version'); }
   /**
    * @param {string} name
-   * @returns {AppComponentFlat|undefined}
+   * @returns {AppComponentFlatV1|undefined}
    * @override
    */
   getComponent(name) { return name === this.name ? this.#component : undefined; }
@@ -245,10 +245,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
       description: this.description,
       owner: this.owner,
       repotag: this._field('_repotag'),
-      port: /** @type {number} */ (this._field('_port')),
+      port: this._field('_port'),
       enviromentParameters: this._field('_enviromentParameters'),
       commands: this._field('_commands'),
-      containerPort: /** @type {number} */ (this._field('_containerPort')),
+      containerPort: this._field('_containerPort'),
       containerData: this._field('_containerData'),
       cpu: this._field('_cpu'),
       ram: this._field('_ram'),
@@ -298,10 +298,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
       description: this.description,
       repotag: this._field('_repotag'),
       owner: this.owner,
-      port: /** @type {number} */ (this._field('_port')),
+      port: this._field('_port'),
       enviromentParameters: this._field('_enviromentParameters'),
       commands: this._field('_commands'),
-      containerPort: /** @type {number} */ (this._field('_containerPort')),
+      containerPort: this._field('_containerPort'),
       containerData: this._field('_containerData'),
       cpu: this._field('_cpu'),
       ram: this._field('_ram'),

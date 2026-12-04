@@ -80,6 +80,39 @@ describe('v1-v8 doors parse before they build', () => {
     });
   }
 
+  it('v1: both doors refuse a port pair that is not two numbers, the numeric text the network converts included', () => {
+    const doc = fixture(1);
+    for (const [field, value, code] of [
+      ['port', String(doc.port), CODES.WRONG_TYPE],
+      ['containerPort', String(doc.containerPort), CODES.WRONG_TYPE],
+      ['port', null, CODES.MISSING_FIELD],
+      ['containerPort', undefined, CODES.MISSING_FIELD],
+    ]) {
+      const bad = { ...doc, [field]: value };
+      for (const door of [() => FluxAppSpecV1.deserialize(structuredClone(bad), context), () => FluxAppSpecV1.fromSubmission(asSubmission(bad), context)]) {
+        const entry = refusal(door);
+        expect(entry.code, `${field}: ${value}`).to.equal(code);
+        expect(entry.path).to.deep.equal([field]);
+      }
+    }
+  });
+
+  it('v1 reads only its own port pair: port lists in a stored document are not its ports', () => {
+    const doc = fixture(1);
+    const spec = FluxAppSpecV1.deserialize({ ...doc, ports: ['31000', '31000'], containerPorts: ['80', '80'] }, context);
+    expect(Object.keys(spec.components[doc.name].ports)).to.deep.equal([`tcp_${doc.port}`, `udp_${doc.port}`]);
+  });
+
+  for (const version of [2, 3]) {
+    it(`v${version} reads only its own port lists: a port pair in a stored document is not its port`, () => {
+      const Class = CLASSES[version];
+      const doc = fixture(version);
+      const expected = Class.deserialize(structuredClone(doc), context).components[doc.name].ports;
+      const spec = Class.deserialize({ ...structuredClone(doc), port: {}, containerPort: 'x' }, context);
+      expect(spec.components[doc.name].ports).to.deep.equal(expected);
+    });
+  }
+
   for (const version of [4, 5, 6, 7, 8]) {
     it(`v${version}: both doors refuse a component description that is not a string`, () => {
       const Class = CLASSES[version];

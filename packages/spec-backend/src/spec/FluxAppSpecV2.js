@@ -1,5 +1,5 @@
 import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
-import { AppComponentFlat } from '../component/AppComponentFlat.js';
+import { AppComponentFlatV2 } from '../component/AppComponentFlatV2.js';
 import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, pairedCountEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
 import { parseFlatDocument } from '../validation/legacyDocument.js';
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
@@ -14,7 +14,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { LegacyReadContext } from './types.js' */
-/** @import { FlatContainerFields } from '../component/types.js' */
+/** @import { FlatContainerV2Fields } from '../component/types.js' */
 /** @import { SpecDocumentV2 } from './types.js' */
 /** @import { FluxAppSpecV2Fields } from './types.js' */
 
@@ -85,12 +85,12 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
     domainMaxLength: 253,
   });
 
-  /** @type {AppComponentFlat} */
+  /** @type {AppComponentFlatV2} */
   #component;
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: FluxAppSpecV2Fields, doc: FlatContainerFields & {name: string}, chain: Chain): T & FluxAppSpecV2} & Omit<typeof FluxAppSpecV2, 'prototype'>}
+   * @this {{new (fields: FluxAppSpecV2Fields, doc: FlatContainerV2Fields & {name: string}, chain: Chain): T & FluxAppSpecV2} & Omit<typeof FluxAppSpecV2, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -182,16 +182,16 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
 
   /**
    * @param {FluxAppSpecV2Fields} fields - the spec's fields, validated
-   * @param {FlatContainerFields & {name: string}} doc - the document its container is read from
+   * @param {FlatContainerV2Fields & {name: string}} doc - the document its container is read from
    * @param {Chain} chain - the chain the spec was checked against
    */
   constructor(fields, doc, chain) {
     super(fields, chain);
-    this.#component = AppComponentFlat.fromFlatSpec(doc.name, 2, doc);
+    this.#component = AppComponentFlatV2.fromFlatSpec(doc.name, doc);
   }
 
   /**
-   * @returns {Record<string, AppComponentFlat>} the one container, under the spec's name
+   * @returns {Record<string, AppComponentFlatV2>} the one container, under the spec's name
    * @override
    */
   get components() { return { [this.name]: this.#component }; }
@@ -203,7 +203,7 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
   get version() { return this._field('version'); }
   /**
    * @param {string} name
-   * @returns {AppComponentFlat|undefined}
+   * @returns {AppComponentFlatV2|undefined}
    * @override
    */
   getComponent(name) { return name === this.name ? this.#component : undefined; }
