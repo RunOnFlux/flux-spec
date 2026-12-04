@@ -1,4 +1,4 @@
-import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { ValidationError, CODES, entriesOf, hasOwnKey, present } from '@runonflux/flux-spec';
 import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { buildFeatureFeeTagMap } from '../features/registry.js';
 import { MIN_STANDARD_PERIOD_SECONDS } from '../pricing/PricingEngine.js';
@@ -121,11 +121,11 @@ export const TAG_BY_NAME = Object.freeze({
  *
  * @type {Readonly<Record<number, PriceFieldName>>}
  */
-export const NAME_BY_TAG = Object.freeze(/** @type {Record<number, PriceFieldName>} */ (
+export const NAME_BY_TAG = Object.freeze(
   Object.fromEntries(
-    Object.entries(TAG_BY_NAME).map(([name, tag]) => [tag, name]),
-  )
-));
+    entriesOf(TAG_BY_NAME).map(([name, tag]) => [tag, name]),
+  ),
+);
 
 /**
  * Smallest value each bounded field may carry on the wire. Every rate and fee may
@@ -157,8 +157,8 @@ const FIELD_MIN_VALUE = Object.freeze({
  * @returns {{ name: string, minimum: number, actual: number } | null}
  */
 function belowMinimum(fields) {
-  for (const [name, minimum] of Object.entries(FIELD_MIN_VALUE)) {
-    const actual = fields[/** @type {PriceFieldName} */ (name)];
+  for (const [name, minimum] of entriesOf(FIELD_MIN_VALUE)) {
+    const actual = fields[name];
     if (actual !== undefined && actual < minimum) {
       return { name, minimum, actual };
     }
@@ -258,7 +258,7 @@ export function parse(bytes) {
       meta: { bufferLength: 0, minimumLength: 1 },
     }]);
   }
-  const versionByte = /** @type {number} */ (bytes[0]);
+  const versionByte = present(bytes[0]);
   if (versionByte !== PRICE_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
@@ -378,10 +378,10 @@ export function encode(fields) {
   const chunks = [new Uint8Array([PRICE_MESSAGE_VERSION_BYTE])];
 
   for (const [name, value] of Object.entries(fields)) {
-    if (!Object.hasOwn(TAG_BY_NAME, name)) {
+    if (!hasOwnKey(TAG_BY_NAME, name)) {
       throw new Error(`PriceMessage.encode: unknown field name "${name}"`);
     }
-    const fieldNumber = TAG_BY_NAME[/** @type {PriceFieldName} */ (name)];
+    const fieldNumber = TAG_BY_NAME[name];
     // encodeVarint will validate the value; surface any error with the
     // field name attached so operators can fix their input.
     let tagBytes;

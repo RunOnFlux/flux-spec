@@ -1,4 +1,4 @@
-import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { ValidationError, CODES, entriesOf, hasOwnKey, present } from '@runonflux/flux-spec';
 import { encodeVarint, decodeVarint, skipField } from './varint.js';
 import { MAX_DISCOUNT_BASIS_POINTS, MAX_SURCHARGE_BASIS_POINTS } from '../pricing/AdjustmentEntry.js';
 
@@ -107,11 +107,11 @@ export const TAG_BY_NAME = Object.freeze({
 });
 
 /** @type {Readonly<Record<number, ModifierFieldName>>} */
-export const NAME_BY_TAG = Object.freeze(/** @type {Record<number, ModifierFieldName>} */ (
+export const NAME_BY_TAG = Object.freeze(
   Object.fromEntries(
-    Object.entries(TAG_BY_NAME).map(([name, tag]) => [tag, name]),
-  )
-));
+    entriesOf(TAG_BY_NAME).map(([name, tag]) => [tag, name]),
+  ),
+);
 
 /**
  * Per-field value ceilings, enforced on BOTH encode (so a broken message can't be
@@ -205,8 +205,8 @@ function validateTables(fields) {
  *   maximum; MISSING_FIELD or OUT_OF_RANGE on a table set in part or out of order
  */
 function validateFields(fields) {
-  for (const [name, max] of Object.entries(FIELD_MAX_VALUE)) {
-    const actual = fields[/** @type {ModifierFieldName} */ (name)];
+  for (const [name, max] of entriesOf(FIELD_MAX_VALUE)) {
+    const actual = fields[name];
     if (actual !== undefined && actual > max) {
       throw new ValidationError([{
         path: ['fields', name],
@@ -297,7 +297,7 @@ export function parse(bytes) {
       meta: { bufferLength: 0, minimumLength: 1 },
     }]);
   }
-  const versionByte = /** @type {number} */ (bytes[0]);
+  const versionByte = present(bytes[0]);
   if (versionByte !== PRICE_MODIFIER_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
@@ -379,10 +379,10 @@ export function encode(fields) {
   const chunks = [new Uint8Array([PRICE_MODIFIER_VERSION_BYTE])];
 
   for (const [name, value] of Object.entries(fields)) {
-    if (!Object.hasOwn(TAG_BY_NAME, name)) {
+    if (!hasOwnKey(TAG_BY_NAME, name)) {
       throw new Error(`PriceModifierMessage.encode: unknown field name "${name}"`);
     }
-    const fieldNumber = TAG_BY_NAME[/** @type {ModifierFieldName} */ (name)];
+    const fieldNumber = TAG_BY_NAME[name];
     let tagBytes;
     let valueBytes;
     try {

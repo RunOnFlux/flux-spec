@@ -1,4 +1,4 @@
-import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { ValidationError, CODES, hasOwnKey } from '@runonflux/flux-spec';
 import * as PriceMessage from './PriceMessage.js';
 import * as RateMessage from './RateMessage.js';
 import * as PriceModifierMessage from './PriceModifierMessage.js';
@@ -203,10 +203,10 @@ export function buildPriceMessage(fields) {
  * @returns {number}
  */
 function priceTagNumber(name) {
-  if (!Object.hasOwn(PriceMessage.TAG_BY_NAME, name)) {
+  if (!hasOwnKey(PriceMessage.TAG_BY_NAME, name)) {
     throw new Error(`encodePriceBatched: unknown price field "${name}"`);
   }
-  return PriceMessage.TAG_BY_NAME[/** @type {PriceFieldName} */ (name)];
+  return PriceMessage.TAG_BY_NAME[name];
 }
 
 /**
