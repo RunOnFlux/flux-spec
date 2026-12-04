@@ -1,4 +1,4 @@
-export default {
+export default /** @type {const} */ ({
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://runonflux.io/schemas/app-spec/v9/submission.schema.json",
   "title": "Flux App Spec v9 — Submission",
@@ -2081,4 +2081,4 @@ export default {
       "additionalProperties": false
     }
   }
-};
+});
