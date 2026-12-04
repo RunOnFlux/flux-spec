@@ -140,6 +140,8 @@ export { TelemetryProvider } from './telemetry/TelemetryProvider.js';
 export { DatadogTelemetry } from './telemetry/DatadogTelemetry.js';
 export { OtlpTelemetry } from './telemetry/OtlpTelemetry.js';
 export { deepFreeze } from './deepFreeze.js';
+export { present } from './present.js';
+export { entriesOf, keysOf, fromKeys, hasOwnKey } from './typedObject.js';
 export { Placement } from './placement/Placement.js';
 export { DEFAULT_NODE_API_PORT, canonicalNodeAddress, nodeAddressesMatch } from './nodeAddress.js';
 export { Assignment } from './placement/Assignment.js';
