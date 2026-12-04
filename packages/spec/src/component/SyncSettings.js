@@ -13,7 +13,7 @@ export class SyncSettings extends DomainObject {
   /** @type {import('../types.js').SyncModeName} */
   #mode;
 
-  /** @type {readonly string[]|undefined} */
+  /** @type {readonly string[]} */
   #exclude;
 
   /**
@@ -31,20 +31,20 @@ export class SyncSettings extends DomainObject {
 
   /**
    * @param {import('../types.js').SyncModeName} mode
-   * @param {readonly string[]} [exclude] - the excluded sources; a subclass that derives
-   *   them passes none and answers `exclude` itself
+   * @param {readonly string[]} [exclude] - the excluded sources, none when absent; a
+   *   subclass that derives them answers `exclude` itself
    */
-  constructor(mode, exclude) {
+  constructor(mode, exclude = []) {
     super();
     this.#mode = mode;
-    if (exclude !== undefined) this.#exclude = Object.freeze([...exclude]);
+    this.#exclude = Object.freeze([...exclude]);
   }
 
   /** @returns {import('../types.js').SyncModeName} */
   get mode() { return this.#mode; }
 
   /** @returns {readonly string[]} the sources kept out of sync, in their declared order, frozen */
-  get exclude() { return /** @type {readonly string[]} */ (this.#exclude); }
+  get exclude() { return this.#exclude; }
 
   /**
    * The same mode and the same exclusions in the same order: the order is part

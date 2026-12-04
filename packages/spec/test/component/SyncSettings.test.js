@@ -75,3 +75,12 @@ describe('SyncSettings', () => {
     });
   });
 });
+
+describe('SyncSettings built without an exclude list', () => {
+  it('excludes nothing, and serializes as its mode alone', () => {
+    const bare = new SyncSettings('mirror');
+    expect(bare.exclude).to.deep.equal([]);
+    expect(bare.serialize()).to.deep.equal({ mode: 'mirror' });
+    expect(bare.toCanonical()).to.deep.equal({ mode: 'mirror', exclude: [] });
+  });
+});
