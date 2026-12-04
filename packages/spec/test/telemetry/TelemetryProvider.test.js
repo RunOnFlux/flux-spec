@@ -1,13 +1,11 @@
 import { expect } from 'chai';
-import { telemetryWithDefaults } from '../../src/telemetry/variants.js';
+import { telemetryFrom, telemetryWithDefaults } from '../../src/telemetry/variants.js';
 import { TelemetryProvider } from '../../src/telemetry/TelemetryProvider.js';
-// Side-effect import — register Datadog variant with the factory
-import '../../src/telemetry/DatadogTelemetry.js';
 
 describe('TelemetryProvider (base + factory)', () => {
   describe('factory', () => {
     it('resolves datadog variant', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'datadog',
         site: 'datadoghq.com',
         apiKey: 'dd-test-key',
@@ -16,21 +14,21 @@ describe('TelemetryProvider (base + factory)', () => {
     });
 
     it('returns null for null entry (the top-level toggle)', () => {
-      expect(TelemetryProvider.from(null)).to.be.null;
+      expect(telemetryFrom(null)).to.be.null;
     });
 
     it('returns null for undefined entry', () => {
-      expect(TelemetryProvider.from(undefined)).to.be.null;
+      expect(telemetryFrom(undefined)).to.be.null;
     });
 
     it('throws for unknown provider', () => {
       expect(() =>
-        TelemetryProvider.from({ provider: 'newrelic', apiKey: 'x' }),
+        telemetryFrom({ provider: 'newrelic', apiKey: 'x' }),
       ).to.throw('unknown variant');
     });
 
     it('throws for missing provider field on a non-null entry', () => {
-      expect(() => TelemetryProvider.from({ apiKey: 'x' })).to.throw(
+      expect(() => telemetryFrom({ apiKey: 'x' })).to.throw(
         'missing provider',
       );
     });
@@ -70,17 +68,5 @@ describe('TelemetryProvider (base + factory)', () => {
       expect(filled.site).to.equal('datadoghq.eu');
     });
 
-  });
-
-  describe('registration', () => {
-    it('exposes registered variants via getVariantClass', () => {
-      const Cls = TelemetryProvider.getVariantClass('datadog');
-      expect(Cls).to.exist;
-      expect(Cls.name).to.equal('DatadogTelemetry');
-    });
-
-    it('returns undefined for unknown provider names', () => {
-      expect(TelemetryProvider.getVariantClass('nonexistent')).to.be.undefined;
-    });
   });
 });

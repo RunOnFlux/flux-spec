@@ -5,13 +5,7 @@ import {
 } from '../expiry.js';
 import { AppComponentV9 } from '../component/AppComponentV9.js';
 import { LoadBalancerProvider } from '../lb/LoadBalancerProvider.js';
-// Side-effect imports: register LB provider variants with the factory
-import '../lb/HAProxyHttpLoadBalancer.js';
-import '../lb/HAProxyTcpLoadBalancer.js';
-import '../lb/PowerDnsLoadBalancer.js';
 import { TelemetryProvider } from '../telemetry/TelemetryProvider.js';
-// Side-effect imports: register telemetry provider variants with the factory
-import '../telemetry/DatadogTelemetry.js';
 import { OtlpTelemetry } from '../telemetry/OtlpTelemetry.js';
 import { Placement } from '../placement/Placement.js';
 import { Assignment } from '../placement/Assignment.js';

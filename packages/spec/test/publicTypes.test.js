@@ -75,11 +75,11 @@ describe('public type surface', () => {
       expect(otlp.telemetry).to.be.an.instanceOf(OtlpTelemetry);
     });
 
-    it('exports every registered variant', () => {
+    it('exports every variant, each a TelemetryProvider', () => {
       // If a provider is added to the schema and its class is not exported, a
       // consumer can construct a spec whose telemetry type it cannot name.
-      expect(TelemetryProvider.getVariantClass('datadog')).to.equal(DatadogTelemetry);
-      expect(TelemetryProvider.getVariantClass('otlp')).to.equal(OtlpTelemetry);
+      expect(DatadogTelemetry.prototype).to.be.an.instanceOf(TelemetryProvider);
+      expect(OtlpTelemetry.prototype).to.be.an.instanceOf(TelemetryProvider);
     });
   });
 

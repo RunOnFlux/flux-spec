@@ -1,9 +1,10 @@
+import { loadBalancerFrom } from '../../src/lb/variants.js';
 import { expect } from 'chai';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import { HAProxyHttpLoadBalancer } from '../../src/lb/HAProxyHttpLoadBalancer.js';
 
 function make(overrides = {}) {
-  return LoadBalancerProvider.from({
+  return loadBalancerFrom({
     provider: 'haproxy',
     mode: 'http',
     ...HAProxyHttpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'http', ...overrides }),
@@ -11,10 +12,6 @@ function make(overrides = {}) {
 }
 
 describe('HAProxyHttpLoadBalancer', () => {
-  it('is registered as the (haproxy, http) variant', () => {
-    expect(LoadBalancerProvider.getVariantClass('haproxy', 'http')).to.equal(HAProxyHttpLoadBalancer);
-  });
-
   it('factory constructs the correct subclass', () => {
     const lb = make();
     expect(lb).to.be.an.instanceOf(HAProxyHttpLoadBalancer);

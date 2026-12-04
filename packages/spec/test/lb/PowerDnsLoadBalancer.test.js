@@ -1,9 +1,10 @@
+import { loadBalancerFrom } from '../../src/lb/variants.js';
 import { expect } from 'chai';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import { PowerDnsLoadBalancer } from '../../src/lb/PowerDnsLoadBalancer.js';
 
 function make(overrides = {}) {
-  return LoadBalancerProvider.from(
+  return loadBalancerFrom(
     PowerDnsLoadBalancer.withDefaults({
       provider: 'powerdns',
       ...overrides,
@@ -12,10 +13,6 @@ function make(overrides = {}) {
 }
 
 describe('PowerDnsLoadBalancer', () => {
-  it('is registered as the (powerdns, dns) variant', () => {
-    expect(LoadBalancerProvider.getVariantClass('powerdns', 'dns')).to.equal(PowerDnsLoadBalancer);
-  });
-
   it('factory constructs the correct subclass', () => {
     const lb = make();
     expect(lb).to.be.an.instanceOf(PowerDnsLoadBalancer);
@@ -111,7 +108,7 @@ describe('PowerDnsLoadBalancer', () => {
 
     it('round-trips through withDefaults', () => {
       const original = make({ strategy: 'roundRobin', ttl: 300 });
-      const reconstructed = LoadBalancerProvider.from(
+      const reconstructed = loadBalancerFrom(
         PowerDnsLoadBalancer.withDefaults(original.serialize()),
       );
       expect(reconstructed.toCanonical()).to.deep.equal(original.toCanonical());

@@ -133,5 +133,3 @@ export class OtlpTelemetry extends TelemetryProvider {
     return out;
   }
 }
-
-TelemetryProvider.registerVariant('otlp', OtlpTelemetry);

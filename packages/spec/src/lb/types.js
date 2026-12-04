@@ -103,10 +103,4 @@
  *   | import('./PowerDnsLoadBalancer.js').PowerDnsLoadBalancer} V9LoadBalancer
  */
 
-/**
- * A registered variant: the class for one (provider, mode), built from that
- * variant's canonical entry.
- * @typedef {{new (entry: never): V9LoadBalancer}} VariantClass
- */
-
 export {};

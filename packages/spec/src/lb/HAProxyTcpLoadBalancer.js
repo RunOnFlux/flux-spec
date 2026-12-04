@@ -290,5 +290,3 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     return out;
   }
 }
-
-LoadBalancerProvider.registerVariant('haproxy', 'tcp', HAProxyTcpLoadBalancer);

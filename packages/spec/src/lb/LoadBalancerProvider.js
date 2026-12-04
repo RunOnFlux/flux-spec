@@ -28,19 +28,7 @@ import { DomainObject } from '../DomainObject.js';
 
 /** @import { LbDrain } from './types.js' */
 
-/** @import { VariantClass } from './types.js' */
 
-/** @type {Map<string, VariantClass>} */
-const variants = new Map();
-
-/**
- * @param {string} provider
- * @param {string} mode
- * @returns {string}
- */
-function variantKey(provider, mode) {
-  return `${provider}/${mode}`;
-}
 
 /**
  * @template {LoadBalancingEntryData | import('./types.js').LegacyRouteEntry} [E=LoadBalancingEntryData | import('./types.js').LegacyRouteEntry]
@@ -174,50 +162,5 @@ export class LoadBalancerProvider extends DomainObject {
    */
   serialize() {
     throw new Error('Not implemented: serialize — each LB provider variant must override');
-  }
-
-  // ── Factory + variant registry ──────────────────────────────────────
-
-  /**
-   * Register a (provider, mode) variant class.
-   * @param {string} provider
-   * @param {string} mode
-   * @param {VariantClass} VariantClass
-   */
-  static registerVariant(provider, mode, VariantClass) {
-    variants.set(variantKey(provider, mode), VariantClass);
-  }
-
-  /**
-   * Get the variant class for a (provider, mode) pair.
-   * @param {string} provider
-   * @param {string} mode
-   * @returns {VariantClass | undefined}
-   */
-  static getVariantClass(provider, mode) {
-    return variants.get(variantKey(provider, mode));
-  }
-
-  /**
-   * Construct the appropriate variant from a loadBalancing entry.
-   * @param {LoadBalancingEntryData} entry - its canonical form
-   * @returns {import('./types.js').V9LoadBalancer}
-   * @throws {Error} when the provider or mode is missing, or names no registered variant
-   */
-  static from(entry) {
-    if (!entry || !entry.provider) {
-      throw new Error('LoadBalancerProvider: missing provider field');
-    }
-    if (!entry.mode) {
-      throw new Error('LoadBalancerProvider: missing mode field');
-    }
-    const VariantClass = variants.get(variantKey(entry.provider, entry.mode));
-    if (!VariantClass) {
-      throw new Error(
-        `LoadBalancerProvider: unknown variant (provider="${entry.provider}", mode="${entry.mode}")`,
-      );
-    }
-    // The variant is the one registered for this entry's provider and mode.
-    return new VariantClass(/** @type {never} */ (entry));
   }
 }

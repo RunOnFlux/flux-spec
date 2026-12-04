@@ -6,16 +6,12 @@ import { Dependency } from './Dependency.js';
 import { ReplicaOverride } from './ReplicaOverride.js';
 import { mapOf, canonicalsOf, wiresOf } from './partMaps.js';
 import { LoadBalancerProvider } from '../lb/LoadBalancerProvider.js';
-// Side-effect imports: register LB provider variants with the factory
-import '../lb/HAProxyHttpLoadBalancer.js';
-import '../lb/HAProxyTcpLoadBalancer.js';
-import '../lb/PowerDnsLoadBalancer.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual, omit } from '../compare.js';
 import { deepMerge } from '../deepMerge.js';
 import { utf8ByteLength } from '../bytes.js';
 import { given } from '../given.js';
-import { loadBalancingWithDefaults } from '../lb/variants.js';
+import { loadBalancerFrom, loadBalancingWithDefaults } from '../lb/variants.js';
 
 /** @import { LoadBalancingEntryData } from '../v9Types.js' */
 /** @import { LoadBalancingEntryWire } from '../v9Types.js' */
@@ -145,7 +141,7 @@ export class AppComponentV9 extends AppComponentBase {
     if (blob.loadBalancing !== null && blob.loadBalancing !== undefined) {
       lbEntries = {};
       for (const [portName, entry] of Object.entries(blob.loadBalancing)) {
-        lbEntries[portName] = LoadBalancerProvider.from(entry);
+        lbEntries[portName] = loadBalancerFrom(entry);
       }
     }
 

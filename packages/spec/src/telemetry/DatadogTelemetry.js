@@ -83,5 +83,3 @@ export class DatadogTelemetry extends TelemetryProvider {
     return out;
   }
 }
-
-TelemetryProvider.registerVariant('datadog', DatadogTelemetry);

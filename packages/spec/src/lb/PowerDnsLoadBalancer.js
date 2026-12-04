@@ -175,5 +175,3 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
     return out;
   }
 }
-
-LoadBalancerProvider.registerVariant('powerdns', 'dns', PowerDnsLoadBalancer);

@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { loadBalancingWithDefaults } from '../../src/lb/variants.js';
+import { loadBalancerFrom, loadBalancingWithDefaults } from '../../src/lb/variants.js';
 import canonical from '../../schemas/v9/canonical.schema.js';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import '../../src/lb/HAProxyHttpLoadBalancer.js';
@@ -72,7 +72,7 @@ describe('withDefaults satisfies the canonical required set', () => {
   });
 
   it('round-trips a non-default retry count through serialize (tcp)', () => {
-    const lb = LoadBalancerProvider.from({
+    const lb = loadBalancerFrom({
       provider: 'haproxy',
       mode: 'tcp',
       ...loadBalancingWithDefaults({
@@ -85,7 +85,7 @@ describe('withDefaults satisfies the canonical required set', () => {
   });
 
   it('omits a tunable from the sparse form entirely when it is all-default (tcp)', () => {
-    const lb = LoadBalancerProvider.from({
+    const lb = loadBalancerFrom({
       provider: 'haproxy',
       mode: 'tcp',
       ...loadBalancingWithDefaults({

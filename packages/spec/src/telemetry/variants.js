@@ -17,10 +17,15 @@ export function telemetryWithDefaults(entry) {
 /**
  * The telemetry provider a canonical entry describes; null for none.
  *
- * @param {DatadogEntry|OtlpEntry|null} entry
+ * @param {DatadogEntry|OtlpEntry|null|undefined} entry
  * @returns {DatadogTelemetry|OtlpTelemetry|null}
+ * @throws {Error} when the provider is missing or names no telemetry provider
  */
 export function telemetryFrom(entry) {
-  if (entry === null) return null;
-  return entry.provider === 'datadog' ? new DatadogTelemetry(entry) : new OtlpTelemetry(entry);
+  if (entry === null || entry === undefined) return null;
+  if (!entry.provider) throw new Error('TelemetryProvider: missing provider field');
+  const { provider } = entry;
+  if (entry.provider === 'datadog') return new DatadogTelemetry(entry);
+  if (entry.provider === 'otlp') return new OtlpTelemetry(entry);
+  throw new Error(`TelemetryProvider: unknown variant (provider="${provider}")`);
 }

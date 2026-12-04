@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { telemetryWithDefaults } from '../../src/telemetry/variants.js';
+import { telemetryFrom, telemetryWithDefaults } from '../../src/telemetry/variants.js';
 import { TelemetryProvider } from '../../src/telemetry/TelemetryProvider.js';
 import { OtlpTelemetry } from '../../src/telemetry/OtlpTelemetry.js';
 import { DatadogTelemetry } from '../../src/telemetry/DatadogTelemetry.js';
@@ -50,7 +50,7 @@ describe('OtlpTelemetry', () => {
 
   describe('getters', () => {
     it('exposes provider, component, and port via the base _field accessor', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'otlp',
         component: 'otelagent',
         port: 4318,
@@ -62,7 +62,7 @@ describe('OtlpTelemetry', () => {
     });
 
     it('exposes app and components when present, undefined when absent', () => {
-      const routed = TelemetryProvider.from({
+      const routed = telemetryFrom({
         provider: 'otlp',
         app: 'logstack',
         component: 'collector',
@@ -72,7 +72,7 @@ describe('OtlpTelemetry', () => {
       expect(routed.app).to.equal('logstack');
       expect(routed.components).to.deep.equal(['web', 'worker']);
 
-      const plain = TelemetryProvider.from({ provider: 'otlp', component: 'otelagent', port: 4318 });
+      const plain = telemetryFrom({ provider: 'otlp', component: 'otelagent', port: 4318 });
       expect(plain.app).to.equal(undefined);
       expect(plain.components).to.equal(undefined);
     });
@@ -80,12 +80,12 @@ describe('OtlpTelemetry', () => {
 
   describe('carriesCredentials', () => {
     it('is false — no secret rides this variant', () => {
-      const t = TelemetryProvider.from({ provider: 'otlp', component: 'otelagent', port: 4318 });
+      const t = telemetryFrom({ provider: 'otlp', component: 'otelagent', port: 4318 });
       expect(t.carriesCredentials).to.equal(false);
     });
 
     it('datadog carries credentials (the base default)', () => {
-      const t = TelemetryProvider.from({ provider: 'datadog', site: 'datadoghq.com', apiKey: 'dd-test' });
+      const t = telemetryFrom({ provider: 'datadog', site: 'datadoghq.com', apiKey: 'dd-test' });
       expect(t).to.be.instanceOf(DatadogTelemetry);
       expect(t.carriesCredentials).to.equal(true);
     });
@@ -93,7 +93,7 @@ describe('OtlpTelemetry', () => {
 
   describe('toCanonical', () => {
     it('emits the fully populated entry', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'otlp',
         component: 'otelagent',
         port: 4318,
@@ -108,7 +108,7 @@ describe('OtlpTelemetry', () => {
 
   describe('serialize', () => {
     it('omits port when equal to the default', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'otlp',
         component: 'otelagent',
         port: 4318,
@@ -120,7 +120,7 @@ describe('OtlpTelemetry', () => {
     });
 
     it('emits port when non-default', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'otlp',
         component: 'otelagent',
         port: 14318,
@@ -133,7 +133,7 @@ describe('OtlpTelemetry', () => {
     });
 
     it('always emits provider and component', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'otlp',
         component: 'otelagent',
         port: 4318,
@@ -144,14 +144,14 @@ describe('OtlpTelemetry', () => {
     });
 
     it('omits app and components when absent — absence is the meaning', () => {
-      const t = TelemetryProvider.from({ provider: 'otlp', component: 'otelagent', port: 4318 });
+      const t = telemetryFrom({ provider: 'otlp', component: 'otelagent', port: 4318 });
       const s = t.serialize();
       expect(s).to.not.have.property('app');
       expect(s).to.not.have.property('components');
     });
 
     it('emits app and components when present (fresh array, not a live reference)', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'otlp',
         app: 'logstack',
         component: 'collector',
@@ -167,10 +167,6 @@ describe('OtlpTelemetry', () => {
   });
 
   describe('variant registry', () => {
-    it('resolves otlp via the factory', () => {
-      expect(TelemetryProvider.getVariantClass('otlp')).to.equal(OtlpTelemetry);
-    });
-
     it('withDefaults dispatches through the base factory', () => {
       const filled = telemetryWithDefaults({ provider: 'otlp', component: 'otelagent' });
       expect(filled).to.deep.equal({ provider: 'otlp', component: 'otelagent', port: 4318 });

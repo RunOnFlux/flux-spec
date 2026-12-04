@@ -7,10 +7,4 @@
  * @typedef {{provider: string, [field: string]: unknown}} TelemetryEntry
  */
 
-/**
- * A registered variant: the class for one provider, built from that provider's
- * canonical entry.
- * @typedef {{new (entry: never): import('./TelemetryProvider.js').TelemetryProvider}} TelemetryVariantClass
- */
-
 export {};

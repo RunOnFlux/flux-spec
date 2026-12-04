@@ -1,3 +1,4 @@
+import { telemetryFrom } from '../../src/telemetry/variants.js';
 import { expect } from 'chai';
 import { TelemetryProvider } from '../../src/telemetry/TelemetryProvider.js';
 import { DatadogTelemetry } from '../../src/telemetry/DatadogTelemetry.js';
@@ -53,7 +54,7 @@ describe('DatadogTelemetry', () => {
         site: 'datadoghq.eu',
         apiKey: 'dd-test',
       };
-      const t = TelemetryProvider.from(entry);
+      const t = telemetryFrom(entry);
       expect(t).to.be.instanceOf(DatadogTelemetry);
       expect(t.provider).to.equal('datadog');
       expect(t.site).to.equal('datadoghq.eu');
@@ -63,7 +64,7 @@ describe('DatadogTelemetry', () => {
 
   describe('toCanonical', () => {
     it('emits the fully populated entry', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'datadog',
         site: 'datadoghq.com',
         apiKey: 'dd-test',
@@ -78,7 +79,7 @@ describe('DatadogTelemetry', () => {
 
   describe('serialize', () => {
     it('omits site when equal to the default', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'datadog',
         site: 'datadoghq.com',
         apiKey: 'dd-test',
@@ -90,7 +91,7 @@ describe('DatadogTelemetry', () => {
     });
 
     it('emits site when non-default', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'datadog',
         site: 'datadoghq.eu',
         apiKey: 'dd-test',
@@ -103,7 +104,7 @@ describe('DatadogTelemetry', () => {
     });
 
     it('always emits provider and apiKey', () => {
-      const t = TelemetryProvider.from({
+      const t = telemetryFrom({
         provider: 'datadog',
         site: 'datadoghq.com',
         apiKey: 'dd-test',

@@ -349,5 +349,3 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     return out;
   }
 }
-
-LoadBalancerProvider.registerVariant('haproxy', 'http', HAProxyHttpLoadBalancer);

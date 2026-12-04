@@ -1,47 +1,43 @@
 import { expect } from 'chai';
-import { loadBalancingWithDefaults } from '../../src/lb/variants.js';
+import { loadBalancerFrom, loadBalancingWithDefaults } from '../../src/lb/variants.js';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
-// Side-effect imports — register variants with the factory
-import '../../src/lb/HAProxyHttpLoadBalancer.js';
-import '../../src/lb/HAProxyTcpLoadBalancer.js';
-import '../../src/lb/PowerDnsLoadBalancer.js';
 
 describe('LoadBalancerProvider (base + factory)', () => {
   describe('factory', () => {
     it('resolves (haproxy, http) variant', () => {
-      const lb = LoadBalancerProvider.from({ provider: 'haproxy', mode: 'http' });
+      const lb = loadBalancerFrom({ provider: 'haproxy', mode: 'http' });
       expect(lb.provider).to.equal('haproxy');
       expect(lb.mode).to.equal('http');
     });
 
     it('resolves (haproxy, tcp) variant', () => {
-      const lb = LoadBalancerProvider.from({ provider: 'haproxy', mode: 'tcp' });
+      const lb = loadBalancerFrom({ provider: 'haproxy', mode: 'tcp' });
       expect(lb.provider).to.equal('haproxy');
       expect(lb.mode).to.equal('tcp');
     });
 
     it('throws for unknown (provider, mode) pair', () => {
-      expect(() => LoadBalancerProvider.from({ provider: 'nginx', mode: 'http' }))
+      expect(() => loadBalancerFrom({ provider: 'nginx', mode: 'http' }))
         .to.throw('unknown variant');
     });
 
     it('throws for unknown mode', () => {
-      expect(() => LoadBalancerProvider.from({ provider: 'haproxy', mode: 'udp' }))
+      expect(() => loadBalancerFrom({ provider: 'haproxy', mode: 'udp' }))
         .to.throw('unknown variant');
     });
 
     it('throws for missing provider', () => {
-      expect(() => LoadBalancerProvider.from({ mode: 'http' }))
+      expect(() => loadBalancerFrom({ mode: 'http' }))
         .to.throw('missing provider');
     });
 
     it('throws for missing mode', () => {
-      expect(() => LoadBalancerProvider.from({ provider: 'haproxy' }))
+      expect(() => loadBalancerFrom({ provider: 'haproxy' }))
         .to.throw('missing mode');
     });
 
     it('throws for null entry', () => {
-      expect(() => LoadBalancerProvider.from(null))
+      expect(() => loadBalancerFrom(null))
         .to.throw('missing provider');
     });
   });
@@ -67,7 +63,7 @@ describe('LoadBalancerProvider (base + factory)', () => {
   });
 
   describe('equals', () => {
-    const lb = (entry) => LoadBalancerProvider.from(loadBalancingWithDefaults(structuredClone(entry)));
+    const lb = (entry) => loadBalancerFrom(loadBalancingWithDefaults(structuredClone(entry)));
     const http = { provider: 'haproxy', mode: 'http', healthCheck: { path: '/healthz' }, drain: { timeout: 120 } };
 
     it('is true for the same entry, the defaults it leaves out included', () => {

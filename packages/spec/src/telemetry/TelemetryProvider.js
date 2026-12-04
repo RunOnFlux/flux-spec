@@ -24,10 +24,7 @@ import { deepEqual } from '../compare.js';
  */
 
 /** @import { TelemetryEntry } from './types.js' */
-/** @import { TelemetryVariantClass } from './types.js' */
 
-/** @type {Map<string, TelemetryVariantClass>} */
-const variants = new Map();
 
 /**
  * @template {TelemetryEntry} [E=TelemetryEntry] - the variant's canonical entry
@@ -117,47 +114,5 @@ export class TelemetryProvider extends DomainObject {
    */
   serialize() {
     throw new Error('Not implemented: serialize — each telemetry provider variant must override');
-  }
-
-  // ── Factory + variant registry ──────────────────────────────────────
-
-  /**
-   * Register a provider variant class.
-   * @param {string} provider
-   * @param {TelemetryVariantClass} VariantClass
-   */
-  static registerVariant(provider, VariantClass) {
-    variants.set(provider, VariantClass);
-  }
-
-  /**
-   * Get the variant class for a provider name.
-   * @param {string} provider
-   * @returns {TelemetryVariantClass | undefined}
-   */
-  static getVariantClass(provider) {
-    return variants.get(provider);
-  }
-
-  /**
-   * Construct the appropriate variant from a telemetry entry. Returns
-   * null when the spec has no telemetry (the top-level toggle).
-   *
-   * @param {TelemetryEntry|null|undefined} entry
-   * @returns {TelemetryProvider|null}
-   */
-  static from(entry) {
-    if (entry === null || entry === undefined) return null;
-    if (!entry.provider) {
-      throw new Error('TelemetryProvider: missing provider field');
-    }
-    const VariantClass = variants.get(entry.provider);
-    if (!VariantClass) {
-      throw new Error(
-        `TelemetryProvider: unknown variant (provider="${entry.provider}")`,
-      );
-    }
-    // The variant is the one registered for this entry's provider.
-    return new VariantClass(/** @type {never} */ (entry));
   }
 }
