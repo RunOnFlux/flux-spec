@@ -1,8 +1,9 @@
 import { AppDecision } from './AppDecision.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
 
 /** @import { AppDecisionFields } from './types.js' */
-/** @import { StorageIndex } from '../provider/types.js' */
+/** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
 
 /**
  * Chain order of two decisions: height, then the transaction's place in the block.
@@ -46,6 +47,9 @@ export class AppDecisions {
   /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<AppDecisionFields>} */
+  #records;
+
   /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
@@ -59,6 +63,7 @@ export class AppDecisions {
       throw new Error('AppDecisions requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, AppDecisions.STORE);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -77,11 +82,11 @@ export class AppDecisions {
 
   /**
    * @param {Record<string, unknown>} query
-   * @param {Parameters<StorageProvider['find']>[2]} [options]
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
    * @returns {Promise<AppDecision[]>}
    */
   async #find(query, options) {
-    const stored = await this.#provider.find(AppDecisions.STORE, query, options);
+    const stored = await this.#records.find(query, options);
     return stored.map((s) => this.#read(s)).filter((decision) => decision !== null);
   }
 
@@ -107,8 +112,8 @@ export class AppDecisions {
    * @returns {Promise<Set<string>>}
    */
   async decidedHashes(ruleVersion) {
-    const stored = await this.#provider.find(AppDecisions.STORE, { ruleVersion }, { fields: ['hash'] });
-    return new Set(stored.map((s) => /** @type {Pick<AppDecisionFields, 'hash'>} */ (s).hash));
+    const stored = await this.#records.find({ ruleVersion }, { fields: ['hash'] });
+    return new Set(stored.map((s) => s.hash));
   }
 
   /**
@@ -118,7 +123,7 @@ export class AppDecisions {
    * @returns {Promise<Map<string, AppDecision>>} by name
    */
   async latestApplied(names) {
-    /** @type {Record<string, unknown>} */
+    /** @type {StorageQuery & {name?: StorageQuery}} */
     const query = { decision: 'applied' };
     if (names) query.name = { in: names };
     /** @type {Map<string, AppDecision>} */
@@ -162,12 +167,11 @@ export class AppDecisions {
    * @returns {Promise<string[]>} hashes
    */
   async otherAppsHashes(name, uuid) {
-    const stored = await this.#provider.find(
-      AppDecisions.STORE,
+    const stored = await this.#records.find(
       { name, decision: 'applied', uuid: { ne: uuid } },
       { fields: ['hash'] },
     );
-    return stored.map((s) => /** @type {Pick<AppDecisionFields, 'hash'>} */ (s).hash);
+    return stored.map((s) => s.hash);
   }
 
   /**
@@ -178,7 +182,7 @@ export class AppDecisions {
    * @returns {Promise<string[]>} hashes
    */
   async earlierAppsHashes(names) {
-    /** @type {Record<string, unknown>} */
+    /** @type {StorageQuery & {name?: StorageQuery}} */
     const query = { decision: 'applied' };
     if (names) query.name = { in: names };
     /** @type {Map<string, AppDecision[]>} */

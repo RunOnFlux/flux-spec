@@ -1,6 +1,7 @@
 import { canonicalNodeAddress, requireChain } from '@runonflux/flux-spec';
 import { RegisteredSpec } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
 
 /**
  * The fields the registry stores beside each record so that every query it
@@ -25,7 +26,8 @@ export const REGISTRY_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['regi
 
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { AppFilter } from './types.js' */
-/** @import { StorageIndex } from '../provider/types.js' */
+/** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
+/** @import { StoredRegistryRecord } from './types.js' */
 
 /**
  * @param {'ip'|'outpoint'|'operator'} kind
@@ -71,6 +73,9 @@ export class AppRegistry {
   /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<StoredRegistryRecord>} */
+  #records;
+
   /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
@@ -78,16 +83,23 @@ export class AppRegistry {
   #chain;
 
   /**
+   * @overload
    * @param {StorageProvider} provider
-   * @param {{ chain: Chain, onUnreadable?: (stored: object, error: Error) => void }} [options]
+   * @param {{ chain: Chain, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} options
    *   `chain` is the chain every record held is on;
    *   told of each stored record that cannot be read; the record is left out
    */
-  constructor(provider, { chain, onUnreadable = () => {} } = /** @type {{chain: Chain}} */ ({})) {
+  /**
+   * @param {StorageProvider} provider
+   * @param {{ chain?: Chain|undefined, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
+   *   absent only from an untyped caller, whose missing chain is refused below
+   */
+  constructor(provider, { chain, onUnreadable = () => {} } = {}) {
     if (!(provider instanceof StorageProvider)) {
       throw new Error('AppRegistry requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, AppRegistry.STORE);
     this.#onUnreadable = onUnreadable;
     this.#chain = requireChain(chain, 'AppRegistry');
   }
@@ -99,6 +111,7 @@ export class AppRegistry {
    * @returns {import('@runonflux/flux-spec').SpecBlob}
    */
   static toStored(record) {
+    /** @type {import('@runonflux/flux-spec').SpecBlob & {nameKey?: string, expiresAtHeight?: number, expiresAtTime?: number, pinTargets?: string[]}} */
     const stored = record.serialize();
     stored.nameKey = record.name.toLowerCase();
     const end = record.expiresAt();
@@ -141,16 +154,16 @@ export class AppRegistry {
    * @returns {Promise<?RegisteredSpec>}
    */
   async #findOne(query) {
-    return this.#read(await this.#provider.findOne(AppRegistry.STORE, query));
+    return this.#read(await this.#records.findOne(query));
   }
 
   /**
    * @param {Record<string, unknown>} query
-   * @param {Parameters<StorageProvider['find']>[2]} [options]
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
    * @returns {Promise<RegisteredSpec[]>}
    */
   async #find(query, options) {
-    const stored = await this.#provider.find(AppRegistry.STORE, query, options);
+    const stored = await this.#records.find(query, options);
     return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
@@ -190,7 +203,7 @@ export class AppRegistry {
    * @returns {Promise<RegisteredSpec[]>}
    */
   async find({ hash, owner, name } = {}) {
-    /** @type {Record<string, unknown>} */
+    /** @type {StorageQuery & {hash?: string, owner?: string, nameKey?: string}} */
     const query = {};
     if (hash !== undefined) query.hash = hash;
     if (owner !== undefined) query.owner = owner;
@@ -216,8 +229,8 @@ export class AppRegistry {
    * @returns {Promise<string[]>}
    */
   async names() {
-    const stored = await this.#provider.find(AppRegistry.STORE, {}, { fields: ['name'] });
-    return stored.map((s) => /** @type {{name: string}} */ (s).name);
+    const stored = await this.#records.find({}, { fields: ['name'] });
+    return stored.map((s) => s.name);
   }
 
   /**
@@ -291,7 +304,7 @@ export class AppRegistry {
    * @returns {Promise<number>}
    */
   async completeDerivedFields() {
-    const stale = (await this.#provider.find(AppRegistry.STORE, { nameKey: { exists: false } }));
+    const stale = (await this.#records.find({ nameKey: { exists: false } }));
     let rewritten = 0;
     for (const stored of stale) {
       const record = this.#read(stored);

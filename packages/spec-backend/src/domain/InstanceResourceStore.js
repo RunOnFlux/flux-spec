@@ -1,5 +1,6 @@
 import { InstanceResources, COMPONENT_RESOURCE_FIELDS } from './InstanceResources.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
 
 /**
  * The fields the collection stores beside each record so that every query it
@@ -68,6 +69,9 @@ export class InstanceResourceStore {
   /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<StoredInstanceResources>} */
+  #records;
+
   /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
@@ -81,6 +85,7 @@ export class InstanceResourceStore {
       throw new Error('InstanceResourceStore requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, InstanceResourceStore.STORE);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -130,7 +135,7 @@ export class InstanceResourceStore {
    * @returns {Promise<Partial<StoredInstanceResources>>}
    */
   async #stored(name, replica) {
-    const stored = (await this.#provider.findOne(InstanceResourceStore.STORE, keyOf(name, replica)));
+    const stored = (await this.#records.findOne(keyOf(name, replica)));
     if (!stored) throw new Error(`InstanceResourceStore: no resources for ${name}${replica ? ` (${replica})` : ''}`);
     return stored;
   }
@@ -147,7 +152,7 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources|null>}
    */
   async byInstance(name, replica) {
-    return this.#read(await this.#provider.findOne(InstanceResourceStore.STORE, keyOf(name, replica)));
+    return this.#read(await this.#records.findOne(keyOf(name, replica)));
   }
 
   /**
@@ -156,7 +161,7 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources[]>}
    */
   async instancesOf(name) {
-    const stored = await this.#provider.find(InstanceResourceStore.STORE, { nameKey: String(name).toLowerCase() });
+    const stored = await this.#records.find({ nameKey: String(name).toLowerCase() });
     return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
@@ -166,7 +171,7 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources|null>}
    */
   async byIdentifier(identifier) {
-    return this.#read(await this.#provider.findOne(InstanceResourceStore.STORE, { identifiers: identifier }));
+    return this.#read(await this.#records.findOne({ identifiers: identifier }));
   }
 
   /**
@@ -176,12 +181,12 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources|null>}
    */
   async bySyncFolderId(folderId) {
-    return this.#read(await this.#provider.findOne(InstanceResourceStore.STORE, { syncFolderIds: folderId }));
+    return this.#read(await this.#records.findOne({ syncFolderIds: folderId }));
   }
 
   /** @returns {Promise<InstanceResources[]>} every record */
   async all() {
-    const stored = await this.#provider.find(InstanceResourceStore.STORE, {});
+    const stored = await this.#records.find({});
     return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
@@ -190,8 +195,7 @@ export class InstanceResourceStore {
    * @returns {Promise<Array<{name: string, replica: string|null}>>}
    */
   async keys() {
-    const stored = /** @type {Array<Pick<StoredInstanceResources, 'name'|'replica'>>} */ (
-      await this.#provider.find(InstanceResourceStore.STORE, {}, { fields: ['name', 'replica'] }));
+    const stored = await this.#records.find({}, { fields: ['name', 'replica'] });
     return stored.map((s) => ({ name: s.name, replica: s.replica }));
   }
 
@@ -283,7 +287,7 @@ export class InstanceResourceStore {
     if (!stored.components || !Object.hasOwn(stored.components, component) || !stored.components[component]) {
       throw new Error(`InstanceResourceStore: ${name}: no block for ${component}`);
     }
-    /** @type {Record<string, unknown>} */
+    /** @type {Record<string, unknown> & {syncFolderIds?: string[]}} */
     const set = { [`components.${component}.${field}`]: value };
     if (field === 'syncFolder') {
       set.syncFolderIds = syncFolderIdsOf({

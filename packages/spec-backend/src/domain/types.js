@@ -272,6 +272,20 @@
  */
 
 /**
+ * A record as AppRegistry stores it: the registered spec's stored fields, its
+ * registration's fields and the derived fields, flat. Every record names its app.
+ * @typedef {import('@runonflux/flux-spec').SpecBlob & {name: string, nameKey?: string, expiresAtHeight?: number,
+ *   expiresAtTime?: number, pinTargets?: string[]}} StoredRegistryRecord
+ */
+
+/**
+ * A record as HostedInstances stores it: a registry record's fields and the
+ * instance's own, flat. Every record names its app.
+ * @typedef {import('@runonflux/flux-spec').SpecBlob & {name: string, nameKey?: string, replica?: ?string,
+ *   owed?: ?OwedRemoval, move?: Record<string, unknown>}} StoredHostedInstance
+ */
+
+/**
  * A hosted instance's removal in progress.
  * @typedef {{since: number, reason: string, force: boolean, broadcast: boolean}} OwedRemoval
  */

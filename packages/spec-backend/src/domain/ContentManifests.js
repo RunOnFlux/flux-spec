@@ -1,5 +1,6 @@
 import { ContentManifest } from './ContentManifest.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
 
 const RESOLVED = Object.freeze({ signer: { ne: null } });
 
@@ -42,6 +43,9 @@ export class ContentManifests {
   /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<ContentManifestRecord>} */
+  #records;
+
   /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
@@ -55,6 +59,7 @@ export class ContentManifests {
       throw new Error('ContentManifests requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, ContentManifests.STORE);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -92,11 +97,11 @@ export class ContentManifests {
 
   /**
    * @param {Record<string, unknown>} query
-   * @param {Parameters<StorageProvider['find']>[2]} [options]
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
    * @returns {Promise<ContentManifest[]>}
    */
   async #find(query, options) {
-    const stored = await this.#provider.find(ContentManifests.STORE, query, options);
+    const stored = await this.#records.find(query, options);
     return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
@@ -122,7 +127,7 @@ export class ContentManifests {
    * @returns {Promise<ContentManifest|null>}
    */
   async byHash(identity, hash) {
-    return this.#read(await this.#provider.findOne(ContentManifests.STORE, keyOf(identity, hash)));
+    return this.#read(await this.#records.findOne(keyOf(identity, hash)));
   }
 
   /**
@@ -143,12 +148,12 @@ export class ContentManifests {
     const record = new ContentManifest({
       identity, hash, version, ownedFrom, signer, data, envelope, applied: false, receivedAt: now, expireAt: signer === null ? expireAt : null,
     });
-    const existing = await this.#provider.findOne(ContentManifests.STORE, keyOf(identity, hash));
+    const existing = await this.#records.findOne(keyOf(identity, hash));
     if (!existing) {
       await this.#provider.insert(ContentManifests.STORE, [ContentManifests.toStored(record)]);
       return { inserted: true };
     }
-    /** @type {Record<string, unknown>} */
+    /** @type {Record<string, unknown> & Partial<Record<'data'|'envelope'|'signer', unknown>>} */
     const set = { receivedAt: now };
     /** @type {string[]} */
     const unset = [];
@@ -226,7 +231,7 @@ export class ContentManifests {
    */
   async resolved() {
     const stored = /** @type {Array<Pick<ContentManifestRecord, 'identity'|'hash'|'version'|'ownedFrom'|'envelope'> & {signer: string}>} */ (
-      await this.#provider.find(ContentManifests.STORE, RESOLVED, {
+      await this.#records.find(RESOLVED, {
         fields: ['identity', 'hash', 'version', 'ownedFrom', 'signer', 'envelope'],
       }));
     return stored.map((s) => ({
@@ -240,8 +245,7 @@ export class ContentManifests {
    * @returns {Promise<Array<ManifestRank & {identity: string}>>}
    */
   async ranks() {
-    const stored = /** @type {Array<ManifestRank & {identity: string}>} */ (
-      await this.#provider.find(ContentManifests.STORE, {}, { fields: ['identity', 'version', 'ownedFrom'] }));
+    const stored = await this.#records.find({}, { fields: ['identity', 'version', 'ownedFrom'] });
     return stored.map((s) => ({ identity: s.identity, version: s.version, ownedFrom: s.ownedFrom }));
   }
 
@@ -253,8 +257,7 @@ export class ContentManifests {
    */
   async broadcasts(identities) {
     if (!Array.isArray(identities) || identities.length === 0) return [];
-    const stored = /** @type {Array<{envelope: Record<string, unknown>, data: ManifestBody}>} */ (await this.#provider.find(
-      ContentManifests.STORE,
+    const stored = /** @type {Array<{envelope: Record<string, unknown>, data: ManifestBody}>} */ (await this.#records.find(
       { identity: { in: identities }, ...RESOLVED, envelope: { exists: true } },
       { fields: ['envelope', 'data'] },
     ));
@@ -267,8 +270,7 @@ export class ContentManifests {
    * @returns {Promise<Array<{identity: string, appName: string}>>}
    */
   async resolvedIdentities() {
-    const stored = /** @type {Array<Pick<ContentManifestRecord, 'identity'|'data'>>} */ (
-      await this.#provider.find(ContentManifests.STORE, RESOLVED, { fields: ['identity', 'data'] }));
+    const stored = await this.#records.find(RESOLVED, { fields: ['identity', 'data'] });
     /** @type {Map<string, {identity: string, appName: string}>} */
     const byIdentity = new Map();
     for (const s of stored) {

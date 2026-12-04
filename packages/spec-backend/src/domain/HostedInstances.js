@@ -2,6 +2,7 @@ import { requireChain } from '@runonflux/flux-spec';
 import { HostedInstance } from './HostedInstance.js';
 import { RegisteredSpec } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
 
 /**
  * The field the collection stores beside each record so that a query by name
@@ -24,6 +25,7 @@ export const HOSTED_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['compon
 /** @import { HostedInstanceFields } from './types.js' */
 /** @import { LegacyMove } from './types.js' */
 /** @import { StorageIndex } from '../provider/types.js' */
+/** @import { StoredHostedInstance } from './types.js' */
 
 /**
  * @param {string} name
@@ -68,6 +70,9 @@ export class HostedInstances {
   /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<StoredHostedInstance>} */
+  #records;
+
   /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
@@ -75,16 +80,23 @@ export class HostedInstances {
   #chain;
 
   /**
+   * @overload
    * @param {StorageProvider} provider
-   * @param {{ chain: Chain, onUnreadable?: (stored: object, error: Error) => void }} [options]
+   * @param {{ chain: Chain, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} options
    *   `chain` is the chain every record held is on;
    *   told of each stored record that cannot be read; the record is left out
    */
-  constructor(provider, { chain, onUnreadable = () => {} } = /** @type {{chain: Chain}} */ ({})) {
+  /**
+   * @param {StorageProvider} provider
+   * @param {{ chain?: Chain|undefined, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
+   *   absent only from an untyped caller, whose missing chain is refused below
+   */
+  constructor(provider, { chain, onUnreadable = () => {} } = {}) {
     if (!(provider instanceof StorageProvider)) {
       throw new Error('HostedInstances requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, HostedInstances.STORE);
     this.#onUnreadable = onUnreadable;
     this.#chain = requireChain(chain, 'HostedInstances');
   }
@@ -130,7 +142,7 @@ export class HostedInstances {
    * @returns {Promise<?HostedInstance>}
    */
   async #findOne(query) {
-    return this.#read(await this.#provider.findOne(HostedInstances.STORE, query));
+    return this.#read(await this.#records.findOne(query));
   }
 
   /**
@@ -138,7 +150,7 @@ export class HostedInstances {
    * @returns {Promise<HostedInstance[]>}
    */
   async #find(query) {
-    const stored = await this.#provider.find(HostedInstances.STORE, query);
+    const stored = await this.#records.find(query);
     return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
@@ -218,8 +230,8 @@ export class HostedInstances {
    * @returns {Promise<string[]>}
    */
   async names({ includeOwed = false } = {}) {
-    const stored = await this.#provider.find(HostedInstances.STORE, standing({}, includeOwed), { fields: ['name'] });
-    return [...new Set(stored.map((s) => /** @type {{name: string}} */ (s).name))];
+    const stored = await this.#records.find(standing({}, includeOwed), { fields: ['name'] });
+    return [...new Set(stored.map((s) => s.name))];
   }
 
   /**
@@ -232,7 +244,7 @@ export class HostedInstances {
   async keys(name = null, { includeOwed = false } = {}) {
     const query = name === null ? {} : { nameKey: String(name).toLowerCase() };
     const stored = /** @type {Array<{name: string, replica: ?string}>} */ (
-      await this.#provider.find(HostedInstances.STORE, standing(query, includeOwed), { fields: ['name', 'replica'] }));
+      await this.#records.find(standing(query, includeOwed), { fields: ['name', 'replica'] }));
     return stored.map((s) => ({ name: s.name, replica: s.replica }));
   }
 
@@ -323,7 +335,7 @@ export class HostedInstances {
    * @returns {Promise<LegacyMove[]>}
    */
   async legacyMoves() {
-    const stored = (await this.#provider.find(HostedInstances.STORE, { move: { exists: true } }));
+    const stored = (await this.#records.find({ move: { exists: true } }));
     return /** @type {LegacyMove[]} */ (stored
       .map((s) => ({ record: this.#read(s), move: s.move }))
       .filter(({ record }) => record));
@@ -337,7 +349,7 @@ export class HostedInstances {
    * @returns {Promise<number>}
    */
   async completeDerivedFields() {
-    const stale = (await this.#provider.find(HostedInstances.STORE, { nameKey: { exists: false } }));
+    const stale = (await this.#records.find({ nameKey: { exists: false } }));
     let written = 0;
     for (const stored of stale) {
       const record = this.#read(stored);

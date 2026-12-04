@@ -2,6 +2,7 @@ import {
   AppMessage, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './AppMessage.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
 
 /**
  * The fields the collection stores beside each record so that every query it
@@ -28,7 +29,7 @@ export const MESSAGE_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['name
 /** @import { UnplacedPayment } from './types.js' */
 /** @import { ReplacedPayment } from './types.js' */
 /** @import { AppFilter } from './types.js' */
-/** @import { StorageIndex } from '../provider/types.js' */
+/** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
 
 const PAID = { paid: true, notOnChain: { ne: true } };
 const CONFIRMED = { ...PAID, held: true };
@@ -116,6 +117,9 @@ export class AppMessages {
 
   /** @type {StorageProvider} */
   #provider;
+
+  /** @type {RecordStore<StoredAppMessage>} */
+  #records;
   /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
@@ -129,6 +133,7 @@ export class AppMessages {
       throw new Error('AppMessages requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, AppMessages.STORE);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -175,20 +180,20 @@ export class AppMessages {
 
   /**
    * @param {Record<string, unknown>} query
-   * @param {Parameters<StorageProvider['findOne']>[2]} [options]
+   * @param {Omit<import('../provider/types.js').FindOptions, 'limit'|'fields'>} [options]
    * @returns {Promise<?AppMessage>}
    */
   async #findOne(query, options) {
-    return this.#read(await this.#provider.findOne(AppMessages.STORE, query, options));
+    return this.#read(await this.#records.findOne(query, options));
   }
 
   /**
    * @param {Record<string, unknown>} query
-   * @param {Parameters<StorageProvider['find']>[2]} [options]
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
    * @returns {Promise<AppMessage[]>}
    */
   async #find(query, options) {
-    const stored = await this.#provider.find(AppMessages.STORE, query, options);
+    const stored = await this.#records.find(query, options);
     return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
@@ -279,7 +284,7 @@ export class AppMessages {
       else byHash.set(payment.hash, payment);
     }
     const existing = (
-      await this.#provider.find(AppMessages.STORE, { hash: { in: [...byHash.keys()] } }, { fields: ['hash', 'txid', 'notOnChain', 'replaced'] }));
+      await this.#records.find({ hash: { in: [...byHash.keys()] } }, { fields: ['hash', 'txid', 'notOnChain', 'replaced'] }));
     // A payment the chain does not hold has no place in chain order, so it is
     // no payment here, as everywhere PAID is asked. A payment a reorganisation
     // replaced takes the position the chain now gives it.
@@ -335,7 +340,7 @@ export class AppMessages {
   async resetSyncState(height) {
     const query = { ...PAID, held: false };
     const stored = (
-      await this.#provider.find(AppMessages.STORE, query, { fields: ['hash', 'retryFromHeight'] }));
+      await this.#records.find(query, { fields: ['hash', 'retryFromHeight'] }));
     const fresh = stored.filter((s) => s.retryFromHeight === undefined || s.retryFromHeight === null).map((s) => s.hash);
     const retried = stored.filter((s) => !fresh.includes(s.hash)).map((s) => s.hash);
     if (fresh.length) {
@@ -382,7 +387,7 @@ export class AppMessages {
    */
   async withoutPosition() {
     const stored = /** @type {UnplacedPayment[]} */ (
-      await this.#provider.find(AppMessages.STORE, { ...PAID, txIndex: { exists: false } }, { fields: ['hash', 'txid', 'height'] }));
+      await this.#records.find({ ...PAID, txIndex: { exists: false } }, { fields: ['hash', 'txid', 'height'] }));
     return stored.map(({ hash, txid, height }) => ({ hash, txid, height }));
   }
 
@@ -426,7 +431,7 @@ export class AppMessages {
    * @returns {Promise<Array<AppMessagePayment & {hash: string}>>} payment halves, each with its hash
    */
   async awaitingContents({ height, force = false }) {
-    /** @type {Record<string, unknown>} */
+    /** @type {StorageQuery & {messageNotFound?: StorageQuery, or?: StorageQuery[]}} */
     const query = { ...PAID, held: false, voided: { ne: true } };
     if (!force) {
       query.messageNotFound = { ne: true };
@@ -461,7 +466,7 @@ export class AppMessages {
    */
   async restartLooking() {
     const stored = (
-      await this.#provider.find(AppMessages.STORE, { ...PAID, held: false, retryFromHeight: { exists: true } }, { fields: ['hash', 'height', 'retryFromHeight'] }));
+      await this.#records.find({ ...PAID, held: false, retryFromHeight: { exists: true } }, { fields: ['hash', 'height', 'retryFromHeight'] }));
     const fromPayment = stored.filter((s) => s.retryFromHeight === s.height).map((s) => s.hash);
     if (fromPayment.length === 0) return 0;
     return this.#provider.update(AppMessages.STORE, { hash: { in: fromPayment } }, {
@@ -521,7 +526,7 @@ export class AppMessages {
    */
   async replacedPayments(height) {
     const records = /** @type {ReplacedPayment[]} */ (
-      await this.#provider.find(AppMessages.STORE, { ...PAID, replaced: { lt: height } }, { fields: ['hash', 'txid'] }));
+      await this.#records.find({ ...PAID, replaced: { lt: height } }, { fields: ['hash', 'txid'] }));
     return records.map(({ hash, txid }) => ({ hash, txid }));
   }
 
@@ -590,7 +595,7 @@ export class AppMessages {
     if (typeof contents.signature !== 'string') throw new Error(`AppMessages ${contents.hash}: contents carry a signature`);
     const record = new AppMessage({ hash: contents.hash, contents });
     const held = record.contents;
-    const existing = (await this.#provider.findOne(AppMessages.STORE, { hash: contents.hash }));
+    const existing = (await this.#records.findOne({ hash: contents.hash }));
     if (existing && typeof existing.signature === 'string') {
       return { record: AppMessages.fromStored(existing), stored: false };
     }
@@ -627,8 +632,7 @@ export class AppMessages {
     /** @type {StoredContents} */
     const result = { stored: [], alreadyStored: [] };
     if (records.size === 0) return result;
-    const existing = new Map(((await this.#provider.find(
-      AppMessages.STORE,
+    const existing = new Map(((await this.#records.find(
       { hash: { in: [...records.keys()] } },
       { fields: ['hash', 'signature'] },
     ))).map((stored) => [stored.hash, stored]));
@@ -688,7 +692,7 @@ export class AppMessages {
       if (named.has(hash)) throw new Error(`AppMessages ${hash}: named twice`);
       named.add(hash);
       if (payment === null && contents === null) throw new Error(`AppMessages ${hash}: a record holds a payment or contents`);
-      /** @type {Record<string, unknown>} */
+      /** @type {Record<string, unknown> & {hash: string, paid?: boolean, held?: boolean}} */
       const record = { hash };
       if (payment === null) {
         record.paid = false;
@@ -761,8 +765,8 @@ export class AppMessages {
       || typeof given[field] !== 'string' || given[field].length === 0) {
       throw new Error(`AppMessages: a sender is one of ${ADMISSION_SENDER_FIELDS.join(', ')}`);
     }
-    const stored = await this.#provider.find(AppMessages.STORE, { ...POOLED, [field]: given[field] }, { fields: ['hash'] });
-    return stored.map((s) => /** @type {Pick<StoredAppMessage, 'hash'>} */ (s).hash);
+    const stored = await this.#records.find({ ...POOLED, [field]: given[field] }, { fields: ['hash'] });
+    return stored.map((s) => s.hash);
   }
 
   /**
@@ -846,8 +850,7 @@ export class AppMessages {
    * @returns {Promise<Array<{hash: string, name: string|null}>>}
    */
   async confirmedSummaries() {
-    const stored = /** @type {Array<Pick<StoredAppMessage, 'hash'|'appSpecifications'>>} */ (
-      await this.#provider.find(AppMessages.STORE, CONFIRMED, { fields: ['hash', 'appSpecifications'] }));
+    const stored = await this.#records.find(CONFIRMED, { fields: ['hash', 'appSpecifications'] });
     return stored.map((s) => ({ hash: s.hash, name: s.appSpecifications?.name ?? null }));
   }
 
@@ -880,7 +883,7 @@ export class AppMessages {
    * @returns {Promise<AppMessage[]>}
    */
   async confirmedOfSpecVersion(version, { before = null } = {}) {
-    /** @type {Record<string, unknown>} */
+    /** @type {StorageQuery & {or?: StorageQuery[]}} */
     const query = { ...CONFIRMED, 'appSpecifications.version': version };
     if (before) {
       query.or = [
@@ -915,8 +918,8 @@ export class AppMessages {
    * @returns {Promise<Set<string>>}
    */
   async confirmedHashes() {
-    const stored = await this.#provider.find(AppMessages.STORE, CONFIRMED, { fields: ['hash'] });
-    return new Set(stored.map((s) => /** @type {Pick<StoredAppMessage, 'hash'>} */ (s).hash));
+    const stored = await this.#records.find(CONFIRMED, { fields: ['hash'] });
+    return new Set(stored.map((s) => s.hash));
   }
 }
 
@@ -925,7 +928,7 @@ export class AppMessages {
  * @returns {Record<string, unknown>}
  */
 function confirmedQuery({ hash, owner, name } = {}) {
-  /** @type {Record<string, unknown>} */
+  /** @type {StorageQuery & {hash?: string, nameKey?: string}} */
   const query = { ...CONFIRMED };
   if (hash !== undefined) query.hash = hash;
   if (owner !== undefined) query['appSpecifications.owner'] = owner;
