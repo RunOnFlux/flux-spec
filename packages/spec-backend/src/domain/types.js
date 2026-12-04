@@ -65,8 +65,14 @@
  * @property {string} [clientTag]
  * @property {number} [clientTagHeight]
  * @property {number} [clientTagCap]
- * @property {string} [origin] - the admitting node's signature over the admitted message
+ * @property {AdmissionOrigin} [origin] - the admitting node's signature over the admitted message
  * @property {string} [originKey]
+ */
+
+/**
+ * A node's signature over a message it admitted, as the node broadcast frame
+ * carries it.
+ * @typedef {{version: 1, timestamp: number, pubKey: string, signature: string}} AdmissionOrigin
  */
 
 /**
@@ -288,7 +294,7 @@
 
 /**
  * A hosted instance's removal in progress.
- * @typedef {{since: number, reason: string, force: boolean, broadcast: boolean}} OwedRemoval
+ * @typedef {{since: number, reason: ?string, force: boolean, broadcast: boolean}} OwedRemoval
  */
 
 /**
