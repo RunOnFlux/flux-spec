@@ -423,12 +423,12 @@
  * @property {LegacyChainRateCard[]} chainRates - rate cards from chain parameters,
  *   each with a `height`. The card in force is the last one below the height
  *   being priced.
- * @property {LegacyUsdRates | null} [usdRates] - the operator's USD table. Carries
+ * @property {LegacyUsdRates | null | undefined} [usdRates] - the operator's USD table. Carries
  *   `multiplier`, `minUSDPrice` and `fluxmultiplier`, which the chain's cards
- *   do not; only the quote uses it.
- * @property {LegacyMarketplaceApp[]} [marketplaceApps] - marketplace templates, each
+ *   do not; only the quote uses it, and needs it.
+ * @property {LegacyMarketplaceApp[] | undefined} [marketplaceApps] - marketplace templates, each
  *   with a `name` and optional `multiplier`.
- * @property {number | null} [fluxUsdRate] - USD per FLUX.
+ * @property {number | null | undefined} [fluxUsdRate] - USD per FLUX, a positive number; the quote needs it.
  */
 
 /**

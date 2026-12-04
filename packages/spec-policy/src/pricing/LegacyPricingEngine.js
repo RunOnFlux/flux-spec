@@ -313,6 +313,9 @@ export class LegacyPricingEngine {
     if (!Array.isArray(chainRates) || chainRates.length === 0) {
       throw new TypeError('LegacyPricingEngine: chainRates must be a non-empty array');
     }
+    if (fluxUsdRate !== null && !(Number.isFinite(fluxUsdRate) && fluxUsdRate > 0)) {
+      throw new TypeError(`LegacyPricingEngine: fluxUsdRate is USD per FLUX, a positive number, got ${fluxUsdRate}`);
+    }
     this.#chainRates = chainRates;
     this.#usdRates = usdRates;
     this.#marketplaceApps = marketplaceApps;
@@ -522,8 +525,11 @@ export class LegacyPricingEngine {
       ? this.updateFee(spec, previous.spec, height, previous.height)
       : this.registrationFee(spec, height);
 
-    // A quote needs the operator's USD table and the FLUX rate.
-    const usd = /** @type {LegacyUsdRates} */ (this.#usdRates);
+    const usd = this.#usdRates;
+    const fluxUsdRate = this.#fluxUsdRate;
+    if (usd === null || fluxUsdRate === null) {
+      throw new Error('LegacyPricingEngine.quote: a quote needs the operator\'s usdRates and the fluxUsdRate');
+    }
     const defaultExpire = legacyDefaultExpire(/** @type {Chain} */ (spec.chain), height);
     const expireIn = spec.expire || defaultExpire;
     const fixed = (/** @type {number | string} */ n) => Number(n).toFixed(2);
@@ -563,7 +569,7 @@ export class LegacyPricingEngine {
     // follows it. A caller's own priceUSD comes back as sent.
     if (!priceUSD) price = roundUpToCharmPrice(price);
 
-    const fluxPrice = Number((Number(price) / /** @type {number} */ (this.#fluxUsdRate)) * usd.fluxmultiplier);
+    const fluxPrice = Number((Number(price) / fluxUsdRate) * usd.fluxmultiplier);
     // Both floors are whole cents, so the figure below never rounds under either.
     const chainPrice = Math.max(
       Number(this.chainFloorPrice(spec, { height, previous })),

@@ -490,3 +490,23 @@ describe('LegacyPricingEngine consensus fees', () => {
     expect(e.updateFee(spec, spec, at, at - 1_000_000)).to.equal(10_000_000n);
   });
 });
+
+describe('LegacyPricingEngine — the rates a quote needs', () => {
+  const QUOTE_RATES = { ...USD_RATES, multiplier: 1, fluxmultiplier: 1 };
+
+  it('refuses a FLUX rate that is not a positive number', () => {
+    for (const fluxUsdRate of [0, -1, Number.NaN, Infinity]) {
+      expect(() => new LegacyPricingEngine({ chainRates: [{ height: 0, ...CHAIN_RATES }], usdRates: QUOTE_RATES, fluxUsdRate }), String(fluxUsdRate))
+        .to.throw(TypeError, 'fluxUsdRate is USD per FLUX');
+    }
+  });
+
+  it('prices fees without them, and refuses a quote that lacks either', () => {
+    for (const rates of [{}, { usdRates: QUOTE_RATES }, { fluxUsdRate: 0.5 }]) {
+      const engine = new LegacyPricingEngine({ chainRates: [{ height: 0, ...CHAIN_RATES }], ...rates });
+      expect(engine.registrationFee(specOf(), NOW)).to.be.a('bigint');
+      expect(() => engine.quote(specOf(), { height: NOW }), JSON.stringify(rates))
+        .to.throw(Error, 'a quote needs the operator\'s usdRates and the fluxUsdRate');
+    }
+  });
+});
