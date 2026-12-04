@@ -297,12 +297,12 @@ export function buildRateMessage({ fluxUsdPriceE4, timestamp = Math.floor(Date.n
 export function buildOracleKeyMessage({ pubkey, role }) {
   const pubkeyBytes = typeof pubkey === 'string' ? hexToBytes(pubkey) : pubkey;
   const roleByte = typeof role === 'string' ? OracleKeyMessage.roleFromName(role) : role;
+  OracleKeyMessage.assertRole(roleByte);
   const bytes = OracleKeyMessage.encode({ role: roleByte, pubkey: pubkeyBytes });
   return result(bytes, {
     type: 'OracleKeyMessage',
     versionByte: 0x05,
-    // encode has refused a byte that is no role.
-    role: OracleKeyMessage.ROLE_NAME[/** @type {import('./types.js').RoleByte} */ (roleByte)],
+    role: OracleKeyMessage.ROLE_NAME[roleByte],
     pubkeyHex: bytesToHex(pubkeyBytes),
   });
 }

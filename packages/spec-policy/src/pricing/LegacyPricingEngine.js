@@ -24,6 +24,7 @@ import {
   subscriptionSeconds,
   V9_ACTIVATION,
 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { classifyPort, PORT_TIER } from './portTiers.js';
 import { roundUpToCharmPrice } from './charmPrice.js';
 
@@ -328,7 +329,7 @@ export class LegacyPricingEngine {
    * @returns {LegacyChainRateCard}
    */
   #cardAt(height) {
-    return /** @type {LegacyChainRateCard} */ (this.#chainRates.filter((c) => c.height < height).at(-1));
+    return present(this.#chainRates.findLast((c) => c.height < height), `the rate card in force at height ${height}`);
   }
 
   /**

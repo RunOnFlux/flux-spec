@@ -77,17 +77,29 @@ export function isRole(role) {
 }
 
 /**
+ * Refuse a value that is no role, as `encode` does.
+ * @param {unknown} role
+ * @returns {asserts role is RoleByte}
+ * @throws {Error} on a value that is no role
+ */
+export function assertRole(role) {
+  if (!isRole(role)) {
+    throw new Error(`OracleKeyMessage.encode: role must be a value of ROLE, got ${role}`);
+  }
+}
+
+/**
  * The role byte a role's name stands for.
  * @param {string} name 'oracle' or 'availability'
  * @returns {RoleByte}
  * @throws {TypeError} on a name that is no role
  */
 export function roleFromName(name) {
-  const found = Object.entries(ROLE_NAME).find(([, roleName]) => roleName === name);
-  if (!found) {
+  const found = Object.values(ROLE).find((role) => ROLE_NAME[role] === name);
+  if (found === undefined) {
     throw new TypeError(`OracleKeyMessage.roleFromName: no role is named ${JSON.stringify(name)}`);
   }
-  return /** @type {RoleByte} */ (Number(found[0]));
+  return found;
 }
 
 /** @import { ParsedOracleKeyMessage } from './types.js' */
@@ -170,9 +182,7 @@ export function parse(bytes) {
  * @returns {Uint8Array} 35-byte payload
  */
 export function encode({ role, pubkey }) {
-  if (!isRole(role)) {
-    throw new Error(`OracleKeyMessage.encode: role must be a value of ROLE, got ${role}`);
-  }
+  assertRole(role);
   if (!(pubkey instanceof Uint8Array)) {
     throw new TypeError('OracleKeyMessage.encode: pubkey must be a Uint8Array');
   }

@@ -193,9 +193,7 @@ export function isCanonicalSignature(signature, kind) {
     if (kind === 'eth') {
       const hex = signature.startsWith('0x') ? signature.slice(2) : signature;
       if (!/^[0-9a-fA-F]{130}$/.test(hex)) return false;
-      // 130 hex digits, checked above: 65 pairs.
-      const pairs = /** @type {RegExpMatchArray} */ (hex.match(/../g));
-      const bytes = Uint8Array.from(pairs.map((b) => parseInt(b, 16)));
+      const bytes = Uint8Array.from({ length: 65 }, (_, i) => parseInt(hex.slice(2 * i, 2 * i + 2), 16));
       decodeEthV(present(bytes[64], 'the recovery byte of a 65-byte eth signature'));
       assertCanonicalRS(bytes.subarray(0, 32), bytes.subarray(32, 64));
       assertCanonicalText(signature, bytes, 'eth');

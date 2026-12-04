@@ -1,5 +1,6 @@
 import { requireChain } from './Chain.js';
 import { registerSuppliable } from './suppliableSchedules.js';
+import { present } from './present.js';
 
 /**
  * @param {string} owner - the caller, for the message
@@ -22,11 +23,12 @@ function assertNetworks(owner, byNetwork) {
 function entryFor(owner, byNetwork, chain) {
   requireChain(chain, owner);
   const network = chain.rulesNetwork;
-  if (!Object.hasOwn(byNetwork, network)) {
+  const entry = Object.hasOwn(byNetwork, network) ? byNetwork[network] : undefined;
+  if (entry === undefined) {
     const follows = network === chain.name ? '' : ` (which follows "${network}")`;
     throw new Error(`${owner}: no entry for chain "${chain.name}"${follows}`);
   }
-  return /** @type {V} */ (byNetwork[network]);
+  return entry;
 }
 
 /**
@@ -236,7 +238,7 @@ export class HeightSchedule {
     } else {
       entries = entryFor('HeightSchedule', this.#schedules, chain);
     }
-    let { value } = /** @type {Readonly<import('./types.js').ScheduleEntry<T>>} */ (entries[0]);
+    let { value } = present(entries[0], "a schedule's first entry");
     for (const entry of entries) {
       if (height >= entry.from) ({ value } = entry);
     }

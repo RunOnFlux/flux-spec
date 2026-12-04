@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { SyncMode, isPlatformVolumeEntry } from '@runonflux/flux-spec';
-import { present } from '@runonflux/flux-spec/internal';
+import { hasOwnKey, present } from '@runonflux/flux-spec/internal';
 
 /** @import { SyncModeName } from '@runonflux/flux-spec' */
 /** @import { LegacyMount } from './types.js' */
@@ -61,8 +61,9 @@ const SYNC_FLAG_MODES = Object.freeze({
  */
 function splitPrimarySegment(segment) {
   const match = segment.match(/^([grs]):(.*)$/);
-  return match
-    ? { syncMode: SYNC_FLAG_MODES[/** @type {'g'|'r'|'s'} */ (match[1])], mountPath: present(match[2], "a primary segment's mount path") }
+  const flag = match?.[1];
+  return match && flag !== undefined && hasOwnKey(SYNC_FLAG_MODES, flag)
+    ? { syncMode: SYNC_FLAG_MODES[flag], mountPath: present(match[2], "a primary segment's mount path") }
     : { syncMode: null, mountPath: segment };
 }
 

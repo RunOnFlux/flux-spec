@@ -1,3 +1,4 @@
+import { hasOwnKey } from '@runonflux/flux-spec/internal';
 /**
  * The label schema stamped on the containers FluxOS runs.
  *
@@ -113,7 +114,7 @@ export function readLabel(labels, key) {
   if (!labels) return undefined;
   const current = labels[key];
   if (current !== undefined) return current;
-  const legacy = Object.hasOwn(LEGACY_LABEL_KEYS, key) ? /** @type {Readonly<Record<string, string>>} */ (LEGACY_LABEL_KEYS)[key] : undefined;
+  const legacy = hasOwnKey(LEGACY_LABEL_KEYS, key) ? LEGACY_LABEL_KEYS[key] : undefined;
   return legacy ? labels[legacy] : undefined;
 }
 

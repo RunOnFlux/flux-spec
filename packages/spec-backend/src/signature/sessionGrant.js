@@ -6,7 +6,7 @@ import {
   approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS, isSessionNetwork,
 } from '@runonflux/flux-spec';
 import { verifySignature, signerAddress } from './verify.js';
-import { asError } from '@runonflux/flux-spec/internal';
+import { asError, hasOwnKey } from '@runonflux/flux-spec/internal';
 
 /** @import { AuthorizationParams } from '@runonflux/flux-spec' */
 /** @import { RefusalReason } from './types.js' */
@@ -280,8 +280,8 @@ function resolveLimits(limits) {
     throw new TypeError('limits is an object of session limits');
   }
   for (const [name, value] of Object.entries(limits)) {
-    if (!Object.hasOwn(SESSION_LIMITS, name)) throw new TypeError(`limits: "${name}" is not a session limit`);
-    const most = SESSION_LIMITS[/** @type {keyof typeof SESSION_LIMITS} */ (name)];
+    if (!hasOwnKey(SESSION_LIMITS, name)) throw new TypeError(`limits: "${name}" is not a session limit`);
+    const most = SESSION_LIMITS[name];
     if (!Number.isSafeInteger(value) || value <= 0 || value > most) {
       throw new TypeError(`limits: ${name} is a positive integer of at most ${most}, got ${value}`);
     }
@@ -408,8 +408,9 @@ export async function verifySessionRequest(request, options) {
         return formDecode(name) === URL_TARGET_PARAM;
       })
       .map((p) => formDecode(p.slice(p.indexOf('=') + 1)));
-    if (targets.length !== 1) return refuse('malformed', 'the URL names its target once');
-    [target] = /** @type {[string]} */ (targets);
+    const [only] = targets;
+    if (targets.length !== 1 || only === undefined) return refuse('malformed', 'the URL names its target once');
+    target = only;
     contentDigestValue = EMPTY_CONTENT_DIGEST;
     request = { method: request.method, target: split.target };
   } else {

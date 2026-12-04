@@ -47,6 +47,7 @@
  */
 
 import { CODES, decimalsOf } from '@runonflux/flux-spec';
+import { entriesOf } from '@runonflux/flux-spec/internal';
 
 import {
   TIER_AVAILABLE,
@@ -377,7 +378,8 @@ export function validateResourceCapacity(components) {
   /** @type {ErrorEntryInput[]} */
   const errors = [];
   const comps = Object.values(components || {});
-  if (comps.length === 0) return errors;
+  const [first] = comps;
+  if (first === undefined) return errors;
 
   const isTiered = comps.some((c) => legacyField(c, 'tiered') === true);
 
@@ -398,8 +400,7 @@ export function validateResourceCapacity(components) {
     }
   }
 
-  // `comps` is not empty: an empty app returned above.
-  const appName = /** @type {AppComponent} */ (comps[0]).name;
+  const appName = first.name;
   if (isTiered) {
     errors.push(...checkTotalsAgainstTier(appName, totalBasic, 'cumulus', true));
     errors.push(...checkTotalsAgainstTier(appName, totalSuper, 'nimbus', true));
@@ -439,10 +440,10 @@ function validateComponentResources(components, componentPath, quantized) {
     }, 'stratus', { pathPrefix, quantized }));
 
     if (isTiered) {
-      for (const tier of /** @type {Tier[]} */ (Object.keys(TIERS))) {
+      for (const [tier, { label }] of entriesOf(TIERS)) {
         const { triple, fields } = tierTriple(comp, tier, compHdd);
         errors.push(...validateResourceTriple(
-          `${comp.name} ${TIERS[tier].label}`, triple, tier, { pathPrefix, fields, quantized },
+          `${comp.name} ${label}`, triple, tier, { pathPrefix, fields, quantized },
         ));
       }
     }
