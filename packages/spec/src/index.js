@@ -136,7 +136,7 @@ export { LegacyHttpRoute } from './lb/LegacyHttpRoute.js';
 export { HAProxyHttpLoadBalancer } from './lb/HAProxyHttpLoadBalancer.js';
 export { HAProxyTcpLoadBalancer } from './lb/HAProxyTcpLoadBalancer.js';
 export { PowerDnsLoadBalancer } from './lb/PowerDnsLoadBalancer.js';
-export { loadBalancingWithDefaults } from './lb/variants.js';
+export { loadBalancingWithDefaults, loadBalancerFrom } from './lb/variants.js';
 export { TelemetryProvider } from './telemetry/TelemetryProvider.js';
 export { DatadogTelemetry } from './telemetry/DatadogTelemetry.js';
 export { OtlpTelemetry } from './telemetry/OtlpTelemetry.js';
