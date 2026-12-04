@@ -11,7 +11,7 @@ import { newNonce } from './sessionLines.js';
 
 /**
  * A grant line's fields, as parsing it against GRANT_LINE guarantees them.
- * @typedef {{network: import('./types.js').Network, fluxid: string, key: string, issued: number, expires: number}} GrantFields
+ * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, key: string, issued: number, expires: number}} GrantFields
  */
 
 /** @typedef {{grant: string, sig: string, fields: GrantFields}} HeldGrant */

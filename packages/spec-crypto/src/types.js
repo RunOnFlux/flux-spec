@@ -68,21 +68,6 @@
  */
 
 /**
- * A network a line names.
- * @typedef {'mainnet' | 'testnet' | 'labnet'} Network
- */
-
-/**
- * A delegation scope.
- * @typedef {'view' | 'control' | 'files' | 'console'} DelegationScope
- */
-
-/**
- * What an app instruction changes.
- * @typedef {'running' | 'stopped' | 'restart' | 'bounce' | 'redeploy' | 'reinstall' | 'remove'} AppChange
- */
-
-/**
  * A grant line and the wallet's signature over it.
  * @typedef {{grant: string, sig: string}} GrantCredential
  */

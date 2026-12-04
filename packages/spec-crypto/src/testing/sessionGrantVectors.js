@@ -22,8 +22,8 @@ import { rawSessionSigner, signLine, signSessionRequest, signSessionUrl } from '
 /** @import { DelegationCredential } from '../types.js' */
 /** @import { ApprovalCredential } from '../types.js' */
 /** @import { SessionRequestHeaders } from '../types.js' */
-/** @import { AppChange } from '../types.js' */
-/** @import { Network } from '../types.js' */
+/** @import { AppChange } from '@runonflux/flux-spec' */
+/** @import { SessionNetwork } from '@runonflux/flux-spec' */
 /** @import { AuthorizationParams } from '@runonflux/flux-spec' */
 /** @import { SessionGrantVectors } from './types.js' */
 /** @import { RequestVector } from './types.js' */
@@ -41,7 +41,7 @@ import { rawSessionSigner, signLine, signSessionRequest, signSessionUrl } from '
 /** @typedef {NonNullable<ReturnType<typeof parseRequestSignature>>} ParsedRequestSignature */
 /** @typedef {{target?: string, namespace?: string, created?: number}} SocketLineFields */
 /**
- * @typedef {{network?: Network, fluxid?: string, app?: string, registration?: string, component?: string,
+ * @typedef {{network?: SessionNetwork, fluxid?: string, app?: string, registration?: string, component?: string,
  *   change?: AppChange, force?: boolean, date?: number}} InstructionFields
  */
 
@@ -108,7 +108,7 @@ export async function buildSessionGrantVectors() {
   /**
    * @param {AddressedWallet} wallet
    * @param {SessionSigner} signer
-   * @param {{issued?: number, expires?: number, network?: Network, signedBy?: AddressedWallet}} [options]
+   * @param {{issued?: number, expires?: number, network?: SessionNetwork, signedBy?: AddressedWallet}} [options]
    * @returns {GrantCredential}
    */
   const grantFor = (wallet, signer, { issued = NOW - HOUR, expires = NOW + HOUR, network = NETWORK, signedBy = wallet } = {}) => {

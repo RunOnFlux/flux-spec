@@ -32,7 +32,7 @@
 
 /**
  * A route a delegate may use: the app, the scope it needs and the app's owner.
- * @typedef {{app: string, scope: import('../types.js').DelegationScope, owner: string}} DelegableRoute
+ * @typedef {{app: string, scope: import('@runonflux/flux-spec').DelegationScope, owner: string}} DelegableRoute
  */
 
 /**
@@ -42,7 +42,7 @@
 
 /**
  * A delegation as a node reads it.
- * @typedef {{owner: string, id: string, app: string, scope: import('../types.js').DelegationScope[], expires: number}} VectorDelegation
+ * @typedef {{owner: string, id: string, app: string, scope: import('@runonflux/flux-spec').DelegationScope[], expires: number}} VectorDelegation
  */
 
 /**
@@ -102,7 +102,7 @@
  * @property {{app: {name: string, registration: string, owner: string}, revokedDelegations?: Array<[string, string]>,
  *   issuedFrom?: number}} options - the app as the node holds it, and what it knows beside the instruction
  * @property {{ok: true, signer: string, app: string, registration: string, component: string | null,
- *   change: import('../types.js').AppChange, force: boolean, date: number, role: 'owner' | 'team' | 'delegate',
+ *   change: import('@runonflux/flux-spec').AppChange, force: boolean, date: number, role: 'owner' | 'team' | 'delegate',
  *   delegation?: VectorDelegation} | Refused} expect
  */
 
@@ -110,7 +110,7 @@
  * The session grant test vector file.
  * @typedef {object} SessionGrantVectors
  * @property {string} $comment
- * @property {{now: number, network: import('../types.js').Network, ownTarget: string, teamIds: string[],
+ * @property {{now: number, network: import('@runonflux/flux-spec').SessionNetwork, ownTarget: string, teamIds: string[],
  *   emptyContentDigest: string}} context
  * @property {{wallets: Record<string, {kind: 'btc' | 'eth', privateKey: string, address: string}>,
  *   session: Record<string, {alg: import('../types.js').SessionAlg, secretKey: string, key: string, keyid: string}>}} keys -

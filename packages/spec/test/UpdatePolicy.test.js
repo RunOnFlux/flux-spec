@@ -367,6 +367,13 @@ describe('UpdatePolicy', () => {
       expect(() => UpdatePolicy.assertCompatible(old, fakeSpec(8, { components: { frontend: {} } }))).to.not.throw();
       expect(() => UpdatePolicy.assertCompatible(old, fakeSpec(9, { components: { frontend: {}, backend: {} } }))).to.not.throw();
     });
+
+    it('judges a sealed spec on either side by its version and name alone', () => {
+      const sealed = (version) => ({ sealed: true, version, name: 'myapp' });
+      expect(() => UpdatePolicy.assertCompatible(sealed(8), fakeSpec(8, { components: { other: {} } }))).to.not.throw();
+      expect(() => UpdatePolicy.assertCompatible(fakeSpec(8, { components: { web: {} } }), sealed(8))).to.not.throw();
+      expect(() => UpdatePolicy.assertCompatible(sealed(9), fakeSpec(8))).to.throw('Cannot downgrade');
+    });
   });
 
   describe('contentUnchangedForRenewal', () => {

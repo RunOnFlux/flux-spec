@@ -2,6 +2,7 @@ import { brandClass } from './identity.js';
 import { base64ToBytes } from './bytes.js';
 import { isPrimeOrderKey } from './ed25519.js';
 import { suppliableSchedule } from './suppliableSchedules.js';
+/** @import { BlockTimeChange } from './types.js' */
 
 /**
  * The purposes a network attestation key signs for. A node derives one
@@ -41,7 +42,7 @@ export class Chain {
 
   /**
    * The block time: proof of work from height 0, then proof of node from its activation.
-   * @type {readonly [Readonly<{fromHeight: number, seconds: number}>, Readonly<{fromHeight: number, seconds: number}>]}
+   * @type {readonly [BlockTimeChange, BlockTimeChange]}
    */
   #blockTimes;
 
@@ -248,7 +249,7 @@ export class Chain {
     return next;
   }
 
-  /** @returns {ReadonlyArray<{fromHeight: number, seconds: number}>} every block-time change, oldest first */
+  /** @returns {readonly [BlockTimeChange, BlockTimeChange]} proof of work's block time, then proof of node's */
   get blockTimes() { return this.#blockTimes; }
 
   /**

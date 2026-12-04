@@ -22,7 +22,7 @@ import { brandClass, sharedKey, reportDuplicateCopy } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
 import { finishDraft } from './SpecDraft.js';
 
-/** @import { AppComponent } from '../types.js' */
+/** @import { AppComponent, TermExpiry } from '../types.js' */
 /** @import { ValidationContext } from './types.js' */
 /** @import { UnresolvedRegion } from './types.js' */
 
@@ -50,6 +50,7 @@ import { finishDraft } from './SpecDraft.js';
 /** @import { MessageSeal } from './types.js' */
 
 /** @import { MessageBuilder } from './types.js' */
+/** @import { ChainClock, ExpiryClock, TermEndClock } from '../types.js' */
 
 /**
  * globalThis, read for the slots `sharedKey` names.
@@ -581,7 +582,7 @@ export class FluxAppSpecBase extends DomainObject {
    * raises instead of falling into the other version's arithmetic.
    *
    * @param {{registeredAt: ?number, height: number}} state - RegisteredSpec state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock - chain now
+   * @param {ExpiryClock} clock - chain now
    * @returns {boolean}
    */
   isExpired(state, clock) {
@@ -595,7 +596,7 @@ export class FluxAppSpecBase extends DomainObject {
    * `{ height }` or `{ time }`, the end `isExpired` measures against.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
   expiresAt(state) {
     return expiryByHeight({ height: state.height, expire: this._field('expire'), chain: /** @type {import('../Chain.js').Chain} */ (this.#chain) });
@@ -609,7 +610,7 @@ export class FluxAppSpecBase extends DomainObject {
    * it has not. v9 overrides it with its time-based term.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number, blockTimeAt?: function(number): (number|Promise<number>)}} clock
+   * @param {TermEndClock} clock
    * @returns {number|Promise<number>} a promise when the term has ended and
    *   `clock.blockTimeAt` answers with one
    */
@@ -635,7 +636,7 @@ export class FluxAppSpecBase extends DomainObject {
    * expired. The default is v1-v8's block-based rule; v9 overrides it.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ChainClock} clock
    * @returns {number}
    */
   remainingSeconds(state, clock) {

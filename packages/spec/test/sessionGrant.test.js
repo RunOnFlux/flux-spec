@@ -7,7 +7,7 @@ import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
   APP_INSTRUCTION_LINE, APP_CHANGES, buildLine, parseLine, isNonce, approvalRequest, encodeTargetProof, parseTargetProof,
   buildAuthorization, parseAuthorization, requestSignatureBase, requestSignatureFields, parseRequestSignature,
-  splitSignedUrl, signedUrl,
+  splitSignedUrl, signedUrl, NETWORKS, DELEGATION_SCOPES, isSessionNetwork, isDelegationScope, isAppChange,
 } from '../src/sessionGrant.js';
 import { canonicalJwk, jwkThumbprint, parseSessionKey, encodeSessionKey } from '../src/jwkThumbprint.js';
 import { contentDigest, contentDigestFromHash, parseContentDigest, EMPTY_CONTENT_DIGEST } from '../src/contentDigest.js';
@@ -433,4 +433,15 @@ describe('vectors/sessionGrants.json: the formats every implementation reproduce
       else expect(parsed?.type, v.name).to.equal(APP_INSTRUCTION_LINE);
     }
   });
+});
+
+describe('the session value guards', () => {
+  for (const [guard, values] of [[isSessionNetwork, NETWORKS], [isDelegationScope, DELEGATION_SCOPES], [isAppChange, APP_CHANGES]]) {
+    it(`${guard.name} accepts each listed value and nothing else`, () => {
+      for (const value of values) expect(guard(value), value).to.equal(true);
+      for (const value of [values[0].toUpperCase(), `${values[0]} `, '', 'toString', 5, null, undefined, [values[0]]]) {
+        expect(guard(value), String(value)).to.equal(false);
+      }
+    });
+  }
 });

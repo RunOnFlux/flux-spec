@@ -38,7 +38,7 @@ import v9CanonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { AppEvent } from '../event/AppEvent.js';
 
 /** @import { SpecBlob } from './types.js' */
-/** @import { ErrorEntryInput } from '../types.js' */
+/** @import { ErrorEntryInput, TermExpiry } from '../types.js' */
 /** @import { DependencyEdge } from './types.js' */
 /** @import { ValidationContext } from './types.js' */
 
@@ -56,6 +56,7 @@ import { AppEvent } from '../event/AppEvent.js';
 
 /** @import { V9Document } from '../types.js' */
 /** @import { V9Submission } from '../types.js' */
+/** @import { ChainClock, ExpiryClock } from '../types.js' */
 
 /**
  * A feature a rule is kept for, and the occurrences of it `collect` finds in a
@@ -791,7 +792,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * `ttl === 0` is a cancellation. Overrides the base's block-based rule.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ExpiryClock} clock
    * @returns {boolean}
    */
   isExpired(state, clock) {
@@ -805,7 +806,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * `{ height }` or `{ time }`, the end `isExpired` measures against.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
   expiresAt(state) {
     return expiryByTtl({ registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl) });
@@ -837,7 +838,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * Overrides the base's block-based rule.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ChainClock} clock
    * @returns {number}
    */
   remainingSeconds(state, clock) {

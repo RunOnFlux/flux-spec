@@ -1,6 +1,6 @@
 import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, APP_INSTRUCTION_LINE,
-  DELEGATION_SCOPES, SESSION_LIMITS, NONCE_BYTES, EMPTY_CONTENT_DIGEST, buildLine, approvalRequest,
+  DELEGATION_SCOPES, isDelegationScope, SESSION_LIMITS, NONCE_BYTES, EMPTY_CONTENT_DIGEST, buildLine, approvalRequest,
   contentDigest, encodeBase64url, targetsRoot, targetsProofs, encodeTargetProof,
 } from '@runonflux/flux-spec';
 import { privateKeyFromWif, p2pkhAddressOf } from './messageSigning.js';
@@ -13,9 +13,7 @@ import { privateKeyFromWif, p2pkhAddressOf } from './messageSigning.js';
  * here, the user's wallet in a browser).
  */
 
-/** @import { Network } from './types.js' */
-/** @import { DelegationScope } from './types.js' */
-/** @import { AppChange } from './types.js' */
+/** @import { SessionNetwork, DelegationScope, AppChange } from '@runonflux/flux-spec' */
 /** @import { GrantLine } from './types.js' */
 /** @import { DelegationLine } from './types.js' */
 /** @import { ApprovalLine } from './types.js' */
@@ -47,7 +45,7 @@ function assertLifetime(lifetimeMs, cap, what) {
 /**
  * A grant: key K is this Flux ID until `now + lifetimeMs`.
  *
- * @param {{network: Network, fluxid: string, keyid: string, lifetimeMs: number, now?: number}} options -
+ * @param {{network: SessionNetwork, fluxid: string, keyid: string, lifetimeMs: number, now?: number}} options -
  *   `keyid` is K's thumbprint (a signer's `keyid`)
  * @returns {GrantLine}
  */
@@ -60,7 +58,7 @@ export function buildGrant({ network, fluxid, keyid, lifetimeMs, now = Date.now(
 /**
  * "Log out everywhere": every grant this Flux ID issued before now is refused.
  *
- * @param {{network: Network, fluxid: string, now?: number}} options
+ * @param {{network: SessionNetwork, fluxid: string, now?: number}} options
  * @returns {string}
  */
 export function buildGrantRevocation({ network, fluxid, now = Date.now() }) {
@@ -70,16 +68,16 @@ export function buildGrantRevocation({ network, fluxid, now = Date.now() }) {
 /**
  * A delegation: `to` may act on `app` within `scopes` until `now + lifetimeMs`.
  *
- * @param {{network: Network, fluxid: string, to: string, app: string, scopes: DelegationScope[],
+ * @param {{network: SessionNetwork, fluxid: string, to: string, app: string, scopes: DelegationScope[],
  *   lifetimeMs: number, now?: number, id?: string}} options - `fluxid` is the app's owner
  * @returns {DelegationLine}
  */
 export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, now = Date.now(), id = newNonce() }) {
   assertLifetime(lifetimeMs, SESSION_LIMITS.delegationLifetime, 'a delegation');
-  if (!Array.isArray(scopes) || scopes.length === 0 || scopes.some((s) => !DELEGATION_SCOPES.includes(s))) {
+  if (!Array.isArray(scopes) || scopes.length === 0 || !scopes.every(isDelegationScope)) {
     throw new TypeError(`scopes are one or more of ${DELEGATION_SCOPES.join(', ')}`);
   }
-  const scope = DELEGATION_SCOPES.filter((s) => /** @type {readonly string[]} */ (scopes).includes(s)).join(',');
+  const scope = DELEGATION_SCOPES.filter((s) => scopes.includes(s)).join(',');
   const expires = now + lifetimeMs;
   return { line: buildLine(DELEGATION_LINE, { network, fluxid, to, app, scope, id, issued: now, expires }), id, expires };
 }
@@ -87,7 +85,7 @@ export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, 
 /**
  * The revocation of one delegation, held by nodes until it would have expired.
  *
- * @param {{network: Network, fluxid: string, id: string, expires: number}} options - the
+ * @param {{network: SessionNetwork, fluxid: string, id: string, expires: number}} options - the
  *   delegation's owner, id and expiry
  * @returns {string}
  */
@@ -117,7 +115,7 @@ export function instructionDate(nodeTime, latestDate) {
  * wallet - the app's owner, a flux team Flux ID, or a delegate with `control`,
  * who sends the owner's delegation beside it.
  *
- * @param {{network: Network, fluxid: string, app: string, registration: string,
+ * @param {{network: SessionNetwork, fluxid: string, app: string, registration: string,
  *   component?: string, change: AppChange, force?: boolean,
  *   date: number}} options - `fluxid` is the signer; `registration` the hash of
  *   the app's registration message; no `component` addresses the whole app;
@@ -135,7 +133,7 @@ export function buildAppInstruction({
 /**
  * A team approval: one request, sent by K, on each of a set of nodes, once each.
  *
- * @param {{network: Network, fluxid: string, keyid: string, method: string, target: string,
+ * @param {{network: SessionNetwork, fluxid: string, keyid: string, method: string, target: string,
  *   body?: Uint8Array, contentDigest?: string, targets: string[], lifetimeMs?: number,
  *   now?: number, id?: string}} options - `target` is the request's path and query;
  *   `targets` the canonical addresses of the nodes it is sent to

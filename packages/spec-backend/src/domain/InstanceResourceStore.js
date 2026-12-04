@@ -17,6 +17,7 @@ export const RESOURCES_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['na
 /** @import { ComponentResourceBlock } from './types.js' */
 /** @import { NewBlockFacts } from './types.js' */
 /** @import { StoredInstanceResources } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
 
 /**
  * @param {string} name
@@ -57,7 +58,7 @@ export class InstanceResourceStore {
   /** @type {string} */
   static STORE = 'instanceResources';
 
-  /** @type {ReadonlyArray<{fields: string[], unique?: boolean}>} */
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['nameKey', 'replica'], unique: true },
     { fields: ['identifiers'] },

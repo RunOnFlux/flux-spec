@@ -8,7 +8,7 @@ import { VIEW_MECHANISM } from '../viewMechanism.js';
 import { FluxAppSpecBase, upgradeDraftOf } from './FluxAppSpecBase.js';
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 
-/** @import { AppComponent } from '../types.js' */
+/** @import { AppComponent, TermExpiry } from '../types.js' */
 /** @import { SpecBlob } from './types.js' */
 /** @import { WithComponents } from './FluxAppSpecBase.js' */
 /** @import { FluxAppSpecV9 } from './FluxAppSpecV9.js' */
@@ -42,6 +42,7 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 /** @import { SealedSpec } from './types.js' */
 
 /** @import { SealedForm } from './types.js' */
+/** @import { ChainClock, ExpiryClock, TermEndClock } from '../types.js' */
 
 /**
  * The sealed class each private channel stores a spec as, registered by the package that holds it.
@@ -186,6 +187,7 @@ export class OpenedSpec {
    * Contents readable — this IS the decrypted view, so never sealed. The pair
    * (isEncrypted: true, sealed: false) is exactly what distinguishes this
    * wrapper: an encrypted app whose contents are currently readable.
+   * @returns {false}
    */
   get sealed() { return false; }
 
@@ -262,14 +264,14 @@ export class OpenedSpec {
    * decrypted spec still has to expire it.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ExpiryClock} clock
    * @returns {boolean}
    */
   isExpired(state, clock) { return this.#spec.isExpired(state, clock); }
 
   /**
    * @param {{registeredAt: ?number, height: number}} state
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
   expiresAt(state) { return this.#spec.expiresAt(state); }
 
@@ -285,7 +287,7 @@ export class OpenedSpec {
    * Seconds of the paid term left, delegated as `isExpired` is.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ChainClock} clock
    * @returns {number}
    */
   remainingSeconds(state, clock) { return this.#spec.remainingSeconds(state, clock); }
@@ -303,7 +305,7 @@ export class OpenedSpec {
    * When the paid term ends, as a time, delegated as `isExpired` is.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number, blockTimeAt?: function(number): (number|Promise<number>)}} clock
+   * @param {TermEndClock} clock
    * @returns {number|Promise<number>}
    */
   termEndTime(state, clock) { return this.#spec.termEndTime(state, clock); }

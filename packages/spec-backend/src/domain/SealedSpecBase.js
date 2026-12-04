@@ -5,11 +5,12 @@ import {
 
 export { VIEW_MECHANISM };
 
-/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { Chain, TermExpiry } from '@runonflux/flux-spec' */
 /** @import { CryptoProvider } from '@runonflux/flux-spec' */
 /** @import { SealedMetadata } from './types.js' */
 /** @import { CryptoProviderFactory } from './types.js' */
 /** @import { ViewMechanism } from './types.js' */
+/** @import { ChainClock, ExpiryClock, TermEndClock } from '@runonflux/flux-spec' */
 
 /**
  * Abstract base for encrypted app specs.
@@ -45,6 +46,7 @@ export class SealedSpecBase extends DomainObject {
    * writable one would let a holder answer "go ahead" for a spec that is still
    * ciphertext. Declared here, so every subclass has it whether or not it
    * freezes itself.
+   * @returns {true}
    */
   get sealed() { return true; }
 
@@ -125,7 +127,7 @@ export class SealedSpecBase extends DomainObject {
    * Default is the v1-v8 block-based rule; SealedSpecV9 overrides it.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ExpiryClock} clock
    * @returns {boolean}
    */
   isExpired(state, clock) {
@@ -139,7 +141,7 @@ export class SealedSpecBase extends DomainObject {
    * `{ height }` or `{ time }`, the end `isExpired` measures against.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
   expiresAt(state) {
     return expiryByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#heightChain() });
@@ -151,7 +153,7 @@ export class SealedSpecBase extends DomainObject {
    * the tip before. v9 overrides it with its time-based term.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number, blockTimeAt?: function(number): (number|Promise<number>)}} clock
+   * @param {TermEndClock} clock
    * @returns {number|Promise<number>}
    */
   termEndTime(state, clock) {
@@ -176,7 +178,7 @@ export class SealedSpecBase extends DomainObject {
    * expired. The default is v1-v8's block-based rule; v9 overrides it.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ChainClock} clock
    * @returns {number}
    */
   remainingSeconds(state, clock) {

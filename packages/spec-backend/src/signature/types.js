@@ -54,10 +54,6 @@
  * @property {Partial<SealedEnvelope>} [sealed] - the sealed note; a field it lacks is signed as null
  */
 
-/** @typedef {'mainnet'|'testnet'|'labnet'} SessionNetwork */
-
-/** @typedef {'running'|'stopped'|'restart'|'bounce'|'redeploy'|'reinstall'|'remove'} AppChange */
-
 /**
  * Why a session credential, revocation or instruction is refused: one of REFUSALS.
  * @typedef {'malformed'|'network'|'grant-signature'|'grant-expired'|'grant-lifetime'
@@ -70,29 +66,29 @@
 
 /**
  * A grant line's fields.
- * @typedef {{network: SessionNetwork, fluxid: string, key: string, issued: number, expires: number}} GrantFields
+ * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, key: string, issued: number, expires: number}} GrantFields
  */
 
 /**
  * A grant revocation line's fields.
- * @typedef {{network: SessionNetwork, fluxid: string, before: number}} GrantRevokeFields
+ * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, before: number}} GrantRevokeFields
  */
 
 /**
  * A team approval line's fields.
- * @typedef {{network: SessionNetwork, fluxid: string, key: string, id: string, request: string,
+ * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, key: string, id: string, request: string,
  *   digest?: string, targets: number, root: string, issued: number, expires: number}} TeamApprovalFields
  */
 
 /**
  * A delegation line's fields; `scope` is the comma-separated scopes.
- * @typedef {{network: SessionNetwork, fluxid: string, to: string, app: string, scope: string,
+ * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, to: string, app: string, scope: string,
  *   id: string, issued: number, expires: number}} DelegationFields
  */
 
 /**
  * A delegation revocation line's fields.
- * @typedef {{network: SessionNetwork, fluxid: string, id: string, expires: number}} DelegationRevokeFields
+ * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, id: string, expires: number}} DelegationRevokeFields
  */
 
 /**
@@ -102,8 +98,8 @@
 
 /**
  * An app instruction line's fields.
- * @typedef {{network: SessionNetwork, fluxid: string, app: string, registration: string,
- *   component?: string, change: AppChange, force?: true, date: number}} AppInstructionFields
+ * @typedef {{network: import('@runonflux/flux-spec').SessionNetwork, fluxid: string, app: string, registration: string,
+ *   component?: string, change: import('@runonflux/flux-spec').AppChange, force?: true, date: number}} AppInstructionFields
  */
 
 /**
@@ -116,7 +112,7 @@
  * What a session verifier knows of its own state.
  * @typedef {Object} SessionVerifyOptions
  * @property {number} now - this node's clock, ms
- * @property {SessionNetwork} network
+ * @property {import('@runonflux/flux-spec').SessionNetwork} network
  * @property {string} ownTarget - this node's canonical address, or the service's configured name
  * @property {'header'|'url'} [form]
  * @property {string[]} [teamIds] - the flux team's Flux IDs
@@ -137,7 +133,7 @@
  * What a delegation verifier knows.
  * @typedef {Object} DelegationVerifyOptions
  * @property {number} now - ms
- * @property {SessionNetwork} network
+ * @property {import('@runonflux/flux-spec').SessionNetwork} network
  * @property {Delegable} delegable
  * @property {(owner: string, id: string) => (boolean|Promise<boolean>)} [isDelegationRevoked]
  * @property {number|null} [issuedFrom] - the start of the network's session log, ms: a
@@ -151,7 +147,7 @@
  * What an app instruction verifier knows.
  * @typedef {Object} InstructionVerifyOptions
  * @property {number} now - this node's clock, ms
- * @property {SessionNetwork} network
+ * @property {import('@runonflux/flux-spec').SessionNetwork} network
  * @property {{name: string, registration: string, owner: string}} app - the app the
  *   instruction names, as this node holds it: its name, the hash of its
  *   registration message and its current owner
@@ -203,7 +199,7 @@
  * @property {string} app
  * @property {string} registration
  * @property {string|null} component - null for the whole app
- * @property {AppChange} change
+ * @property {import('@runonflux/flux-spec').AppChange} change
  * @property {boolean} force
  * @property {number} date
  * @property {VerifiedDelegation} [delegation] - a delegate's

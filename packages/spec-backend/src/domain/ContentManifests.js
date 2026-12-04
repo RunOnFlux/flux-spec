@@ -8,6 +8,7 @@ const RESOLVED = Object.freeze({ signer: { ne: null } });
 /** @import { ManifestBody } from './types.js' */
 /** @import { ManifestBroadcast } from './types.js' */
 /** @import { ManifestRank } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
 
 /**
  * @param {unknown} identity
@@ -32,7 +33,7 @@ export class ContentManifests {
   /** @type {string} */
   static STORE = 'contentManifests';
 
-  /** @type {ReadonlyArray<{fields: string[], unique?: boolean}>} */
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['identity', 'hash'], unique: true },
     { fields: ['identity'] },

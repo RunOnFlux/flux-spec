@@ -25,6 +25,7 @@ export const REGISTRY_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['regi
 
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { AppFilter } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
 
 /**
  * @param {'ip'|'outpoint'|'operator'} kind
@@ -56,7 +57,7 @@ export class AppRegistry {
   /** @type {string} */
   static STORE = 'appSpecs';
 
-  /** @type {ReadonlyArray<{fields: string[], unique?: boolean}>} */
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['nameKey'] },
     { fields: ['identity'] },
@@ -100,7 +101,7 @@ export class AppRegistry {
   static toStored(record) {
     const stored = record.serialize();
     stored.nameKey = record.name.toLowerCase();
-    const end = /** @type {{height?: number, time?: number}} */ (record.expiresAt());
+    const end = record.expiresAt();
     if (end.height !== undefined) stored.expiresAtHeight = end.height;
     else stored.expiresAtTime = end.time;
     const pinTargets = pinTargetsOf(record.placement);

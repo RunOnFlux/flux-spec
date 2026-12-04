@@ -4,6 +4,7 @@ import { componentHostDiskGb } from './resourceTotals.js';
 import { mapsEqual } from './component/partMaps.js';
 
 /** @import { FluxAppSpecBase } from './spec/FluxAppSpecBase.js' */
+/** @import { SealedSpecIdentity } from './types.js' */
 
 /**
  * A spec of a version that has components.
@@ -129,8 +130,8 @@ export const UpdatePolicy = {
    * The component rule reads only v4-7 specs, which are never encrypted, so
    * it holds on any node.
    *
-   * @param {FluxAppSpecBase} oldSpec - currently registered spec
-   * @param {FluxAppSpecBase} newSpec - proposed update
+   * @param {FluxAppSpecBase | SealedSpecIdentity} oldSpec - currently registered spec
+   * @param {FluxAppSpecBase | SealedSpecIdentity} newSpec - proposed update
    * @throws {Error} if the update is structurally incompatible
    */
   assertCompatible(oldSpec, newSpec) {
@@ -140,6 +141,9 @@ export const UpdatePolicy = {
         + 'An update never moves an app to an earlier version.',
       );
     }
+
+    // A sealed spec is v8 or later, past every component rule below.
+    if (oldSpec.sealed || newSpec.sealed) return;
 
     if (newSpec.version < 4 && oldSpec.version < 4) {
       const oldImage = oldSpec.firstComponent()?.image;

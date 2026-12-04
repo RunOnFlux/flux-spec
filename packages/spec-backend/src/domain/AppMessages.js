@@ -28,6 +28,7 @@ export const MESSAGE_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['name
 /** @import { UnplacedPayment } from './types.js' */
 /** @import { ReplacedPayment } from './types.js' */
 /** @import { AppFilter } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
 
 const PAID = { paid: true, notOnChain: { ne: true } };
 const CONFIRMED = { ...PAID, held: true };
@@ -94,7 +95,7 @@ export class AppMessages {
   /** @type {string} */
   static STORE = 'appMessages';
 
-  /** @type {ReadonlyArray<{fields: string[], unique?: boolean}>} */
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['hash'], unique: true },
     { fields: ['nameKey'] },

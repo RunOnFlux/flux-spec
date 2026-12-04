@@ -40,11 +40,13 @@ export const DELEGATION_REVOKE_LINE = 'flux-delegation-revoke';
 export const SOCKET_LINE = 'flux-socket';
 export const APP_INSTRUCTION_LINE = 'flux-app-instruction';
 
+/** @import { SessionNetwork, DelegationScope, AppChange } from './types.js' */
+
 /** The networks a line may name; a node accepts only its own. */
-export const NETWORKS = Object.freeze(['mainnet', 'testnet', 'labnet']);
+export const NETWORKS = Object.freeze(/** @type {const} */ (['mainnet', 'testnet', 'labnet']));
 
 /** The delegation scopes, in the order a delegation lists them. */
-export const DELEGATION_SCOPES = Object.freeze(['view', 'control', 'files', 'console']);
+export const DELEGATION_SCOPES = Object.freeze(/** @type {const} */ (['view', 'control', 'files', 'console']));
 
 /**
  * What an app instruction changes: the run state (`running`, `stopped`), or a
@@ -54,7 +56,44 @@ export const DELEGATION_SCOPES = Object.freeze(['view', 'control', 'files', 'con
  * its data and installed again on the same node) and `remove` (removed, to be
  * placed again wherever the network places it).
  */
-export const APP_CHANGES = Object.freeze(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall', 'remove']);
+export const APP_CHANGES = Object.freeze(/** @type {const} */ (['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall', 'remove']));
+
+/**
+ * @template {string} T
+ * @param {readonly T[]} values
+ * @param {unknown} value
+ * @returns {value is T}
+ */
+function isOneOf(values, value) {
+  return values.some((v) => v === value);
+}
+
+/**
+ * Whether a value is a network a line may name.
+ * @param {unknown} value
+ * @returns {value is SessionNetwork}
+ */
+export function isSessionNetwork(value) {
+  return isOneOf(NETWORKS, value);
+}
+
+/**
+ * Whether a value is a delegation scope.
+ * @param {unknown} value
+ * @returns {value is DelegationScope}
+ */
+export function isDelegationScope(value) {
+  return isOneOf(DELEGATION_SCOPES, value);
+}
+
+/**
+ * Whether a value is a change an app instruction makes.
+ * @param {unknown} value
+ * @returns {value is AppChange}
+ */
+export function isAppChange(value) {
+  return isOneOf(APP_CHANGES, value);
+}
 
 /** A nonce or line id: 16 random bytes. */
 export const NONCE_BYTES = 16;
@@ -146,14 +185,14 @@ function isLineIdentity(value) {
  */
 function isScope(value) {
   const scopes = value.split(',');
-  if (scopes.some((s) => !DELEGATION_SCOPES.includes(s))) return false;
+  if (!scopes.every(isDelegationScope)) return false;
   const ordered = DELEGATION_SCOPES.filter((s) => scopes.includes(s));
   return ordered.length === scopes.length && ordered.join(',') === value;
 }
 
 /** @satisfies {Record<string, (value: string) => boolean>} */
 const FORMS = {
-  network: (v) => NETWORKS.includes(v),
+  network: isSessionNetwork,
   fluxid: isLineIdentity,
   to: isLineIdentity,
   key: (v) => THUMBPRINT.test(v),
@@ -166,7 +205,7 @@ const FORMS = {
   app: isAppName,
   registration: (v) => HEX_DIGEST.test(v),
   component: isAppName,
-  change: (v) => APP_CHANGES.includes(v),
+  change: isAppChange,
   force: (v) => v === 'true',
   date: isTimestamp,
   scope: isScope,

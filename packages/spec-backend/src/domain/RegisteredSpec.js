@@ -2,7 +2,7 @@ import { SealedSpecBase } from './SealedSpecBase.js';
 import { deserializeSpec } from './deserializeSpec.js';
 import { expiresAtHeightFor } from '@runonflux/flux-spec';
 
-/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
+/** @import { FluxAppSpecBase, TermExpiry } from '@runonflux/flux-spec' */
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { StoredSpec } from '../types.js' */
 /** @import { RegisteredSpecFields } from './types.js' */
@@ -215,7 +215,7 @@ export class RegisteredSpec {
   /**
    * Where this app's paid term ends: `{ height }` or `{ time }`, whichever its
    * version measures, the end `isExpired` compares the chain's clock against.
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
   expiresAt() {
     return this.#spec.expiresAt({ registeredAt: this.#registeredAt, height: this.#height });

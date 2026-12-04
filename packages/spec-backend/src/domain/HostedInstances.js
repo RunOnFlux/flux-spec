@@ -23,6 +23,7 @@ export const HOSTED_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['compon
 /** @import { OwedRemoval } from './types.js' */
 /** @import { HostedInstanceFields } from './types.js' */
 /** @import { LegacyMove } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
 
 /**
  * @param {string} name
@@ -57,7 +58,7 @@ export class HostedInstances {
   /** @type {string} */
   static STORE = 'hostedInstances';
 
-  /** @type {ReadonlyArray<{fields: string[], unique?: boolean}>} */
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['nameKey', 'replica'], unique: true },
     { fields: ['identity'] },

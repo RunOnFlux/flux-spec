@@ -737,7 +737,7 @@ export function assertLegacyWireBounds(doc) {
  * @throws {ValidationError} On an owner that cannot be signed for
  */
 export function validateOwnerIdentity(owner) {
-  if (!isValidSigningIdentity(/** @type {string} */ (owner))) {
+  if (!isValidSigningIdentity(owner)) {
     throw new ValidationError([{
       path: ['owner'],
       code: CODES.UNSIGNABLE_IDENTITY,

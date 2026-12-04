@@ -382,3 +382,51 @@ export * from './transport/types.js';
  *   | {strategy: 'scheduled', activateAt: number}
  *   | {strategy: 'staggered', activateAt: number, staggerSeconds: number}} ContentRollout
  */
+
+/**
+ * A network a session line may name.
+ * @typedef {(typeof import('./sessionGrant.js').NETWORKS)[number]} SessionNetwork
+ */
+
+/**
+ * A delegation scope.
+ * @typedef {(typeof import('./sessionGrant.js').DELEGATION_SCOPES)[number]} DelegationScope
+ */
+
+/**
+ * What an app instruction changes.
+ * @typedef {(typeof import('./sessionGrant.js').APP_CHANGES)[number]} AppChange
+ */
+
+/**
+ * A block-time change: blocks from `fromHeight` on are `seconds` apart.
+ * @typedef {Readonly<{fromHeight: number, seconds: number}>} BlockTimeChange
+ */
+
+/**
+ * What may be read of a spec whose contents are sealed: its version and name.
+ * @typedef {{readonly sealed: true, readonly version: number, readonly name: string}} SealedSpecIdentity
+ */
+
+/**
+ * The chain's now: the tip block's unix time in seconds, and the current height.
+ * @typedef {{tipBlockTime: number, currentHeight: number}} ChainClock
+ */
+
+/**
+ * The now an expiry is judged at. A height-based (v1-v8) term reads only the
+ * height, so its caller may have no block time; a time-based term refuses one
+ * that is absent.
+ * @typedef {{tipBlockTime: ?number, currentHeight: number}} ExpiryClock
+ */
+
+/**
+ * The now a term's end time is projected from, and the time of a past height
+ * where the caller can look one up.
+ * @typedef {ChainClock & {blockTimeAt?: function(number): (number|Promise<number>)}} TermEndClock
+ */
+
+/**
+ * Where a paid term ends: at a height (v1-v8) or a block time (v9).
+ * @typedef {{height: number, time?: undefined} | {time: number, height?: undefined}} TermExpiry
+ */

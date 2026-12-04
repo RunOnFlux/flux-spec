@@ -202,7 +202,7 @@ export {
 export { targetsRoot, targetsProofs, verifyTargetProof } from './merkleTree.js';
 export {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  APP_INSTRUCTION_LINE, APP_CHANGES, SESSION_LIMITS, NETWORKS, DELEGATION_SCOPES, NONCE_BYTES, SIGNATURE_LABEL, REQUEST_COMPONENTS, URL_CREDENTIAL_PARAMS,
+  APP_INSTRUCTION_LINE, APP_CHANGES, SESSION_LIMITS, NETWORKS, DELEGATION_SCOPES, isSessionNetwork, isDelegationScope, isAppChange, NONCE_BYTES, SIGNATURE_LABEL, REQUEST_COMPONENTS, URL_CREDENTIAL_PARAMS,
   URL_TARGET_PARAM, AUTH_SCHEME, AUTH_PARAMS, isNonce, buildLine, parseLine, approvalRequest,
   encodeTargetProof, parseTargetProof, buildAuthorization, parseAuthorization, requestSignatureBase,
   requestSignatureFields, parseRequestSignature, splitSignedUrl, signedUrl,

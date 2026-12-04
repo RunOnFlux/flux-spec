@@ -53,7 +53,6 @@ export const UPDATE = 'update';
 /** @import { ReplacedMessage } from './types.js' */
 /** @import { RecentUpdate } from './types.js' */
 /** @import { StoredSpec } from '../types.js' */
-/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
 /** @import { SealedFieldUse } from '@runonflux/flux-spec' */
 /** @import { SealedFieldSubmission } from '@runonflux/flux-spec' */
 
@@ -415,8 +414,7 @@ async function decideOne(entries, i, name, chain) {
   if (!authorized.valid) return refused(entry, name, 'unauthorized');
 
   try {
-    // A sealed spec is v8 or later, which the rule reads by version and name alone.
-    UpdatePolicy.assertCompatible(/** @type {FluxAppSpecBase} */ (predecessor.spec), /** @type {FluxAppSpecBase} */ (spec));
+    UpdatePolicy.assertCompatible(predecessor.spec, spec);
   } catch {
     return refused(entry, name, 'incompatible');
   }

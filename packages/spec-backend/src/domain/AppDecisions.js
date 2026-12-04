@@ -2,6 +2,7 @@ import { AppDecision } from './AppDecision.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 
 /** @import { AppDecisionFields } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
 
 /**
  * Chain order of two decisions: height, then the transaction's place in the block.
@@ -34,7 +35,7 @@ export class AppDecisions {
   /** @type {string} */
   static STORE = 'appDecisions';
 
-  /** @type {ReadonlyArray<{fields: string[], unique?: boolean}>} */
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['hash'], unique: true },
     { fields: ['name'] },

@@ -21,12 +21,13 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { SealedSpecBase, VIEW_MECHANISM } from './SealedSpecBase.js';
 import { CryptoProvider, FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec';
 
-/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { SpecBlob, TermExpiry } from '@runonflux/flux-spec' */
 /** @import { StoredResourceTotals } from '@runonflux/flux-spec' */
 /** @import { FeatureSummary } from '@runonflux/flux-spec' */
 /** @import { SealedV9Metadata } from './types.js' */
 /** @import { SealedV9Payload } from './types.js' */
 /** @import { FrozenFeatureSummary } from './types.js' */
+/** @import { ChainClock, ExpiryClock } from '@runonflux/flux-spec' */
 
 /**
  * The closed cleartext-metadata set — the AAD surface. fromSpec seals exactly
@@ -430,7 +431,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * question can be answered without the key. Overrides the base's block rule.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ExpiryClock} clock
    * @returns {boolean}
    */
   isExpired(state, clock) {
@@ -444,7 +445,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * `{ height }` or `{ time }`, the end `isExpired` measures against.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
   expiresAt(state) {
     return expiryByTtl({ registeredAt: state.registeredAt, ttl: this.ttl });
@@ -476,7 +477,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * Overrides the base's block-based rule.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ChainClock} clock
    * @returns {number}
    */
   remainingSeconds(state, clock) {

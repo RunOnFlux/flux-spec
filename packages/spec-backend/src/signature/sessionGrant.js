@@ -3,7 +3,7 @@ import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
   APP_INSTRUCTION_LINE, EMPTY_CONTENT_DIGEST, parseLine, parseAuthorization, parseSessionKey, parseRequestSignature,
   requestSignatureBase, parseContentDigest, parseTargetProof, verifyTargetProof, splitSignedUrl,
-  approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS,
+  approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS, isSessionNetwork,
 } from '@runonflux/flux-spec';
 import { verifySignature, signerAddress } from './verify.js';
 
@@ -13,7 +13,7 @@ import { verifySignature, signerAddress } from './verify.js';
 /** @import { GrantFields } from './types.js' */
 /** @import { Delegable } from './types.js' */
 /** @import { RecoveryCurve } from './types.js' */
-/** @import { SessionNetwork } from './types.js' */
+/** @import { SessionNetwork } from '@runonflux/flux-spec' */
 /** @import { SessionAcceptance } from './types.js' */
 /** @import { VerifiedDelegation } from './types.js' */
 /** @typedef {NonNullable<ReturnType<typeof parseSessionKey>>} SessionKey */
@@ -301,7 +301,7 @@ function contextFrom(options) {
     delegable = null, deferDelegation = false, requireApproval = false, issuedFrom = null, limits = SESSION_LIMITS, curve,
   } = options;
   if (!Number.isSafeInteger(now)) throw new TypeError('now is the node\'s clock in milliseconds');
-  if (!NETWORKS.includes(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
+  if (!isSessionNetwork(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
   checkIssuedFrom(issuedFrom);
   if (typeof ownTarget !== 'string' || ownTarget === '') throw new TypeError('ownTarget is this node\'s canonical address, or the service\'s name');
   return {
@@ -561,7 +561,7 @@ export async function verifyAppInstruction(instruction, options) {
   } = options;
   if (!Number.isSafeInteger(now)) throw new TypeError('now is the node\'s clock in milliseconds');
   checkIssuedFrom(issuedFrom);
-  if (!NETWORKS.includes(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
+  if (!isSessionNetwork(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
   if (!app || typeof app.name !== 'string' || typeof app.registration !== 'string' || typeof app.owner !== 'string') {
     throw new TypeError('app is the app the instruction names: its name, registration hash and owner');
   }
