@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { loadBalancingWithDefaults } from '../../src/lb/variants.js';
 import canonical from '../../schemas/v9/canonical.schema.js';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import '../../src/lb/HAProxyHttpLoadBalancer.js';
@@ -8,13 +9,13 @@ import '../../src/lb/HAProxyTcpLoadBalancer.js';
  * `{}` is the toggle-on wire form — a sub-object serializes as an empty object
  * when the feature is enabled with all-default inners, so `healthCheck: {}`
  * means "on with defaults" and an absent key means "off". Whatever a caller
- * omits, fillDefaults must supply, or the result cannot pass canonical
+ * omits, withDefaults must supply, or the result cannot pass canonical
  * validation and the app cannot be registered.
  *
  * The required set is read from the schema rather than hand-written here, so a
  * new sub-object or a new required field is covered without adding a case.
  */
-describe('fillDefaults satisfies the canonical required set', () => {
+describe('withDefaults satisfies the canonical required set', () => {
   const SUB_OBJECTS = ['timeouts', 'retries', 'stickySessions', 'healthCheck', 'backendTls'];
 
   const VARIANTS = [
@@ -47,13 +48,13 @@ describe('fillDefaults satisfies the canonical required set', () => {
         if (!required || required.length === 0) return;
 
         it(`fills every required field of \`${subObject}\` when enabled as {}`, () => {
-          const filled = LoadBalancerProvider.fillDefaults({
+          const filled = loadBalancingWithDefaults({
             provider: 'haproxy',
             mode,
             [subObject]: {},
           });
 
-          expect(filled[subObject], `${subObject} must survive fillDefaults`).to.be.an('object');
+          expect(filled[subObject], `${subObject} must survive withDefaults`).to.be.an('object');
           const missing = required.filter((field) => filled[subObject][field] === undefined);
           expect(missing, `${subObject} missing required field(s): ${missing.join(', ')}`).to.deep.equal([]);
         });
@@ -62,7 +63,7 @@ describe('fillDefaults satisfies the canonical required set', () => {
   });
 
   it('keeps a caller-supplied value rather than overwriting it with the default', () => {
-    const filled = LoadBalancerProvider.fillDefaults({
+    const filled = loadBalancingWithDefaults({
       provider: 'haproxy',
       mode: 'tcp',
       retries: { count: 7 },
@@ -74,7 +75,7 @@ describe('fillDefaults satisfies the canonical required set', () => {
     const lb = LoadBalancerProvider.from({
       provider: 'haproxy',
       mode: 'tcp',
-      ...LoadBalancerProvider.fillDefaults({
+      ...loadBalancingWithDefaults({
         provider: 'haproxy',
         mode: 'tcp',
         retries: { count: 7 },
@@ -87,7 +88,7 @@ describe('fillDefaults satisfies the canonical required set', () => {
     const lb = LoadBalancerProvider.from({
       provider: 'haproxy',
       mode: 'tcp',
-      ...LoadBalancerProvider.fillDefaults({
+      ...loadBalancingWithDefaults({
         provider: 'haproxy',
         mode: 'tcp',
         retries: {},
