@@ -14,6 +14,7 @@ import { FluxAppSpecV5 } from '../../src/spec/FluxAppSpecV5.js';
 import { FluxAppSpecV6 } from '../../src/spec/FluxAppSpecV6.js';
 import { FluxAppSpecV7 } from '../../src/spec/FluxAppSpecV7.js';
 import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
+import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 
 const require = createRequire(import.meta.url);
 const productionSpecs = require('../../../spec/test/fixtures/production-specs.json');
@@ -129,6 +130,39 @@ describe('v1-v8 doors parse before they build', () => {
       expect(entry.path).to.deep.equal(version <= 3 ? ['hddbamf'] : ['compose', container.name, 'hddbamf']);
     });
   }
+
+  it('v8: both doors refuse a datacenter that is not a boolean', () => {
+    const doc = fixture(8);
+    for (const [value, code] of [['yes', CODES.WRONG_TYPE], [1, CODES.WRONG_TYPE], [null, CODES.WRONG_TYPE]]) {
+      const bad = { ...doc, datacenter: value };
+      for (const door of [() => FluxAppSpecV8.deserialize(structuredClone(bad), context), () => FluxAppSpecV8.fromSubmission(asSubmission(bad), context)]) {
+        const entry = refusal(door);
+        expect(entry.code, String(value)).to.equal(code);
+        expect(entry.path).to.deep.equal(['datacenter']);
+      }
+    }
+    expect(FluxAppSpecV8.deserialize({ ...structuredClone(doc), datacenter: true }, context).datacenter).to.equal(true);
+  });
+
+  it('v8: the stored door reads the clear-text marker as false or the empty string, as signed, and nothing else', () => {
+    const doc = fixture(8);
+    for (const marker of [false, '']) {
+      expect(FluxAppSpecV8.deserialize({ ...structuredClone(doc), enterprise: marker }, context).serialize().enterprise).to.equal(marker);
+    }
+    for (const [value, code] of [[true, CODES.WRONG_TYPE], [0, CODES.WRONG_TYPE], [{}, CODES.WRONG_TYPE], [null, CODES.MISSING_FIELD]]) {
+      const entry = refusal(() => FluxAppSpecV8.deserialize({ ...structuredClone(doc), enterprise: value }, context));
+      expect(entry.code, String(value)).to.equal(code);
+      expect(entry.path).to.deep.equal(['enterprise']);
+    }
+  });
+
+  it('v8: a sealed spec refuses a datacenter that is not a boolean', () => {
+    const sealed = productionSpecs.v8.find((d) => typeof d.enterprise === 'string' && d.enterprise.length > 0);
+    expect(SealedSpecV8.deserialize(structuredClone(sealed), context)).to.be.an.instanceOf(SealedSpecV8);
+    const entry = refusal(() => SealedSpecV8.deserialize({ ...structuredClone(sealed), datacenter: 'yes' }, context));
+    expect(entry.code).to.equal(CODES.WRONG_TYPE);
+    expect(entry.path).to.deep.equal(['datacenter']);
+  });
 
   for (const version of [4, 5, 6, 7, 8]) {
     it(`v${version}: both doors refuse a component description that is not a string`, () => {

@@ -282,7 +282,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   /** @returns {boolean} */
   get staticip() { return this._field('staticip'); }
   /** @returns {boolean} */
-  get datacenter() { return /** @type {boolean|undefined} */ (this._field('datacenter')) || false; }
+  get datacenter() { return this._field('datacenter') ?? false; }
   /** @override */
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
@@ -405,7 +405,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       staticip: this.staticip,
     };
 
-    const dc = /** @type {boolean|undefined} */ (this._field('datacenter'));
+    const dc = this._field('datacenter');
     if (dc !== undefined) {
       doc.datacenter = dc;
     }
@@ -414,7 +414,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     // string, etc.) if the source had one — signatures validate over these
     // bytes. Non-empty-string enterprise would have dispatched to
     // SealedSpecV8 at ingestion, so this only ever emits sentinel values.
-    const entSentinel = /** @type {string|false|undefined} */ (this._field('_enterpriseSentinel'));
+    const entSentinel = this._field('_enterpriseSentinel');
     if (entSentinel !== undefined) {
       doc.enterprise = entSentinel;
     }

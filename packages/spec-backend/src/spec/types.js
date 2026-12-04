@@ -67,11 +67,11 @@
  */
 
 /**
- * What a FluxAppSpecV8 stores: `datacenter` and the `enterprise` sentinel as the
- * document states them, present when it states them; the door does not parse
- * either, so each is any value.
+ * What a FluxAppSpecV8 stores: `datacenter`, and the marker a spec sent in the
+ * clear carries as `enterprise` (`false` or the empty string, kept as signed),
+ * each present when the document states it.
  * @typedef {LegacySpecFields & {version: 8, contacts: string[], geolocation: string[], expire: number,
- *   nodes: string[], staticip: boolean, datacenter?: unknown, _enterpriseSentinel?: unknown}} FluxAppSpecV8Fields
+ *   nodes: string[], staticip: boolean, datacenter?: boolean, _enterpriseSentinel?: ''|false}} FluxAppSpecV8Fields
  */
 
 /**

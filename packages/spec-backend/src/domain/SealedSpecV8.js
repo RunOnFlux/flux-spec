@@ -17,6 +17,7 @@ import {
   validateContactsGeo,
   validateExpire,
   validateNodesStaticip,
+  validateDatacenter,
   validateOwnerIdentity,
   rejectUnknownKeys,
   LEGACY_MAX_WIRE_BYTES,
@@ -152,6 +153,7 @@ function validateWireDocument(doc) {
   validateContactsGeo(doc);
   validateExpire(doc.expire);
   validateNodesStaticip(doc);
+  validateDatacenter(doc);
   if (typeof doc.enterprise !== 'string' || doc.enterprise === '') {
     throw new ValidationError([{
       path: ['enterprise'],
@@ -522,6 +524,7 @@ function buildMetadata(source) {
     nodes: source.nodes || [],
     staticip: source.staticip || false,
   });
-  if ('datacenter' in source) metadata.datacenter = /** @type {boolean} */ (source.datacenter);
+  const { datacenter } = source;
+  if (typeof datacenter === 'boolean') metadata.datacenter = datacenter;
   return metadata;
 }

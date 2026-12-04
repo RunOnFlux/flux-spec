@@ -967,3 +967,14 @@ export function validateNodesStaticip(doc) {
     || booleanEntry(['staticip'], doc.staticip);
   if (entry) throw new ValidationError([entry]);
 }
+
+/**
+ * Validate v8's optional `datacenter`: absent, or a boolean.
+ * @param {SpecBlob} doc
+ * @returns {asserts doc is SpecBlob & {datacenter?: boolean}}
+ * @throws {ValidationError}
+ */
+export function validateDatacenter(doc) {
+  const entry = presentTypedEntry(['datacenter'], doc['datacenter'], 'boolean', (value) => typeof value === 'boolean');
+  if (entry) throw new ValidationError([entry]);
+}

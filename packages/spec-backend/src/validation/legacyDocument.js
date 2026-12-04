@@ -11,7 +11,7 @@
 import { ValidationError } from '@runonflux/flux-spec';
 import {
   validateCommonFields, validateFlatFields, validateCompose, validateInstances, validateContactsGeo,
-  validateExpire, validateNodesStaticip, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys,
+  validateExpire, validateNodesStaticip, validateDatacenter, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys,
   optionalArrayEntry, typedEntry, optionalTypedEntry, presentTypedEntry, listEntryTypeEntry,
 } from './documentValidator.js';
 
@@ -50,7 +50,8 @@ import {
  *   5: {version: 5, contacts: string[], geolocation: string[]},
  *   6: {version: 6, contacts: string[], geolocation: string[], expire: number},
  *   7: {version: 7, contacts: string[], geolocation: string[], expire: number, nodes: string[], staticip: boolean},
- *   8: {version: 8, contacts: string[], geolocation: string[], expire: number, nodes: string[], staticip: boolean}}} ComposeFieldsByVersion
+ *   8: {version: 8, contacts: string[], geolocation: string[], expire: number, nodes: string[], staticip: boolean,
+ *     datacenter?: boolean, enterprise?: ''|false}}} ComposeFieldsByVersion
  */
 
 /**
@@ -90,6 +91,21 @@ const isPortValue = (v) => typeof v === 'number' || typeof v === 'string';
 const optionalString = (path, value) => optionalTypedEntry(path, value, 'string', isString);
 /** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
 const optionalBoolean = (path, value) => optionalTypedEntry(path, value, 'boolean', isBoolean);
+/**
+ * The marker a v8 spec sent in the clear carries as `enterprise`: `false` or
+ * the empty string, whichever form the owner signed.
+ * @param {unknown} v
+ */
+const isClearMarker = (v) => v === false || v === '';
+
+/**
+ * The marker's check: absent passes, for registration's rule to judge; null is
+ * missing, as the network reads it.
+ * @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput}
+ */
+const clearMarker = (path, value) => (value === null
+  ? typedEntry(path, value, "false or ''", isClearMarker)
+  : presentTypedEntry(path, value, "false or ''", isClearMarker));
 /** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
 const requiredNumber = (path, value) => typedEntry(path, value, 'number', isNumber);
 /** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
@@ -217,6 +233,10 @@ export function parseComposeDocument(doc, version, keys) {
   if (version >= 7) {
     validateNodesStaticip(doc);
     assertFieldTypes(doc, [['nodes', stringList]], []);
+  }
+  if (version === 8) {
+    validateDatacenter(doc);
+    assertFieldTypes(doc, [['enterprise', clearMarker]], []);
   }
   validateCompose(doc.compose);
   rejectUnknownComponentKeys(doc.compose, keys.known);
