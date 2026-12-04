@@ -136,7 +136,7 @@ export function assertSealedEnvelope(sealed) {
   if (!sealed || typeof sealed !== 'object') {
     throw new Error('ingress seal: sealed must be an object');
   }
-  const envelope = /** @type {Record<string, unknown>} */ (sealed);
+  const envelope = /** @type {Record<string, unknown> & Partial<Record<'v'|'alg', unknown>>} */ (sealed);
   if (envelope.v !== INGRESS_SEAL_VERSION) {
     throw new Error(`ingress seal: unsupported envelope version ${envelope.v}`);
   }

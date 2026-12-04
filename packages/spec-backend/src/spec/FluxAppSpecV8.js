@@ -1,6 +1,6 @@
 import {
   CODES, FluxAppSpecBase, Placement, ValidationError, ValidationPurpose, expireAllowanceEntry, isAppIdentity, requireChain, MAX_SUBSCRIPTION_SECONDS,
-  VIEW_MECHANISM, submissionContext,
+  VIEW_MECHANISM, submissionContext, present,
 } from '@runonflux/flux-spec';
 import { AppComponentV8 } from '../component/AppComponentV8.js';
 
@@ -148,7 +148,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       deprecated: deprecatedComponentKeys,
     });
     validateOwnerIdentity(blob.owner);
-    /** @type {SpecBlob} */
+    /** @type {SpecBlob & {_enterpriseSentinel?: unknown}} */
     const fields = {
       version: blob.version,
       name: blob.name,
@@ -185,7 +185,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     assertLegacyWireBounds(doc);
     rejectEncryptedBlob(doc);
     parseComposeDocument(doc, 8, { known: this.knownComponentKeys });
-    /** @type {SpecBlob} */
+    /** @type {SpecBlob & {_enterpriseSentinel?: unknown}} */
     const fields = {
       version: doc.version,
       name: doc.name,
@@ -589,7 +589,7 @@ function parseNetworkWith(description) {
   const names = [];
   const seen = new Set();
   // The pattern's one group always takes part in a match.
-  for (const raw of /** @type {string} */ (match[1]).split(',')) {
+  for (const raw of present(match[1]).split(',')) {
     const name = raw.trim().replace(/^["']+|["']+$/g, '').trim();
     const key = name.toLowerCase();
     if (name && APP_NAME_REGEX.test(name) && !seen.has(key)) {

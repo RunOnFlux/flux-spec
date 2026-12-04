@@ -230,8 +230,8 @@ function mapError(err, prefix, data, messages, codes, nodes, secret) {
 
   // A `required` failure is reported against the container, so the missing
   // name is in params rather than the pointer.
-  if (err.keyword === 'required' && err.params.missingProperty) {
-    path.push(err.params.missingProperty);
+  if (err.keyword === 'required' && err.params['missingProperty']) {
+    path.push(err.params['missingProperty']);
   }
 
   // What failed, addressed the way the message and code tables address a rule.
@@ -292,39 +292,39 @@ function formatMessage(err, messages, rule) {
     case 'required':
       return 'Required';
     case 'type':
-      return `Must be ${err.params.type}`;
+      return `Must be ${err.params['type']}`;
     case 'minimum':
-      return `Must be at least ${err.params.limit}`;
+      return `Must be at least ${err.params['limit']}`;
     case 'maximum':
-      return `Must be at most ${err.params.limit}`;
+      return `Must be at most ${err.params['limit']}`;
     case 'exclusiveMinimum':
-      return `Must be greater than ${err.params.limit}`;
+      return `Must be greater than ${err.params['limit']}`;
     case 'exclusiveMaximum':
-      return `Must be less than ${err.params.limit}`;
+      return `Must be less than ${err.params['limit']}`;
     case 'minLength':
-      return `Length must be at least ${err.params.limit}`;
+      return `Length must be at least ${err.params['limit']}`;
     case 'maxLength':
-      return `Length must be at most ${err.params.limit}`;
+      return `Length must be at most ${err.params['limit']}`;
     case 'pattern':
-      return `Must match pattern ${err.params.pattern}`;
+      return `Must match pattern ${err.params['pattern']}`;
     case 'enum':
-      return `Must be one of: ${err.params.allowedValues.join(', ')}`;
+      return `Must be one of: ${err.params['allowedValues'].join(', ')}`;
     case 'const':
-      return `Must be ${JSON.stringify(err.params.allowedValue)}`;
+      return `Must be ${JSON.stringify(err.params['allowedValue'])}`;
     case 'multipleOf':
-      return `Must be a multiple of ${err.params.multipleOf}`;
+      return `Must be a multiple of ${err.params['multipleOf']}`;
     case 'minItems':
-      return `Must have at least ${err.params.limit} items`;
+      return `Must have at least ${err.params['limit']} items`;
     case 'maxItems':
-      return `Must have at most ${err.params.limit} items`;
+      return `Must have at most ${err.params['limit']} items`;
     case 'minProperties':
-      return `Must have at least ${err.params.limit} entries`;
+      return `Must have at least ${err.params['limit']} entries`;
     case 'maxProperties':
-      return `Must have at most ${err.params.limit} entries`;
+      return `Must have at most ${err.params['limit']} entries`;
     case 'additionalProperties':
-      return `Unknown property: ${err.params.additionalProperty}`;
+      return `Unknown property: ${err.params['additionalProperty']}`;
     case 'unevaluatedProperties':
-      return `Unknown property: ${err.params.unevaluatedProperty}`;
+      return `Unknown property: ${err.params['unevaluatedProperty']}`;
     case 'oneOf':
       return 'Must match exactly one of the allowed schemas';
     case 'anyOf':
@@ -332,13 +332,13 @@ function formatMessage(err, messages, rule) {
     case 'if':
       return 'Conditional validation failed';
     case 'dependentRequired':
-      return `Requires ${err.params.missingProperty} when ${err.params.property} is present`;
+      return `Requires ${err.params['missingProperty']} when ${err.params['property']} is present`;
     case 'uniqueItems':
       return 'Must not contain duplicate items';
     case 'format':
-      return `Must be a valid ${err.params.format}`;
+      return `Must be a valid ${err.params['format']}`;
     case 'propertyNames':
-      return `Invalid property name: ${err.params.propertyName}`;
+      return `Invalid property name: ${err.params['propertyName']}`;
     default:
       return err.message || 'Validation failed';
   }

@@ -3,8 +3,20 @@
 
 /**
  * A spec document as plain JSON: any object until the version's schema has
- * judged it.
- * @typedef {Record<string, unknown>} SpecBlob
+ * judged it. The fields a v1-v9 document or a v1-v8 container may carry are
+ * named, each unchecked.
+ * @typedef {Record<string, unknown> & Partial<Record<SpecFieldName, unknown>>} SpecBlob
+ */
+
+/**
+ * A field a v1-v9 document or a v1-v8 container may carry.
+ * @typedef {'version'|'name'|'description'|'owner'|'instances'|'hash'|'height'
+ *   |'port'|'ports'|'containerPort'|'containerPorts'|'domains'|'enviromentParameters'|'environmentParameters'
+ *   |'commands'|'containerData'|'cpu'|'ram'|'hdd'|'tiered'|'cpubasic'|'cpusuper'|'cpubamf'
+ *   |'rambasic'|'ramsuper'|'rambamf'|'hddbasic'|'hddsuper'|'hddbamf'|'repotag'|'repoauth'|'secrets'
+ *   |'compose'|'contacts'|'geolocation'|'expire'|'nodes'|'staticip'|'enterprise'|'datacenter'
+ *   |'ttl'|'components'|'network'|'placement'|'assignment'|'marketplace'|'telemetry'|'content'
+ *   |'grants'|'referral'|'activation'|'dependencies'} SpecFieldName
  */
 
 /**

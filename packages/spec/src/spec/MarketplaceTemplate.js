@@ -15,6 +15,9 @@ const MAX_TEMPLATE_VERSION = 1_000_000;
 /** @type {(value: unknown) => value is Record<string, unknown>} */
 const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** @type {(value: unknown) => value is Record<string, unknown> & {id?: unknown, overrides?: unknown}} */
+const isConfigObject = isPlainObject;
+
 /**
  * One version of a marketplace template, as the marketplace serves it: the v9 spec
  * every deployment of it starts from, the tiers that each override part of that
@@ -103,8 +106,8 @@ export class MarketplaceTemplate {
       errors.push({ path: ['configs'], code: CODES.WRONG_TYPE, message: 'configs must be an array', meta: { expected: 'array' } });
     } else {
       for (const [index, config] of (configs ?? []).entries()) {
-        const id = isPlainObject(config) ? config.id : undefined;
-        const overrides = isPlainObject(config) ? config.overrides ?? {} : undefined;
+        const id = isConfigObject(config) ? config.id : undefined;
+        const overrides = isConfigObject(config) ? config.overrides ?? {} : undefined;
         if (typeof id !== 'string' || !UUID.test(id)) {
           errors.push({ path: ['configs', index, 'id'], code: CODES.INVALID_VALUE, message: 'a config id must be a lowercase UUID', value: id });
         } else if (tiers.has(id)) {

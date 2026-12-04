@@ -119,7 +119,7 @@ function assertWireEncrypted(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('SealedSpecV9.deserialize: encrypted must be an object');
   }
-  const encrypted = /** @type {Record<string, unknown>} */ (value);
+  const encrypted = /** @type {Record<string, unknown> & Partial<Record<(typeof ENCRYPTED_KEYS)[number], unknown>>} */ (value);
   const unknown = Object.keys(encrypted).filter((key) => !ENCRYPTED_KEYS.some((known) => known === key));
   if (unknown.length > 0) {
     throw new Error(`SealedSpecV9.deserialize: unexpected fields on encrypted: ${unknown.join(', ')}`);
@@ -658,7 +658,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * @override
    */
   serialize() {
-    /** @type {SpecBlob} */
+    /** @type {SpecBlob & {resources?: StoredResourceTotals, features?: ?FeatureSummary}} */
     const doc = {
       ...this.metadata,
       encrypted: { ...this.#encrypted },

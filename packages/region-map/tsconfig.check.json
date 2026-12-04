@@ -8,6 +8,7 @@
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
     "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
     "noEmit": true,
     "emitDeclarationOnly": false,
     "declaration": false

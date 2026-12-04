@@ -1,3 +1,5 @@
+import { fromKeys } from '@runonflux/flux-spec';
+
 /**
  * The fields of a decision, in its stored order.
  */
@@ -51,8 +53,8 @@ export class AppDecision {
    */
   static deserialize(doc) {
     if (!doc || typeof doc !== 'object') throw new Error('AppDecision: a decision is an object');
-    const stored = /** @type {Record<string, unknown>} */ (doc);
-    const fields = Object.fromEntries(DECISION_FIELDS.map((field) => [field, stored[field] ?? null]));
+    const stored = /** @type {Partial<Record<(typeof DECISION_FIELDS)[number], unknown>>} */ (doc);
+    const fields = fromKeys(DECISION_FIELDS, (field) => stored[field] ?? null);
     return new AppDecision(/** @type {AppDecisionFields} */ (fields));
   }
 
@@ -60,8 +62,7 @@ export class AppDecision {
    * @param {AppDecisionFields} fields - every field in DECISION_FIELDS
    */
   constructor(fields) {
-    /** @type {Record<string, unknown>} */
-    const f = Object.fromEntries(DECISION_FIELDS.map((field) => [field, fields?.[field] ?? null]));
+    const f = fromKeys(DECISION_FIELDS, (field) => fields?.[field] ?? null);
     const at = isText(f.hash) ? `AppDecision ${f.hash}` : 'AppDecision';
     if (!isText(f.hash)) throw new Error(`${at}: a decision names its message's hash`);
     if (typeof f.name !== 'string' || f.name !== f.name.toLowerCase()) throw new Error(`${at}: the name is lower-cased`);

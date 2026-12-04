@@ -19,8 +19,8 @@ import { seal, unseal, SEAL_PURPOSE } from './ingressSeal.js';
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { IngressNote } from './types.js' */
 
-const NOTE_FIELDS = ['observed', 'asserted'];
-const OBSERVED_FIELDS = ['ip', 'port'];
+const NOTE_FIELDS = /** @type {const} */ (['observed', 'asserted']);
+const OBSERVED_FIELDS = /** @type {const} */ (['ip', 'port']);
 const ASSERTED_FIELDS = /** @type {const} */ (['userAgent', 'forwardedFor']);
 const ASSERTED_CAPS = { userAgent: USER_AGENT_MAX, forwardedFor: FORWARDED_FOR_MAX };
 
@@ -32,13 +32,17 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
 
 /**
  * Report a value that is not an object holding exactly `allowed`.
+ * @template {string} K
  * @param {unknown} value
- * @param {readonly string[]} allowed
+ * @param {readonly K[]} allowed
  * @param {string[]} path
  * @param {ErrorEntryInput[]} errors - appended to
- * @returns {value is Record<string, unknown>} whether it is an object, so its fields can be read
+ * @returns {value is Record<string, unknown> & Partial<Record<K, unknown>>} whether it is an
+ *   object, so its fields can be read
  */
 function checkFields(value, allowed, path, errors) {
+  /** @type {readonly string[]} */
+  const names = allowed;
   if (!isPlainObject(value)) {
     errors.push({
       path, code: CODES.WRONG_TYPE, message: `${path.join('.') || 'note'} must be an object`, value,
@@ -46,7 +50,7 @@ function checkFields(value, allowed, path, errors) {
     return false;
   }
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) {
+    if (!names.includes(key)) {
       errors.push({
         path: [...path, key], code: CODES.UNKNOWN_FIELD, message: `an ingress note never carries ${[...path, key].join('.')}`,
       });
@@ -126,7 +130,7 @@ export async function sealIngressNote(note, recipientPublicKey, { kid, provider 
  *
  * @param {import('./types.js').SealedEnvelope} sealed - the envelope sealIngressNote produced
  * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
- * @param {{provider?: import('@runonflux/flux-spec').SealProvider}} [opts] - the provider is required
+ * @param {{provider?: import('@runonflux/flux-spec').SealProvider|undefined}} [opts] - the provider is required
  * @returns {Promise<Readonly<IngressNote>>}
  * @throws {Error} when the envelope does not open under this key as an ingress note
  * @throws {ValidationError} when what it holds is not an ingress note

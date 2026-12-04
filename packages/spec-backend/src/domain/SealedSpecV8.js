@@ -108,7 +108,7 @@ function asDeclared(value, want) {
  * `fromSubmission` refuses every one of these shapes: a new app cannot be
  * registered this way, and the existing ones stay readable.
  *
- * @param {Record<string, unknown>} fields - the decrypted payload
+ * @param {SpecBlob} fields - the decrypted payload
  * @returns {{compose: unknown, contacts: unknown}}
  */
 function readDecryptedFields(fields) {

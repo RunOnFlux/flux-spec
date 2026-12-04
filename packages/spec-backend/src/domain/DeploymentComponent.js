@@ -150,7 +150,7 @@ export class DeploymentComponent {
    * @returns {Object<string, string>}
    */
   platformEnv() {
-    /** @type {Record<string, string>} */
+    /** @type {Record<string, string> & {FLUX_REPLICA?: string, FLUX_TLS_CERT_PATH?: string, FLUX_TLS_KEY_PATH?: string}} */
     const env = { FLUX_APP_NAME: this.appName };
     if (this.replica != null) env.FLUX_REPLICA = this.replica;
     for (const [portName, port] of Object.entries(this.namedPorts || {})) {

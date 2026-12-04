@@ -384,10 +384,10 @@ export async function verifySessionRequest(request, options) {
   let contentDigestValue;
   if (form === 'header') {
     // Each parser, and the target check below, refuses an absent or repeated field.
-    const authorization = parseAuthorization(headers.authorization);
+    const authorization = parseAuthorization(headers['authorization']);
     if (!authorization) return refuse('malformed', 'Authorization is not a FluxGrant credential');
     credential = authorization;
-    signed = parseRequestSignature(headers['signature-input'], headers.signature, 'header');
+    signed = parseRequestSignature(headers['signature-input'], headers['signature'], 'header');
     target = /** @type {string} */ (headers['flux-target']);
     contentDigestValue = /** @type {string} */ (headers['content-digest']);
     if (parseContentDigest(contentDigestValue) === null) return refuse('malformed', 'Content-Digest is not one sha-256 member');

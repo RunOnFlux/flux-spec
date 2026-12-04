@@ -226,7 +226,7 @@ const BOOLEAN = new Set(['force']);
 // again elsewhere: an app's components run together, so none is removed alone.
 /**
  * @param {string} type
- * @param {Record<string, unknown>} fields
+ * @param {Record<string, unknown> & Partial<Record<'force'|'change'|'component', unknown>>} fields
  * @returns {boolean}
  */
 function consistentFields(type, fields) {
@@ -379,7 +379,7 @@ export function parseTargetProof(text) {
 // ── Authorization (RFC 9110 §11.6.2, auth-param syntax §11.2) ─────────
 
 /**
- * @param {Record<string, string>} params
+ * @param {Record<string, string> & Partial<Record<'grant'|'sig'|'key', string>>} params
  * @returns {params is AuthorizationParams}
  */
 function carriesCredential(params) {

@@ -43,6 +43,7 @@ export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['cli
 /** @import { AppMessagePool } from './types.js' */
 /** @import { AppMessageFields } from './types.js' */
 /** @import { AppMessageRecord } from './types.js' */
+/** @import { StoredAppMessage } from './types.js' */
 
 /**
  * @param {Record<string, unknown>} doc
@@ -79,7 +80,7 @@ export class AppMessage {
    * @returns {AppMessage}
    */
   static deserialize(stored) {
-    const doc = /** @type {Record<string, unknown>} */ (stored);
+    const doc = /** @type {Record<string, unknown> & Partial<Record<keyof StoredAppMessage, unknown>>} */ (stored);
     if (!doc || typeof doc.hash !== 'string' || doc.hash.length === 0) {
       throw new Error('AppMessage: a record names its hash');
     }

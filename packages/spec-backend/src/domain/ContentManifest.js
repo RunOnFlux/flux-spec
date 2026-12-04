@@ -74,17 +74,19 @@ export class ContentManifest {
    */
   static deserialize(doc) {
     if (!isObject(doc)) throw new Error('ContentManifest: a record is an object');
+    /** @type {Partial<Record<keyof ContentManifestRecord, unknown>>} */
+    const stored = doc;
     return new ContentManifest(/** @type {ContentManifestFields} */ ({
-      identity: doc.identity,
-      hash: doc.hash,
-      version: doc.version,
-      ownedFrom: doc.ownedFrom,
-      signer: doc.signer ?? null,
-      data: doc.data,
-      envelope: doc.envelope ?? null,
-      applied: doc.applied === true,
-      receivedAt: doc.receivedAt ?? null,
-      expireAt: doc.expireAt ?? null,
+      identity: stored.identity,
+      hash: stored.hash,
+      version: stored.version,
+      ownedFrom: stored.ownedFrom,
+      signer: stored.signer ?? null,
+      data: stored.data,
+      envelope: stored.envelope ?? null,
+      applied: stored.applied === true,
+      receivedAt: stored.receivedAt ?? null,
+      expireAt: stored.expireAt ?? null,
     }));
   }
 
