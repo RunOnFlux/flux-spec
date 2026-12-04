@@ -56,7 +56,7 @@ describe('DeploymentSpec — the syncthing folder id (C6)', () => {
   const flat = () => FluxAppSpecV1.deserialize({
     version: 1, name: 'solo', description: 't', owner: 'abc',
     port: 31000, containerPort: 80, cpu: 0.5, ram: 300, hdd: 5,
-    repotag: 'nginx:latest', enviromentParameters: '', commands: '',
+    repotag: 'nginx:latest', enviromentParameters: [], commands: [],
     containerData: '/data', instances: 3, contacts: [], tiered: false, expire: 88000,
   }, { chain: Chain.MAIN });
 
@@ -489,7 +489,7 @@ describe('DeploymentSpec', () => {
       const v1 = FluxAppSpecV1.deserialize({
         version: 1, name: 'solo', description: 't', owner: 'abc',
         port: 31000, containerPort: 80, cpu: 0.5, ram: 300, hdd: 5,
-        repotag: 'nginx:latest', enviromentParameters: '', commands: '',
+        repotag: 'nginx:latest', enviromentParameters: [], commands: [],
         containerData: '/data', instances: 3, contacts: [], tiered: false, expire: 88000,
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v1, APPS_FOLDER, { replica: null });
@@ -590,7 +590,7 @@ describe('DeploymentSpec', () => {
       const v1 = FluxAppSpecV1.deserialize({
         version: 1, name: 'solo', description: 't', owner: 'abc',
         port: 31000, containerPort: 80, cpu: 0.5, ram: 300, hdd: 5,
-        repotag: 'nginx:latest', enviromentParameters: '', commands: '',
+        repotag: 'nginx:latest', enviromentParameters: [], commands: [],
         containerData: '/data', instances: 3, contacts: [], tiered: false, expire: 88000,
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v1, APPS_FOLDER, { replica: null, identity: 'pg-a1b2c3d4' });
@@ -678,7 +678,7 @@ describe('DeploymentSpec', () => {
       const v1 = FluxAppSpecV1.deserialize({
         version: 1, name: 'solo', description: 't', owner: 'abc',
         port: 31000, containerPort: 80, cpu: 0.5, ram: 300, hdd: 5,
-        repotag: 'nginx:latest', enviromentParameters: '', commands: '',
+        repotag: 'nginx:latest', enviromentParameters: [], commands: [],
         containerData: '/data', instances: 3, contacts: [], tiered: false, expire: 88000,
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v1, APPS_FOLDER, { replica: null });

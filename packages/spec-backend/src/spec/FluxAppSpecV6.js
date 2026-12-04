@@ -1,7 +1,8 @@
 import { FluxAppSpecBase, Placement, expireAllowanceEntry, MAX_SUBSCRIPTION_SECONDS, requireChain } from '@runonflux/flux-spec';
 import { AppComponentV6 } from '../component/AppComponentV6.js';
 import { buildComposeContext } from '../component/composeContext.js';
-import { assertLegacyWireBounds, validateCommonFields, validateOwnerIdentity, validateCompose, validateInstances, validateContactsGeo, validateExpire, rejectUnknownKeys, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { parseComposeDocument } from '../validation/legacyDocument.js';
 import { COMPOSE_TEN_COMPONENTS } from '../legacy/consensusFacts.js';
 import { validateComposeResources, validateResourceCapacity, composeComponentPath, composeEntryPath } from '../legacy/resourceValidation.js';
 import { validateMountLayout } from '../legacy/mountValidation.js';
@@ -15,6 +16,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
 /** @typedef {import('@runonflux/flux-spec').Chain} Chain */
 /** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
+/** @typedef {import('../component/types.js').ComposeComponentV4Stored} ComposeComponentV4Stored */
 /** @typedef {import('./types.js').SpecDocumentV6} SpecDocumentV6 */
 
 /**
@@ -91,14 +93,13 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     const chain = requireChain(context.chain, 'FluxAppSpecV6.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV6} */ (/** @type {unknown} */ (this)).knownKeys);
-    validateCommonFields(blob, 6);
+    const { knownComponentKeys, deprecatedComponentKeys } = /** @type {typeof FluxAppSpecV6} */ (/** @type {unknown} */ (this));
+    parseComposeDocument(blob, 6, {
+      known: knownComponentKeys,
+      deprecated: deprecatedComponentKeys,
+      stillSigned: TIERED_STILL_SIGNED,
+    });
     validateOwnerIdentity(blob.owner);
-    validateCompose(blob.compose);
-    rejectUnknownComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV6} */ (/** @type {unknown} */ (this)).knownComponentKeys);
-    rejectDeprecatedComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV6} */ (/** @type {unknown} */ (this)).deprecatedComponentKeys, TIERED_STILL_SIGNED);
-    validateInstances(blob.instances);
-    validateContactsGeo(blob);
-    validateExpire(blob.expire);
     const instance = new FluxAppSpecV6({
       version: blob.version,
       name: blob.name,
@@ -108,7 +109,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
       contacts: blob.contacts || [],
       geolocation: blob.geolocation || [],
       expire: blob.expire,
-    }, /** @type {SpecBlob[]} */ (blob.compose), chain);
+    }, blob.compose, chain);
     assertRestrictionsValid(instance, context.height);
     assertSemanticValid(instance, context);
     return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
@@ -124,13 +125,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
   static deserialize(doc, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV6.deserialize');
     assertLegacyWireBounds(doc);
-    validateCommonFields(doc, 6);
-    validateCompose(doc.compose);
-    rejectUnknownComponentKeys(doc.compose, /** @type {typeof FluxAppSpecV6} */ (/** @type {unknown} */ (this)).knownComponentKeys);
-    validateInstances(doc.instances);
-    validateContactsGeo(doc);
-    validateExpire(doc.expire);
-    const compose = /** @type {SpecBlob[]} */ (doc.compose);
+    parseComposeDocument(doc, 6, { known: /** @type {typeof FluxAppSpecV6} */ (/** @type {unknown} */ (this)).knownComponentKeys });
     const instance = new FluxAppSpecV6({
       version: doc.version,
       name: doc.name,
@@ -142,7 +137,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
       expire: doc.expire,
       _hash: doc.hash,
       _height: doc.height,
-    }, compose, chain);
+    }, doc.compose, chain);
     assertRestrictionsValid(instance, doc.height ?? context.height);
     assertCapacityValid(instance);
     return instance;
@@ -150,7 +145,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
 
   /**
    * @param {SpecBlob} fields - the spec's fields, validated
-   * @param {SpecBlob[]} compose - the document's components, in order
+   * @param {ComposeComponentV4Stored[]} compose - the document's components, in order
    * @param {Chain} chain - the chain the spec was checked against
    */
   constructor(fields, compose, chain) {

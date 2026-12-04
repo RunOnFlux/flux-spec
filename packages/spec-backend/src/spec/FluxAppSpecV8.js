@@ -9,7 +9,8 @@ import { AppComponentV8 } from '../component/AppComponentV8.js';
 // is free text and was never validated.
 const APP_NAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/;
 import { buildComposeContext } from '../component/composeContext.js';
-import { assertLegacyWireBounds, validateCommonFields, validateOwnerIdentity, validateCompose, validateInstances, validateContactsGeo, validateExpire, validateNodesStaticip, rejectUnknownKeys, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, VESTIGIAL_V8_COMPONENT_KEYS } from '../validation/documentValidator.js';
+import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, VESTIGIAL_V8_COMPONENT_KEYS } from '../validation/documentValidator.js';
+import { parseComposeDocument } from '../validation/legacyDocument.js';
 import { COMPOSE_TEN_COMPONENTS, V8_SINGLE_INSTANCE } from '../legacy/consensusFacts.js';
 import { validateComposeResources, validateResourceCapacity, composeComponentPath, composeEntryPath } from '../legacy/resourceValidation.js';
 import { validateMountLayout } from '../legacy/mountValidation.js';
@@ -26,6 +27,7 @@ import { V8_MESSAGE } from '../event/AppEventLegacy.js';
 /** @typedef {import('@runonflux/flux-spec').V9Activation} V9Activation */
 /** @typedef {import('@runonflux/flux-spec').Chain} Chain */
 /** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
+/** @typedef {import('../component/types.js').ComposeComponentV8Stored} ComposeComponentV8Stored */
 /** @typedef {import('./types.js').SpecDocumentV8} SpecDocumentV8 */
 
 /**
@@ -135,15 +137,12 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     assertLegacyWireBounds(blob);
     rejectEncryptedBlob(blob);
     rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownKeys);
-    validateCommonFields(blob, 8);
+    const { knownComponentKeys, deprecatedComponentKeys } = /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this));
+    parseComposeDocument(blob, 8, {
+      known: knownComponentKeys,
+      deprecated: deprecatedComponentKeys,
+    });
     validateOwnerIdentity(blob.owner);
-    validateInstances(blob.instances);
-    validateContactsGeo(blob);
-    validateExpire(blob.expire);
-    validateNodesStaticip(blob);
-    validateCompose(blob.compose);
-    rejectUnknownComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownComponentKeys);
-    rejectDeprecatedComponentKeys(blob.compose, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).deprecatedComponentKeys);
     /** @type {SpecBlob} */
     const fields = {
       version: blob.version,
@@ -159,7 +158,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     };
     if ('datacenter' in blob) fields.datacenter = blob.datacenter;
     if ('enterprise' in blob) fields._enterpriseSentinel = blob.enterprise;
-    const instance = new FluxAppSpecV8(fields, /** @type {SpecBlob[]} */ (blob.compose || []), chain);
+    const instance = new FluxAppSpecV8(fields, blob.compose, chain);
     assertRestrictionsValid(instance, context.height);
     assertSemanticValid(instance, submissionContext(context, 'FluxAppSpecV8.fromSubmission'));
     return /** @type {T} */ (/** @type {FluxAppSpecBase} */ (instance));
@@ -180,14 +179,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     const chain = requireChain(context.chain, 'FluxAppSpecV8.deserialize');
     assertLegacyWireBounds(doc);
     rejectEncryptedBlob(doc);
-    validateCommonFields(doc, 8);
-    validateInstances(doc.instances);
-    validateContactsGeo(doc);
-    validateExpire(doc.expire);
-    validateNodesStaticip(doc);
-    validateCompose(doc.compose);
-    rejectUnknownComponentKeys(doc.compose, /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownComponentKeys);
-    const compose = /** @type {SpecBlob[]} */ (doc.compose || []);
+    parseComposeDocument(doc, 8, { known: /** @type {typeof FluxAppSpecV8} */ (/** @type {unknown} */ (this)).knownComponentKeys });
     /** @type {SpecBlob} */
     const fields = {
       version: doc.version,
@@ -211,7 +203,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       fields._enterpriseSentinel = doc.enterprise;
     }
 
-    const instance = new FluxAppSpecV8(fields, compose, chain);
+    const instance = new FluxAppSpecV8(fields, doc.compose, chain);
     assertRestrictionsValid(instance, doc.height ?? context.height);
     assertCapacityValid(instance);
     return instance;
@@ -219,7 +211,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   /**
    * @param {SpecBlob} fields - the spec's fields, validated
-   * @param {SpecBlob[]} compose - the document's components, in order
+   * @param {ComposeComponentV8Stored[]} compose - the document's components, in order
    * @param {Chain} chain - the chain the spec was checked against
    */
   constructor(fields, compose, chain) {

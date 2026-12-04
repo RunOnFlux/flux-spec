@@ -1,6 +1,7 @@
 import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
 import { AppComponentFlat } from '../component/AppComponentFlat.js';
-import { assertLegacyWireBounds, validateCommonFields, validateOwnerIdentity, validateFlatFields, validateInstances, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, pairedCountEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, pairedCountEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { parseFlatDocument } from '../validation/legacyDocument.js';
 import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 import { validateFlatResources, flatComponentPath } from '../legacy/resourceValidation.js';
 import { validateMountLayout } from '../legacy/mountValidation.js';
@@ -13,6 +14,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
 /** @typedef {import('@runonflux/flux-spec').Chain} Chain */
 /** @typedef {import('./types.js').LegacyReadContext} LegacyReadContext */
+/** @typedef {import('../component/types.js').FlatContainerFields} FlatContainerFields */
 /** @typedef {import('./types.js').SpecDocumentV3} SpecDocumentV3 */
 
 /**
@@ -96,10 +98,8 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     assertLegacyWireBounds(blob);
     rejectUnknownKeys(blob, /** @type {typeof FluxAppSpecV3} */ (/** @type {unknown} */ (this)).knownKeys);
     rejectDeprecatedKeys(blob, /** @type {typeof FluxAppSpecV3} */ (/** @type {unknown} */ (this)).deprecatedKeys, TIERED_STILL_SIGNED);
-    validateCommonFields(blob, 3);
+    parseFlatDocument(blob, 3);
     validateOwnerIdentity(blob.owner);
-    validateFlatFields(blob);
-    validateInstances(blob.instances);
     const instance = new FluxAppSpecV3({
       version: blob.version,
       name: blob.name,
@@ -142,9 +142,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   static deserialize(doc, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV3.deserialize');
     assertLegacyWireBounds(doc);
-    validateCommonFields(doc, 3);
-    validateFlatFields(doc);
-    validateInstances(doc.instances);
+    parseFlatDocument(doc, 3);
     const instance = new FluxAppSpecV3({
       version: doc.version,
       name: doc.name,
@@ -181,7 +179,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
 
   /**
    * @param {SpecBlob} fields - the spec's fields, validated
-   * @param {SpecBlob} doc - the document its container is read from
+   * @param {FlatContainerFields} doc - the document its container is read from
    * @param {Chain} chain - the chain the spec was checked against
    */
   constructor(fields, doc, chain) {
