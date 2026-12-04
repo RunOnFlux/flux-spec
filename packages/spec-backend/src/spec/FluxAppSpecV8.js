@@ -30,6 +30,7 @@ import { V8_MESSAGE } from '../event/AppEventLegacy.js';
 /** @import { LegacyReadContext } from './types.js' */
 /** @import { ComposeComponentV8Stored } from '../component/types.js' */
 /** @import { SpecDocumentV8 } from './types.js' */
+/** @import { FluxAppSpecV8Fields } from './types.js' */
 
 /**
  * v8 app spec — cleartext only.
@@ -57,7 +58,7 @@ import { V8_MESSAGE } from '../event/AppEventLegacy.js';
  * v8 added: enterprise (encrypted variants live in SealedSpecV8),
  *           datacenter (optional)
  * v8 dropped from components: tiered, secrets
- * @extends {FluxAppSpecBase<Chain>}
+ * @extends {FluxAppSpecBase<Chain, FluxAppSpecV8Fields>}
  */
 export class FluxAppSpecV8 extends FluxAppSpecBase {
   /** @override */
@@ -131,7 +132,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, compose: ComposeComponentV8Stored[], chain: Chain): T & FluxAppSpecV8} & Omit<typeof FluxAppSpecV8, 'prototype'>}
+   * @this {{new (fields: FluxAppSpecV8Fields, compose: ComposeComponentV8Stored[], chain: Chain): T & FluxAppSpecV8} & Omit<typeof FluxAppSpecV8, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -149,7 +150,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       deprecated: deprecatedComponentKeys,
     });
     validateOwnerIdentity(blob.owner);
-    /** @type {SpecBlob & {_enterpriseSentinel?: unknown}} */
+    /** @type {FluxAppSpecV8Fields} */
     const fields = {
       version: blob.version,
       name: blob.name,
@@ -185,7 +186,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     assertLegacyWireBounds(doc);
     rejectEncryptedBlob(doc);
     parseComposeDocument(doc, 8, { known: this.knownComponentKeys });
-    /** @type {SpecBlob & {_enterpriseSentinel?: unknown}} */
+    /** @type {FluxAppSpecV8Fields} */
     const fields = {
       version: doc.version,
       name: doc.name,
@@ -215,7 +216,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   }
 
   /**
-   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {FluxAppSpecV8Fields} fields - the spec's fields, validated
    * @param {ComposeComponentV8Stored[]} compose - the document's components, in order
    * @param {Chain} chain - the chain the spec was checked against
    */
@@ -259,7 +260,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * @override
    */
   get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
-  /** @returns {number} */
+  /**
+   * @returns {number}
+   * @override
+   */
   get expire() { return this._field('expire'); }
 
   /**
@@ -278,7 +282,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   /** @returns {boolean} */
   get staticip() { return this._field('staticip'); }
   /** @returns {boolean} */
-  get datacenter() { return this._field('datacenter') || false; }
+  get datacenter() { return /** @type {boolean|undefined} */ (this._field('datacenter')) || false; }
   /** @override */
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
@@ -401,8 +405,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       staticip: this.staticip,
     };
 
-    /** @type {boolean|undefined} */
-    const dc = this._field('datacenter');
+    const dc = /** @type {boolean|undefined} */ (this._field('datacenter'));
     if (dc !== undefined) {
       doc.datacenter = dc;
     }
@@ -411,8 +414,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     // string, etc.) if the source had one — signatures validate over these
     // bytes. Non-empty-string enterprise would have dispatched to
     // SealedSpecV8 at ingestion, so this only ever emits sentinel values.
-    /** @type {string|false|undefined} */
-    const entSentinel = this._field('_enterpriseSentinel');
+    const entSentinel = /** @type {string|false|undefined} */ (this._field('_enterpriseSentinel'));
     if (entSentinel !== undefined) {
       doc.enterprise = entSentinel;
     }

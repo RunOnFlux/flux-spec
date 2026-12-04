@@ -57,11 +57,14 @@ import {
 } from './tierResourceModel.js';
 
 /** @import { AppComponent } from '@runonflux/flux-spec' */
+/** @import { AppComponentBase } from '@runonflux/flux-spec' */
+/** @import { LegacyComponentFields } from '../component/types.js' */
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { PathSegment } from '@runonflux/flux-spec' */
 
 /** @typedef {'cpu'|'ram'|'hdd'} Resource */
 /** @typedef {'cumulus'|'nimbus'|'stratus'} Tier */
+/** @typedef {'basic'|'super'|'bamf'} TierSuffix */
 
 /**
  * A component's cpu, ram and hdd as its document states them, which may not be numbers.
@@ -172,7 +175,10 @@ export const composeEntryPath = (name, index, path) => ['compose', path[0] === '
  */
 const BASE_FIELDS = Object.freeze({ cpu: 'cpu', ram: 'ram', hdd: 'hdd' });
 
-/** The sub-field suffix and prose label each tier is checked through. */
+/**
+ * The sub-field suffix and prose label each tier is checked through.
+ * @type {Readonly<Record<Tier, {suffix: TierSuffix, label: string}>>}
+ */
 const TIERS = Object.freeze({
   cumulus: { suffix: 'basic', label: 'Cumulus' },
   nimbus: { suffix: 'super', label: 'Nimbus' },
@@ -184,8 +190,8 @@ const TIERS = Object.freeze({
  * Legacy sub-fields (cpubasic, rambasic, etc.) aren't in the base
  * interface; they live in the private `#fields` bag keyed with a
  * leading underscore.
- * @param {AppComponent} component
- * @param {string} name
+ * @param {AppComponentBase<LegacyComponentFields>} component
+ * @param {'tiered'|'hdd'|`${Resource}${TierSuffix}`} name
  * @returns {unknown}
  */
 function legacyField(component, name) {
@@ -195,7 +201,7 @@ function legacyField(component, name) {
 /**
  * Legacy hdd value of a component, in GB. Falls back to the raw
  * underscored field; components that don't expose it return undefined.
- * @param {AppComponent} component
+ * @param {AppComponentBase<LegacyComponentFields>} component
  * @returns {unknown}
  */
 function legacyHdd(component) {
@@ -211,7 +217,7 @@ function legacyHdd(component) {
  * the field that failed is `cpu` — there is no `cpubasic` in the document to
  * blame — so the names travel with the values rather than being derived from
  * the tier.
- * @param {AppComponent} comp
+ * @param {AppComponentBase<LegacyComponentFields>} comp
  * @param {Tier} tier
  * @param {unknown} compHdd
  * @returns {{triple: StatedTriple, fields: Record<Resource, string>}}
@@ -363,7 +369,7 @@ export function validateResourceTriple(label, triple, tier = 'stratus', options 
  * none on a stored compose document. Called from each compose class's
  * `validateCapacity()`.
  *
- * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @param {Readonly<Record<string, AppComponentBase<LegacyComponentFields>>>} components - spec.components
  * @returns {ErrorEntryInput[]}
  */
 export function validateResourceCapacity(components) {
@@ -407,7 +413,7 @@ export function validateResourceCapacity(components) {
 /**
  * Per-component bounds on every component, then the aggregate capacity.
  *
- * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @param {Readonly<Record<string, AppComponentBase<LegacyComponentFields>>>} components - spec.components
  * @param {(name: string) => PathSegment[]} componentPath - Where a
  *   component sits in the serialized document.
  * @param {boolean} quantized - Hold each field to its step as well.
@@ -453,7 +459,7 @@ function validateComponentResources(components, componentPath, quantized) {
  * so the flat classes run it from `validateCapacity()` as well as
  * `validateSemantics()`. Fields are addressed at the document root.
  *
- * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @param {Readonly<Record<string, AppComponentBase<LegacyComponentFields>>>} components - spec.components
  * @returns {ErrorEntryInput[]}
  */
 export function validateFlatResources(components) {
@@ -471,7 +477,7 @@ export function validateFlatResources(components) {
  * Called from each compose class's `validateSemantics()`, which is invoked by
  * `assertSemanticValid()` in the `fromSubmission` path.
  *
- * @param {Readonly<Record<string, AppComponent>>} components - spec.components
+ * @param {Readonly<Record<string, AppComponentBase<LegacyComponentFields>>>} components - spec.components
  * @param {(name: string) => PathSegment[]} componentPath - Where a
  *   component sits in the serialized document: `composeComponentPath`.
  * @returns {ErrorEntryInput[]}

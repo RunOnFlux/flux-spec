@@ -73,7 +73,7 @@ export const MIN_SUBSCRIPTION_BLOCKS = new HeightSchedule({
  * and the app is then reported alive at every height forever. `0` keeps its
  * falsy-default treatment: no message on chain carries one.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null|undefined, chain: import('./Chain.js').Chain}} params
  * @returns {number}
  */
 export function expiresAtHeightFor({ height, expire, chain }) {
@@ -91,7 +91,7 @@ export function expiresAtHeightFor({ height, expire, chain }) {
 /**
  * The time a legacy subscription buys, in seconds.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null|undefined, chain: import('./Chain.js').Chain}} params
  * @returns {number}
  */
 export function subscriptionSeconds({ height, expire, chain }) {
@@ -196,7 +196,7 @@ export function assertExpireWithinAllowance(expire, context) {
  * The chain height is checked here because `expiresAtHeightFor` never sees it,
  * and `n >= undefined` is false: an absent tip reports every app alive forever.
  *
- * @param {{height: number, expire: ?number, currentHeight: number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null|undefined, currentHeight: number, chain: import('./Chain.js').Chain}} params
  * @returns {boolean}
  */
 export function isExpiredByHeight({ height, expire, currentHeight, chain }) {
@@ -250,7 +250,7 @@ export function isExpiredByTtl(params) {
  * Where a v1-v8 term ends, as a value to store and compare: the app is expired at
  * every height at or above `height`, as `isExpiredByHeight` decides.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} state
+ * @param {{height: number, expire: number|null|undefined, chain: import('./Chain.js').Chain}} state
  * @returns {{height: number}}
  */
 export function expiryByHeight({ height, expire, chain }) {
@@ -282,7 +282,7 @@ export function expiryByTtl({ registeredAt, ttl }) {
  * height once that block is mined, projected from the tip at the block rate
  * before it is.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} state
+ * @param {{height: number, expire: number|null|undefined, chain: import('./Chain.js').Chain}} state
  * @param {TermEndClock} clock
  * @returns {number|Promise<number>}
  */
@@ -332,7 +332,7 @@ export function isPastExpiry(expiry, clock) {
  * v1-v8: the seconds of a term that are left at `currentHeight`; 0 once it is
  * over. Measured in time, across every block-time change up to its end.
  *
- * @param {{height: number, expire: ?number, currentHeight: number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null|undefined, currentHeight: number, chain: import('./Chain.js').Chain}} params
  * @returns {number}
  */
 export function remainingSecondsByHeight({

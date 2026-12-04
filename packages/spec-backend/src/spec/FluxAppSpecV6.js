@@ -18,6 +18,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @import { LegacyReadContext } from './types.js' */
 /** @import { ComposeComponentV4Stored } from '../component/types.js' */
 /** @import { SpecDocumentV6 } from './types.js' */
+/** @import { FluxAppSpecV6Fields } from './types.js' */
 
 /**
  * v6 app spec. Compose-based.
@@ -27,7 +28,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *   geolocation, expire
  *
  * v6 added: expire
- * @extends {FluxAppSpecBase<Chain>}
+ * @extends {FluxAppSpecBase<Chain, FluxAppSpecV6Fields>}
  */
 export class FluxAppSpecV6 extends FluxAppSpecBase {
   /** @override */
@@ -87,7 +88,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, compose: ComposeComponentV4Stored[], chain: Chain): T & FluxAppSpecV6} & Omit<typeof FluxAppSpecV6, 'prototype'>}
+   * @this {{new (fields: FluxAppSpecV6Fields, compose: ComposeComponentV4Stored[], chain: Chain): T & FluxAppSpecV6} & Omit<typeof FluxAppSpecV6, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -148,7 +149,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
   }
 
   /**
-   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {FluxAppSpecV6Fields} fields - the spec's fields, validated
    * @param {ComposeComponentV4Stored[]} compose - the document's components, in order
    * @param {Chain} chain - the chain the spec was checked against
    */
@@ -180,7 +181,10 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
   get contacts() { return this._field('contacts'); }
   /** @returns {string[]} */
   get geolocation() { return this._field('geolocation'); }
-  /** @returns {number} */
+  /**
+   * @returns {number}
+   * @override
+   */
   get expire() { return this._field('expire'); }
 
   /**

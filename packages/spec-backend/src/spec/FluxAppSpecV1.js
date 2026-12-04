@@ -16,6 +16,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 /** @import { LegacyReadContext } from './types.js' */
 /** @import { FlatContainerFields } from '../component/types.js' */
 /** @import { SpecDocumentV1 } from './types.js' */
+/** @import { FluxAppSpecV1Fields } from './types.js' */
 
 /**
  * v1 app spec. Flat single-container, singular port/containerPort.
@@ -30,7 +31,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * Note: "enviromentParameters" typo is intentional (v1-v3).
  * Note: v1 has singular `port` and `containerPort` (integers, not arrays).
- * @extends {FluxAppSpecBase<Chain>}
+ * @extends {FluxAppSpecBase<Chain, FluxAppSpecV1Fields>}
  */
 export class FluxAppSpecV1 extends FluxAppSpecBase {
 
@@ -85,7 +86,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
 
   /**
    * @template {FluxAppSpecBase} T
-   * @this {{new (fields: SpecBlob, doc: FlatContainerFields & {name: string}, chain: Chain): T & FluxAppSpecV1} & Omit<typeof FluxAppSpecV1, 'prototype'>}
+   * @this {{new (fields: FluxAppSpecV1Fields, doc: FlatContainerFields & {name: string}, chain: Chain): T & FluxAppSpecV1} & Omit<typeof FluxAppSpecV1, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
@@ -174,7 +175,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
   }
 
   /**
-   * @param {SpecBlob} fields - the spec's fields, validated
+   * @param {FluxAppSpecV1Fields} fields - the spec's fields, validated
    * @param {FlatContainerFields & {name: string}} doc - the document its container is read from
    * @param {Chain} chain - the chain the spec was checked against
    */
@@ -206,7 +207,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
    * @override
    */
   get ttl() { return undefined; }
-  /** @returns {undefined} */
+  /**
+   * @returns {undefined}
+   * @override
+   */
   get expire() { return undefined; }
 
   /**
@@ -241,10 +245,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
       description: this.description,
       owner: this.owner,
       repotag: this._field('_repotag'),
-      port: this._field('_port'),
+      port: /** @type {number} */ (this._field('_port')),
       enviromentParameters: this._field('_enviromentParameters'),
       commands: this._field('_commands'),
-      containerPort: this._field('_containerPort'),
+      containerPort: /** @type {number} */ (this._field('_containerPort')),
       containerData: this._field('_containerData'),
       cpu: this._field('_cpu'),
       ram: this._field('_ram'),
@@ -294,10 +298,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
       description: this.description,
       repotag: this._field('_repotag'),
       owner: this.owner,
-      port: this._field('_port'),
+      port: /** @type {number} */ (this._field('_port')),
       enviromentParameters: this._field('_enviromentParameters'),
       commands: this._field('_commands'),
-      containerPort: this._field('_containerPort'),
+      containerPort: /** @type {number} */ (this._field('_containerPort')),
       containerData: this._field('_containerData'),
       cpu: this._field('_cpu'),
       ram: this._field('_ram'),

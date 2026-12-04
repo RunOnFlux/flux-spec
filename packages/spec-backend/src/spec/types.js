@@ -8,18 +8,86 @@
  */
 
 /**
+ * The fields every v1-v8 spec stores besides its version: the document's own,
+ * and the hash and height of a document read from storage.
+ * @typedef {Object} LegacySpecFields
+ * @property {string} name
+ * @property {string} description
+ * @property {string} owner
+ * @property {number} instances
+ * @property {unknown} [_hash] - as the stored document carries it, unparsed: any value
+ * @property {unknown} [_height] - as the stored document carries it, unparsed: any value
+ */
+
+/**
+ * The container fields a v1-v3 spec stores, each list and string its default
+ * when the document leaves it out.
+ * @typedef {import('../component/types.js').LegacyTierFields & {
+ *   _repotag: string, _enviromentParameters: string[], _commands: string[], _containerData: string,
+ *   _cpu: number, _ram: number, _hdd: number}} FlatSpecContainerFields
+ */
+
+/**
+ * What a FluxAppSpecV1 stores: its one port as the document states it.
+ * @typedef {LegacySpecFields & FlatSpecContainerFields & {version: 1,
+ *   _port: number|string|null|undefined, _containerPort: number|string|null|undefined}} FluxAppSpecV1Fields
+ */
+
+/**
+ * What a FluxAppSpecV2 stores.
+ * @typedef {LegacySpecFields & FlatSpecContainerFields & {version: 2,
+ *   _ports: Array<number|string>, _domains: string[], _containerPorts: Array<number|string>}} FluxAppSpecV2Fields
+ */
+
+/**
+ * What a FluxAppSpecV3 stores.
+ * @typedef {LegacySpecFields & FlatSpecContainerFields & {version: 3,
+ *   _ports: Array<number|string>, _domains: string[], _containerPorts: Array<number|string>}} FluxAppSpecV3Fields
+ */
+
+/**
+ * What a FluxAppSpecV4 stores; its components it builds from the document's compose.
+ * @typedef {LegacySpecFields & {version: 4}} FluxAppSpecV4Fields
+ */
+
+/**
+ * What a FluxAppSpecV5 stores.
+ * @typedef {LegacySpecFields & {version: 5, contacts: string[], geolocation: string[]}} FluxAppSpecV5Fields
+ */
+
+/**
+ * What a FluxAppSpecV6 stores.
+ * @typedef {LegacySpecFields & {version: 6, contacts: string[], geolocation: string[], expire: number}} FluxAppSpecV6Fields
+ */
+
+/**
+ * What a FluxAppSpecV7 stores.
+ * @typedef {LegacySpecFields & {version: 7, contacts: string[], geolocation: string[], expire: number,
+ *   nodes: string[], staticip: boolean}} FluxAppSpecV7Fields
+ */
+
+/**
+ * What a FluxAppSpecV8 stores: `datacenter` and the `enterprise` sentinel as the
+ * document states them, present when it states them; the door does not parse
+ * either, so each is any value.
+ * @typedef {LegacySpecFields & {version: 8, contacts: string[], geolocation: string[], expire: number,
+ *   nodes: string[], staticip: boolean, datacenter?: unknown, _enterpriseSentinel?: unknown}} FluxAppSpecV8Fields
+ */
+
+/**
  * The resources each tier of a tiered v1-v7 container is given, present when the
- * document states them: a tier without its own takes the plain cpu, ram and hdd.
+ * container is tiered and undefined where the document states none: a tier
+ * without its own takes the plain cpu, ram and hdd.
  * @typedef {Object} TierResources
- * @property {number} [cpubasic] - cores on a Cumulus node
- * @property {number} [cpusuper] - cores on a Nimbus node
- * @property {number} [cpubamf] - cores on a Stratus node
- * @property {number} [rambasic] - MB on a Cumulus node
- * @property {number} [ramsuper] - MB on a Nimbus node
- * @property {number} [rambamf] - MB on a Stratus node
- * @property {number} [hddbasic] - GB on a Cumulus node
- * @property {number} [hddsuper] - GB on a Nimbus node
- * @property {number} [hddbamf] - GB on a Stratus node
+ * @property {number|undefined} [cpubasic] - cores on a Cumulus node
+ * @property {number|undefined} [cpusuper] - cores on a Nimbus node
+ * @property {number|undefined} [cpubamf] - cores on a Stratus node
+ * @property {number|undefined} [rambasic] - MB on a Cumulus node
+ * @property {number|undefined} [ramsuper] - MB on a Nimbus node
+ * @property {number|undefined} [rambamf] - MB on a Stratus node
+ * @property {number|undefined} [hddbasic] - GB on a Cumulus node
+ * @property {number|undefined} [hddsuper] - GB on a Nimbus node
+ * @property {number|undefined} [hddbamf] - GB on a Stratus node
  */
 
 /**

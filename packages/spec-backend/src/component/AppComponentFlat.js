@@ -8,6 +8,7 @@ import { lengthEntry, countEntry, asPort } from '../validation/documentValidator
 /** @import { Port } from '@runonflux/flux-spec' */
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { ComponentPersistentStorage } from '@runonflux/flux-spec' */
+/** @import { AppComponentFlatFields } from './types.js' */
 
 /**
  * Synthetic component wrapper for v1-v3 flat specs.
@@ -18,6 +19,8 @@ import { lengthEntry, countEntry, asPort } from '../validation/documentValidator
  * an object keyed by name.
  *
  * The component name is the spec name (the only component).
+ *
+ * @extends {AppComponentBase<AppComponentFlatFields>}
  */
 export class AppComponentFlat extends AppComponentBase {
   /**
@@ -131,6 +134,21 @@ export class AppComponentFlat extends AppComponentBase {
    * @override
    */
   get dependsOn() { return null; }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get shutdown() { return this._field('shutdown'); }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get preStop() { return this._field('preStop'); }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get livenessProbe() { return this._field('livenessProbe'); }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
@@ -140,9 +158,7 @@ export class AppComponentFlat extends AppComponentBase {
    */
   get ports() {
     if (this._field('_version') === 1) {
-      /** @type {number|string} */
       const port = this._field('_port');
-      /** @type {number|string} */
       const containerPort = this._field('_containerPort');
       return legacyPorts([port], [containerPort]);
     }
@@ -156,10 +172,8 @@ export class AppComponentFlat extends AppComponentBase {
   get loadBalancing() {
     const version = this._field('_version');
     if (version === 1) return {}; // v1 has no domains
-    /** @type {Array<number|string>} */
     const rawPorts = this._field('_ports') || [];
     const rawCPorts = this._field('_containerPorts') || [];
-    /** @type {string[]} */
     const domains = this._field('_domains') || [];
     /** @type {Record<string, LegacyHttpRoute>} */
     const result = {};
@@ -194,7 +208,6 @@ export class AppComponentFlat extends AppComponentBase {
    * @override
    */
   get env() {
-    /** @type {string[]} */
     const raw = this._field('_enviromentParameters') || [];
     /** @type {Array<[string, string]>} */
     const entries = [];
@@ -268,11 +281,8 @@ export class AppComponentFlat extends AppComponentBase {
    * @override
    */
   get persistentStorage() {
-    /** @type {string} */
     const name = this._field('_name');
-    /** @type {string} */
     const containerData = this._field('_containerData') || '';
-    /** @type {number} */
     const hdd = this._field('_hdd');
 
     // Flat specs are single-component — compose context is just this component

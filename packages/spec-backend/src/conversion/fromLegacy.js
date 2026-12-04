@@ -10,11 +10,8 @@ import { customDomainsFromLegacy } from './domains.js';
 /** @import { ParsedPersistentStorage } from './types.js' */
 
 /**
- * A component of a v1-v8 spec.
- * @typedef {import('../component/AppComponentFlat.js').AppComponentFlat
- *   | import('../component/AppComponentV4.js').AppComponentV4
- *   | import('../component/AppComponentV7.js').AppComponentV7
- *   | import('../component/AppComponentV8.js').AppComponentV8} LegacyComponent
+ * A component of a v1-v8 spec, read without knowing its version.
+ * @typedef {import('@runonflux/flux-spec').AppComponentBase<import('../component/types.js').LegacyComponentFields>} LegacyComponent
  */
 
 /**
@@ -78,7 +75,6 @@ export function fromLegacy(oldSpec, options = {}) {
   // v7 with non-empty secrets cannot be auto-converted
   if (version === 7) {
     for (const comp of Object.values(oldSpec.components)) {
-      /** @type {string|undefined} */
       const rawSecrets = comp._field('_secrets');
       if (rawSecrets && rawSecrets !== '') {
         throw new Error(
@@ -344,9 +340,7 @@ function convertComponent(name, comp, composeNames) {
   /** @type {string[]} */
   const warnings = [];
 
-  /** @type {string} */
   const rawContainerData = comp._field('_containerData') || '';
-  /** @type {number} */
   const hdd = comp._field('_hdd');
   // Strict parse: self- and forward-references throw here, so conversion of a
   // spec the production network rejects fails the same way instead of being
@@ -362,24 +356,18 @@ function convertComponent(name, comp, composeNames) {
   /** @type {Record<string, import('@runonflux/flux-spec').LoadBalancingEntryWire>} */
   const loadBalancing = {};
 
-  /** @type {1|2|3|undefined} */
   const version = comp._field('_version');
   if (version === 1) {
     // v1: singular port/containerPort
-    /** @type {number|undefined} */
-    const hp = comp._field('_port');
-    /** @type {number|undefined} */
-    const cp = comp._field('_containerPort');
+    const hp = /** @type {number|undefined} */ (comp._field('_port'));
+    const cp = /** @type {number|undefined} */ (comp._field('_containerPort'));
     if (hp !== undefined && cp !== undefined) {
       ports[`tcp_${hp}`] = { containerPort: cp, hostPort: hp };
     }
   } else {
     // v2-v8: parallel arrays
-    /** @type {Array<number|string>} */
     const rawPorts = comp._field('_ports') || [];
-    /** @type {Array<number|string>} */
     const rawCPorts = comp._field('_containerPorts') || [];
-    /** @type {string[]} */
     const rawDomains = comp._field('_domains') || [];
 
     // Dedupe domains across ports — in v9 a domain maps a host-header ACL to
@@ -438,7 +426,6 @@ function convertComponent(name, comp, composeNames) {
   // Convert env — strip keys v9 refuses as a variable name
   const ENV_KEY = new RegExp(FluxAppSpecV9.submissionSchema.$defs.envKeyName.pattern);
   const rawEnvKey = version !== undefined && version <= 3 ? '_enviromentParameters' : '_environmentParameters';
-  /** @type {string[]} */
   const rawEnv = comp._field(rawEnvKey) || [];
   /** @type {Array<[string, string]>} */
   const envEntries = [];

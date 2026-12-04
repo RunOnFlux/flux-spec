@@ -3,17 +3,18 @@
 
 /**
  * A legacy container's tier fields: per-tier cpu, ram and hdd, stated only by a
- * tiered container.
+ * tiered container. A tiered container that states no value for one carries it
+ * as undefined.
  * @typedef {Object} LegacyTiers
- * @property {number} [cpubasic]
- * @property {number} [cpusuper]
- * @property {number} [cpubamf]
- * @property {number} [rambasic]
- * @property {number} [ramsuper]
- * @property {number} [rambamf]
- * @property {number} [hddbasic]
- * @property {number} [hddsuper]
- * @property {number} [hddbamf]
+ * @property {number|undefined} [cpubasic]
+ * @property {number|undefined} [cpusuper]
+ * @property {number|undefined} [cpubamf]
+ * @property {number|undefined} [rambasic]
+ * @property {number|undefined} [ramsuper]
+ * @property {number|undefined} [rambamf]
+ * @property {number|undefined} [hddbasic]
+ * @property {number|undefined} [hddsuper]
+ * @property {number|undefined} [hddbamf]
  */
 
 /**
@@ -98,6 +99,106 @@
  * What a legacy component needs to know of its compose: the names of every
  * component, in order, so a cross-component mount's index resolves to a name.
  * @typedef {{composeNames: string[]}} ComposeContext
+ */
+
+/**
+ * The base fields as a v1-v8 component stores them: its compose element's name,
+ * description, image, registry credential, cpu, ram and commands, and no
+ * entrypoint or lifecycle hooks, which no legacy version states.
+ * @typedef {Object} LegacyComponentBaseFields
+ * @property {string} name
+ * @property {string} description
+ * @property {string} image - the repotag
+ * @property {string} imageAuth - the repoauth; empty when none
+ * @property {number} cpu - cores
+ * @property {number} memory - MB, the ram
+ * @property {string[]} cmd - the commands
+ * @property {string[]} entrypoint - always empty
+ * @property {null} shutdown
+ * @property {null} preStop
+ * @property {null} livenessProbe
+ */
+
+/**
+ * A v1-v7 component's tier fields as it stores them: a tier field the document
+ * does not state is undefined.
+ * @typedef {Object} LegacyTierFields
+ * @property {boolean} _tiered
+ * @property {number|undefined} _cpubasic
+ * @property {number|undefined} _cpusuper
+ * @property {number|undefined} _cpubamf
+ * @property {number|undefined} _rambasic
+ * @property {number|undefined} _ramsuper
+ * @property {number|undefined} _rambamf
+ * @property {number|undefined} _hddbasic
+ * @property {number|undefined} _hddsuper
+ * @property {number|undefined} _hddbamf
+ */
+
+/**
+ * A v4-v8 compose element's fields as its component stores them, each list and
+ * string its default when the element leaves it out.
+ * @typedef {Object} ComposeComponentRawFields
+ * @property {string} _name
+ * @property {string} _description
+ * @property {string} _repotag
+ * @property {Array<number|string>} _ports - host ports
+ * @property {string[]} _domains
+ * @property {string[]} _environmentParameters
+ * @property {string[]} _commands
+ * @property {Array<number|string>} _containerPorts
+ * @property {string} _containerData
+ * @property {number} _cpu
+ * @property {number} _ram
+ * @property {number} _hdd
+ * @property {ComposeContext|null} _composeContext
+ */
+
+/**
+ * What an AppComponentV4 (and V5 and V6) stores.
+ * @typedef {LegacyComponentBaseFields & ComposeComponentRawFields & LegacyTierFields} AppComponentV4Fields
+ */
+
+/**
+ * What an AppComponentV7 stores: v4's, and the registry credential and the
+ * secrets, each empty when absent.
+ * @typedef {LegacyComponentBaseFields & ComposeComponentRawFields & LegacyTierFields
+ *   & {_repoauth: string, _secrets: string}} AppComponentV7Fields
+ */
+
+/**
+ * What an AppComponentV8 stores: no tiers and no secrets.
+ * @typedef {LegacyComponentBaseFields & ComposeComponentRawFields & {_repoauth: string}} AppComponentV8Fields
+ */
+
+/**
+ * What an AppComponentFlat stores: a v1-v3 document's container fields. v1
+ * states `port` and `containerPort`, v2 and v3 the lists; each field a version
+ * does not state is undefined.
+ * @typedef {LegacyComponentBaseFields & LegacyTierFields & {
+ *   _version: 1|2|3, _name: string, _description: string, _repotag: string,
+ *   _enviromentParameters: string[], _commands: string[], _containerData: string,
+ *   _cpu: number, _ram: number, _hdd: number,
+ *   _port: number|string|null|undefined, _containerPort: number|string|null|undefined,
+ *   _ports: Array<number|string>|null|undefined, _containerPorts: Array<number|string>|null|undefined,
+ *   _domains: string[]|null|undefined}} AppComponentFlatFields
+ */
+
+/**
+ * What every v1-v8 component stores, read without knowing its version: a field
+ * a version does not store reads undefined.
+ * @typedef {LegacyComponentBaseFields & {
+ *   _name: string, _description: string, _repotag: string, _commands: string[], _containerData: string,
+ *   _cpu: number, _ram: number, _hdd: number,
+ *   _version?: 1|2|3|undefined, _tiered?: boolean|undefined,
+ *   _cpubasic?: number|undefined, _cpusuper?: number|undefined, _cpubamf?: number|undefined,
+ *   _rambasic?: number|undefined, _ramsuper?: number|undefined, _rambamf?: number|undefined,
+ *   _hddbasic?: number|undefined, _hddsuper?: number|undefined, _hddbamf?: number|undefined,
+ *   _port?: number|string|null|undefined, _containerPort?: number|string|null|undefined,
+ *   _ports?: Array<number|string>|null|undefined, _containerPorts?: Array<number|string>|null|undefined,
+ *   _domains?: string[]|null|undefined,
+ *   _environmentParameters?: string[]|undefined, _enviromentParameters?: string[]|undefined,
+ *   _repoauth?: string|undefined, _secrets?: string|undefined}} LegacyComponentFields
  */
 
 /**

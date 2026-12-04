@@ -50,6 +50,11 @@ const ALLOWED = new Map([
     "reads a record's field by path; the field holds whatever the record's writer stored there"],
   ['spec-backend/types/src/decision/types.d.ts#DecideNameResult.blocked.error',
     'whatever a rule or chain callback threw: a thrown value of any shape'],
+  ...['LegacySpecFields._hash', 'LegacySpecFields._height', 'FluxAppSpecV8Fields.datacenter',
+    'FluxAppSpecV8Fields._enterpriseSentinel'].map((at) => [
+    `spec-backend/types/src/spec/types.d.ts#${at}`,
+    'a v1-v8 spec stores the value as its document carries it, which the door does not parse',
+  ]),
 ]);
 
 /** @param {string} dir */

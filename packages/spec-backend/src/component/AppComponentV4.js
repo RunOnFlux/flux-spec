@@ -13,6 +13,7 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 /** @import { ComposeComponentV4 } from './types.js' */
 /** @import { ComposeComponentV4Stored } from './types.js' */
 /** @import { ComposeContext } from './types.js' */
+/** @import { AppComponentV4Fields } from './types.js' */
 
 /**
  * v4-v6 compose component. Same field set across all three versions.
@@ -24,6 +25,8 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
  *    hddbasic, hddsuper, hddbamf — only if tiered]
  *
  * No repoauth, no secrets. Has tiered with conditional sub-fields.
+ *
+ * @extends {AppComponentBase<AppComponentV4Fields>}
  */
 export class AppComponentV4 extends AppComponentBase {
   /**
@@ -48,7 +51,7 @@ export class AppComponentV4 extends AppComponentBase {
 
   /**
    * @template {AppComponentV4} T
-   * @this {new (fields: Record<string, unknown>) => T}
+   * @this {new (fields: AppComponentV4Fields) => T}
    * @param {ComposeComponentV4Stored} blob - Raw compose element from DB
    * @param {ComposeContext} [context]
    * @returns {T}
@@ -117,6 +120,21 @@ export class AppComponentV4 extends AppComponentBase {
    * @override
    */
   get dependsOn() { return null; }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get shutdown() { return this._field('shutdown'); }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get preStop() { return this._field('preStop'); }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get livenessProbe() { return this._field('livenessProbe'); }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
@@ -133,10 +151,8 @@ export class AppComponentV4 extends AppComponentBase {
    * @override
    */
   get loadBalancing() {
-    /** @type {Array<number|string>} */
     const raw = this._field('_ports') || [];
     const cPorts = this._field('_containerPorts') || [];
-    /** @type {string[]} */
     const domains = this._field('_domains') || [];
     /** @type {Record<string, LegacyHttpRoute>} */
     const result = {};
@@ -171,7 +187,6 @@ export class AppComponentV4 extends AppComponentBase {
    * @override
    */
   get env() {
-    /** @type {string[]} */
     const raw = this._field('_environmentParameters') || [];
     /** @type {Array<[string, string]>} */
     const entries = [];
@@ -189,11 +204,8 @@ export class AppComponentV4 extends AppComponentBase {
    * @override
    */
   get persistentStorage() {
-    /** @type {ComposeContext|null} */
     const ctx = this._field('_composeContext');
-    /** @type {string} */
     const containerData = this._field('_containerData') || '';
-    /** @type {number} */
     const hdd = this._field('_hdd');
 
     if (ctx) {

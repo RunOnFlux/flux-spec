@@ -3,6 +3,7 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
 /** @import { DatadogEntry } from './types.js' */
+/** @import { DatadogTelemetryFields } from './types.js' */
 
 /**
  * Datadog telemetry provider.
@@ -14,6 +15,8 @@ import { deepEqual } from '../compare.js';
  *
  * Schema branch: `$defs/telemetryDatadog` in
  * v9/{submission,canonical}.schema.js.
+ *
+ * @extends {TelemetryProvider<DatadogTelemetryFields>}
  */
 export class DatadogTelemetry extends TelemetryProvider {
   /**

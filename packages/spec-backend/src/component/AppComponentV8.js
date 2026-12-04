@@ -13,6 +13,7 @@ import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
 /** @import { ComposeComponentV8 } from './types.js' */
 /** @import { ComposeComponentV8Stored } from './types.js' */
 /** @import { ComposeContext } from './types.js' */
+/** @import { AppComponentV8Fields } from './types.js' */
 
 const GRACEFUL_MIN_S = 1;
 const GRACEFUL_MAX_S = 21600; // 6h — mirrors the v9 shutdown.gracefulTimeout ceiling
@@ -25,6 +26,8 @@ const GRACEFUL_MAX_S = 21600; // 6h — mirrors the v9 shutdown.gracefulTimeout 
  *   commands, containerPorts, containerData, cpu, ram, hdd, repoauth
  *
  * v8 dropped: tiered (and all tiered sub-fields), secrets
+ *
+ * @extends {AppComponentBase<AppComponentV8Fields>}
  */
 export class AppComponentV8 extends AppComponentBase {
   /**
@@ -108,6 +111,16 @@ export class AppComponentV8 extends AppComponentBase {
    * @override
    */
   get dependsOn() { return null; }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get preStop() { return this._field('preStop'); }
+  /**
+   * @returns {null}
+   * @override
+   */
+  get livenessProbe() { return this._field('livenessProbe'); }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
@@ -124,10 +137,8 @@ export class AppComponentV8 extends AppComponentBase {
    * @override
    */
   get loadBalancing() {
-    /** @type {Array<number|string>} */
     const raw = this._field('_ports') || [];
     const cPorts = this._field('_containerPorts') || [];
-    /** @type {string[]} */
     const domains = this._field('_domains') || [];
     /** @type {Record<string, LegacyHttpRoute>} */
     const result = {};
@@ -178,7 +189,6 @@ export class AppComponentV8 extends AppComponentBase {
    * @override
    */
   get env() {
-    /** @type {string[]} */
     const raw = this._field('_environmentParameters') || [];
     /** @type {Array<[string, string]>} */
     const entries = [];
@@ -196,11 +206,8 @@ export class AppComponentV8 extends AppComponentBase {
    * @override
    */
   get persistentStorage() {
-    /** @type {ComposeContext|null} */
     const ctx = this._field('_composeContext');
-    /** @type {string} */
     const containerData = this._field('_containerData') || '';
-    /** @type {number} */
     const hdd = this._field('_hdd');
 
     if (ctx) {

@@ -24,16 +24,20 @@ import { deepEqual } from '../compare.js';
  */
 
 /** @import { TelemetryEntry } from './types.js' */
+/** @import { TelemetryVariantClass } from './types.js' */
 
-/** @type {Map<string, typeof TelemetryProvider>} */
+/** @type {Map<string, TelemetryVariantClass>} */
 const variants = new Map();
 
+/**
+ * @template {TelemetryEntry} [E=TelemetryEntry] - the variant's canonical entry
+ */
 export class TelemetryProvider extends DomainObject {
-  /** @type {Readonly<TelemetryEntry>} */
+  /** @type {Readonly<E>} */
   #entry;
 
   /**
-   * @param {TelemetryEntry} entry - The full telemetry entry (includes provider and provider-specific fields)
+   * @param {E} entry - The full telemetry entry (includes provider and provider-specific fields)
    */
   constructor(entry) {
     super();
@@ -67,11 +71,11 @@ export class TelemetryProvider extends DomainObject {
   /**
    * Read a field from the underlying entry. Subclasses use this in
    * their own getters. Not part of the public interface.
-   * @template [T=unknown]
-   * @param {string} name
-   * @returns {T} the field's value; the calling getter names its type
+   * @template {keyof E} K
+   * @param {K} name
+   * @returns {E[K]}
    */
-  _field(name) { return /** @type {T} */ (this.#entry[name]); }
+  _field(name) { return this.#entry[name]; }
 
   // ── Serialization ───────────────────────────────────────────────────
   //
@@ -86,7 +90,7 @@ export class TelemetryProvider extends DomainObject {
   /**
    * Serialize to canonical form for signing/storage. Every field present.
    * Subclasses may override for field-ordering or filtering concerns.
-   * @returns {TelemetryEntry}
+   * @returns {E}
    */
   toCanonical() {
     return { ...this.#entry };
@@ -120,7 +124,7 @@ export class TelemetryProvider extends DomainObject {
   /**
    * Register a provider variant class.
    * @param {string} provider
-   * @param {typeof TelemetryProvider} VariantClass
+   * @param {TelemetryVariantClass} VariantClass
    */
   static registerVariant(provider, VariantClass) {
     variants.set(provider, VariantClass);
@@ -129,7 +133,7 @@ export class TelemetryProvider extends DomainObject {
   /**
    * Get the variant class for a provider name.
    * @param {string} provider
-   * @returns {typeof TelemetryProvider | undefined}
+   * @returns {TelemetryVariantClass | undefined}
    */
   static getVariantClass(provider) {
     return variants.get(provider);
@@ -171,6 +175,7 @@ export class TelemetryProvider extends DomainObject {
         `TelemetryProvider: unknown variant (provider="${entry.provider}")`,
       );
     }
-    return new VariantClass(entry);
+    // The variant is the one registered for this entry's provider.
+    return new VariantClass(/** @type {never} */ (entry));
   }
 }

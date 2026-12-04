@@ -5,8 +5,8 @@ import { Port } from '@runonflux/flux-spec';
  * both protocols, so each host port is two entries, `tcp_<hostPort>` and
  * `udp_<hostPort>`, bound to the container port at the same position.
  *
- * @param {Array<number|string>} hostPorts
- * @param {Array<number|string>} containerPorts - one per host port
+ * @param {Array<number|string|null|undefined>} hostPorts
+ * @param {Array<number|string|null|undefined>} containerPorts - one per host port
  * @returns {Readonly<Record<string, Port>>} frozen
  */
 export function legacyPorts(hostPorts, containerPorts) {

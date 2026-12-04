@@ -17,6 +17,12 @@ import { brandClass } from '../identity.js';
  * @extends {LoadBalancerProvider<import('./types.js').LegacyRouteEntry>}
  */
 export class LegacyHttpRoute extends LoadBalancerProvider {
+  /**
+   * @returns {string[]|null} frozen; null when the route names no custom domain
+   * @override
+   */
+  get customDomains() { return this._field('customDomains'); }
+
   /** @returns {boolean} */
   get managedCertificates() { return this._field('managedCertificates'); }
 
