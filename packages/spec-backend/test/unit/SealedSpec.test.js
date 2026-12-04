@@ -815,6 +815,24 @@ describe('SealedSpecV9', () => {
       expect(dec.linkedAppNames()).to.deep.equal(['collector-app']);
       expect(dec.contentHash()).to.equal(original.contentHash());
     });
+
+    it('refuses to seal a spec that states no instance count, which no sealed record may lack', async () => {
+      const session = FluxAppSpecV9.fromSubmission({
+        version: 9, name: 'session-spec', description: 'No count',
+        owner: VALID_OWNER, ttl: 86400,
+        contacts: { email: ['admin@example.com'] },
+        components: {
+          web: {
+            name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2,
+          },
+        },
+      }, { purpose: ValidationPurpose.SESSION });
+
+      let error;
+      try { await SealedSpecV9.fromSpec(session, mockCryptoProvider); } catch (e) { error = e; }
+      expect(error, 'fromSpec should have refused the spec').to.exist;
+      expect(error.message).to.match(/without instances cannot be sealed/);
+    });
   });
 
   const expectAeadRejection = async (container) => {

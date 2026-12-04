@@ -83,8 +83,7 @@ export const PAYLOAD_KEYS = Object.freeze(/** @type {const} */ ([
  * @returns {Record<string, unknown>}
  */
 function pick(source, keys) {
-  const from = /** @type {Record<string, unknown>} */ (source);
-  return Object.fromEntries(keys.filter((key) => Object.hasOwn(from, key)).map((key) => [key, from[key]]));
+  return Object.fromEntries(keys.filter((key) => Object.hasOwn(source, key)).map((key) => [key, Reflect.get(source, key)]));
 }
 
 /**
@@ -572,9 +571,23 @@ export class SealedSpecV9 extends SealedSpecBase {
     }
 
     const doc = spec.serialize();
+    const { instances } = doc;
+    if (instances === undefined) {
+      throw new Error(`SealedSpecV9.fromSpec ${doc.name}: a spec without instances cannot be sealed; only one submitted for a session leaves it out`);
+    }
 
     // Metadata: the closed cleartext set (everything else is encrypted)
-    const metadata = pickMetadata(doc);
+    /** @type {SealedV9Metadata} */
+    const metadata = {
+      version: doc.version,
+      name: doc.name,
+      description: doc.description,
+      owner: doc.owner,
+      instances,
+      ttl: doc.ttl,
+      ...(doc.placement === undefined ? {} : { placement: doc.placement }),
+      ...(doc.grants === undefined ? {} : { grants: doc.grants }),
+    };
 
     // Resources: aggregate totals for spawner scheduling without decryption
     const resources = storedResourceTotals(spec.components);
