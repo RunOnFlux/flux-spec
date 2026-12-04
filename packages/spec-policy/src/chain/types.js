@@ -340,8 +340,8 @@
 
 /**
  * A payload built for broadcast: its bytes, the OP_RETURN script carrying them,
- * and what it sets: S is a PayloadSummary.
- * @template S
+ * and what it sets.
+ * @template {PayloadSummary} S
  * @typedef {object} BuiltPayload
  * @property {Uint8Array} bytes
  * @property {number} byteLength
