@@ -13,9 +13,10 @@
  *
  * This runs the compiler's own declaration emit, as a consumer's build does. Inside
  * a project with the packed packages installed (verify-publish's consumer) it
- * writes one TypeScript file that infers, for every export of every entry, each
+ * writes a TypeScript file that infers, for every export of every entry, each
  * public member, each function's whole signature, each class's constructor
- * parameters and each exported union's members, and emits its declarations. It
+ * parameters and each exported union's members, and emits its declarations, once
+ * as an ES module and once as CommonJS. It
  * fails on a declaration diagnostic, and on any emitted import of something other
  * than an entry. A type the public API reaches is either written inline, named
  * through an entry (and then inferred from as an export of its own), or named by a
@@ -191,42 +192,49 @@ importsSource.statements.forEach((statement) => {
   }
 });
 
-const probeFile = join(consumer, 'public-types-check.ts');
-writeFileSync(probeFile, [
+// Each probe is compiled as an ES module and as CommonJS, the two ways a consumer's
+// file can load these packages; each names a type through an entry differently.
+const probeSource = [
   ...specifiers.map((s, i) => `import * as m${i} from '${s}';`),
   HELPERS,
   ...lines,
-].join('\n'));
+].join('\n');
+const probeFiles = ['mts', 'cts'].map((extension) => {
+  const file = join(consumer, `public-types-check.${extension}`);
+  writeFileSync(file, probeSource);
+  return file;
+});
 
 const outDir = join(consumer, 'public-types-out');
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir);
-const program = ts.createProgram([probeFile], {
+const program = ts.createProgram(probeFiles, {
   ...OPTIONS, declaration: true, emitDeclarationOnly: true, outDir,
 });
+/** @param {string} fileName */
+const formOf = (fileName) => (fileName.endsWith('cts') ? 'CommonJS' : 'ES module');
 const problems = [];
 const describe = (/** @type {ts.Diagnostic} */ d) => {
   const text = ts.flattenDiagnosticMessageText(d.messageText, ' ');
   if (!d.file || d.start === undefined) return text;
   const { line } = d.file.getLineAndCharacterOfPosition(d.start);
   const probeName = d.file.getFullText().split('\n')[line].match(/^export const (p\d+)/)?.[1];
-  return `${probeName ? origin.get(probeName) : `line ${line + 1}`}: ${text}`;
+  return `${formOf(d.file.fileName)}: ${probeName ? origin.get(probeName) : `line ${line + 1}`}: ${text}`;
 };
 for (const d of [...program.getSemanticDiagnostics(), ...program.getDeclarationDiagnostics()]) {
   problems.push(describe(d));
 }
-let emitted = '';
 program.emit(undefined, (fileName, text) => {
-  if (fileName.endsWith('public-types-check.d.ts')) emitted = text;
-});
-for (const line of emitted.split('\n')) {
-  const name = line.match(/^export declare const (p\d+)/)?.[1];
-  for (const [, specifier, typeName] of line.matchAll(/import\("([^"]+)"[^)]*\)\.([\w$.]+)/g)) {
-    if (!specifiers.includes(specifier)) {
-      problems.push(`${name ? origin.get(name) : 'declaration'}: ${typeName} is written as import("${specifier}")`);
+  let name;
+  for (const line of text.split('\n')) {
+    name = line.match(/^export declare const (p\d+)/)?.[1] ?? name;
+    for (const [, specifier, typeName] of line.matchAll(/import\("([^"]+)"[^)]*\)\.([\w$.]+)/g)) {
+      if (!specifiers.includes(specifier)) {
+        problems.push(`${formOf(fileName)}: ${name ? origin.get(name) : 'declaration'}: ${typeName} is written as import("${specifier}")`);
+      }
     }
   }
-}
+});
 
 const unique = [...new Set(problems)];
 if (unique.length > 0) {
@@ -234,4 +242,4 @@ if (unique.length > 0) {
   for (const problem of unique) console.error(`  ${problem}`);
   process.exit(1);
 }
-console.log(`a consumer writes out every type the public API of ${specifiers.join(', ')} hands it, through an entry (${counter} probes)`);
+console.log(`a consumer, as an ES module and as CommonJS, writes out every type the public API of ${specifiers.join(', ')} hands it, through an entry (${counter} probes)`);
