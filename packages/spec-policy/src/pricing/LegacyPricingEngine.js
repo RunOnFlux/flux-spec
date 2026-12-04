@@ -128,14 +128,15 @@ export function unusedSubscriptionFraction(chain, registeredHeight, expire, heig
 
 /**
  * Discounts the app itself earns. Compose multiplicatively in order.
- * @param {LegacySpec} spec - a spec that states its resources
+ * @param {LegacySpec} spec
  * @param {{includeResourceTier?: boolean}} [opts]
  * @returns {AdjustmentEntry[]}
  */
 export function legacyDiscounts(spec, { includeResourceTier = true } = {}) {
   /** @type {AdjustmentEntry[]} */
   const entries = [];
-  const { cpu, memoryMb, storageGb } = /** @type {import('@runonflux/flux-spec').ResourceTotals} */ (spec.resourceTotals());
+  // A sealed v8 spec states no resources; the network reads its empty component list, as monthlyPrice does.
+  const { cpu, memoryMb, storageGb } = spec.resourceTotals() ?? { cpu: 0, memoryMb: 0, storageGb: 0 };
 
   const tier = includeResourceTier && LEGACY_RESOURCE_TIERS.find(
     (t) => cpu < t.cpu && memoryMb < t.memoryMb && storageGb < t.storageGb,

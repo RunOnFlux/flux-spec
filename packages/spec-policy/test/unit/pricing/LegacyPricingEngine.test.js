@@ -349,6 +349,13 @@ describe('LegacyPricingEngine.quote — the dollar price ends in .49 or .99', ()
 });
 
 describe('legacyDiscounts', () => {
+  it('reads a sealed spec, which states no resources, as the empty component list the network prices', () => {
+    const sealed = { ...specOf({ enterprise: 'blob' }), resourceTotals: () => null };
+    const entries = legacyDiscounts(sealed);
+    expect(entries).to.deep.equal(legacyDiscounts(specOf({ cpu: 0, memoryMb: 0, storageGb: 0 })));
+    expect(() => engineWith(CHAIN_RATES).chainFloorPrice(sealed, { height: NOW })).to.not.throw();
+  });
+
   it('gives a small app 20% and a medium one 10%, never both', () => {
     const small = legacyDiscounts(specOf({ cpu: 1, memoryMb: 1000, storageGb: 10 }));
     expect(small.map((d) => d.value)).to.deep.equal([2000]);
