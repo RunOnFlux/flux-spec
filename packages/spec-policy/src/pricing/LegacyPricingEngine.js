@@ -367,7 +367,7 @@ export class LegacyPricingEngine {
       + (premiumPorts * card.port);
 
     const minUsdApplies = Boolean(card.minUSDPrice)
-      && LEGACY_PRICING_HEIGHTS.minimumPriceOnThreeInstances.isActive(/** @type {Chain} */ (spec.chain), height);
+      && LEGACY_PRICING_HEIGHTS.minimumPriceOnThreeInstances.isActive(spec.chain, height);
 
     // v1-v3 were flat: no scope, static IP or instance fields existed to charge
     // for. The spec states its shape; `version <= 3` here would silently catch
@@ -402,7 +402,7 @@ export class LegacyPricingEngine {
     let price = Number(Math.ceil((total / 3) * 100) / 100);
 
     const extraInstances = spec.instances - 1;
-    if (extraInstances > 0 && LEGACY_PRICING_HEIGHTS.minimumForExtraInstances.isActive(/** @type {Chain} */ (spec.chain), height)) {
+    if (extraInstances > 0 && LEGACY_PRICING_HEIGHTS.minimumForExtraInstances.isActive(spec.chain, height)) {
       if (price < 0.50 && extraInstances > 2) {
         // Multiplying out a price this small rounds to nothing; charge a floor.
         price += extraInstances * 0.50;
@@ -430,7 +430,7 @@ export class LegacyPricingEngine {
    * @returns {number} the amount to subtract, zero once the term is spent
    */
   #earlyUpdateCredit(previous, height, rates, round) {
-    const chain = /** @type {Chain} */ (previous.spec.chain);
+    const chain = previous.spec.chain;
     const previousDefaultExpire = legacyDefaultExpire(chain, previous.height);
     /** @type {number | string} */
     let previousPrice = this.monthlyPrice(previous.spec, height, rates);
@@ -468,7 +468,7 @@ export class LegacyPricingEngine {
     const card = this.#cardAt(height);
     const ceil = (/** @type {number} */ n) => Math.ceil(n * 100) / 100;
 
-    const defaultExpire = legacyDefaultExpire(/** @type {Chain} */ (spec.chain), height);
+    const defaultExpire = legacyDefaultExpire(spec.chain, height);
     const expireIn = spec.expire || defaultExpire;
 
     let price = Number(this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
@@ -530,7 +530,7 @@ export class LegacyPricingEngine {
     if (usd === null || fluxUsdRate === null) {
       throw new Error('LegacyPricingEngine.quote: a quote needs the operator\'s usdRates and the fluxUsdRate');
     }
-    const defaultExpire = legacyDefaultExpire(/** @type {Chain} */ (spec.chain), height);
+    const defaultExpire = legacyDefaultExpire(spec.chain, height);
     const expireIn = spec.expire || defaultExpire;
     const fixed = (/** @type {number | string} */ n) => Number(n).toFixed(2);
 
@@ -596,7 +596,7 @@ export class LegacyPricingEngine {
    * @returns {number} FLUX
    */
   termPrice(spec, height) {
-    const defaultExpire = legacyDefaultExpire(/** @type {Chain} */ (spec.chain), height);
+    const defaultExpire = legacyDefaultExpire(spec.chain, height);
     const expireIn = spec.expire || defaultExpire;
     const price = Number(this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
     return Math.ceil(price * 100) / 100;
@@ -626,17 +626,17 @@ export class LegacyPricingEngine {
    */
   updateFee(spec, prevSpec, height, prevHeight) {
     const card = this.#cardAt(height);
-    if (!LEGACY_PRICING_HEIGHTS.updatePricedAgainstPredecessor.isActive(/** @type {Chain} */ (spec.chain), height)) {
+    if (!LEGACY_PRICING_HEIGHTS.updatePricedAgainstPredecessor.isActive(spec.chain, height)) {
       return BigInt(Math.round(card.minPrice * 1e8));
     }
-    const previousExpireIn = prevSpec.expire || legacyDefaultExpire(/** @type {Chain} */ (prevSpec.chain), prevHeight);
+    const previousExpireIn = prevSpec.expire || legacyDefaultExpire(prevSpec.chain, prevHeight);
 
     const price = this.termPrice(spec, height);
 
     // Priced at the height it registered at, not at today's card.
     const previousPrice = this.termPrice(prevSpec, prevHeight);
 
-    const unused = unusedSubscriptionFraction(/** @type {Chain} */ (prevSpec.chain), prevHeight, previousExpireIn, height);
+    const unused = unusedSubscriptionFraction(prevSpec.chain, prevHeight, previousExpireIn, height);
     // consensus: legacy-update-credit
     let total = unused > 0 ? (price - (unused * previousPrice)) * 0.9 : price * 0.9;
     total = Number(Math.ceil(total * 100) / 100);

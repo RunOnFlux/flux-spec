@@ -31,6 +31,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * v7 added: nodes, staticip
  * v7 components have: tiered, repoauth, secrets
+ * @extends {FluxAppSpecBase<Chain>}
  */
 export class FluxAppSpecV7 extends FluxAppSpecBase {
   /** @override */
@@ -205,7 +206,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
    */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
-    const chain = /** @type {Chain} */ (this.chain);
+    const chain = this.chain;
     return new FluxAppSpecV7({ ...fields, expire: cancellationExpire(chain) }, this.toCanonical().compose, chain);
   }
 
@@ -363,7 +364,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(/** @type {Chain} */ (this.chain), height)
+    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(this.chain, height)
       ? limits.componentsMax : limits.componentsMaxUntilTenComponentsHeight;
     push(countEntry(['compose'], this.#componentOrder, { max: componentsMax, meta: { height } }));
     push(rangeEntry(['instances'], this.instances, { min: limits.instancesMin, max: limits.instancesMax }));
@@ -375,7 +376,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     this.geolocation.forEach((entry, i) => push(lengthEntry(['geolocation', i], entry, {
       max: limits.geolocationEntryMaxLength,
     })));
-    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: /** @type {Chain} */ (this.chain) }));
+    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: this.chain }));
     push(countEntry(['nodes'], this.nodes, { max: limits.nodesMax }));
     this.nodes.forEach((node, i) => push(lengthEntry(['nodes', i], node, { max: limits.nodeMaxLength })));
     const nodesSelected = this.nodes.length > 0;
@@ -406,6 +407,6 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
 // A legacy version is built through its own doors, never by the registry, so the
 // registry is not handed its constructor.
-FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV7)));
+FluxAppSpecBase.registerVersion(FluxAppSpecV7);
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV7.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV7.specVersion, LEGACY_MESSAGE);

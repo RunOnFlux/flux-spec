@@ -30,6 +30,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * Note: "enviromentParameters" typo is intentional (v1-v3).
  * Note: ports/containerPorts are STRING arrays in the DB.
+ * @extends {FluxAppSpecBase<Chain>}
  */
 export class FluxAppSpecV3 extends FluxAppSpecBase {
 
@@ -351,7 +352,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const range = hostPortRangeAt(/** @type {Chain} */ (this.chain), height);
+    const range = hostPortRangeAt(this.chain, height);
     const ports = list(this._field('_ports'));
     const containerPorts = list(this._field('_containerPorts'));
     const domains = list(this._field('_domains'));
@@ -394,6 +395,6 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
 
 // A legacy version is built through its own doors, never by the registry, so the
 // registry is not handed its constructor.
-FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV3)));
+FluxAppSpecBase.registerVersion(FluxAppSpecV3);
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV3.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV3.specVersion, LEGACY_MESSAGE);

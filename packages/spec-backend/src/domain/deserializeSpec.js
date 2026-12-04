@@ -3,13 +3,6 @@ import { SealedSpecV8 } from './SealedSpecV8.js';
 import { SealedSpecV9 } from './SealedSpecV9.js';
 
 /**
- * A cleartext version's class, read for its `deserialize` door, which every
- * registered version defines.
- * @typedef {typeof FluxAppSpecBase & {deserialize(doc: import('@runonflux/flux-spec').SpecBlob,
- *   context?: import('@runonflux/flux-spec').ValidationContext): FluxAppSpecBase}} DeserializingClass
- */
-
-/**
  * Deserialize a wire-form spec document into the correct spec class.
  *
  * Returns a cleartext `FluxAppSpecBase` subclass (v1-v9 cleartext) or an
@@ -34,7 +27,7 @@ export function deserializeSpec(doc, context = {}) {
   if (SealedSpecV8.matchesWire(doc)) return SealedSpecV8.deserialize(doc, context);
   if (SealedSpecV9.matchesWire(doc)) return SealedSpecV9.deserialize(doc);
 
-  const VersionClass = /** @type {DeserializingClass|undefined} */ (FluxAppSpecBase.getVersionClass(doc.version));
+  const VersionClass = FluxAppSpecBase.getVersionClass(doc.version);
   if (!VersionClass) {
     throw new Error(`deserializeSpec: no spec class registered for version ${doc.version}`);
   }

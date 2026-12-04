@@ -69,7 +69,7 @@ function regionError(u) {
  * @param {UpgradeResult} upgraded - `document` in the current version's shape,
  *   `unresolvedRegions` as fromLegacy reports them
  * @param {Object} judge
- * @param {typeof import('./FluxAppSpecBase.js').FluxAppSpecBase} judge.VersionClass - the document's version class
+ * @param {import('../types.js').AppSpecClass} judge.VersionClass - the document's version class
  * @param {boolean} judge.encrypted - whether the draft holds private contents
  * @returns {SpecDraft|OpenedSpecDraft}
  */

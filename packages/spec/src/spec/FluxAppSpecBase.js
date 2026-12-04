@@ -20,6 +20,7 @@ import {
 import { requireChain } from '../Chain.js';
 import { brandClass, sharedKey, reportDuplicateCopy } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
+import { present } from '../present.js';
 import { finishDraft } from './SpecDraft.js';
 
 /** @import { AppComponent, TermExpiry } from '../types.js' */
@@ -27,6 +28,8 @@ import { finishDraft } from './SpecDraft.js';
 /** @import { UnresolvedRegion } from './types.js' */
 
 /** @import { SpecBlob } from './types.js' */
+
+/** @import { AppSpecClass } from '../types.js' */
 
 /** @import { SpecDocument } from './types.js' */
 
@@ -61,9 +64,9 @@ const REGISTRY_KEY = sharedKey('versionRegistry');
  * into whichever copy of this package they resolve; V9 lives here. A nested second copy
  * therefore leaves one registry holding V9 alone, and every legacy version resolves to
  * undefined — v9 traffic works, everything on chain today does not.
- * @type {Map<number, typeof FluxAppSpecBase>}
+ * @type {Map<number, AppSpecClass>}
  */
-const versionRegistry = /** @type {Map<number, typeof FluxAppSpecBase>} */ (/** @type {SharedSlots} */ (globalThis)[REGISTRY_KEY]
+const versionRegistry = /** @type {Map<number, AppSpecClass>} */ (/** @type {SharedSlots} */ (globalThis)[REGISTRY_KEY]
   ?? (/** @type {SharedSlots} */ (globalThis)[REGISTRY_KEY] = new Map()));
 
 const MESSAGES_KEY = sharedKey('messageRegistry');
@@ -114,7 +117,7 @@ export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageR
   }
   const upgraded = await upgrade(spec, { confirmationHeight, resolveStorageRef });
   return finishDraft(upgraded, {
-    VersionClass: /** @type {typeof FluxAppSpecBase} */ (versionRegistry.get(upgraded.document.version)),
+    VersionClass: present(versionRegistry.get(upgraded.document.version)),
     encrypted: encrypted || upgraded.inlinedSecrets,
   });
 }
@@ -151,6 +154,10 @@ export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageR
  * schema has run. A spec from outside the library comes through a door.
  */
 
+/**
+ * @template {?import('../Chain.js').Chain} [C=?import('../Chain.js').Chain] - the chain
+ *   the version's constructor takes: a Chain for v1-v8, which every door supplies
+ */
 export class FluxAppSpecBase extends DomainObject {
   /**
    * Cleartext spec — always false. Encrypted specs use SealedSpecBase,
@@ -179,7 +186,7 @@ export class FluxAppSpecBase extends DomainObject {
   /** @type {Readonly<SpecBlob>} */
   #fields;
 
-  /** @type {?import('../Chain.js').Chain} */
+  /** @type {C} */
   #chain;
 
   /**
@@ -189,7 +196,8 @@ export class FluxAppSpecBase extends DomainObject {
    */
   constructor(fields, chain = null) {
     super();
-    this.#chain = chain === null ? null : requireChain(chain, this.constructor.name);
+    // A version class's constructor takes the chain its C names.
+    this.#chain = /** @type {C} */ (chain === null ? null : requireChain(chain, this.constructor.name));
     if (new.target === FluxAppSpecBase) {
       throw new Error('FluxAppSpecBase is abstract — use a version class');
     }
@@ -204,7 +212,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Not part of the document, so not in either of its forms or its content hash.
    * Null for a version whose rules read no height.
    *
-   * @returns {?import('../Chain.js').Chain}
+   * @returns {C}
    */
   get chain() { return this.#chain; }
 
@@ -297,7 +305,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Register a version class in the factory registry.
    * Called by each version class at module load time.
    *
-   * @param {typeof FluxAppSpecBase} versionClass
+   * @param {AppSpecClass} versionClass
    */
   static registerVersion(versionClass) {
     const existing = versionRegistry.get(versionClass.specVersion);
@@ -315,7 +323,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Factory — returns the correct version class for a given version number.
    *
    * @param {unknown} version - any value; a value no version registered answers undefined
-   * @returns {typeof FluxAppSpecBase | undefined}
+   * @returns {AppSpecClass | undefined}
    */
   static getVersionClass(version) {
     return typeof version === 'number' ? versionRegistry.get(version) : undefined;

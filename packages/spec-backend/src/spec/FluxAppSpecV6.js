@@ -27,6 +27,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *   geolocation, expire
  *
  * v6 added: expire
+ * @extends {FluxAppSpecBase<Chain>}
  */
 export class FluxAppSpecV6 extends FluxAppSpecBase {
   /** @override */
@@ -190,7 +191,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
    */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
-    const chain = /** @type {Chain} */ (this.chain);
+    const chain = this.chain;
     return new FluxAppSpecV6({ ...fields, expire: cancellationExpire(chain) }, this.toCanonical().compose, chain);
   }
 
@@ -279,7 +280,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(/** @type {Chain} */ (this.chain), height)
+    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(this.chain, height)
       ? limits.componentsMax : limits.componentsMaxUntilTenComponentsHeight;
     push(countEntry(['compose'], this.#componentOrder, { max: componentsMax, meta: { height } }));
     push(rangeEntry(['instances'], this.instances, { min: limits.instancesMin, max: limits.instancesMax }));
@@ -291,7 +292,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     this.geolocation.forEach((entry, i) => push(lengthEntry(['geolocation', i], entry, {
       max: limits.geolocationEntryMaxLength,
     })));
-    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: /** @type {Chain} */ (this.chain) }));
+    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: this.chain }));
     this.#inOrder().forEach((comp, index) => {
       for (const entry of comp.validateRestrictions(height, { chain: this.chain })) {
         errors.push({ ...entry, path: composeEntryPath(comp.name, index, entry.path) });
@@ -319,6 +320,6 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
 
 // A legacy version is built through its own doors, never by the registry, so the
 // registry is not handed its constructor.
-FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV6)));
+FluxAppSpecBase.registerVersion(FluxAppSpecV6);
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV6.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV6.specVersion, LEGACY_MESSAGE);

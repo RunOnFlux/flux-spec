@@ -56,6 +56,7 @@ import { V8_MESSAGE } from '../event/AppEventLegacy.js';
  * v8 added: enterprise (encrypted variants live in SealedSpecV8),
  *           datacenter (optional)
  * v8 dropped from components: tiered, secrets
+ * @extends {FluxAppSpecBase<Chain>}
  */
 export class FluxAppSpecV8 extends FluxAppSpecBase {
   /** @override */
@@ -268,7 +269,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
-    const chain = /** @type {Chain} */ (this.chain);
+    const chain = this.chain;
     return new FluxAppSpecV8({ ...fields, expire: cancellationExpire(chain) }, this.toCanonical().compose, chain);
   }
 
@@ -456,10 +457,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(/** @type {Chain} */ (this.chain), height)
+    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(this.chain, height)
       ? limits.componentsMax : limits.componentsMaxUntilTenComponentsHeight;
     push(countEntry(['compose'], this.#componentOrder, { max: componentsMax, meta: { height } }));
-    const instancesMin = V8_SINGLE_INSTANCE.isActive(/** @type {Chain} */ (this.chain), height)
+    const instancesMin = V8_SINGLE_INSTANCE.isActive(this.chain, height)
       ? limits.instancesMin : limits.instancesMinUntilSingleInstanceHeight;
     push(rangeEntry(['instances'], this.instances, { min: instancesMin, max: limits.instancesMax, meta: { height } }));
     push(countEntry(['contacts'], this.contacts, { max: limits.contactsMax }));
@@ -470,7 +471,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     this.geolocation.forEach((entry, i) => push(lengthEntry(['geolocation', i], entry, {
       max: limits.geolocationEntryMaxLength,
     })));
-    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: /** @type {Chain} */ (this.chain) }));
+    push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: this.chain }));
     push(countEntry(['nodes'], this.nodes, { max: limits.nodesMax }));
     this.nodes.forEach((node, i) => push(lengthEntry(['nodes', i], node, { max: limits.nodeMaxLength })));
     this.#inOrder().forEach((comp, index) => {
@@ -640,6 +641,6 @@ function rejectEncryptedBlob(input) {
 
 // A legacy version is built through its own doors, never by the registry, so the
 // registry is not handed its constructor.
-FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV8)));
+FluxAppSpecBase.registerVersion(FluxAppSpecV8);
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV8.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV8.specVersion, V8_MESSAGE);

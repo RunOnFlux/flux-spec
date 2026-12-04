@@ -382,7 +382,7 @@
  * @property {number} [expire] - the subscription in blocks
  * @property {boolean} isEncrypted
  * @property {boolean} pricesFlatPerApp
- * @property {import('@runonflux/flux-spec').Chain | null} chain - required by every price
+ * @property {import('@runonflux/flux-spec').Chain} chain
  * @property {import('@runonflux/flux-spec').Placement} placement
  * @property {() => import('@runonflux/flux-spec').ResourceTotals | null} resourceTotals
  * @property {() => Array<[string, LegacyComponent]>} componentEntries

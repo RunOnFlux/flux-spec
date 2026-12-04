@@ -158,6 +158,9 @@ export class SealedSpecV8 extends SealedSpecBase {
   /** @type {Readonly<EncryptedPayload>} */
   #encrypted;
 
+  /** @type {Chain} */
+  #chain;
+
   // The top-level v8 fields that appear on the wire (cleartext + sentinels
   // + enterprise blob). Used by fromSubmission / deserialize for unknown-key
   // rejection.
@@ -189,10 +192,18 @@ export class SealedSpecV8 extends SealedSpecBase {
    * @param {Chain} opts.chain - the chain the spec was checked against
    */
   constructor({ metadata, encrypted, chain }) {
-    super(metadata, requireChain(chain, 'SealedSpecV8'));
+    const held = requireChain(chain, 'SealedSpecV8');
+    super(metadata, held);
+    this.#chain = held;
     this.#encrypted = Object.freeze({ ...encrypted });
     Object.freeze(this);
   }
+
+  /**
+   * @returns {Chain} the chain the spec was checked against
+   * @override
+   */
+  get chain() { return this.#chain; }
 
   /** @override */
   get encrypted() { return this.#encrypted; }
@@ -372,7 +383,7 @@ export class SealedSpecV8 extends SealedSpecBase {
     });
     if (doc.datacenter !== undefined) metadata.datacenter = doc.datacenter;
 
-    return new SealedSpecV8({ metadata, encrypted, chain: /** @type {Chain} */ (spec.chain) });
+    return new SealedSpecV8({ metadata, encrypted, chain: spec.chain });
   }
 
   // ── Decrypt ──────────────────────────────────────────────────────────
@@ -403,7 +414,7 @@ export class SealedSpecV8 extends SealedSpecBase {
       contacts: asDeclaredTypes.contacts,
     };
 
-    const spec = FluxAppSpecV8.deserialize(fullBlob, { chain: /** @type {Chain} */ (this.chain) });
+    const spec = FluxAppSpecV8.deserialize(fullBlob, { chain: this.chain });
 
     return new OpenedSpec({
       spec,
@@ -483,7 +494,7 @@ export class SealedSpecV8 extends SealedSpecBase {
     return new SealedSpecV8({
       metadata: this.metadata,
       encrypted,
-      chain: /** @type {Chain} */ (this.chain),
+      chain: this.chain,
     });
   }
 }

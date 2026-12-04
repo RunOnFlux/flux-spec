@@ -26,6 +26,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * v4 added: compose (structural shift from flat to multi-component)
  * v4 does NOT have: contacts, geolocation, expire, nodes, staticip
+ * @extends {FluxAppSpecBase<Chain>}
  */
 export class FluxAppSpecV4 extends FluxAppSpecBase {
   /** @override */
@@ -241,7 +242,7 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
       prefixes: limits.reservedNamePrefixes, names: limits.reservedNames,
     }));
     push(lengthEntry(['description'], this.description, { max: limits.descriptionMaxLength, echo: false }));
-    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(/** @type {Chain} */ (this.chain), height)
+    const componentsMax = COMPOSE_TEN_COMPONENTS.isActive(this.chain, height)
       ? limits.componentsMax : limits.componentsMaxUntilTenComponentsHeight;
     push(countEntry(['compose'], this.#componentOrder, { max: componentsMax, meta: { height } }));
     push(rangeEntry(['instances'], this.instances, { min: limits.instancesMin, max: limits.instancesMax }));
@@ -272,6 +273,6 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
 
 // A legacy version is built through its own doors, never by the registry, so the
 // registry is not handed its constructor.
-FluxAppSpecBase.registerVersion(/** @type {typeof FluxAppSpecBase} */ (/** @type {unknown} */ (FluxAppSpecV4)));
+FluxAppSpecBase.registerVersion(FluxAppSpecV4);
 FluxAppSpecBase.registerUpgrade(FluxAppSpecV4.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV4.specVersion, LEGACY_MESSAGE);

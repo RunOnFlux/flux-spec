@@ -39,8 +39,13 @@
  */
 
 /**
- * The class of one spec version, as FluxAppSpecBase.getVersionClass answers it.
- * @typedef {typeof import('./spec/FluxAppSpecBase.js').FluxAppSpecBase} AppSpecClass
+ * The class of one spec version, as FluxAppSpecBase.getVersionClass answers it: read
+ * for its static members, with the `deserialize` door every version defines. Each
+ * version's constructor takes its own arguments.
+ * @typedef {{new (fields: import('./spec/types.js').SpecBlob, ...rest: never[]): import('./spec/FluxAppSpecBase.js').FluxAppSpecBase}
+ *   & Omit<typeof import('./spec/FluxAppSpecBase.js').FluxAppSpecBase, 'prototype'>
+ *   & {prototype: import('./spec/FluxAppSpecBase.js').FluxAppSpecBase,
+ *     deserialize(doc: import('./spec/types.js').SpecBlob, context?: import('./spec/types.js').ValidationContext): import('./spec/FluxAppSpecBase.js').FluxAppSpecBase}} AppSpecClass
  */
 
 /**
