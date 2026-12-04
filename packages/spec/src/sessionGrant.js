@@ -238,17 +238,22 @@ function consistentFields(type, fields) {
 
 /** @typedef {keyof typeof FORMS} FieldName */
 
-// Each line's fields in order; a name ending "?" may be absent. A Map, so a line type is
-// only one listed here: a type read from a line is untrusted text.
-/** @type {ReadonlyMap<string, ReadonlyArray<FieldName | `${FieldName}?`>>} */
+/** @typedef {FieldName | {optional: FieldName}} LineEntry - a field every line holds, or one it may leave out */
+
+/** @param {LineEntry} entry @returns {FieldName} */
+const nameOf = (entry) => (typeof entry === 'string' ? entry : entry.optional);
+
+// Each line's fields in order. A Map, so a line type is only one listed here: a type read
+// from a line is untrusted text.
+/** @type {ReadonlyMap<string, readonly LineEntry[]>} */
 const LINES = new Map([
   [GRANT_LINE, ['network', 'fluxid', 'key', 'issued', 'expires']],
   [GRANT_REVOKE_LINE, ['network', 'fluxid', 'before']],
-  [TEAM_APPROVAL_LINE, ['network', 'fluxid', 'key', 'id', 'request', 'digest?', 'targets', 'root', 'issued', 'expires']],
+  [TEAM_APPROVAL_LINE, ['network', 'fluxid', 'key', 'id', 'request', { optional: 'digest' }, 'targets', 'root', 'issued', 'expires']],
   [DELEGATION_LINE, ['network', 'fluxid', 'to', 'app', 'scope', 'id', 'issued', 'expires']],
   [DELEGATION_REVOKE_LINE, ['network', 'fluxid', 'id', 'expires']],
   [SOCKET_LINE, ['target', 'namespace', 'created', 'nonce']],
-  [APP_INSTRUCTION_LINE, ['network', 'fluxid', 'app', 'registration', 'component?', 'change', 'force?', 'date']],
+  [APP_INSTRUCTION_LINE, ['network', 'fluxid', 'app', 'registration', { optional: 'component' }, 'change', { optional: 'force' }, 'date']],
 ]);
 
 // ── Lines ────────────────────────────────────────────────────────────
@@ -265,17 +270,17 @@ const LINES = new Map([
 export function buildLine(type, fields) {
   const spec = LINES.get(type);
   if (!spec) throw new TypeError(`unknown line type ${type}`);
-  const names = spec.map((n) => n.replace('?', ''));
+  const names = spec.map(nameOf);
   for (const name of Object.keys(fields)) {
-    if (!names.includes(name)) throw new TypeError(`${type} has no field ${name}`);
+    if (!names.some((known) => known === name)) throw new TypeError(`${type} has no field ${name}`);
   }
   const parts = [`${type} v1`];
   for (const entry of spec) {
-    const name = /** @type {FieldName} */ (entry.replace('?', ''));
+    const name = nameOf(entry);
     const value = BOOLEAN.has(name) && fields[name] === false ? undefined : fields[name];
     if (BOOLEAN.has(name) && value !== undefined && value !== true) throw new TypeError(`${type} ${name} is true or absent`);
     if (value === undefined) {
-      if (entry.endsWith('?')) continue;
+      if (typeof entry !== 'string') continue;
       throw new TypeError(`${type} needs ${name}`);
     }
     if (NUMERIC.has(name) && !Number.isSafeInteger(value)) throw new TypeError(`${type} ${name} must be an integer`);
@@ -318,7 +323,7 @@ export function parseLine(text, expectedType) {
   const fields = {};
   let i = 0;
   for (const entry of spec) {
-    const name = /** @type {FieldName} */ (entry.replace('?', ''));
+    const name = nameOf(entry);
     const token = tokens[i];
     if (token && token[0] === name) {
       const value = token[1];
@@ -327,7 +332,7 @@ export function parseLine(text, expectedType) {
       else if (BOOLEAN.has(name)) fields[name] = true;
       else fields[name] = name === 'request' ? value.slice(1, -1) : value;
       i += 1;
-    } else if (!entry.endsWith('?')) {
+    } else if (typeof entry === 'string') {
       return null;
     }
   }

@@ -200,17 +200,6 @@ export function buildPriceMessage(fields) {
 }
 
 /**
- * @param {string} name
- * @returns {number}
- */
-function priceTagNumber(name) {
-  if (!hasOwnKey(PriceMessage.TAG_BY_NAME, name)) {
-    throw new Error(`encodePriceBatched: unknown price field "${name}"`);
-  }
-  return PriceMessage.TAG_BY_NAME[name];
-}
-
-/**
  * Encode a price message, splitting it into the minimum number of <=80-byte
  * PriceMessages when one field set won't fit a single OP_RETURN. Each price tag
  * is latest-wins and additive on chain, so splitting disjoint tags across
@@ -224,21 +213,27 @@ export function encodePriceBatched(fields) {
   if (fields == null || typeof fields !== 'object') {
     throw new TypeError('encodePriceBatched: fields must be an object');
   }
-  const names = Object.keys(fields);
-  if (names.length === 0) {
+  const given = Object.keys(fields);
+  if (given.length === 0) {
     throw new Error('encodePriceBatched: at least one rate field is required');
   }
-  // Reject an unknown field up front (a 1-field sort never calls the comparator),
-  // then order by tag — deterministic and groups related fees; order is
-  // irrelevant to the on-chain fold.
-  for (const name of names) priceTagNumber(name);
-  names.sort((a, b) => priceTagNumber(a) - priceTagNumber(b));
+  /** @type {PriceFieldName[]} */
+  const names = [];
+  for (const name of given) {
+    if (!hasOwnKey(PriceMessage.TAG_BY_NAME, name)) {
+      throw new Error(`encodePriceBatched: unknown price field "${name}"`);
+    }
+    names.push(name);
+  }
+  // Ordered by tag: deterministic, and groups related fees; order is irrelevant
+  // to the on-chain fold.
+  names.sort((a, b) => PriceMessage.TAG_BY_NAME[a] - PriceMessage.TAG_BY_NAME[b]);
 
   const batches = [];
   /** @type {PriceFields} */
   let current = {};
   for (const name of names) {
-    const value = fields[/** @type {PriceFieldName} */ (name)];
+    const value = fields[name];
     const candidate = { ...current, [name]: value };
     if (PriceMessage.encode(candidate).length > OP_RETURN_LIMIT) {
       if (Object.keys(current).length === 0) {
