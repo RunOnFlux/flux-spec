@@ -291,7 +291,7 @@ export class AppRegistry {
    * @returns {Promise<number>}
    */
   async completeDerivedFields() {
-    const stale = /** @type {Record<string, unknown>[]} */ (await this.#provider.find(AppRegistry.STORE, { nameKey: { exists: false } }));
+    const stale = (await this.#provider.find(AppRegistry.STORE, { nameKey: { exists: false } }));
     let rewritten = 0;
     for (const stored of stale) {
       const record = this.#read(stored);

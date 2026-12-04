@@ -75,7 +75,7 @@ function v9Slots(doc) {
   const defs = FluxAppSpecV9.submissionSchema.$defs;
   const { cpu, memory } = defs.component.properties;
   const { sizeGb } = defs.persistentStorage.properties;
-  const components = /** @type {Record<string, Record<string, unknown> & {persistentStorage?: ?Record<string, unknown>}>} */ (doc.components ?? {});
+  const components = (doc.components ?? {});
   return Object.entries(components).flatMap(([name, component]) => /** @type {ResourceSlot[]} */ ([
     {
       component: name, resource: 'cpu', holder: component, field: 'cpu',

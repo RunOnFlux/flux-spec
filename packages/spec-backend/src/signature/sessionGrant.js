@@ -207,7 +207,7 @@ function checkClock(createdSeconds, now, limits) {
 async function checkApproval(credential, ctx, grant, key, request, contentDigestValue) {
   const { now, network, limits, ownTarget, curve } = ctx;
   // parseLine refuses an absent line.
-  const approval = parseLine(/** @type {string} */ (credential.approval), TEAM_APPROVAL_LINE);
+  const approval = parseLine(credential.approval, TEAM_APPROVAL_LINE);
   if (!approval) return refuse('approval', 'the approval is not an approval line');
   // An approval line parses only with every approval field in its form.
   const a = /** @type {import('./types.js').TeamApprovalFields} */ (approval.fields);
@@ -221,11 +221,11 @@ async function checkApproval(credential, ctx, grant, key, request, contentDigest
   }
   if (a.issued > now + limits.window) return refuse('approval', 'the approval is issued ahead of this node\'s clock');
   if (a.expires <= now) return refuse('approval', 'the approval has expired');
-  const proof = parseTargetProof(/** @type {string} */ (credential.proof));
+  const proof = parseTargetProof(credential.proof);
   if (!proof || !verifyTargetProof(ownTarget, proof, a.targets, Buffer.from(a.root, 'hex'))) {
     return refuse('approval', 'the approval does not name this node');
   }
-  if (!(await verifySignature(/** @type {string} */ (credential.approval), a.fluxid, /** @type {string} */ (credential['approval-sig']), { curve }))) {
+  if (!(await verifySignature(credential.approval, a.fluxid, credential['approval-sig'], { curve }))) {
     return refuse('approval', 'the approval is not signed by its Flux ID');
   }
   return { ok: true, approvalKey: { fluxid: a.fluxid, id: a.id, expires: a.expires } };
@@ -245,7 +245,7 @@ async function checkDelegation(credential, ctx, grant) {
   } = ctx;
   if (!delegable) return refuse('delegation-refused', 'this route cannot be delegated');
   // parseLine refuses an absent line.
-  const delegation = parseLine(/** @type {string} */ (credential.delegation), DELEGATION_LINE);
+  const delegation = parseLine(credential.delegation, DELEGATION_LINE);
   if (!delegation) return refuse('delegation', 'the delegation is not a delegation line');
   // A delegation line parses only with every delegation field in its form.
   const d = /** @type {import('./types.js').DelegationFields} */ (delegation.fields);
@@ -261,7 +261,7 @@ async function checkDelegation(credential, ctx, grant) {
   // consensus: delegation-issued-from
   if (issuedFrom !== null && d.issued < issuedFrom) return refuse('delegation', 'the delegation is issued before this network\'s session log starts');
   if (d.expires <= now) return refuse('delegation', 'the delegation has expired');
-  if (!(await verifySignature(/** @type {string} */ (credential.delegation), d.fluxid, /** @type {string} */ (credential['delegation-sig']), { curve }))) {
+  if (!(await verifySignature(credential.delegation, d.fluxid, credential['delegation-sig'], { curve }))) {
     return refuse('delegation', 'the delegation is not signed by its owner');
   }
   if (await isDelegationRevoked(d.fluxid, d.id)) return refuse('delegation', 'the delegation has been revoked');
@@ -387,10 +387,10 @@ export async function verifySessionRequest(request, options) {
   let contentDigestValue;
   if (form === 'header') {
     // Each parser, and the target check below, refuses an absent or repeated field.
-    const authorization = parseAuthorization(/** @type {string} */ (headers.authorization));
+    const authorization = parseAuthorization(headers.authorization);
     if (!authorization) return refuse('malformed', 'Authorization is not a FluxGrant credential');
     credential = authorization;
-    signed = parseRequestSignature(/** @type {string} */ (headers['signature-input']), /** @type {string} */ (headers.signature), 'header');
+    signed = parseRequestSignature(headers['signature-input'], headers.signature, 'header');
     target = /** @type {string} */ (headers['flux-target']);
     contentDigestValue = /** @type {string} */ (headers['content-digest']);
     if (parseContentDigest(contentDigestValue) === null) return refuse('malformed', 'Content-Digest is not one sha-256 member');

@@ -104,7 +104,7 @@ export class DeploymentSpec {
       for (const [portName, lbEntry] of Object.entries(rawLb)) {
         lb[portName] = typeof lbEntry.toCanonical === 'function'
           ? lbEntry.toCanonical()
-          : /** @type {DeploymentLbEntry} */ ({ .../** @type {object} */ (lbEntry) });
+          : /** @type {DeploymentLbEntry} */ ({ ...lbEntry });
       }
 
       // A replica deploys the component's EFFECTIVE view — the component with
@@ -203,7 +203,7 @@ export class DeploymentSpec {
       ? null
       : (typeof spec.telemetry.toCanonical === 'function'
         ? spec.telemetry.toCanonical()
-        : /** @type {import('@runonflux/flux-spec').TelemetryEntry} */ ({ .../** @type {object} */ (spec.telemetry) }));
+        : /** @type {import('@runonflux/flux-spec').TelemetryEntry} */ ({ ...spec.telemetry }));
 
     // The apps this app shares a docker network with — its network-bearing
     // dependencies edges, an app-level concern like telemetry: each maps to a

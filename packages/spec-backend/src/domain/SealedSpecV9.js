@@ -120,7 +120,7 @@ function assertWireEncrypted(value) {
     throw new Error('SealedSpecV9.deserialize: encrypted must be an object');
   }
   const encrypted = /** @type {Record<string, unknown>} */ (value);
-  const unknown = Object.keys(encrypted).filter((key) => !/** @type {readonly string[]} */ (ENCRYPTED_KEYS).includes(key));
+  const unknown = Object.keys(encrypted).filter((key) => !ENCRYPTED_KEYS.some((known) => known === key));
   if (unknown.length > 0) {
     throw new Error(`SealedSpecV9.deserialize: unexpected fields on encrypted: ${unknown.join(', ')}`);
   }
@@ -290,7 +290,7 @@ function assertWireResources(value) {
   }
   const resources = /** @type {Record<string, unknown>} */ (value);
 
-  const unknown = Object.keys(resources).filter((key) => !/** @type {readonly string[]} */ (STORED_RESOURCE_KEYS).includes(key));
+  const unknown = Object.keys(resources).filter((key) => !STORED_RESOURCE_KEYS.some((known) => known === key));
   if (unknown.length > 0) {
     throw new Error(`SealedSpecV9.deserialize: unexpected fields on resources: ${unknown.join(', ')}`);
   }
@@ -693,7 +693,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     // undiagnosable GCM failure at unseal time — reject it at the boundary. A
     // stored record reaches here through RegisteredSpec.deserialize, which has
     // already taken its own fields off.
-    const unknown = Object.keys(rest).filter((key) => !/** @type {readonly string[]} */ (METADATA_KEYS).includes(key));
+    const unknown = Object.keys(rest).filter((key) => !METADATA_KEYS.some((known) => known === key));
     if (unknown.length > 0) {
       throw new Error(`SealedSpecV9.deserialize: unexpected fields on doc: ${unknown.join(', ')}`);
     }

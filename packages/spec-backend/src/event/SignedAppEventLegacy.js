@@ -205,7 +205,7 @@ export class SignedAppEventLegacy {
 
     // Neither is sealed, so both are cleartext specs.
     return UpdatePolicy.contentUnchangedForRenewal(
-      /** @type {FluxAppSpecBase} */ (priorSpec), /** @type {FluxAppSpecBase} */ (this.#spec),
+      priorSpec, this.#spec,
     )
       ? RenewalVerdict.UNCHANGED
       : RenewalVerdict.CHANGED;

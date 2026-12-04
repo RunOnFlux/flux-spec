@@ -107,7 +107,7 @@ export class InstanceResources {
    * @returns {InstanceResources}
    */
   static deserialize(doc) {
-    const foreign = Object.keys(doc).filter((key) => !/** @type {readonly string[]} */ (RESOURCES_DOCUMENT_FIELDS).includes(key));
+    const foreign = Object.keys(doc).filter((key) => !RESOURCES_DOCUMENT_FIELDS.some((known) => known === key));
     if (foreign.length) throw new Error(`InstanceResources: not a resources field: ${foreign.join(', ')}`);
     return new InstanceResources(/** @type {InstanceResourcesFields} */ (doc));
   }

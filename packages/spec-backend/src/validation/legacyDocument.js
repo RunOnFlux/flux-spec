@@ -90,7 +90,7 @@ const portList = (path, value) => optionalArrayEntry(path, value)
 const TIER_RULES = [
   ['tiered', optionalBoolean],
   ...['cpubasic', 'cpusuper', 'cpubamf', 'rambasic', 'ramsuper', 'rambamf', 'hddbasic', 'hddsuper', 'hddbamf']
-    .map((field) => /** @type {FieldRule} */ ([field, tierNumber])),
+    .map((field) => /** @satisfies {FieldRule} */ ([field, tierNumber])),
 ];
 
 // `name`, `repotag`, `cpu`, `ram`, `hdd`, `ports` and `containerPorts` are

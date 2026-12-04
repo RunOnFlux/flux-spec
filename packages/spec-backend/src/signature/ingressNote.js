@@ -81,7 +81,7 @@ export function ingressNote(value) {
         });
       }
       const { port } = observed;
-      if (port !== null && !(Number.isInteger(port) && /** @type {number} */ (port) >= 0 && /** @type {number} */ (port) <= 65535)) {
+      if (port !== null && !(typeof port === 'number' && Number.isInteger(port) && port >= 0 && port <= 65535)) {
         errors.push({
           path: ['observed', 'port'], code: CODES.OUT_OF_RANGE, message: 'observed.port must be null or an integer 0-65535', value: port,
         });

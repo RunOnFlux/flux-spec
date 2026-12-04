@@ -352,7 +352,7 @@ export class SealedSpecV8 extends SealedSpecBase {
       throw new Error('fromSpec requires a CryptoProvider instance');
     }
 
-    const doc = /** @type {SpecBlob} */ (spec.serialize());
+    const doc = spec.serialize();
     const plaintext = Buffer.from(JSON.stringify({
       compose: doc.compose,
       contacts: doc.contacts,
@@ -370,7 +370,7 @@ export class SealedSpecV8 extends SealedSpecBase {
       nodes: doc.nodes,
       staticip: doc.staticip,
     });
-    if (doc.datacenter !== undefined) metadata.datacenter = /** @type {boolean} */ (doc.datacenter);
+    if (doc.datacenter !== undefined) metadata.datacenter = doc.datacenter;
 
     return new SealedSpecV8({ metadata, encrypted, chain: /** @type {Chain} */ (spec.chain) });
   }
@@ -469,7 +469,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    * @returns {Promise<SealedSpecV8>}
    * @override
    */
-  async reencryptFrom(spec, cryptoProvider, doc = /** @type {SpecBlob} */ (spec.serialize())) {
+  async reencryptFrom(spec, cryptoProvider, doc = spec.serialize()) {
     if (!(cryptoProvider instanceof CryptoProvider)) {
       throw new Error('reencryptFrom requires a CryptoProvider instance');
     }

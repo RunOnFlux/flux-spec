@@ -303,9 +303,9 @@ export function verifierFromRecovered(recovered) {
  * either way — those are validity, not encoding. Leniency has to be asked for
  * by name, so a caller that forgets gets the strict answer.
  *
- * @param {string} message - The message that was signed
+ * @param {string|undefined} message - The message that was signed; false when absent
  * @param {string} address - BTC (1.../3...) or ETH (0x...) address
- * @param {string} signature - Base64 (BTC) or hex (ETH) signature
+ * @param {string|undefined} signature - Base64 (BTC) or hex (ETH) signature; false when absent
  * @param {RecoveryOptions} [options] - replay door when true
  * @returns {Promise<boolean>}
  */

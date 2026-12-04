@@ -130,7 +130,7 @@ export class InstanceResourceStore {
    * @returns {Promise<Partial<StoredInstanceResources>>}
    */
   async #stored(name, replica) {
-    const stored = /** @type {?Partial<StoredInstanceResources>} */ (await this.#provider.findOne(InstanceResourceStore.STORE, keyOf(name, replica)));
+    const stored = (await this.#provider.findOne(InstanceResourceStore.STORE, keyOf(name, replica)));
     if (!stored) throw new Error(`InstanceResourceStore: no resources for ${name}${replica ? ` (${replica})` : ''}`);
     return stored;
   }
@@ -288,7 +288,7 @@ export class InstanceResourceStore {
     if (field === 'syncFolder') {
       set.syncFolderIds = syncFolderIdsOf({
         ...stored.components,
-        [component]: { .../** @type {ComponentResourceBlock} */ (stored.components[component]), syncFolder: /** @type {ComponentResourceBlock['syncFolder']} */ (value) },
+        [component]: { ...stored.components[component], syncFolder: /** @type {ComponentResourceBlock['syncFolder']} */ (value) },
       });
     }
     await this.#provider.update(InstanceResourceStore.STORE, keyOf(name, replica), { set });

@@ -86,7 +86,7 @@ export class HostedInstance {
    */
   static deserialize(doc, context = /** @type {{chain: Chain}} */ ({})) {
     /** @param {string} key */
-    const isOwn = (key) => /** @type {readonly string[]} */ (HOSTED_FIELDS).includes(key);
+    const isOwn = (key) => HOSTED_FIELDS.some((known) => known === key);
     const entries = Object.entries(doc);
     /** @typedef {{replica?: ?string, owed?: ?OwedRemoval, componentKeys?: ?Record<string, string>, formerNames?: Record<string, string[]>}} StoredHostedFields */
     const own = /** @type {StoredHostedFields} */ (Object.fromEntries(entries.filter(([key]) => isOwn(key))));

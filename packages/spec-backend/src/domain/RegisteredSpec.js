@@ -95,7 +95,7 @@ export class RegisteredSpec {
    */
   static deserialize(doc, context = /** @type {{chain: Chain}} */ ({})) {
     /** @param {string} key */
-    const isOwn = (key) => /** @type {readonly string[]} */ (REGISTERED_FIELDS).includes(key);
+    const isOwn = (key) => REGISTERED_FIELDS.some((known) => known === key);
     const entries = Object.entries(doc);
     const own = /** @type {Omit<RegisteredSpecFields, 'spec'>} */ (Object.fromEntries(entries.filter(([key]) => isOwn(key))));
     const specDoc = Object.fromEntries(entries.filter(([key]) => !isOwn(key)));

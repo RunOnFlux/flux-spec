@@ -124,7 +124,7 @@ export const V8_MESSAGE = Object.freeze({
   // under the enterprise key is a SealedSpecV8 sealed by the provider given.
   seal: async ({ type, spec, timestamp }, { provider }) => new AppEventLegacy({
     type,
-    spec: /** @type {SealedSpecBase} */ (/** @type {unknown} */ (
+    spec: /** @type {SealedSpecBase} */ ((
       await /** @type {OpenedSpec} */ (spec).seal(/** @type {CryptoProvider} */ (provider)))),
     timestamp,
   }),

@@ -85,7 +85,7 @@ export class AppMessage {
     }
     const payment = typeof doc.txid === 'string' ? /** @type {AppMessagePayment} */ (pick(doc, PAYMENT_FIELDS)) : null;
     const contents = typeof doc.signature === 'string' ? /** @type {AppMessageContents} */ (pick(doc, CONTENTS_FIELDS)) : null;
-    const pool = contents !== null && doc.receivedAt !== undefined ? /** @type {AppMessagePool} */ (pick(doc, POOL_FIELDS)) : null;
+    const pool = contents !== null && doc.receivedAt !== undefined ? pick(doc, POOL_FIELDS) : null;
     return new AppMessage({
       hash: doc.hash, payment, contents, pool,
     });

@@ -323,7 +323,7 @@ export class HostedInstances {
    * @returns {Promise<LegacyMove[]>}
    */
   async legacyMoves() {
-    const stored = /** @type {Array<{move: Record<string, unknown>}>} */ (await this.#provider.find(HostedInstances.STORE, { move: { exists: true } }));
+    const stored = (await this.#provider.find(HostedInstances.STORE, { move: { exists: true } }));
     return /** @type {LegacyMove[]} */ (stored
       .map((s) => ({ record: this.#read(s), move: s.move }))
       .filter(({ record }) => record));
@@ -337,7 +337,7 @@ export class HostedInstances {
    * @returns {Promise<number>}
    */
   async completeDerivedFields() {
-    const stale = /** @type {Record<string, unknown>[]} */ (await this.#provider.find(HostedInstances.STORE, { nameKey: { exists: false } }));
+    const stale = (await this.#provider.find(HostedInstances.STORE, { nameKey: { exists: false } }));
     let written = 0;
     for (const stored of stale) {
       const record = this.#read(stored);

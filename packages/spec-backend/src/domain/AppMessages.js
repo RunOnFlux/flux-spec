@@ -278,7 +278,7 @@ export class AppMessages {
       if (byHash.has(payment.hash)) result.standing.push(payment.hash);
       else byHash.set(payment.hash, payment);
     }
-    const existing = /** @type {Array<Pick<StoredAppMessage, 'hash'|'txid'|'notOnChain'|'replaced'>>} */ (
+    const existing = (
       await this.#provider.find(AppMessages.STORE, { hash: { in: [...byHash.keys()] } }, { fields: ['hash', 'txid', 'notOnChain', 'replaced'] }));
     // A payment the chain does not hold has no place in chain order, so it is
     // no payment here, as everywhere PAID is asked. A payment a reorganisation
@@ -334,7 +334,7 @@ export class AppMessages {
    */
   async resetSyncState(height) {
     const query = { ...PAID, held: false };
-    const stored = /** @type {Array<Pick<StoredAppMessage, 'hash'|'retryFromHeight'>>} */ (
+    const stored = (
       await this.#provider.find(AppMessages.STORE, query, { fields: ['hash', 'retryFromHeight'] }));
     const fresh = stored.filter((s) => s.retryFromHeight === undefined || s.retryFromHeight === null).map((s) => s.hash);
     const retried = stored.filter((s) => !fresh.includes(s.hash)).map((s) => s.hash);
@@ -460,7 +460,7 @@ export class AppMessages {
    * @returns {Promise<number>} how many payments were restarted
    */
   async restartLooking() {
-    const stored = /** @type {Array<Pick<StoredAppMessage, 'hash'|'height'|'retryFromHeight'>>} */ (
+    const stored = (
       await this.#provider.find(AppMessages.STORE, { ...PAID, held: false, retryFromHeight: { exists: true } }, { fields: ['hash', 'height', 'retryFromHeight'] }));
     const fromPayment = stored.filter((s) => s.retryFromHeight === s.height).map((s) => s.hash);
     if (fromPayment.length === 0) return 0;
@@ -590,7 +590,7 @@ export class AppMessages {
     if (typeof contents.signature !== 'string') throw new Error(`AppMessages ${contents.hash}: contents carry a signature`);
     const record = new AppMessage({ hash: contents.hash, contents });
     const held = record.contents;
-    const existing = /** @type {?Record<string, unknown>} */ (await this.#provider.findOne(AppMessages.STORE, { hash: contents.hash }));
+    const existing = (await this.#provider.findOne(AppMessages.STORE, { hash: contents.hash }));
     if (existing && typeof existing.signature === 'string') {
       return { record: AppMessages.fromStored(existing), stored: false };
     }
@@ -627,7 +627,7 @@ export class AppMessages {
     /** @type {StoredContents} */
     const result = { stored: [], alreadyStored: [] };
     if (records.size === 0) return result;
-    const existing = new Map((/** @type {Array<Pick<StoredAppMessage, 'hash'|'signature'>>} */ (await this.#provider.find(
+    const existing = new Map(((await this.#provider.find(
       AppMessages.STORE,
       { hash: { in: [...records.keys()] } },
       { fields: ['hash', 'signature'] },
@@ -757,7 +757,7 @@ export class AppMessages {
     const fields = Object.keys(sender ?? {});
     const [field] = fields;
     const given = /** @type {Record<string, unknown>} */ (sender);
-    if (fields.length !== 1 || field === undefined || !/** @type {readonly string[]} */ (ADMISSION_SENDER_FIELDS).includes(field)
+    if (fields.length !== 1 || field === undefined || !ADMISSION_SENDER_FIELDS.some((known) => known === field)
       || typeof given[field] !== 'string' || given[field].length === 0) {
       throw new Error(`AppMessages: a sender is one of ${ADMISSION_SENDER_FIELDS.join(', ')}`);
     }

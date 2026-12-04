@@ -481,7 +481,7 @@ export class DeploymentComponent {
   equals(other) {
     if (!(other instanceof DeploymentComponent)) return false;
     for (const part of PARTS) {
-      const mine = /** @type {?{equals(other: unknown): boolean}} */ (this.#fields[part] ?? null);
+      const mine = (this.#fields[part] ?? null);
       const theirs = other.#fields[part] ?? null;
       if (mine === null ? theirs !== null : !mine.equals(theirs)) return false;
     }
