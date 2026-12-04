@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { base64ToBytes } from './bytes.js';
 import { CODES } from './errorCodes.js';
+import { present } from './present.js';
 
 /**
  * A v7 app's component secrets and repository credentials (`repoauth`) are
@@ -97,7 +98,7 @@ function packetsOf(data) {
     } else {
       tag = (header >> 2) & 0x0f;
       const lengthType = header & 3;
-      chunks.push(take(lengthType === 3 ? data.length - p : number(/** @type {number} */ ([1, 2, 4][lengthType]))));
+      chunks.push(take(lengthType === 3 ? data.length - p : number(present([1, 2, 4][lengthType]))));
     }
     const body = new Uint8Array(chunks.reduce((n, chunk) => n + chunk.length, 0));
     chunks.reduce((at, chunk) => { body.set(chunk, at); return at + chunk.length; }, 0);

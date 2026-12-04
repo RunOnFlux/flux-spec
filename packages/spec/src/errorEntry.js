@@ -1,5 +1,6 @@
 import { PHRASES } from './errorCodes.js';
 import { renderPath } from './errorPath.js';
+import { present } from './present.js';
 
 /**
  * The shared entry contract behind every structured validation failure.
@@ -142,7 +143,7 @@ export function composeMessage(entries) {
 
   const codes = new Set(entries.map((e) => e.code));
   if (entries.length > 1 && codes.size === 1) {
-    const phrase = /** @type {string} */ (PHRASES[/** @type {import('./types.js').ErrorEntry} */ (entries[0]).code]);
+    const phrase = present(PHRASES[present(entries[0]).code]);
     return detail ? `${phrase} — ${detail}` : phrase;
   }
   return detail;

@@ -1,5 +1,6 @@
 import { Activation, HeightSchedule } from './Activation.js';
 import { requireChain } from './Chain.js';
+import { present } from './present.js';
 
 const MAIN_FIRST = 't1LUs6quf7TB2zVZmexqPQdnqmrFMGZGjV6';
 const MAIN_MULTISIG = 't3aGJvdtd8NR6GrnqnRuVEzH6MbrXuJFLUX';
@@ -34,7 +35,7 @@ const MESSAGE_HASH = /^[0-9a-f]{64}$/;
  */
 export function appPaymentAddress(chain, height) {
   requireChain(chain, 'appPaymentAddress');
-  return /** @type {string} */ (APP_PAYMENT_ADDRESSES.at(chain, height).at(-1));
+  return present(APP_PAYMENT_ADDRESSES.at(chain, height).at(-1));
 }
 
 /**

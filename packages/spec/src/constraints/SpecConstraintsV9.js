@@ -3,6 +3,7 @@ import { NodeTierV9 } from './NodeTierV9.js';
 import { parseDuration } from '../duration.js';
 import { utf8ByteLength } from '../bytes.js';
 import { PLATFORM_VOLUME_ENTRIES } from '../platformVolumeEntries.js';
+import { present } from '../present.js';
 
 /** @import { AppComponentV9 } from '../component/AppComponentV9.js' */
 
@@ -36,12 +37,12 @@ function globRangeError(text) {
     let hi = null;
     let chars = '';
     if (runes[i + 1] === '-') {
-      lo = /** @type {string} */ (runes[i]);
+      lo = present(runes[i]);
       i += 2;
       if (i >= runes.length) return 'unexpected end of input';
-      hi = /** @type {string} */ (runes[i]);
+      hi = present(runes[i]);
       i += 1;
-      if (/** @type {number} */ (hi.codePointAt(0)) < /** @type {number} */ (lo.codePointAt(0))) return `hi character '${hi}' should be greater than lo '${lo}'`;
+      if (present(hi.codePointAt(0)) < present(lo.codePointAt(0))) return `hi character '${hi}' should be greater than lo '${lo}'`;
     } else {
       while (i < runes.length && runes[i] !== ']') {
         if (runes[i] === '\\') {
