@@ -45,6 +45,22 @@ describe('StorageProvider queries', () => {
     expect(queryMatches(record, { name: 'b', or: [{ n: 5 }] })).to.equal(false);
   });
 
+  it('compares a range as MongoDB does: a number with a number, a string with a string', () => {
+    expect(queryMatches(record, { n: { gt: 4 } })).to.equal(true);
+    expect(queryMatches(record, { name: { gte: 'a', lt: 'b' } })).to.equal(true);
+    expect(queryMatches(record, { n: { gt: '4' } })).to.equal(false);
+    expect(queryMatches(record, { name: { lt: 1 } })).to.equal(false);
+    expect(queryMatches({ n: Infinity }, { n: { gte: Infinity } })).to.equal(true);
+    expect(queryMatches({ n: Number.NaN }, { n: { gte: 0 } })).to.equal(false);
+    expect(queryMatches({ at: new Date(2) }, { at: { gt: new Date(1) } })).to.equal(true);
+    expect(queryMatches({ at: new Date(2) }, { at: { gt: 1 } })).to.equal(false);
+  });
+
+  it('refuses an in or an or that is not a list', () => {
+    expect(() => queryMatches(record, { n: { in: 5 } })).to.throw('in takes a list');
+    expect(() => queryMatches(record, { or: { n: 5 } })).to.throw('or takes a list of queries');
+  });
+
   it('refuses an operator it does not define', () => {
     expect(() => queryMatches(record, { n: { gt: 1, regex: 'x' } })).to.throw();
   });

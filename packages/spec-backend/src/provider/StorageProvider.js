@@ -25,7 +25,9 @@ import { brandClass } from '@runonflux/flux-spec';
  *                                          array field matches when it holds one
  *   { field: { ne: value } }               the field does not equal value
  *   { field: { exists: true|false } }      the field is present, or absent
- *   { field: { gt|gte|lt|lte: value } }    a range; several may be combined
+ *   { field: { gt|gte|lt|lte: value } }    a range; several may be combined. A range compares a
+ *                                          number with a number, a string with a string and a Date
+ *                                          with a Date, as MongoDB does; any other pair is outside it
  *   { or: [query, query, ...] }            at least one of the queries holds
  *
  * An equality condition on an array field holds when the array holds the value.

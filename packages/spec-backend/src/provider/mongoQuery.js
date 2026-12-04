@@ -11,7 +11,7 @@
  * query: the port reads no further than the array.
  */
 
-import { isOperatorObject } from './query.js';
+import { isOperatorObject, isQuery } from './query.js';
 
 /** @import { StorageQuery } from './types.js' */
 /** @import { StorageChange } from './types.js' */
@@ -32,12 +32,12 @@ function clausesFor(field, condition) {
   if (!isOperatorObject(condition)) {
     return [{ [field]: condition === null ? PRESENT_AND_NULL : condition }];
   }
-  return Object.entries(/** @type {Record<string, unknown>} */ (condition)).map(([op, operand]) => {
+  return Object.entries(condition).map(([op, operand]) => {
     switch (op) {
       case 'in': {
-        const list = /** @type {unknown[]} */ (operand);
-        const values = list.filter((value) => value !== null);
-        if (values.length === list.length) return { [field]: { $in: values } };
+        if (!Array.isArray(operand)) throw new Error('toMongoFilter: in takes a list');
+        const values = operand.filter((value) => value !== null);
+        if (values.length === operand.length) return { [field]: { $in: values } };
         return { $or: [{ [field]: { $in: values } }, { [field]: PRESENT_AND_NULL }] };
       }
       case 'ne':
@@ -60,8 +60,8 @@ export function toMongoFilter(query = {}) {
   const clauses = [];
   for (const [field, condition] of Object.entries(query)) {
     if (field === 'or') {
-      const queries = /** @type {StorageQuery[]} */ (condition);
-      clauses.push(queries.length ? { $or: queries.map(toMongoFilter) } : NOTHING);
+      if (!Array.isArray(condition) || !condition.every(isQuery)) throw new Error('toMongoFilter: or takes a list of queries');
+      clauses.push(condition.length ? { $or: condition.map(toMongoFilter) } : NOTHING);
     } else clauses.push(...clausesFor(field, condition));
   }
   const [first, ...rest] = clauses;

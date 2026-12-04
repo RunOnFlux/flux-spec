@@ -58,6 +58,30 @@ function unsetAt(record, path) {
 }
 
 /**
+ * How two stored values sort, as MongoDB sorts them: by kind first (absent or
+ * null, then numbers, then strings, then other objects, then Dates), then by
+ * value within a kind.
+ * @param {unknown} a
+ * @param {unknown} b
+ * @returns {number}
+ */
+function sortOrder(a, b) {
+  /** @param {unknown} v */
+  const kind = (v) => {
+    if (v === undefined || v === null) return 0;
+    if (typeof v === 'number') return 1;
+    if (typeof v === 'string') return 2;
+    if (v instanceof Date) return 4;
+    return 3;
+  };
+  if (kind(a) !== kind(b)) return kind(a) - kind(b);
+  if (typeof a === 'number' && typeof b === 'number') return (a < b && -1) || (a > b && 1) || 0;
+  if (typeof a === 'string' && typeof b === 'string') return (a < b && -1) || (a > b && 1) || 0;
+  if (a instanceof Date && b instanceof Date) return sortOrder(a.getTime(), b.getTime());
+  return 0;
+}
+
+/**
  * A StorageProvider held in memory, for tests: answers every query by
  * queryMatches, and records the indexes collections declare.
  */
@@ -82,7 +106,7 @@ export class InMemoryStorageProvider extends StorageProvider {
   }
 
   /**
-   * Sorted as JavaScript's relational operators order the fields' values.
+   * Sorted as MongoDB sorts the fields' values (sortOrder).
    * @param {string} store
    * @param {StorageQuery} [query]
    * @param {FindOptions} [options]
@@ -95,9 +119,8 @@ export class InMemoryStorageProvider extends StorageProvider {
       const keys = Object.entries(sort);
       found = [...found].sort((a, b) => {
         for (const [key, dir] of keys) {
-          const x = /** @type {string|number} */ (valueAt(a, key)); const y = /** @type {string|number} */ (valueAt(b, key));
-          if (x < y) return -dir;
-          if (x > y) return dir;
+          const order = sortOrder(valueAt(a, key), valueAt(b, key));
+          if (order !== 0) return order * dir;
         }
         return 0;
       });
