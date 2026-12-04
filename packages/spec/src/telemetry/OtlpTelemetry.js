@@ -3,6 +3,7 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 
 /** @import { OtlpEntry } from './types.js' */
+/** @import { OtlpTelemetryFields } from './types.js' */
 
 /**
  * OTLP telemetry provider — route via the customer's own observability agent.
@@ -37,6 +38,8 @@ import { deepEqual } from '../compare.js';
  *
  * Schema branch: `$defs/telemetryOtlp` in
  * v9/{submission,canonical}.schema.js.
+ *
+ * @extends {TelemetryProvider<OtlpTelemetryFields>}
  */
 export class OtlpTelemetry extends TelemetryProvider {
   /**

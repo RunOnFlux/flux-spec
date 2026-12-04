@@ -114,6 +114,12 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
   // ── Field getters, typed for the http entry ─────────────────────────
 
   /**
+   * @returns {string[]|null} frozen; null when the entry routes no custom domain
+   * @override
+   */
+  get customDomains() { return this._field('customDomains'); }
+
+  /**
    * @returns {HttpBalancing}
    * @override
    */

@@ -76,41 +76,43 @@ export class LoadBalancerProvider extends DomainObject {
   /**
    * Read a field from the underlying entry. Subclasses use this in their
    * own getters. Not part of the public interface.
-   * @template [T=unknown]
-   * @param {string} name
-   * @returns {T} the entry's value under that name, undefined when the variant
-   *   has no such field; the calling getter names its type
+   * @template {keyof E} K
+   * @param {K} name
+   * @returns {E[K]}
    */
-  _field(name) { return /** @type {T} */ (/** @type {Record<string, unknown>} */ (this.#entry)[name]); }
+  _field(name) { return this.#entry[name]; }
 
   // ── Shared field getters ────────────────────────────────────────────
-  // Fields common to all current (provider, mode) variants. Subclasses
-  // add provider+mode-specific getters (e.g. scheme, backendTls for HTTP).
+  // Every variant answers these; a field a variant does not have reads
+  // undefined on it.
 
-  // A field a variant does not have reads undefined on it.
-
-  /** @returns {string[]|null} frozen; null when the entry routes no custom domain */
-  get customDomains() { return this._field('customDomains'); }
+  /**
+   * @returns {string[]|null} frozen; null when the entry routes no custom domain
+   * @throws {Error} on the base: each variant answers it
+   */
+  get customDomains() {
+    throw new Error('Not implemented: customDomains — each LB provider variant must override');
+  }
   /** @returns {import('./types.js').HttpBalancing|undefined} */
-  get balancing() { return this._field('balancing'); }
+  get balancing() { return undefined; }
   /**
    * @returns {import('./types.js').HttpStickySessions
    *   |import('./types.js').TcpStickySessions|null|undefined} null when off
    */
-  get stickySessions() { return this._field('stickySessions'); }
+  get stickySessions() { return undefined; }
   /**
    * @returns {import('./types.js').HttpHealthCheck
    *   |import('./types.js').TcpHealthCheck|null|undefined} null when off
    */
-  get healthCheck() { return this._field('healthCheck'); }
+  get healthCheck() { return undefined; }
   /** @returns {import('./types.js').HttpTimeouts|import('./types.js').TcpTimeouts|undefined} */
-  get timeouts() { return this._field('timeouts'); }
+  get timeouts() { return undefined; }
   /** @returns {import('./types.js').HttpRetries|import('./types.js').TcpRetries|undefined} */
-  get retries() { return this._field('retries'); }
+  get retries() { return undefined; }
   /** @returns {number|undefined} */
-  get maxConnectionsPerServer() { return this._field('maxConnectionsPerServer'); }
+  get maxConnectionsPerServer() { return undefined; }
   /** @returns {LbDrain|null|undefined} null when off */
-  get drain() { return this._field('drain'); }
+  get drain() { return undefined; }
 
   // ── Provider-agnostic interface ─────────────────────────────────────
 
@@ -122,7 +124,7 @@ export class LoadBalancerProvider extends DomainObject {
    * @returns {string[]}
    */
   getRoutedDomains() {
-    return this._field('customDomains') || [];
+    return this.customDomains || [];
   }
 
   // ── Serialization ───────────────────────────────────────────────────
