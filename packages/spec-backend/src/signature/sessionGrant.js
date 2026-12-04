@@ -6,6 +6,7 @@ import {
   approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS, isSessionNetwork,
 } from '@runonflux/flux-spec';
 import { verifySignature, signerAddress } from './verify.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /** @import { AuthorizationParams } from '@runonflux/flux-spec' */
 /** @import { RefusalReason } from './types.js' */
@@ -429,7 +430,7 @@ export async function verifySessionRequest(request, options) {
     // The request is rebuilt above from the fields the signature covers.
     base = requestSignatureBase(/** @type {{method: string, target: string, headers?: Record<string, string>}} */ (request), signed.params, form);
   } catch (e) {
-    return refuse('malformed', /** @type {Error} */ (e).message);
+    return refuse('malformed', asError(e).message);
   }
   if (!verifySessionKeySignature(g.key, new TextEncoder().encode(base), signed.signature)) {
     return refuse('request-signature', 'the request is not signed by the grant\'s key');

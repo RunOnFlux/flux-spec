@@ -1,4 +1,4 @@
-import Ajv2020 from 'ajv/dist/2020.js';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { SCHEMA_MESSAGES } from '../schemas/v9/messages.js';
 import { SCHEMA_CODES } from '../schemas/v9/codes.js';
@@ -68,11 +68,11 @@ const AJV_OPTIONS = {
 // document can miss its mapped message and get ajv's default wording instead.
 // The declarations type each default import as its module object; at run time it
 // is the CommonJS `module.exports`, which is the class and the plugin themselves.
-const ajvStrict = new (/** @type {typeof Ajv2020.default} */ (/** @type {unknown} */ (Ajv2020)))({ ...AJV_OPTIONS, allErrors: false });
-const ajvVerbose = new (/** @type {typeof Ajv2020.default} */ (/** @type {unknown} */ (Ajv2020)))({ ...AJV_OPTIONS, allErrors: true, verbose: true });
+const ajvStrict = new Ajv2020({ ...AJV_OPTIONS, allErrors: false });
+const ajvVerbose = new Ajv2020({ ...AJV_OPTIONS, allErrors: true, verbose: true });
 
-/** @type {typeof addFormats.default} */ (/** @type {unknown} */ (addFormats))(ajvStrict);
-/** @type {typeof addFormats.default} */ (/** @type {unknown} */ (addFormats))(ajvVerbose);
+addFormats.default(ajvStrict);
+addFormats.default(ajvVerbose);
 
 /**
  * `x-secret` marks a field whose CONTENTS are credentials, so a validation

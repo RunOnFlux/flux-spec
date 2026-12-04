@@ -170,6 +170,9 @@ class Input {
   /** @returns {string|undefined} the next character, consumed; undefined at the end */
   take() { return this.text[this.pos++]; }
 
+  /** @returns {string|undefined} the next character, read afresh after `take()` */
+  peek() { return this.text[this.pos]; }
+
   skipSP() { while (this.next === ' ') this.pos += 1; }
 
   skipOWS() { while (this.next === ' ' || this.next === '\t') this.pos += 1; }
@@ -307,8 +310,7 @@ function parseParams(input) {
     const key = parseKey(input);
     /** @type {BareItem} */
     let value = true;
-    // `next` is read again after `take()` moved past the ';'.
-    if (/** @type {string} */ (input.next) === '=') {
+    if (input.peek() === '=') {
       input.take();
       value = parseBareItem(input);
     }

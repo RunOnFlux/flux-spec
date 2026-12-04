@@ -125,6 +125,18 @@ const booleanEntry = (path, value) => typedEntry(path, value, 'boolean', (v) => 
 const arrayEntry = (path, value) => typedEntry(path, value, 'array', Array.isArray);
 
 /**
+ * Throw the array check's entry for a required list field.
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @returns {asserts value is unknown[]}
+ * @throws {ValidationError}
+ */
+function assertArrayField(path, value) {
+  const entry = arrayEntry(path, value);
+  if (entry) throw new ValidationError([entry]);
+}
+
+/**
  * The array check for a field a component may legitimately omit. Absence is a
  * different question from a wrong type — the version classes fill an absent
  * list with an empty one — so only a value that is present and is not a list
@@ -768,9 +780,8 @@ export function validateFlatFields(doc) {
  * @throws {ValidationError}
  */
 export function validateCompose(compose) {
-  const composeEntry = arrayEntry(['compose'], compose);
-  if (composeEntry) throw new ValidationError([composeEntry]);
-  const elements = /** @type {unknown[]} */ (compose);
+  assertArrayField(['compose'], compose);
+  const elements = compose;
 
   // OUT_OF_RANGE, as v9 refuses an empty components map, so both versions refuse
   // it in one vocabulary. The sealed v8 sentinel (an empty compose) never reaches
@@ -803,7 +814,7 @@ export function validateCompose(compose) {
 
     // Element addressed by index: without a valid name there is nothing
     // else to address it by.
-    const nameEntry = stringEntry(['compose', i, 'name'], /** @type {SpecBlob} */ (element).name);
+    const nameEntry = stringEntry(['compose', i, 'name'], 'name' in element ? element.name : undefined);
     if (nameEntry) throw new ValidationError([nameEntry]);
     const comp = /** @type {ComponentBlob} */ (element);
 
@@ -904,7 +915,7 @@ export function validateInstances(instances) {
       value: instances,
     }]);
   }
-  if (/** @type {number} */ (instances) < 1) {
+  if (typeof instances !== 'number' || instances < 1) {
     throw new ValidationError([{
       path: ['instances'],
       code: CODES.OUT_OF_RANGE,

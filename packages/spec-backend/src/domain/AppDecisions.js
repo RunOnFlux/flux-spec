@@ -1,6 +1,7 @@
 import { AppDecision } from './AppDecision.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /** @import { AppDecisionFields } from './types.js' */
 /** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
@@ -75,7 +76,7 @@ export class AppDecisions {
     try {
       return AppDecision.deserialize(stored);
     } catch (error) {
-      this.#onUnreadable(stored, /** @type {Error} */ (error));
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }

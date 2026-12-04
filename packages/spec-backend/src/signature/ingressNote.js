@@ -1,6 +1,7 @@
 import { ValidationError, CODES } from '@runonflux/flux-spec';
 import { USER_AGENT_MAX, FORWARDED_FOR_MAX } from './ingressAttestation.js';
 import { seal, unseal, SEAL_PURPOSE } from './ingressSeal.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The ingress note — what an ingress node seals to fluxteam inside an
@@ -143,7 +144,7 @@ export async function openIngressNote(sealed, recipientPrivateKey, { provider } 
     parsed = JSON.parse(text);
   } catch (e) {
     throw new ValidationError([{
-      path: [], code: CODES.MALFORMED_ENCODING, message: `the sealed note is not JSON: ${/** @type {Error} */ (e).message}`,
+      path: [], code: CODES.MALFORMED_ENCODING, message: `the sealed note is not JSON: ${asError(e).message}`,
     }]);
   }
   return ingressNote(parsed);

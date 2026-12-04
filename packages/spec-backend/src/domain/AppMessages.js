@@ -3,6 +3,7 @@ import {
 } from './AppMessage.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields the collection stores beside each record so that every query it
@@ -173,7 +174,7 @@ export class AppMessages {
     try {
       return AppMessages.fromStored(stored);
     } catch (error) {
-      this.#onUnreadable(stored, /** @type {Error} */ (error));
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }

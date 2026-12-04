@@ -141,7 +141,8 @@ function readDecryptedFields(fields) {
  * `deserialize` runs over all of them, and a refusal there forks the node off
  * the network.
  *
- * @param {*} doc - the raw wire document
+ * @param {unknown} doc - the raw wire document
+ * @returns {asserts doc is SpecBlob & {version: number, name: string, description: string, owner: string, enterprise: string}}
  * @throws {ValidationError}
  */
 function validateWireDocument(doc) {
@@ -151,6 +152,16 @@ function validateWireDocument(doc) {
   validateContactsGeo(doc);
   validateExpire(doc.expire);
   validateNodesStaticip(doc);
+  if (typeof doc.enterprise !== 'string' || doc.enterprise === '') {
+    throw new ValidationError([{
+      path: ['enterprise'],
+      code: CODES.ENTERPRISE_BLOB_REQUIRED,
+      message: 'SealedSpecV8 requires a non-empty enterprise blob',
+      // Safe to echo: the guard only fires on a non-string or the empty
+      // string, so this can never be a real ciphertext.
+      value: doc.enterprise,
+    }]);
+  }
 }
 
 /** @extends {SealedSpecBase<SealedV8Metadata>} */
@@ -278,16 +289,6 @@ export class SealedSpecV8 extends SealedSpecBase {
     // unmanageable by anyone, its own owner included.
     validateOwnerIdentity(blob.owner);
 
-    if (typeof blob.enterprise !== 'string' || blob.enterprise === '') {
-      throw new ValidationError([{
-        path: ['enterprise'],
-        code: CODES.ENTERPRISE_BLOB_REQUIRED,
-        message: 'SealedSpecV8 requires a non-empty enterprise blob',
-        // Safe to echo: the guard only fires on a non-string or the empty
-        // string, so this can never be a real ciphertext.
-        value: blob.enterprise,
-      }]);
-    }
     if (!Array.isArray(blob.compose) || blob.compose.length !== 0) {
       throw new ValidationError([{
         path: ['compose'],
@@ -344,7 +345,7 @@ export class SealedSpecV8 extends SealedSpecBase {
 
     return new SealedSpecV8({
       metadata: buildMetadata(doc),
-      encrypted: { algorithm: 'AES-256-GCM', ciphertext: /** @type {string} */ (doc.enterprise) },
+      encrypted: { algorithm: 'AES-256-GCM', ciphertext: doc.enterprise },
       chain,
     });
   }

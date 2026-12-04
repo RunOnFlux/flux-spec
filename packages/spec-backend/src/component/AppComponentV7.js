@@ -264,7 +264,7 @@ export class AppComponentV7 extends AppComponentBase {
       max: limits.descriptionMaxLength, echo: false,
     }));
 
-    const range = hostPortRangeAt(/** @type {Chain} */ (chain), height);
+    const range = hostPortRangeAt(chain, height);
     ports.forEach((raw, i) => {
       const port = asPort(raw);
       push(rangeEntry(['ports', i], port, { ...range, meta: { height } })

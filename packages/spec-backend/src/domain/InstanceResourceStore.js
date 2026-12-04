@@ -1,6 +1,7 @@
 import { InstanceResources, COMPONENT_RESOURCE_FIELDS } from './InstanceResources.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields the collection stores beside each record so that every query it
@@ -124,7 +125,7 @@ export class InstanceResourceStore {
     try {
       return InstanceResourceStore.fromStored(stored);
     } catch (error) {
-      this.#onUnreadable(stored, /** @type {Error} */ (error));
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }
@@ -280,7 +281,9 @@ export class InstanceResourceStore {
    * @template {Exclude<keyof ComponentResourceBlock, 'identifier'>} F
    */
   async setComponent(name, replica, component, field, value) {
-    if (!COMPONENT_RESOURCE_FIELDS.includes(field) || /** @type {string} */ (field) === 'identifier') {
+    /** @type {string} */
+    const named = field;
+    if (!COMPONENT_RESOURCE_FIELDS.includes(field) || named === 'identifier') {
       throw new Error(`InstanceResourceStore: not a component block entry: ${field}`);
     }
     const stored = await this.#stored(name, replica);

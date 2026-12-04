@@ -1,4 +1,5 @@
 import { CODES } from '@runonflux/flux-spec';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /** @import { AppComponent } from '@runonflux/flux-spec' */
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
@@ -76,7 +77,7 @@ export function validateMountLayout(components, componentPath) {
       errors.push({
         path: [...componentPath(name), 'containerData'],
         code: CODES.INVALID_VALUE,
-        message: /** @type {Error} */ (err).message,
+        message: asError(err).message,
       });
     }
   }

@@ -429,5 +429,7 @@ export function encodeFluxid(addressString) {
   // so it decodes.
   // Taken whole rather than sliced to 21 — a slice silently truncates an
   // address whose version is two bytes, which nothing on chain carries yet.
-  return { type: ADDR_TYPE.bitcoin, bytes: /** @type {Uint8Array} */ (base58CheckDecode(addressString)) };
+  const bytes = base58CheckDecode(addressString);
+  if (bytes === null) throw new Error(`encodeFluxid: not a valid signing identity "${addressString}"`);
+  return { type: ADDR_TYPE.bitcoin, bytes };
 }

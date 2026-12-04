@@ -2299,12 +2299,23 @@ function segmentsOf(text, documents) {
   let remaining = text;
   while (remaining !== '') {
     // consensus: template-entry-documents
-    const key = longestKeyOf(nodes, remaining) ?? /** @type {string} */ (remaining.split('.', 1)[0]);
+    const key = longestKeyOf(nodes, remaining) ?? firstSegment(remaining);
     segments.push(key);
     remaining = remaining.slice(key.length + 1);
     nodes = nodes.map((node) => (isPlainObject(node) ? node[key] : undefined));
   }
   return segments;
+}
+
+/**
+ * A dotted path's first segment: the whole path when it has no dot.
+ *
+ * @param {string} path
+ * @returns {string}
+ */
+function firstSegment(path) {
+  const [first = ''] = path.split('.', 1);
+  return first;
 }
 
 /**

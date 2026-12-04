@@ -4,4 +4,5 @@
  */
 
 export { present } from './present.js';
+export { asError } from './asError.js';
 export { entriesOf, fromKeys, hasOwnKey } from './typedObject.js';

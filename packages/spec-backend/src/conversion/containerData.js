@@ -77,9 +77,8 @@ function splitPrimarySegment(segment) {
  * @returns {SyncModeName|null}
  */
 export function declaredSyncMode(containerData) {
-  // split yields at least one part
-  const primary = /** @type {string} */ (String(containerData ?? '').split('|')[0]).trim();
-  return splitPrimarySegment(primary).syncMode;
+  const [primary = ''] = String(containerData ?? '').split('|');
+  return splitPrimarySegment(primary.trim()).syncMode;
 }
 
 // Rejection rules and messages below mirror the production mount parser and

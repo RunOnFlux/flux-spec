@@ -1,4 +1,4 @@
-import Ajv from 'ajv';
+import { Ajv } from 'ajv';
 import { readFileSync } from 'node:fs';
 
 /**
@@ -21,7 +21,7 @@ function getValidator() {
   );
   // Plain Ajv: the schema is draft-07 and uses no formats. strict:false so a
   // hand-authored draft-07 schema does not trip 2020-strict authoring checks.
-  const ajv = new (/** @type {typeof Ajv.default} */ (/** @type {unknown} */ (Ajv)))({ allErrors: true, strict: false });
+  const ajv = new Ajv({ allErrors: true, strict: false });
   validate = ajv.compile(schema);
   return validate;
 }

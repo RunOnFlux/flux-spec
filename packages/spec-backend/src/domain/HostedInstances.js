@@ -3,6 +3,7 @@ import { HostedInstance } from './HostedInstance.js';
 import { RegisteredSpec } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The field the collection stores beside each record so that a query by name
@@ -132,7 +133,7 @@ export class HostedInstances {
     try {
       return HostedInstances.fromStored(stored, this.#chain);
     } catch (error) {
-      this.#onUnreadable(stored, /** @type {Error} */ (error));
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }

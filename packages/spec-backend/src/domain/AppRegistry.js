@@ -2,6 +2,7 @@ import { canonicalNodeAddress, requireChain } from '@runonflux/flux-spec';
 import { RegisteredSpec } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields the registry stores beside each record so that every query it
@@ -144,7 +145,7 @@ export class AppRegistry {
     try {
       return AppRegistry.fromStored(stored, this.#chain);
     } catch (error) {
-      this.#onUnreadable(stored, /** @type {Error} */ (error));
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }

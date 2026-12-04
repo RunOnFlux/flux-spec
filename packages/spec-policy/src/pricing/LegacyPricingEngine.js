@@ -412,7 +412,8 @@ export class LegacyPricingEngine {
       }
     }
 
-    if (minUsdApplies && price < /** @type {number} */ (card.minUSDPrice)) {
+    const { minUSDPrice } = card;
+    if (minUsdApplies && minUSDPrice !== undefined && price < minUSDPrice) {
       // A fixed-2 string. Callers subtract and multiply, which coerce; none adds.
       return Number(card.minUSDPrice).toFixed(2);
     }

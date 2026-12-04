@@ -191,8 +191,9 @@ export class MarketplaceTemplate {
       }]);
     }
     const base = configId ? deepMerge(this.#spec, this.#tiers.get(configId)) : structuredClone(this.#spec);
+    if (!isPlainObject(base)) throw new Error('MarketplaceTemplate: a tier merged into the template is a document');
     return FluxAppSpecV9.fromSubmission({
-      .../** @type {SpecBlob} */ (base), name, owner, contacts,
+      ...base, name, owner, contacts,
     });
   }
 

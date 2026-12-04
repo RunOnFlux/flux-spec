@@ -69,7 +69,9 @@ export class AppEventLegacy {
    * @returns {SpecBlob}
    */
   #canonical() {
-    return /** @type {SpecBlob} */ (this.#spec.toCanonical());
+    const canonical = this.#spec.toCanonical();
+    if (canonical === null) throw new Error('AppEventLegacy: this spec has no canonical form for a legacy message to sign over');
+    return canonical;
   }
 
   /**

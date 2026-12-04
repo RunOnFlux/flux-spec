@@ -1,6 +1,7 @@
 import { ContentManifest } from './ContentManifest.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 const RESOLVED = Object.freeze({ signer: { ne: null } });
 
@@ -90,7 +91,7 @@ export class ContentManifests {
     try {
       return ContentManifests.fromStored(stored);
     } catch (error) {
-      this.#onUnreadable(stored, /** @type {Error} */ (error));
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }

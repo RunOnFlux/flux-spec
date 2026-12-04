@@ -81,22 +81,22 @@ export class Activation {
   get name() { return this.#name; }
 
   /**
-   * @param {import('./Chain.js').Chain} chain
+   * @param {import('./Chain.js').Chain|null|undefined} chain - refused when absent
    * @returns {?number} the height the rule takes effect at on that chain, null while it is not scheduled there
    * @throws {Error} for a chain with no entry, or one started with this below its `notBefore`
    */
   heightOn(chain) {
-    requireChain(chain, 'Activation');
-    const started = this.#name === null ? undefined : chain.activationHeightFor(this.#name);
-    const height = started ?? entryFor('Activation', this.#heights, chain);
+    const known = requireChain(chain, 'Activation');
+    const started = this.#name === null ? undefined : known.activationHeightFor(this.#name);
+    const height = started ?? entryFor('Activation', this.#heights, known);
     if (height !== null && this.#notBefore !== null) {
-      assertNotBelow(this.#notBefore, chain.name, height, this.#notBefore.heightOn(chain));
+      assertNotBelow(this.#notBefore, known.name, height, this.#notBefore.heightOn(known));
     }
     return height;
   }
 
   /**
-   * @param {import('./Chain.js').Chain} chain
+   * @param {import('./Chain.js').Chain|null|undefined} chain - refused when absent
    * @param {number} height
    * @returns {boolean} whether the rule is in force at that height on that chain
    */

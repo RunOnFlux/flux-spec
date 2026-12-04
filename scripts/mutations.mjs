@@ -536,8 +536,8 @@ export const MUTATIONS = [
     why: 'split at every dot, a listed mount whose destination contains one names nothing and its deployer is refused',
     package: 'spec',
     file: 'packages/spec/src/spec/FluxAppSpecV9.js',
-    from: '    const key = longestKeyOf(nodes, remaining) ?? /** @type {string} */ (remaining.split(\'.\', 1)[0]);',
-    to: '    const key = /** @type {string} */ (remaining.split(\'.\', 1)[0]);',
+    from: '    const key = longestKeyOf(nodes, remaining) ?? firstSegment(remaining);',
+    to: '    const key = firstSegment(remaining);',
   },
   {
     id: 'configurable-location-segments',
