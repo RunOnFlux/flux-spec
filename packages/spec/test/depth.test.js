@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { assertMaxDepth, withinMaxDepth, MAX_DOCUMENT_DEPTH } from '../src/depth.js';
+import { assertWireBounds } from '../src/inputGuards.js';
 import { canonicalJson } from '../src/canonicalJson.js';
 import { findReservedKeys } from '../src/reservedKeys.js';
 import { validateContentManifest, MAX_MANIFEST_SLOTS } from '../src/contentManifest.js';
@@ -110,5 +111,22 @@ describe('document depth bound', () => {
       expect(err.constructor.name, 'a rejection, not a RangeError crash').to.equal('ValidationError');
       expect(err.errors[0].message).to.match(/nests deeper/);
     });
+  });
+});
+
+describe('a document the depth walk cannot read', () => {
+  const unreadable = () => ({ inner: new Proxy({}, { ownKeys() { throw new TypeError('keys refused'); } }) });
+
+  it('is not reported as too deep: what it threw propagates', () => {
+    expect(() => assertMaxDepth(unreadable())).to.throw(TypeError, 'keys refused');
+    expect(() => withinMaxDepth(unreadable())).to.throw(TypeError, 'keys refused');
+    expect(() => assertWireBounds(unreadable(), 1024 * 1024, 'document')).to.throw(TypeError, 'keys refused');
+  });
+
+  it('a document that is too deep is still refused as one', () => {
+    let caught;
+    try { assertWireBounds(nest(MAX_DOCUMENT_DEPTH + 1), 1024 * 1024, 'document'); } catch (err) { caught = err; }
+    expect(caught.errors[0].code).to.equal(CODES.DOCUMENT_TOO_DEEP);
+    expect(caught.errors[0].message).to.equal(`document nests deeper than the maximum of ${MAX_DOCUMENT_DEPTH} levels`);
   });
 });

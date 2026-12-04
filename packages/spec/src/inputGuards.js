@@ -3,7 +3,7 @@ import { ValidationError } from './ValidationError.js';
 import { CODES } from './errorCodes.js';
 import { renderPath } from './errorPath.js';
 import { findReservedKeys } from './reservedKeys.js';
-import { assertMaxDepth, MAX_DOCUMENT_DEPTH } from './depth.js';
+import { exceedsMaxDepth, MAX_DOCUMENT_DEPTH } from './depth.js';
 
 /** How many heaviest paths the rejection names. */
 const ATTRIBUTION_LIMIT = 3;
@@ -133,23 +133,20 @@ export function assertByteCap(blob, maxBytes, subject) {
 /**
  * Refuse a document nested deeper than anything downstream can walk.
  *
- * The refusal is typed rather than the `RangeError` `assertMaxDepth` raises,
- * because a caller decides what happened by asking `isValidationError()`: a raw
- * `RangeError` answers no, and the message is filed as a library fault instead
- * of a rejected document.
+ * The refusal is a ValidationError because a caller decides what happened by
+ * asking `isValidationError()`: anything else is filed as a library fault
+ * instead of a rejected document.
  *
  * @param {unknown} blob
  * @param {number} maxDepth
  * @throws {ValidationError}
  */
 function assertDepth(blob, maxDepth) {
-  try {
-    assertMaxDepth(blob, maxDepth, 'document');
-  } catch (error) {
+  if (exceedsMaxDepth(blob, maxDepth)) {
     throw new ValidationError([{
       path: [],
       code: CODES.DOCUMENT_TOO_DEEP,
-      message: /** @type {RangeError} */ (error).message,
+      message: `document nests deeper than the maximum of ${maxDepth} levels`,
       meta: { maxDepth },
     }]);
   }
