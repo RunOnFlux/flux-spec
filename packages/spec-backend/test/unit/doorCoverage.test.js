@@ -271,7 +271,7 @@ COVERED['HostedInstance.deserialize'] = {
  * this list is a deliberate act visible in a diff; a door in neither list fails.
  */
 const EXEMPT = {
-  'FluxAppSpecBase.fromSubmission': 'abstract base — the shared implementation, exercised through every version subclass',
+  'FluxAppSpecBase.fromSubmission': 'abstract base — each version provides it',
   'FluxAppSpecBase.fromCanonical': 'abstract base — as above',
   'AppComponentV4.deserialize': 'component-level, reached only from inside a spec door that has already run the guards',
   'AppComponentV5.deserialize': 'component-level, as above',

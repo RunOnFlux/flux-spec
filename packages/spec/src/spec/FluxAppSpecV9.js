@@ -33,6 +33,7 @@ import { AppEvent } from '../event/AppEvent.js';
 import { present } from '../present.js';
 import { given } from '../given.js';
 import { telemetryWithDefaults, telemetryFrom } from '../telemetry/variants.js';
+import { assertSchema, buildFromSubmission, buildFromCanonical } from './buildSpec.js';
 
 /** @import { SpecBlob } from './types.js' */
 /** @import { ErrorEntryInput, TermExpiry } from '../types.js' */
@@ -424,7 +425,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @type {DatadogTelemetry|OtlpTelemetry|null} */
   #telemetry;
 
-  /** @param {V9Document} fields - the document, every field present */
+  /** @param {V9Derived} fields - the document, every field present but a session spec's instances */
   constructor(fields) {
     // Strip complex fields that V9 promotes into richer wrapper objects.
     // The base #fields bag only needs the scalars that base getters serve
@@ -438,7 +439,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       telemetry: rawTelemetry,
       ...scalarFields
     } = fields;
-    super(scalarFields);
+    super({ ...scalarFields, instances: scalarFields.instances });
 
     // Build AppComponentV9 instances from plain component objects
     /** @type {Object<string, AppComponentV9>} */
@@ -465,6 +466,28 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   static get maxInputBytes() { return SpecConstraintsV9.maxSerializedBytes; }
+
+  /**
+   * @param {unknown} blob - raw user input
+   * @param {ValidationContext} [context] - `purpose` defaults to REGISTRATION
+   * @returns {FluxAppSpecV9}
+   * @throws {ValidationError}
+   * @override
+   */
+  static fromSubmission(blob, context = {}) {
+    return buildFromSubmission(blob, context, v9Steps(this));
+  }
+
+  /**
+   * @param {unknown} blob - a canonical document
+   * @param {ValidationContext} [context] - `purpose` defaults to INSPECTION
+   * @returns {FluxAppSpecV9}
+   * @throws {ValidationError}
+   * @override
+   */
+  static fromCanonical(blob, context = {}) {
+    return buildFromCanonical(blob, context, v9Steps(this));
+  }
 
 
 
@@ -589,7 +612,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * The projections of the placement/assignment split, on the defaulted spec
-   * (submission path only — see FluxAppSpecBase.fromSubmission; fromCanonical
+   * (submission path only — see buildFromSubmission; fromCanonical
    * verifies these instead).
    *
    * The sealed `assignment` (name→node map) is the single source of truth for
@@ -2361,4 +2384,36 @@ function extractDurationFields(lb) {
   }
 
   return fields;
+}
+
+/**
+ * @param {unknown} blob
+ * @param {number} [knownBytes]
+ * @returns {asserts blob is V9Submission}
+ */
+function assertV9Submission(blob, knownBytes) { assertSchema(blob, v9SubmissionSchema, knownBytes); }
+
+/**
+ * @param {unknown} blob
+ * @returns {asserts blob is V9Document}
+ */
+function assertV9Document(blob) { assertSchema(blob, v9CanonicalSchema); }
+
+/**
+ * The steps a v9 spec is built through, constructing the class its door was called on.
+ *
+ * @param {typeof FluxAppSpecV9} Spec
+ * @returns {import('./buildSpec.js').SpecSteps<V9Submission, V9Defaulted, V9Derived, FluxAppSpecV9>}
+ */
+function v9Steps(Spec) {
+  return {
+    name: Spec.name,
+    maxInputBytes: SpecConstraintsV9.maxSerializedBytes,
+    canonicalSchema: v9CanonicalSchema,
+    assertSubmission: assertV9Submission,
+    assertCanonical: assertV9Document,
+    withDefaults: (wire) => Spec.withDefaults(wire),
+    derive: (doc) => Spec.derive(doc),
+    construct: (doc) => new Spec(doc),
+  };
 }

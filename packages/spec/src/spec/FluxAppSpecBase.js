@@ -393,131 +393,33 @@ export class FluxAppSpecBase extends DomainObject {
   static get maxInputBytes() { return null; }
 
   /**
-   * Construct from untrusted user input. No type coercion — rejects
-   * incorrect types. Full schema + structural validation. Returns a valid
-   * instance or throws.
+   * This version built from untrusted user input: held to its submission
+   * schema, defaulted, derived, and judged by its rules. Each version provides
+   * it; v9 builds through `buildFromSubmission`.
    *
-   * @template {FluxAppSpecBase} T
-   * @this {{new (fields: never, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
-   * @param {SpecBlob} blob - Raw user input.
-   * @param {ValidationContext} [context] - Validation context, forwarded to
-   *   `validateSemantics`. `context.purpose` names WHICH question is being
-   *   asked (a `ValidationPurpose` value; default REGISTRATION, the strict
-   *   one). An unknown purpose is refused here, never treated as a weaker
-   *   question. `context.height` is the chain height the submission is judged
-   *   at. The frozen versions gate some of their rules by height and read an
-   *   unstated height as the current era, the loosest they have ever had; v9
-   *   has no height-gated rule and does not read it.
-   * @returns {T}
+   * @param {unknown} blob - raw user input
+   * @param {ValidationContext} [context] - `purpose` names which question is
+   *   asked (a `ValidationPurpose` value; default REGISTRATION, the strict one),
+   *   and an unknown purpose is refused; `height` is the chain height it is
+   *   judged at, read by the frozen versions' height-gated rules
+   * @returns {FluxAppSpecBase}
    * @throws {ValidationError}
    */
   static fromSubmission(blob, context = {}) {
-    assertKnownPurpose(context.purpose);
-    const blobBytes = assertWireBounds(blob, this.maxInputBytes, 'spec');
-
-    // Validate raw input against the lenient submission schema —
-    // catches unknown properties, type errors, constraint violations.
-    // Legacy versions that opt out of JSON Schema return null and are
-    // validated by their own deserialize/fromSubmission overrides.
-    const submissionSchema = this.submissionSchema;
-    if (submissionSchema) {
-      const inputErrors = validateSchema(blob, submissionSchema, undefined, blobBytes);
-      if (inputErrors.length > 0) {
-        throw new ValidationError(inputErrors);
-      }
-    }
-
-    // Defaults for absent fields: the schema validates the shape, the version
-    // supplies the defaults (in JSON Schema a default is an annotation). The
-    // caller's blob is cloned once, so nothing built from it shares its objects.
-    const defaulted = this.withDefaults(structuredClone(blob));
-    // Derive materialized projections from their source-of-truth fields — e.g.
-    // the cleartext placement identity-set, `mode`, and `instances` from the
-    // (sealed) assignment. Submission-only, on purpose: `fromCanonical` must
-    // VERIFY the signed projections against the source, never recompute them
-    // (recomputing would silently mask tampering). Distinct from withDefaults,
-    // which only materializes absent fields to their static defaults.
-    const derived = this.derive(defaulted);
-    // The version's constructor takes the document its schema has accepted.
-    const instance = new this(/** @type {never} */ (derived));
-
-    // Semantic validation (cross-field + single-field rules beyond schema)
-    const semanticErrors = instance.validateSemantics(submissionContext(context, 'FluxAppSpecBase.fromSubmission'));
-    if (semanticErrors.length > 0) {
-      throw new ValidationError(semanticErrors);
-    }
-
-    // Canonical invariant check — verify withDefaults() produced the
-    // canonical shape. Failure here indicates a bug in withDefaults or
-    // the class itself, not a user input error. Skipped for legacy
-    // versions that don't define a canonical schema, and for SESSION
-    // purpose: the canonical form is the wire/storage shape a session spec
-    // never becomes, and its required placement-family fields are the same
-    // requirements the session question exempts. Registration submissions
-    // and every stored-spec path keep the check at full strength.
-    //
-    // Validated against `toCanonical()` (the full-fields view) rather than
-    // `serialize()`, which on v9+ returns the sparse wire form and would
-    // legitimately be missing defaulted fields.
-    const canonicalSchema = context.purpose === ValidationPurpose.SESSION
-      ? null : this.canonicalSchema;
-    if (canonicalSchema) {
-      const canonicalErrors = validateSchema(instance.toCanonical(), canonicalSchema);
-      if (canonicalErrors.length > 0) {
-        throw new CanonicalInvariantError(canonicalErrors);
-      }
-    }
-
-    return instance;
+    return versionProvides('fromSubmission');
   }
 
   /**
-   * Construct from a blob that is already in canonical form. Validates
-   * against the strict canonical schema, skips withDefaults (every field
-   * is expected to be present), still runs structural validation.
+   * This version built from its canonical form, as `toCanonical()` gives it.
+   * Each version that has one provides it.
    *
-   * Use this when ingesting output from a prior `toCanonical()` call — e.g.
-   * roundtrip tests, exports, snapshots. Do NOT use for user-submitted input;
-   * use `fromSubmission` instead.
-   *
-   * @template {FluxAppSpecBase} T
-   * @this {{new (fields: never, ...rest: never[]): T} & Omit<typeof FluxAppSpecBase, 'prototype'>}
-   * @param {SpecBlob} blob - Canonical blob.
-   * @param {ValidationContext} [context] - forwarded to `validateSemantics`;
-   *   `purpose` defaults to INSPECTION
-   * @returns {T}
+   * @param {unknown} blob - a canonical document
+   * @param {ValidationContext} [context] - `purpose` defaults to INSPECTION
+   * @returns {FluxAppSpecBase}
    * @throws {ValidationError}
    */
   static fromCanonical(blob, context = {}) {
-    const schema = this.canonicalSchema;
-    if (!schema) {
-      throw new Error(`${this.name} does not support canonical ingestion`);
-    }
-
-    assertWireBounds(blob, this.maxInputBytes, 'spec');
-
-    const canonicalErrors = validateSchema(blob, schema);
-    if (canonicalErrors.length > 0) {
-      throw new ValidationError(canonicalErrors);
-    }
-
-    // No withDefaults — canonical form is already complete. Clone to keep
-    // the caller's blob isolated from internal state.
-    // The version's constructor takes the document its schema has accepted.
-    const instance = new this(/** @type {never} */ (structuredClone(blob)));
-
-    // Semantic validation still applies — rules beyond JSON Schema. Canonical
-    // form is a document that already exists, so it is read under INSPECTION
-    // unless the caller says otherwise: submission-only rules answer a question
-    // nobody is asking here.
-    const semanticErrors = instance.validateSemantics({
-      purpose: ValidationPurpose.INSPECTION, ...submissionContext(context, 'FluxAppSpecBase.fromCanonical'),
-    });
-    if (semanticErrors.length > 0) {
-      throw new ValidationError(semanticErrors);
-    }
-
-    return instance;
+    return versionProvides('fromCanonical');
   }
 
   /**

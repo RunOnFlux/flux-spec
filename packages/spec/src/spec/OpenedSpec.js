@@ -7,6 +7,7 @@ import { SPEC_VIEW_INFO, TRANSPORT_INFO } from '../transport/constants.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
 import { FluxAppSpecBase, upgradeDraftOf } from './FluxAppSpecBase.js';
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
+import { present } from '../present.js';
 
 /** @import { AppComponent, TermExpiry } from '../types.js' */
 /** @import { SpecBlob } from './types.js' */
@@ -30,12 +31,6 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * A held spec read for the members only v9 has, which a version without them
  * answers with a TypeError.
  * @typedef {HeldSpec & Pick<FluxAppSpecV9, 'matchesTemplate'|'arcaneRequiredFeatures'>} V9HeldSpec
- */
-
-/**
- * A version's class read for its `deserialize` door, which every version with a
- * private form defines.
- * @typedef {typeof FluxAppSpecBase & {deserialize(doc: SpecBlob, context?: ValidationContext): FluxAppSpecBase}} DeserializingClass
  */
 
 /** @import { SealedSpec } from './types.js' */
@@ -158,7 +153,7 @@ export class OpenedSpec {
         value: purpose,
       }]);
     }
-    const VersionClass = /** @type {DeserializingClass} */ (this.#spec.constructor);
+    const VersionClass = present(FluxAppSpecBase.getVersionClass(this.#spec.version), `the class of a version ${this.#spec.version} spec`);
     const blob = this.#spec.serialize();
     // The submission purpose really is a submission — FluxOS holds a v8
     // enterprise blob's contents to submission rules here — so it states the

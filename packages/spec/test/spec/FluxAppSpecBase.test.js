@@ -9,6 +9,29 @@ import { ValidationPurpose } from '../../src/ValidationPurpose.js';
 import { PricingModel } from '../../src/PricingModel.js';
 import { deepEqual } from '../../src/compare.js';
 import { deepFreeze } from '../../src/deepFreeze.js';
+import { assertSchema, buildFromSubmission, buildFromCanonical } from '../../src/spec/buildSpec.js';
+
+/** A test version's build steps, read from its own static members. */
+const stepsOf = (Spec) => ({
+  name: Spec.name,
+  maxInputBytes: Spec.maxInputBytes,
+  canonicalSchema: Spec.canonicalSchema,
+  assertSubmission: (blob, knownBytes) => assertSchema(blob, Spec.submissionSchema, knownBytes),
+  assertCanonical: (blob) => {
+    if (!Spec.canonicalSchema) throw new Error(`${Spec.name} does not support canonical ingestion`);
+    assertSchema(blob, Spec.canonicalSchema);
+  },
+  withDefaults: (wire) => Spec.withDefaults(wire),
+  derive: (doc) => Spec.derive(doc),
+  construct: (doc) => new Spec(doc),
+});
+
+/** The doors a real version defines, built through the shared pipeline. */
+class DoorSpec extends FluxAppSpecBase {
+  static fromSubmission(blob, context = {}) { return buildFromSubmission(blob, context, stepsOf(this)); }
+
+  static fromCanonical(blob, context = {}) { return buildFromCanonical(blob, context, stepsOf(this)); }
+}
 
 /** Run `fn`, return what it threw. Fails the test if it threw nothing. */
 function catching(fn) {
@@ -23,7 +46,7 @@ function catching(fn) {
 // ── Test version class ────────────────────────────────────────────────────
 // Minimal concrete implementation for testing the base class.
 
-class TestSpec extends FluxAppSpecBase {
+class TestSpec extends DoorSpec {
   static get specVersion() { return 99; }
 
   get components() { return {}; }
@@ -88,7 +111,7 @@ class TestSpec extends FluxAppSpecBase {
 }
 
 // A version class with structural validation
-class StrictSpec extends FluxAppSpecBase {
+class StrictSpec extends DoorSpec {
   static get specVersion() { return 98; }
 
   // Test-only: no canonical schema — opts out of the invariant check
@@ -145,7 +168,7 @@ class StrictSpec extends FluxAppSpecBase {
 // library-bug case, which routes through CanonicalInvariantError rather than
 // ValidationError. Both classes share one normaliser, so the entries
 // `validateSchema` hands over have to satisfy the same contract.
-class BuggyCanonicalSpec extends FluxAppSpecBase {
+class BuggyCanonicalSpec extends DoorSpec {
   static get specVersion() { return 97; }
 
   static get submissionSchema() {
