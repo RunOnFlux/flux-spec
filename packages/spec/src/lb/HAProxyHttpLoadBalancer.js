@@ -111,10 +111,49 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     },
   });
 
-  // ── HTTP-specific field getters ──────────────────────────────────────
-  // Shared getters (customDomains, balancing, stickySessions, healthCheck,
-  // timeouts, retries, maxConnectionsPerServer, getRoutedDomains) are
-  // inherited from LoadBalancerProvider.
+  // ── Field getters, typed for the http entry ─────────────────────────
+
+  /**
+   * @returns {HttpBalancing}
+   * @override
+   */
+  get balancing() { return this._field('balancing'); }
+
+  /**
+   * @returns {HttpStickySessions|null} null when off
+   * @override
+   */
+  get stickySessions() { return this._field('stickySessions'); }
+
+  /**
+   * @returns {HttpHealthCheck|null} null when off
+   * @override
+   */
+  get healthCheck() { return this._field('healthCheck'); }
+
+  /**
+   * @returns {HttpTimeouts}
+   * @override
+   */
+  get timeouts() { return this._field('timeouts'); }
+
+  /**
+   * @returns {HttpRetries}
+   * @override
+   */
+  get retries() { return this._field('retries'); }
+
+  /**
+   * @returns {number} concurrent requests per backend
+   * @override
+   */
+  get maxConnectionsPerServer() { return this._field('maxConnectionsPerServer'); }
+
+  /**
+   * @returns {LbDrain|null} null when off
+   * @override
+   */
+  get drain() { return this._field('drain'); }
 
   /** @returns {boolean} */
   get managedCertificates() { return this._field('managedCertificates'); }
@@ -262,7 +301,7 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
 
     // Tunable sub-objects: omit entirely if all sub-fields match defaults;
     // otherwise emit with only the non-default sub-fields.
-    const t = /** @type {HttpTimeouts} */ (this.timeouts);
+    const t = this.timeouts;
     if (!deepEqual(t, d.timeouts)) {
       /** @type {Partial<HttpTimeouts>} */
       const ts = {};
@@ -273,7 +312,7 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
       out.timeouts = ts;
     }
 
-    const r = /** @type {HttpRetries} */ (this.retries);
+    const r = this.retries;
     if (!deepEqual(r, d.retries)) {
       /** @type {Partial<HttpRetries>} */
       const rs = {};
@@ -285,8 +324,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
 
     // Toggles: omit if null (feature off). If non-null, emit — possibly as
     // an empty object if every inner field equals its default.
-    if (!deepEqual(this.stickySessions, d.stickySessions)) {
-      const ss = /** @type {HttpStickySessions} */ (this.stickySessions);
+    const ss = this.stickySessions;
+    if (ss !== null && !deepEqual(ss, d.stickySessions)) {
       const ssd = d.stickySessionsInner;
       /** @type {Partial<HttpStickySessions>} */
       const sss = {};
@@ -296,8 +335,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
       out.stickySessions = sss;
     }
 
-    if (!deepEqual(this.healthCheck, d.healthCheck)) {
-      const hc = /** @type {HttpHealthCheck} */ (this.healthCheck);
+    const hc = this.healthCheck;
+    if (hc !== null && !deepEqual(hc, d.healthCheck)) {
       const hcd = d.healthCheckInner;
       /** @type {Partial<HttpHealthCheck>} */
       const hcs = {};
@@ -312,8 +351,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
       out.healthCheck = hcs;
     }
 
-    if (!deepEqual(this.backendTls, d.backendTls)) {
-      const bt = /** @type {BackendTls} */ (this.backendTls);
+    const bt = this.backendTls;
+    if (bt !== null && !deepEqual(bt, d.backendTls)) {
       /** @type {Partial<BackendTls>} */
       const bts = {};
       if (!deepEqual(bt.verify, d.backendTlsInner.verify)) bts.verify = bt.verify;
@@ -324,8 +363,8 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
       out.backendTls = bts;
     }
 
-    if (!deepEqual(this.drain, d.drain)) {
-      const dr = /** @type {LbDrain} */ (this.drain);
+    const dr = this.drain;
+    if (dr !== null && !deepEqual(dr, d.drain)) {
       /** @type {Partial<LbDrain>} */
       const drs = {};
       if (!deepEqual(dr.timeout, d.drainInner.timeout)) drs.timeout = dr.timeout;
