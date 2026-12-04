@@ -24,6 +24,11 @@ import {
 /** @typedef {import('@runonflux/flux-spec').ValidationContext} ValidationContext */
 
 /**
+ * The fields every v1-v8 document states: `name` and `owner` non-empty.
+ * @typedef {{version: number, name: string, description: string, owner: string}} CommonDocumentFields
+ */
+
+/**
  * A v4-v8 compose element once `validateCompose` has judged it: an object with a
  * non-empty name.
  * @typedef {SpecBlob & {name: string}} ComponentBlob
@@ -127,9 +132,69 @@ const arrayEntry = (path, value) => typedEntry(path, value, 'array', Array.isArr
  * @param {PathSegment[]} path
  * @param {unknown} value
  */
-const optionalArrayEntry = (path, value) => (
+export const optionalArrayEntry = (path, value) => (
   value === undefined || value === null ? null : arrayEntry(path, value)
 );
+
+/**
+ * The type check for a field a document may leave out or state as null, either
+ * of which takes the field's default.
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {string} expected
+ * @param {(value: unknown) => boolean} test
+ * @returns {?ErrorEntryInput}
+ */
+export function optionalTypedEntry(path, value, expected, test) {
+  return absent(value) ? null : typedEntry(path, value, expected, test);
+}
+
+/**
+ * The type check for a field a document may leave out but is kept as written
+ * when present, so a null is a value of the wrong type.
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {string} expected
+ * @param {(value: unknown) => boolean} test
+ * @returns {?ErrorEntryInput}
+ */
+export function presentTypedEntry(path, value, expected, test) {
+  if (value === undefined || test(value)) return null;
+  return {
+    path,
+    code: CODES.WRONG_TYPE,
+    message: `Invalid ${fieldName(path)}: expected ${expected}`,
+    meta: { expected },
+    value,
+  };
+}
+
+/**
+ * WRONG_TYPE at the first entry of a list that fails `test`; null for a value
+ * that is not a list, whose own check is `optionalArrayEntry`.
+ * @param {PathSegment[]} path
+ * @param {unknown} value
+ * @param {string} expected
+ * @param {(value: unknown) => boolean} test
+ * @param {{echo?: boolean}} [options] - `echo: false` for a list whose entries
+ *   are the owner's business
+ * @returns {?ErrorEntryInput}
+ */
+export function listEntryTypeEntry(path, value, expected, test, { echo = true } = {}) {
+  if (!Array.isArray(value)) return null;
+  for (const [index, entry] of value.entries()) {
+    if (!test(entry)) {
+      return {
+        path: [...path, index],
+        code: CODES.WRONG_TYPE,
+        message: `Invalid ${fieldName(path)}: expected ${expected}`,
+        meta: { expected },
+        ...(echo ? { value: entry } : {}),
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * Every entry of a legacy port list is a port number: a value that is not a
@@ -587,6 +652,7 @@ export function assertDocumentObject(doc) {
  * Validate common fields present on all spec versions.
  * @param {unknown} doc - The raw document
  * @param {number} expectedVersion - The expected version number
+ * @returns {asserts doc is SpecBlob & CommonDocumentFields}
  * @throws {ValidationError} On invalid input
  */
 export function validateCommonFields(doc, expectedVersion) {

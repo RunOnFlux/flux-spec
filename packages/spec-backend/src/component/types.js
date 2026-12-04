@@ -51,29 +51,47 @@
  */
 
 /**
- * A v4-v6 compose element as stored: what `deserialize` fills when absent may be left out.
- * @typedef {Pick<ComposeComponentV4, 'name'|'repotag'|'cpu'|'ram'|'hdd'> & Partial<ComposeComponentV4>} ComposeComponentV4Stored
+ * The v4-v8 component fields a stored element may leave out or state as null:
+ * either takes the field's default, `''` or `[]`.
+ * @typedef {Object} ComposeComponentDefaultedFields
+ * @property {string|null} [description]
+ * @property {Array<number|string>|null} [ports] - host ports
+ * @property {string[]|null} [domains] - one per host port
+ * @property {string[]|null} [environmentParameters] - `KEY=value` entries
+ * @property {string[]|null} [commands]
+ * @property {Array<number|string>|null} [containerPorts] - one per host port
+ * @property {string|null} [containerData] - the mount string
  */
 
 /**
- * A v7 compose element as stored: what `deserialize` fills when absent may be left out.
- * @typedef {Pick<ComposeComponentV7, 'name'|'repotag'|'cpu'|'ram'|'hdd'> & Partial<ComposeComponentV7>} ComposeComponentV7Stored
+ * A v4-v6 compose element as stored. `tiered` absent or null is false; a tier
+ * field is kept as written.
+ * @typedef {Pick<ComposeComponentFields, 'name'|'repotag'|'cpu'|'ram'|'hdd'> & ComposeComponentDefaultedFields
+ *   & {tiered?: boolean|null} & LegacyTiers} ComposeComponentV4Stored
  */
 
 /**
- * A v8 compose element as stored: what `deserialize` fills when absent may be left out.
- * @typedef {Pick<ComposeComponentV8, 'name'|'repotag'|'cpu'|'ram'|'hdd'> & Partial<ComposeComponentV8>} ComposeComponentV8Stored
+ * A v7 compose element as stored: v4's, and the registry credential and the
+ * secrets, each `''` when absent or null.
+ * @typedef {ComposeComponentV4Stored & {repoauth?: string|null, secrets?: string|null}} ComposeComponentV7Stored
+ */
+
+/**
+ * A v8 compose element as stored: the registry credential is `''` when absent or null.
+ * @typedef {Pick<ComposeComponentFields, 'name'|'repotag'|'cpu'|'ram'|'hdd'> & ComposeComponentDefaultedFields
+ *   & {repoauth?: string|null}} ComposeComponentV8Stored
  */
 
 /**
  * The container fields of a v1-v3 flat spec. v1 states one port as `port` and
  * `containerPort`; v2 and v3 state `ports` and `containerPorts` lists, and
  * `domains`. The environment is `enviromentParameters`, the field's v1-v3 spelling.
+ * A field stated as null is absent; a tier field is kept as written.
  * @typedef {LegacyTiers & {
- *   description?: string, repotag: string, enviromentParameters?: string[], commands?: string[],
- *   containerData?: string, cpu: number, ram: number, hdd: number, tiered?: boolean,
- *   port?: number|string, containerPort?: number|string, ports?: Array<number|string>,
- *   containerPorts?: Array<number|string>, domains?: string[]}} FlatContainerFields
+ *   description?: string, repotag: string, enviromentParameters?: string[]|null, commands?: string[]|null,
+ *   containerData: string, cpu: number, ram: number, hdd: number, tiered?: boolean|null,
+ *   port?: number|string|null, containerPort?: number|string|null, ports?: Array<number|string>|null,
+ *   containerPorts?: Array<number|string>|null, domains?: string[]|null}} FlatContainerFields
  */
 
 /**

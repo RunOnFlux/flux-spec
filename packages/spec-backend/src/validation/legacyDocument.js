@@ -1,0 +1,185 @@
+/**
+ * The v1-v8 doors' parsers: each checks every structural rule of its document
+ * form and narrows the document to the shape the version's constructor takes.
+ * Nothing is built from a document these have not passed.
+ *
+ * Every rule here holds for every v1-v8 document on chain, cleartext and
+ * decrypted: `deserialize` runs over all of them, and a refusal there forks
+ * the node off the network.
+ */
+
+import { ValidationError } from '@runonflux/flux-spec';
+import {
+  validateCommonFields, validateFlatFields, validateCompose, validateInstances, validateContactsGeo,
+  validateExpire, validateNodesStaticip, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys,
+  optionalArrayEntry, optionalTypedEntry, presentTypedEntry, listEntryTypeEntry,
+} from './documentValidator.js';
+
+/** @typedef {import('@runonflux/flux-spec').SpecBlob} SpecBlob */
+/** @typedef {import('@runonflux/flux-spec').PathSegment} PathSegment */
+/** @typedef {import('@runonflux/flux-spec').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('../component/types.js').ComposeComponentV4Stored} ComposeComponentV4Stored */
+/** @typedef {import('../component/types.js').ComposeComponentV7Stored} ComposeComponentV7Stored */
+/** @typedef {import('../component/types.js').ComposeComponentV8Stored} ComposeComponentV8Stored */
+/** @typedef {import('../component/types.js').FlatContainerFields} FlatContainerFields */
+
+/** @typedef {import('./documentValidator.js').CommonDocumentFields} CommonDocumentFields */
+/**
+ * A v1-v3 document once parsed: its container's fields sit at its root.
+ * @typedef {SpecBlob & CommonDocumentFields & FlatContainerFields} FlatDocument
+ */
+
+/**
+ * A v4-v8 document once parsed, its components in their version's stored form.
+ * @template C
+ * @typedef {SpecBlob & CommonDocumentFields & {instances: number, compose: C[]}} ComposeDocument
+ */
+
+/**
+ * Each compose version's stored component.
+ * @typedef {{4: ComposeComponentV4Stored, 5: ComposeComponentV4Stored, 6: ComposeComponentV4Stored,
+ *   7: ComposeComponentV7Stored, 8: ComposeComponentV8Stored}} StoredComponentByVersion
+ */
+
+/**
+ * The component keys a door holds a compose document to. `deprecated` is given
+ * by `fromSubmission` alone; `stillSigned` names the one value of a deprecated
+ * key still accepted.
+ * @typedef {{known: ReadonlySet<string>, deprecated?: ?ReadonlySet<string>,
+ *   stillSigned?: Readonly<Record<string, unknown>>}} ComponentKeyRules
+ */
+
+/**
+ * One field's type rule: the field, and the check that answers an entry for a
+ * value of the wrong type.
+ * @typedef {[string, (path: PathSegment[], value: unknown) => ?ErrorEntryInput]} FieldRule
+ */
+
+/** @param {unknown} v */
+const isString = (v) => typeof v === 'string';
+/** @param {unknown} v */
+const isNumber = (v) => typeof v === 'number';
+/** @param {unknown} v */
+const isBoolean = (v) => typeof v === 'boolean';
+/**
+ * A port as written: a number, or the numeric string v2 and v3 wrote. Which
+ * values are ports is a restriction, judged at the document's height.
+ * @param {unknown} v
+ */
+const isPortValue = (v) => typeof v === 'number' || typeof v === 'string';
+
+/** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
+const optionalString = (path, value) => optionalTypedEntry(path, value, 'string', isString);
+/** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
+const optionalBoolean = (path, value) => optionalTypedEntry(path, value, 'boolean', isBoolean);
+/** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
+const optionalPort = (path, value) => optionalTypedEntry(path, value, 'number', isPortValue);
+/** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
+const tierNumber = (path, value) => presentTypedEntry(path, value, 'number', isNumber);
+/** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
+const stringList = (path, value) => optionalArrayEntry(path, value)
+  || listEntryTypeEntry(path, value, 'string', isString);
+/** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
+const privateStringList = (path, value) => optionalArrayEntry(path, value)
+  || listEntryTypeEntry(path, value, 'string', isString, { echo: false });
+/** @type {(path: PathSegment[], value: unknown) => ?ErrorEntryInput} */
+const portList = (path, value) => optionalArrayEntry(path, value)
+  || listEntryTypeEntry(path, value, 'number', isPortValue);
+
+/** @type {readonly FieldRule[]} */
+const TIER_RULES = [
+  ['tiered', optionalBoolean],
+  ...['cpubasic', 'cpusuper', 'cpubamf', 'rambasic', 'ramsuper', 'rambamf', 'hddbasic', 'hddsuper', 'hddbamf']
+    .map((field) => /** @type {FieldRule} */ ([field, tierNumber])),
+];
+
+// `name`, `repotag`, `cpu`, `ram`, `hdd`, `ports` and `containerPorts` are
+// `validateCompose`'s; a v8 component's vestigial keys are never read.
+/** @type {readonly FieldRule[]} */
+const COMPONENT_RULES = [
+  ['description', optionalString],
+  ['containerData', optionalString],
+  ['environmentParameters', privateStringList],
+  ['commands', privateStringList],
+  ['domains', stringList],
+];
+
+/** @type {Readonly<Record<4|5|6|7|8, readonly FieldRule[]>>} */
+const COMPONENT_RULES_BY_VERSION = Object.freeze({
+  4: [...COMPONENT_RULES, ...TIER_RULES],
+  5: [...COMPONENT_RULES, ...TIER_RULES],
+  6: [...COMPONENT_RULES, ...TIER_RULES],
+  7: [...COMPONENT_RULES, ...TIER_RULES, ['repoauth', optionalString], ['secrets', optionalString]],
+  8: [...COMPONENT_RULES, ['repoauth', optionalString]],
+});
+
+// `repotag`, `cpu`, `ram`, `hdd` and `containerData` are `validateFlatFields`'.
+/** @type {readonly FieldRule[]} */
+const FLAT_RULES = [
+  ['enviromentParameters', privateStringList],
+  ['commands', privateStringList],
+  ['port', optionalPort],
+  ['containerPort', optionalPort],
+  ['ports', portList],
+  ['containerPorts', portList],
+  ['domains', stringList],
+  ...TIER_RULES,
+];
+
+/**
+ * Throw the first breach of `rules` in `fields`.
+ * @param {SpecBlob} fields
+ * @param {readonly FieldRule[]} rules
+ * @param {PathSegment[]} prefix
+ * @throws {ValidationError}
+ */
+function assertFieldTypes(fields, rules, prefix) {
+  for (const [field, check] of rules) {
+    const entry = check([...prefix, field], fields[field]);
+    if (entry) throw new ValidationError([entry]);
+  }
+}
+
+/**
+ * Parse a v1-v3 (flat) document.
+ * @param {unknown} doc - the raw document, past the wire bounds
+ * @param {1|2|3} version
+ * @returns {asserts doc is FlatDocument}
+ * @throws {ValidationError}
+ */
+export function parseFlatDocument(doc, version) {
+  validateCommonFields(doc, version);
+  validateFlatFields(doc);
+  assertFieldTypes(doc, FLAT_RULES, []);
+  if (version === 3) validateInstances(doc.instances);
+}
+
+/**
+ * Parse a v4-v8 (compose) document.
+ * @template {4|5|6|7|8} V
+ * @param {unknown} doc - the raw document, past the wire bounds
+ * @param {V} version
+ * @param {ComponentKeyRules} keys
+ * @returns {asserts doc is ComposeDocument<StoredComponentByVersion[V]>}
+ * @throws {ValidationError}
+ */
+export function parseComposeDocument(doc, version, keys) {
+  validateCommonFields(doc, version);
+  validateInstances(doc.instances);
+  if (version >= 5) {
+    validateContactsGeo(doc);
+    assertFieldTypes(doc, [['contacts', privateStringList], ['geolocation', stringList]], []);
+  }
+  if (version >= 6) validateExpire(doc.expire);
+  if (version >= 7) {
+    validateNodesStaticip(doc);
+    assertFieldTypes(doc, [['nodes', stringList]], []);
+  }
+  validateCompose(doc.compose);
+  rejectUnknownComponentKeys(doc.compose, keys.known);
+  rejectDeprecatedComponentKeys(doc.compose, keys.deprecated, keys.stillSigned);
+  const rules = COMPONENT_RULES_BY_VERSION[version];
+  for (const component of doc.compose) {
+    assertFieldTypes(component, rules, ['compose', component.name]);
+  }
+}
