@@ -258,7 +258,6 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     /** @type {ComponentSecrets[]} */
     const results = [];
     for (const [name, comp] of Object.entries(this.#componentsByName)) {
-      /** @type {string|undefined} */
       const secrets = comp._field('_secrets');
       if (secrets) {
         results.push({ componentName: name, secrets });
@@ -275,7 +274,6 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     /** @type {ComponentRepoauth[]} */
     const results = [];
     for (const [name, comp] of Object.entries(this.#componentsByName)) {
-      /** @type {string|undefined} */
       const repoauth = comp._field('_repoauth');
       if (repoauth) {
         results.push({ componentName: name, repoauth });
