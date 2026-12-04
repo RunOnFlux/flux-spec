@@ -174,8 +174,7 @@ function validateTables(fields) {
     }
     let minimum = 1;
     for (const { threshold } of rows) {
-      // The table is whole, so every threshold is present.
-      const thresholdValue = /** @type {number} */ (fields[threshold]);
+      const thresholdValue = present(fields[threshold], 'a threshold of a whole table');
       // consensus: modifier-table-thresholds
       if (thresholdValue < minimum) {
         throw new ValidationError([{

@@ -56,7 +56,8 @@ export function readAppPayment(tx, {
   let hash = '';
   for (const output of tx.vout) {
     const script = output.scriptPubKey;
-    if (script.addresses && receivers.includes(/** @type {string} */ (script.addresses[0]))) value += output.valueSat;
+    const [address] = script.addresses ?? [];
+    if (address !== undefined && receivers.includes(address)) value += output.valueSat;
     // consensus: app-payment-hash-last-output
     if (script.asm) hash = scriptMessage(script.asm);
   }

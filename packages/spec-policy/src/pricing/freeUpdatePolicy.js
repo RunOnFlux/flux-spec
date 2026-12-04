@@ -37,18 +37,18 @@ import { Placement } from '@runonflux/flux-spec';
  *   spec has no `placement` at all (it is a defaulted field that materialises
  *   only on the instance).
  * @param {import('./types.js').PriceableSpec} opts.newSpec - proposed v9 spec, same shape as oldSpec
- * @param {Map<string, number>} opts.oldMetered - every quantity the pricer
+ * @param {Map<string, number>|undefined} opts.oldMetered - every quantity the pricer
  *   meters for the prior spec (meteredQuantities of its price breakdown).
  *   Supplied by the caller so the encryption flag is honoured — the rule never
  *   re-derives it from the spec.
- * @param {Map<string, number>} opts.newMetered - the same for the proposed spec.
+ * @param {Map<string, number>|undefined} opts.newMetered - the same for the proposed spec.
  * @param {import('./types.js').AppEvent[]} opts.recentEvents
  *   The app's events confirmed before the update being checked. The rate
  *   limit counts the update events among them (`fluxappupdate` or
  *   `zelappupdate`); registration events do not consume the allowance.
  *   The update being checked must not be in the list: it would count
  *   against itself.
- * @param {number} opts.asOf - the confirming block's time in milliseconds.
+ * @param {number|undefined} opts.asOf - the confirming block's time in milliseconds.
  *   The rate-limit windows end here, so every node asks the same question
  *   about the same message; a node's own clock would give each node its own
  *   window, and a node replaying the chain later would see an empty one.
@@ -75,7 +75,7 @@ export function checkFreeUpdate({ oldSpec, newSpec, oldMetered, newMetered, rece
   if (!Array.isArray(recentEvents)) {
     throw new TypeError('checkFreeUpdate: recentEvents must be an array');
   }
-  if (!Number.isFinite(asOf)) {
+  if (typeof asOf !== 'number' || !Number.isFinite(asOf)) {
     throw new TypeError('checkFreeUpdate: asOf must be a finite number of milliseconds');
   }
   // Refused here rather than in rule 3, where the two shapes fail differently

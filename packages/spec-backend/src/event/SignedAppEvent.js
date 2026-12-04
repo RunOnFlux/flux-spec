@@ -64,7 +64,7 @@ export class SignedAppEvent {
     assertMessageBounds(doc);
     const specBlob = doc.appSpecifications;
 
-    if (!specBlob || /** @type {number} */ (specBlob.version) < 9) {
+    if (!specBlob || Number(specBlob.version) < 9) {
       throw new Error('SignedAppEvent: requires a v9+ spec');
     }
 

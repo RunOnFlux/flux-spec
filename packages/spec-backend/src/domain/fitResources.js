@@ -67,6 +67,24 @@ function legacySlots(component, name, quantized) {
 }
 
 /**
+ * A value read from a draft is a JSON object.
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * The label a draft gives a component or app: its name when it states one.
+ * @param {unknown} name
+ * @returns {string}
+ */
+function labelOf(name) {
+  return typeof name === 'string' ? name : '';
+}
+
+/**
  * Where each resource of a v9 component is stored, and the rules its schema and constraints hold it to.
  * @param {SpecBlob} doc
  * @returns {ResourceSlot[]}
@@ -75,21 +93,29 @@ function v9Slots(doc) {
   const defs = FluxAppSpecV9.submissionSchema.$defs;
   const { cpu, memory } = defs.component.properties;
   const { sizeGb } = defs.persistentStorage.properties;
-  const components = (doc.components ?? {});
-  return Object.entries(components).flatMap(([name, component]) => /** @type {ResourceSlot[]} */ ([
-    {
-      component: name, resource: 'cpu', holder: component, field: 'cpu',
-      rules: { min: cpu.minimum, decimals: SpecConstraintsV9.cpuMaxDecimals, step: null },
-    },
-    {
-      component: name, resource: 'memory', holder: component, field: 'memory',
-      rules: { min: memory.minimum, decimals: 0, step: null },
-    },
-    ...(component.persistentStorage ? [{
-      component: name, resource: 'persistentStorage', holder: component.persistentStorage, field: 'sizeGb',
-      rules: { min: sizeGb.minimum, decimals: 0, step: null },
-    }] : []),
-  ]));
+  const components = isRecord(doc.components) ? doc.components : {};
+  return Object.entries(components).flatMap(([name, component]) => {
+    if (!isRecord(component)) return [];
+    const storage = component['persistentStorage'];
+    /** @type {ResourceSlot[]} */
+    const slots = [
+      {
+        component: name, resource: 'cpu', holder: component, field: 'cpu',
+        rules: { min: cpu.minimum, decimals: SpecConstraintsV9.cpuMaxDecimals, step: null },
+      },
+      {
+        component: name, resource: 'memory', holder: component, field: 'memory',
+        rules: { min: memory.minimum, decimals: 0, step: null },
+      },
+    ];
+    if (isRecord(storage)) {
+      slots.push({
+        component: name, resource: 'persistentStorage', holder: storage, field: 'sizeGb',
+        rules: { min: sizeGb.minimum, decimals: 0, step: null },
+      });
+    }
+    return slots;
+  });
 }
 
 /**
@@ -98,14 +124,15 @@ function v9Slots(doc) {
  * @returns {ResourceSlot[]}
  */
 function resourceSlots(doc) {
-  const version = /** @type {number} */ (doc.version);
+  const { version } = doc;
+  if (typeof version !== 'number') throw new Error(`fitResources: no resource layout for version ${version}`);
   if (version === 9) return v9Slots(doc);
   if (version >= 4 && version <= 8) {
-    return (Array.isArray(doc.compose) ? doc.compose : []).flatMap(
-      (/** @type {Record<string, unknown> & {name: string}} */ component) => legacySlots(component, component.name, false),
+    return (Array.isArray(doc.compose) ? doc.compose : []).filter(isRecord).flatMap(
+      (component) => legacySlots(component, labelOf(component['name']), false),
     );
   }
-  if (version >= 1 && version <= 3) return legacySlots(doc, /** @type {string} */ (doc.name), true);
+  if (version >= 1 && version <= 3) return legacySlots(doc, labelOf(doc.name), true);
   throw new Error(`fitResources: no resource layout for version ${version}`);
 }
 

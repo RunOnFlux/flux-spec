@@ -1,3 +1,4 @@
+import { present } from '@runonflux/flux-spec/internal';
 import { checkFreeUpdate } from './freeUpdatePolicy.js';
 
 /** @import { ModifierFields } from '../chain/types.js' */
@@ -31,8 +32,7 @@ export function networkSurcharges(spec, modifiers) {
       return [{
         name: `instance-tier-${tier}`,
         type: 'basisPoints',
-        // A modifier message sets a table whole: a tier with a breakpoint has its surcharge.
-        value: /** @type {number} */ (modifiers[`instanceTier${tier}SurchargeBp`]),
+        value: present(modifiers[`instanceTier${tier}SurchargeBp`], 'the surcharge of a tier with a breakpoint, in a table a modifier message sets whole'),
         // consensus: network-instance-surcharge-on-resources
         target: 'commodity',
         reason: `${instances} instances reach instance tier ${tier} (${breakpoint}+)`,
@@ -62,8 +62,7 @@ export function networkDiscounts(duration, modifiers) {
       return [{
         name,
         type: 'basisPoints',
-        // A modifier message sets a table whole: a bucket with a threshold has its discount.
-        value: /** @type {number} */ (modifiers[`durationBucket${bucket}DiscountBp`]),
+        value: present(modifiers[`durationBucket${bucket}DiscountBp`], 'the discount of a bucket with a threshold, in a table a modifier message sets whole'),
         target: 'total',
         reason: `a term of ${duration}s reaches duration bucket ${bucket} (${minSeconds}s+)`,
       }];
@@ -86,14 +85,13 @@ export function networkDiscounts(duration, modifiers) {
  * @returns {import('./types.js').FreeUpdateCheckResult | null}
  */
 export function networkFreeUpdate(oldSpec, newSpec, ctx) {
-  // checkFreeUpdate refuses an absent oldMetered or asOf.
   const result = checkFreeUpdate({
     oldSpec,
     newSpec,
-    oldMetered: /** @type {Map<string, number>} */ (ctx.oldMetered),
+    oldMetered: ctx.oldMetered,
     newMetered: ctx.newMetered,
     recentEvents: ctx.recentEvents || [],
-    asOf: /** @type {number} */ (ctx.asOf),
+    asOf: ctx.asOf,
   });
   // consensus: network-free-update-collapse
   return (result.free || result.refused) ? result : null;

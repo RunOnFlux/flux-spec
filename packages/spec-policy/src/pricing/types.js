@@ -147,22 +147,25 @@
  *   - flat:        adds or subtracts a fixed microdollar amount
  *   - perUnit:     adds or subtracts value × units microdollars
  *
- * @typedef {object} AdjustmentEntry
+ * @typedef {object} AdjustmentEntryCommon
  * @property {string} name
  *   Stable identifier, e.g. "duration-180d", "instance-tier-2".
- * @property {'basisPoints' | 'flat' | 'perUnit'} type
  * @property {number} value
  *   Meaning depends on type: basis points (0-10000) for basisPoints,
  *   microdollar amount for flat, microdollar rate per unit for perUnit.
  *   The engine applies every entry to a microdollar subtotal and converts
  *   the total to satoshis afterwards.
- * @property {number} [units]
- *   Required when type is perUnit. Count of units to multiply by
- *   (e.g., instances above a threshold).
  * @property {'commodity' | 'features' | 'total'} target
  *   Which subtotal the adjustment applies to.
  * @property {string} reason
  *   Human-readable explanation shown in UI breakdowns.
+ */
+
+/**
+ * A pricing adjustment: a perUnit entry carries the count of units to multiply
+ * by (e.g., instances above a threshold).
+ * @typedef {AdjustmentEntryCommon & ({type: 'basisPoints' | 'flat', units?: undefined}
+ *   | {type: 'perUnit', units: number})} AdjustmentEntry
  */
 
 /**

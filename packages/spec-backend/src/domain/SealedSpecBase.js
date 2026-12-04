@@ -99,18 +99,17 @@ export class SealedSpecBase extends DomainObject {
   get grants() { return this.#metadata.grants ?? null; }
 
   /**
-   * The term the v1-v8 rules below read: `expire` blocks, which every v1-v8
-   * metadata states.
-   * @returns {number}
+   * The term the v1-v8 rules below read: `expire` blocks, or none.
+   * @returns {?number}
    */
-  #heightTerm() { return /** @type {number} */ (this.#metadata.expire); }
+  #heightTerm() { return this.#metadata.expire ?? null; }
 
   /**
    * The chain the v1-v8 rules below read heights against, which every v1-v8
    * spec is constructed with.
    * @returns {Chain}
    */
-  #heightChain() { return /** @type {Chain} */ (this.#chain); }
+  #heightChain() { return requireChain(this.#chain, this.constructor.name); }
 
   /**
    * Sealed specs answer expiry from cleartext metadata alone — a node that

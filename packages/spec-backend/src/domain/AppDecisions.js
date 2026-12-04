@@ -157,7 +157,8 @@ export class AppDecisions {
     const decisions = await this.#find({ identity });
     if (decisions.length === 0) return null;
     const { name, uuid } = latestOf(decisions);
-    return { name, uuid: /** @type {string} */ (uuid) };
+    if (uuid === null) throw new Error('AppDecisions: a decision with an identity is applied, and names its app');
+    return { name, uuid };
   }
 
   /**

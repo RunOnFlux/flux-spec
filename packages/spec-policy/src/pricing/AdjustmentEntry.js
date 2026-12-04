@@ -62,15 +62,16 @@ export function validateAdjustmentEntry(entry, direction) {
  * @returns {number} positive microdollar amount (caller decides sign)
  */
 export function computeAdjustmentAmount(entry, subtotal) {
-  switch (entry.type) {
+  const { type } = entry;
+  switch (type) {
     case 'basisPoints':
       return subtotal * entry.value / 10000;
     case 'flat':
       return entry.value;
     case 'perUnit':
-      return entry.value * /** @type {number} */ (entry.units);
+      return entry.value * entry.units;
     default:
-      throw new Error(`Unknown adjustment type: ${entry.type}`);
+      throw new Error(`Unknown adjustment type: ${type}`);
   }
 }
 

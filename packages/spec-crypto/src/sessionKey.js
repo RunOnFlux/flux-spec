@@ -2,6 +2,18 @@ import { canonicalJwk, jwkThumbprint, encodeSessionKey, decodeBase64url } from '
 import { lowSP256Signature } from './sessionGrantSigning.js';
 
 /**
+ * A public key coordinate as WebCrypto exports it: base64url, always present.
+ * @param {string|undefined} value
+ * @param {string} name
+ * @returns {Uint8Array}
+ */
+function coordinate(value, name) {
+  const bytes = value === undefined ? null : decodeBase64url(value);
+  if (bytes === null) throw new Error(`webCryptoSessionSigner: the exported key's ${name} is not base64url`);
+  return bytes;
+}
+
+/**
  * A session key K held by WebCrypto.
  *
  * K is generated non-extractable: code can sign with it but never read its
@@ -57,7 +69,7 @@ export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
   // WebCrypto exports a public key's coordinates, in their one canonical base64url spelling.
   const jwk = await s.exportKey('jwk', keyPair.publicKey);
   if (jwk.kty === 'OKP' && jwk.crv === 'Ed25519') {
-    const x = /** @type {Uint8Array} */ (decodeBase64url(/** @type {string} */ (jwk.x)));
+    const x = coordinate(jwk.x, 'x');
     return {
       alg: 'ed25519',
       key: encodeSessionKey({ crv: 'Ed25519', x }),
@@ -69,8 +81,8 @@ export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
   if (jwk.kty === 'EC' && jwk.crv === 'P-256') {
     const coords = {
       crv: 'P-256',
-      x: /** @type {Uint8Array} */ (decodeBase64url(/** @type {string} */ (jwk.x))),
-      y: /** @type {Uint8Array} */ (decodeBase64url(/** @type {string} */ (jwk.y))),
+      x: coordinate(jwk.x, 'x'),
+      y: coordinate(jwk.y, 'y'),
     };
     const publicKey = new Uint8Array(65);
     publicKey[0] = 4;

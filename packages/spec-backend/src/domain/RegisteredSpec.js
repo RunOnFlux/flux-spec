@@ -1,6 +1,5 @@
 import { SealedSpecBase } from './SealedSpecBase.js';
 import { deserializeSpec } from './deserializeSpec.js';
-import { expiresAtHeightFor } from '@runonflux/flux-spec';
 
 /** @import { FluxAppSpecBase, TermExpiry } from '@runonflux/flux-spec' */
 /** @import { Chain } from '@runonflux/flux-spec' */
@@ -284,8 +283,7 @@ export class RegisteredSpec {
    */
   get expiresAtHeight() {
     if (this.#spec.version >= 9) return null;
-    const spec = /** @type {{expire?: number, chain: Chain}} */ (this.#spec);
-    return expiresAtHeightFor({ height: this.#height, expire: /** @type {number} */ (spec.expire), chain: spec.chain });
+    return this.expiresAt().height ?? null;
   }
 
   // ── Serialization ───────────────────────────────────────────────────
