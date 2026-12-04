@@ -113,6 +113,23 @@ describe('v1-v8 doors parse before they build', () => {
     });
   }
 
+  for (const version of [1, 2, 3, 4, 5, 6, 7]) {
+    it(`v${version}: the stored door refuses a tiered container that leaves out a tier value`, () => {
+      const Class = CLASSES[version];
+      const doc = fixture(version);
+      const container = version <= 3 ? doc : doc.compose[0];
+      Object.assign(container, {
+        tiered: true,
+        cpubasic: container.cpu, cpusuper: container.cpu, cpubamf: container.cpu,
+        rambasic: container.ram, ramsuper: container.ram, rambamf: container.ram,
+        hddbasic: container.hdd, hddsuper: container.hdd,
+      });
+      const entry = refusal(() => Class.deserialize(structuredClone(doc), context));
+      expect(entry.code).to.equal(CODES.MISSING_FIELD);
+      expect(entry.path).to.deep.equal(version <= 3 ? ['hddbamf'] : ['compose', container.name, 'hddbamf']);
+    });
+  }
+
   for (const version of [4, 5, 6, 7, 8]) {
     it(`v${version}: both doors refuse a component description that is not a string`, () => {
       const Class = CLASSES[version];

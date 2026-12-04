@@ -212,9 +212,10 @@ function legacyHdd(component) {
  * The triple one tier is checked against, plus the field each value actually
  * came from.
  *
- * A component may declare `tiered: true` and omit the sub-fields, in which
- * case plain cpu/ram/hdd stand in for every tier. When that fallback fires
- * the field that failed is `cpu` — there is no `cpubasic` in the document to
+ * A tiered component states every tier value. A component that is not tiered,
+ * in an app where another is, may leave tier values out, and its plain
+ * cpu/ram/hdd stand in for each one left out, as the network sums it. Then the
+ * field that failed is `cpu` — there is no `cpubasic` in the document to
  * blame — so the names travel with the values rather than being derived from
  * the tier.
  * @param {AppComponentBase<LegacyComponentFields>} comp

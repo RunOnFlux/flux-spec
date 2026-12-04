@@ -104,11 +104,14 @@ const privateStringList = (path, value) => optionalArrayEntry(path, value)
 const portList = (path, value) => optionalArrayEntry(path, value)
   || listEntryTypeEntry(path, value, 'number', isPortValue);
 
+const TIER_VALUE_FIELDS = Object.freeze(/** @type {const} */ ([
+  'cpubasic', 'cpusuper', 'cpubamf', 'rambasic', 'ramsuper', 'rambamf', 'hddbasic', 'hddsuper', 'hddbamf',
+]));
+
 /** @type {readonly FieldRule[]} */
 const TIER_RULES = [
   ['tiered', optionalBoolean],
-  ...['cpubasic', 'cpusuper', 'cpubamf', 'rambasic', 'ramsuper', 'rambamf', 'hddbasic', 'hddsuper', 'hddbamf']
-    .map((field) => /** @satisfies {FieldRule} */ ([field, tierNumber])),
+  ...TIER_VALUE_FIELDS.map((field) => /** @satisfies {FieldRule} */ ([field, tierNumber])),
 ];
 
 // `name`, `repotag`, `cpu`, `ram`, `hdd`, `ports` and `containerPorts` are
@@ -164,6 +167,21 @@ function assertFieldTypes(fields, rules, prefix) {
 }
 
 /**
+ * Throw for a tiered container that leaves out one of its nine tier values: a
+ * tiered container states each, as the network requires of it.
+ * @param {SpecBlob} fields
+ * @param {PathSegment[]} prefix
+ * @throws {ValidationError}
+ */
+function assertTiersStated(fields, prefix) {
+  if (fields['tiered'] !== true) return;
+  for (const field of TIER_VALUE_FIELDS) {
+    const entry = typedEntry([...prefix, field], fields[field], 'number', isNumber);
+    if (entry) throw new ValidationError([entry]);
+  }
+}
+
+/**
  * Parse a v1-v3 (flat) document.
  * @template {1|2|3} V
  * @param {unknown} doc - the raw document, past the wire bounds
@@ -175,6 +193,7 @@ export function parseFlatDocument(doc, version) {
   validateCommonFields(doc, version);
   validateFlatFields(doc);
   assertFieldTypes(doc, FLAT_RULES_BY_VERSION[version], []);
+  assertTiersStated(doc, []);
   if (version === 3) validateInstances(doc.instances);
 }
 
@@ -205,5 +224,6 @@ export function parseComposeDocument(doc, version, keys) {
   const rules = COMPONENT_RULES_BY_VERSION[version];
   for (const component of doc.compose) {
     assertFieldTypes(component, rules, ['compose', component.name]);
+    if (version <= 7) assertTiersStated(component, ['compose', component.name]);
   }
 }
