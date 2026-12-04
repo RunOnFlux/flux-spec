@@ -425,11 +425,11 @@ console.log('the published bootstrap schema loads and validates both ways');
  */
 const TYPESCRIPT_CONSUMER = `
 import { Chain, FluxAppSpecBase, FluxAppSpecV9, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
-import { computeMessageHash, deserializeSpec, type StoredSpec } from '@runonflux/flux-spec-backend';
+import { AppComponentV8, computeMessageHash, deserializeSpec, type StoredSpec } from '@runonflux/flux-spec-backend';
 import { TestNodeKey } from '@runonflux/flux-spec-backend/testing';
-import { EnterpriseSealProvider } from '@runonflux/flux-spec-crypto';
+import { EnterpriseSealProvider, p2pkhAddressOf } from '@runonflux/flux-spec-crypto';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
-import { PricingEngine } from '@runonflux/flux-spec-policy';
+import { PricingEngine, validateBootstrapConfig } from '@runonflux/flux-spec-policy';
 import { regionCodeFor } from '@runonflux/flux-region-map';
 
 const chain: Chain = Chain.named('main');
@@ -448,9 +448,15 @@ const notAPayload: number = message.signaturePayload;
 declare const v9: FluxAppSpecV9;
 // @ts-expect-error a v9 document's contacts are an object
 const notContacts: string = v9.toCanonical().contacts;
+// @ts-expect-error a stored component's cpu is a number
+const notStored = AppComponentV8.deserialize({ name: 'web', repotag: 'nginx', cpu: '1', ram: 1000, hdd: 10 });
+// @ts-expect-error a bootstrap config's errors are strings
+const notErrors: number[] = validateBootstrapConfig({}).errors;
+// @ts-expect-error a signing key is bytes, not text
+const notAKey: string = p2pkhAddressOf('not a key');
 
 export {
-  stored, versionClass, hash, payload, built, notAPayload, notContacts,
+  stored, versionClass, hash, payload, built, notAPayload, notContacts, notStored, notErrors, notAKey,
   TestNodeKey, EnterpriseSealProvider, InsecureTestCryptoProvider, PricingEngine, regionCodeFor,
 };
 `;
