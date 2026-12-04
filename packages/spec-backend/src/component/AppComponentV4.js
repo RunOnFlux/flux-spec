@@ -250,7 +250,7 @@ export class AppComponentV4 extends AppComponentBase {
    * @returns {ErrorEntryInput[]} error entries
    */
   validateRestrictions(height, { chain } = {}) {
-    const { limits } = /** @type {typeof AppComponentV4} */ (this.constructor);
+    const { limits } = AppComponentV4;
     /** @type {ErrorEntryInput[]} */
     const errors = [];
     /** @param {ErrorEntryInput|null} entry */

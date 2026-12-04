@@ -56,6 +56,9 @@ export class SealedSpecBase extends DomainObject {
   /** @type {?Chain} */
   #chain;
 
+  /** @type {typeof SealedSpecBase} the version class this spec was built as */
+  #class;
+
   /**
    * @param {M} metadata - Cleartext fields (name, version, owner, etc.)
    * @param {?Chain} [chain] - the chain the spec
@@ -67,6 +70,7 @@ export class SealedSpecBase extends DomainObject {
     if (new.target === SealedSpecBase) {
       throw new Error('SealedSpecBase is abstract — use SealedSpecV8 or SealedSpecV9');
     }
+    this.#class = new.target;
     this.#metadata = Object.freeze({ ...metadata });
   }
 
@@ -321,7 +325,7 @@ export class SealedSpecBase extends DomainObject {
    * @returns {Promise<CryptoProvider>}
    */
   async createProvider() {
-    const factory = /** @type {typeof SealedSpecBase} */ (this.constructor)._providerFactory;
+    const factory = this.#class._providerFactory;
     if (!factory) {
       throw new Error(`No CryptoProvider registered for ${this.constructor.name}. Call ${this.constructor.name}.registerProvider() at startup.`);
     }

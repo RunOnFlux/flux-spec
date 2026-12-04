@@ -187,8 +187,8 @@ export class DeploymentComponent {
   maxDrainTimeoutSeconds() {
     let max = 0;
     for (const entry of Object.values(this.loadBalancing || {})) {
-      const provider = /** @type {?{drain?: ?{timeout?: number}}} */ (entry);
-      const timeout = provider && provider.drain ? provider.drain.timeout : undefined;
+      const drain = entry && 'drain' in entry ? entry.drain : undefined;
+      const timeout = drain ? drain.timeout : undefined;
       if (typeof timeout === 'number' && timeout > max) max = timeout;
     }
     return max;

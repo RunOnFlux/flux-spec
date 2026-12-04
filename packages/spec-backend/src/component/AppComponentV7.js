@@ -263,7 +263,7 @@ export class AppComponentV7 extends AppComponentBase {
    * @returns {ErrorEntryInput[]} error entries
    */
   validateRestrictions(height, { nodesSelected = false, chain } = {}) {
-    const { limits } = /** @type {typeof AppComponentV7} */ (this.constructor);
+    const { limits } = AppComponentV7;
     /** @type {ErrorEntryInput[]} */
     const errors = [];
     /** @param {ErrorEntryInput|null} entry */

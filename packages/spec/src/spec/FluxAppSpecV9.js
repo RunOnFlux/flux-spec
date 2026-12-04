@@ -12,7 +12,7 @@ import '../lb/PowerDnsLoadBalancer.js';
 import { TelemetryProvider } from '../telemetry/TelemetryProvider.js';
 // Side-effect imports: register telemetry provider variants with the factory
 import '../telemetry/DatadogTelemetry.js';
-import '../telemetry/OtlpTelemetry.js';
+import { OtlpTelemetry } from '../telemetry/OtlpTelemetry.js';
 import { Placement } from '../placement/Placement.js';
 import { Assignment } from '../placement/Assignment.js';
 import { SpecConstraintsV9 } from '../constraints/SpecConstraintsV9.js';
@@ -65,7 +65,6 @@ import { telemetryWithDefaults, telemetryFrom } from '../telemetry/variants.js';
 /** @import { DependencyEdgeWire } from '../v9Types.js' */
 /** @import { V9Defaulted, V9Derived } from './types.js' */
 /** @import { DatadogTelemetry } from '../telemetry/DatadogTelemetry.js' */
-/** @import { OtlpTelemetry } from '../telemetry/OtlpTelemetry.js' */
 
 /**
  * A feature a rule is kept for, and the occurrences of it `collect` finds in a
@@ -2035,8 +2034,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // telemetry (otlp): collector references must resolve statelessly where
     // they can. hasOwnProperty rather than truthy-lookup: schema component
     // names ("constructor", "toString", …) can shadow prototype keys.
-    const telemetry = /** @type {?import('../telemetry/OtlpTelemetry.js').OtlpTelemetry} */ (this.telemetry);
-    if (telemetry && telemetry.provider === 'otlp') {
+    const telemetry = this.telemetry;
+    if (telemetry instanceof OtlpTelemetry) {
       if (telemetry.app !== undefined) {
         // Inter-app collector: the hosting app must be the target of a
         // network-bearing dependencies edge — the shared docker network is

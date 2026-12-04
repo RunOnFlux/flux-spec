@@ -1,6 +1,7 @@
 import {
   ComponentPersistentStorage, SyncSettings, Mount, CrossComponentMount,
 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { parseContainerData, declaredSyncMode } from '../conversion/containerData.js';
 
 /** @import { SyncModeName } from '@runonflux/flux-spec' */
@@ -145,6 +146,6 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
    * @returns {readonly string[]} the layout's sync exclusions. @throws {Error} on an unreadable string
    */
   layoutSyncExclusions() {
-    return /** @type {Readonly<{exclude: readonly string[]}>} */ (this.#resolve().sync).exclude;
+    return present(this.#resolve().sync ?? undefined, 'the sync settings of a layout that syncs').exclude;
   }
 }
