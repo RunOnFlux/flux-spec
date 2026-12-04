@@ -1,3 +1,4 @@
+import { validateContentManifest } from '@runonflux/flux-spec';
 import { ConfirmedAppEvent } from '../event/ConfirmedAppEvent.js';
 import { ConfirmedAppEventLegacy } from '../event/ConfirmedAppEventLegacy.js';
 import { SignedAppEvent } from '../event/SignedAppEvent.js';
@@ -55,6 +56,117 @@ function pick(doc, fields) {
 }
 
 /**
+ * A stored field of the type its record declares: absent passes, anything else
+ * of another type refuses the record.
+ * @template T
+ * @param {Record<string, unknown>} doc
+ * @param {string} field
+ * @param {(value: unknown) => value is T} is
+ * @param {string} hash - the record, for the message
+ * @returns {T|undefined}
+ */
+function optionalField(doc, field, is, hash) {
+  const value = doc[field];
+  if (value === undefined) return undefined;
+  if (!is(value)) throw new Error(`AppMessage: the record of ${hash} stores ${field} of the wrong type`);
+  return value;
+}
+
+/**
+ * @template T
+ * @param {Record<string, unknown>} doc
+ * @param {string} field
+ * @param {(value: unknown) => value is T} is
+ * @param {string} hash
+ * @returns {T}
+ */
+function requiredField(doc, field, is, hash) {
+  const value = optionalField(doc, field, is, hash);
+  if (value === undefined) throw new Error(`AppMessage: the record of ${hash} stores no ${field}`);
+  return value;
+}
+
+/** @param {unknown} v @returns {v is string} */
+const isString = (v) => typeof v === 'string';
+/** @param {unknown} v @returns {v is number} */
+const isNumber = (v) => typeof v === 'number';
+/** @param {unknown} v @returns {v is boolean} */
+const isBoolean = (v) => typeof v === 'boolean';
+/** @param {unknown} v @returns {v is ?number} */
+const isNumberOrNull = (v) => v === null || typeof v === 'number';
+/** @param {unknown} v @returns {v is ?string} */
+const isStringOrNull = (v) => v === null || typeof v === 'string';
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** @param {unknown} v @returns {v is import('@runonflux/flux-spec').ContentManifest} */
+const isManifest = (v) => isObject(v) && validateContentManifest(v).length === 0;
+/** @param {unknown} v @returns {v is 'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} */
+const isEventType = (v) => v === 'fluxappregister' || v === 'fluxappupdate' || v === 'zelappregister' || v === 'zelappupdate';
+/** @param {unknown} v @returns {v is 1|2} */
+const isEnvelopeVersion = (v) => v === 1 || v === 2;
+
+/**
+ * A stored payment half, each field checked, in PAYMENT_FIELDS order.
+ * @param {Record<string, unknown>} doc
+ * @param {string} hash
+ * @returns {AppMessagePayment}
+ */
+function readPayment(doc, hash) {
+  const txIndex = optionalField(doc, 'txIndex', isNumber, hash);
+  const blockTime = optionalField(doc, 'blockTime', isNumberOrNull, hash);
+  const syncAttempts = optionalField(doc, 'syncAttempts', isNumber, hash);
+  const nextRetryHeight = optionalField(doc, 'nextRetryHeight', isNumber, hash);
+  const retryFromHeight = optionalField(doc, 'retryFromHeight', isNumber, hash);
+  const messageNotFound = optionalField(doc, 'messageNotFound', isBoolean, hash);
+  const notOnChain = optionalField(doc, 'notOnChain', isBoolean, hash);
+  const voided = optionalField(doc, 'voided', isBoolean, hash);
+  const replaced = optionalField(doc, 'replaced', isNumber, hash);
+  return {
+    txid: requiredField(doc, 'txid', isString, hash),
+    height: requiredField(doc, 'height', isNumber, hash),
+    ...(txIndex === undefined ? {} : { txIndex }),
+    value: requiredField(doc, 'value', isNumber, hash),
+    ...(blockTime === undefined ? {} : { blockTime }),
+    ...(syncAttempts === undefined ? {} : { syncAttempts }),
+    ...(nextRetryHeight === undefined ? {} : { nextRetryHeight }),
+    ...(retryFromHeight === undefined ? {} : { retryFromHeight }),
+    ...(messageNotFound === undefined ? {} : { messageNotFound }),
+    ...(notOnChain === undefined ? {} : { notOnChain }),
+    ...(voided === undefined ? {} : { voided }),
+    ...(replaced === undefined ? {} : { replaced }),
+  };
+}
+
+/**
+ * A stored contents half, each field checked, in CONTENTS_FIELDS order.
+ * @param {Record<string, unknown>} doc
+ * @param {string} hash
+ * @returns {AppMessageContents}
+ */
+function readContents(doc, hash) {
+  const type = requiredField(doc, 'type', isEventType, hash);
+  const version = requiredField(doc, 'version', isEnvelopeVersion, hash);
+  const appSpecifications = requiredField(doc, 'appSpecifications', isObject, hash);
+  const contentHash = optionalField(doc, 'contentHash', isString, hash);
+  const timestamp = requiredField(doc, 'timestamp', isNumber, hash);
+  const extend = optionalField(doc, 'extend', isBoolean, hash);
+  const signature = requiredField(doc, 'signature', isString, hash);
+  const arcaneAttestation = optionalField(doc, 'arcaneAttestation', isStringOrNull, hash);
+  const contentManifest = optionalField(doc, 'contentManifest', isManifest, hash);
+  return {
+    type,
+    version,
+    appSpecifications,
+    ...(contentHash === undefined ? {} : { contentHash }),
+    timestamp,
+    ...(extend === undefined ? {} : { extend }),
+    signature,
+    ...(arcaneAttestation === undefined ? {} : { arcaneAttestation }),
+    ...(contentManifest === undefined ? {} : { contentManifest }),
+  };
+}
+
+/**
  * One message hash's record: up to two halves, the payment the chain scan
  * recorded and the contents a route verified, and the pool's facts while the
  * contents wait for a payment.
@@ -80,15 +192,20 @@ export class AppMessage {
    * @returns {AppMessage}
    */
   static deserialize(stored) {
-    const doc = /** @type {Record<string, unknown> & Partial<Record<keyof StoredAppMessage, unknown>>} */ (stored);
-    if (!doc || typeof doc.hash !== 'string' || doc.hash.length === 0) {
+    if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) {
+      throw new Error('AppMessage: a record is an object');
+    }
+    /** @type {Record<string, unknown>} */
+    const doc = { ...stored };
+    const { hash } = doc;
+    if (typeof hash !== 'string' || hash.length === 0) {
       throw new Error('AppMessage: a record names its hash');
     }
-    const payment = typeof doc.txid === 'string' ? /** @type {AppMessagePayment} */ (pick(doc, PAYMENT_FIELDS)) : null;
-    const contents = typeof doc.signature === 'string' ? /** @type {AppMessageContents} */ (pick(doc, CONTENTS_FIELDS)) : null;
-    const pool = contents !== null && doc.receivedAt !== undefined ? pick(doc, POOL_FIELDS) : null;
+    const payment = typeof doc['txid'] === 'string' ? readPayment(doc, hash) : null;
+    const contents = typeof doc['signature'] === 'string' ? readContents(doc, hash) : null;
+    const pool = contents !== null && doc['receivedAt'] !== undefined ? pick(doc, POOL_FIELDS) : null;
     return new AppMessage({
-      hash: doc.hash, payment, contents, pool,
+      hash, payment, contents, pool,
     });
   }
 
@@ -128,7 +245,10 @@ export class AppMessage {
   get isConfirmed() { return this.isPaid && this.isHeld; }
 
   /** @returns {string|null} the name the contents carry */
-  get name() { return this.#contents?.appSpecifications?.name ?? null; }
+  get name() {
+    const name = this.#contents?.appSpecifications['name'];
+    return typeof name === 'string' ? name : null;
+  }
 
   /**
    * The confirmed event: a ConfirmedAppEvent for a v2 message, an

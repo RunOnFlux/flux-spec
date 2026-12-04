@@ -854,7 +854,10 @@ export class AppMessages {
    */
   async confirmedSummaries() {
     const stored = await this.#records.find(CONFIRMED, { fields: ['hash', 'appSpecifications'] });
-    return stored.map((s) => ({ hash: s.hash, name: s.appSpecifications?.name ?? null }));
+    return stored.map((s) => {
+      const name = s.appSpecifications?.['name'];
+      return { hash: s.hash, name: typeof name === 'string' ? name : null };
+    });
   }
 
   /**

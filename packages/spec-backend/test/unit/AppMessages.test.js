@@ -44,6 +44,13 @@ function payment(hash, { height = 2_500_000, txid = `tx-${hash.slice(0, 6)}`, va
 }
 
 describe('AppMessage', () => {
+  it('refuses a stored record whose fields have the wrong type, naming the field', () => {
+    expect(() => AppMessage.deserialize({ hash: 'h1', txid: 't', height: '10', value: 5 })).to.throw('stores height of the wrong type');
+    expect(() => AppMessage.deserialize({ hash: 'h1', txid: 't', height: 10 })).to.throw('stores no value');
+    expect(() => AppMessage.deserialize({ hash: 'h1', signature: 's', type: 'other', version: 2, appSpecifications: {}, timestamp: 1 })).to.throw('stores type of the wrong type');
+    expect(() => AppMessage.deserialize(null)).to.throw('a record is an object');
+  });
+
   it('reads each state from a stored form', () => {
     const contents = v2Contents('one');
     const paidOnly = AppMessage.deserialize({ hash: 'h1', txid: 't', height: 10, value: 5 });
@@ -742,7 +749,10 @@ describe('AppMessages', () => {
     });
 
     it('answers the manifest ranks the pool carries for an identity', async () => {
-      const manifest = { identity: 'id-1', version: 3, ownedFrom: 10, files: [] };
+      const manifest = {
+        identity: 'id-1', appName: 'withmanifest', version: 3, ownedFrom: 10, timestamp: 1_700_000_000_000,
+        ownerSignature: 'sig', slots: { config: { hash: `sha256:${'a'.repeat(64)}` } }, rollout: { strategy: 'immediate' },
+      };
       await messages.storeContents(v2Contents('withmanifest', { manifest, type: 'fluxappupdate' }), { receivedAt: 1 });
       await messages.storeContents(v2Contents('other', { manifest: { ...manifest, identity: 'id-2' }, type: 'fluxappupdate' }), { receivedAt: 1 });
       expect(await messages.carriedManifestRanks('id-1')).to.deep.equal([{ version: 3, ownedFrom: 10 }]);

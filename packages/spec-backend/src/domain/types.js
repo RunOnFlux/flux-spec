@@ -44,9 +44,10 @@
  * The contents half of an app message record (CONTENTS_FIELDS): a signed event
  * as it was signed.
  * @typedef {Object} AppMessageContents
- * @property {'fluxappregister'|'fluxappupdate'} type
+ * @property {'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} type - as signed: a v1 message
+ *   signs the zelapp names
  * @property {1|2} version - the envelope version
- * @property {import('@runonflux/flux-spec').SpecDocument} appSpecifications
+ * @property {import('@runonflux/flux-spec').SpecBlob} appSpecifications - the spec as signed, which a door parses
  * @property {string} [contentHash]
  * @property {number} timestamp - milliseconds since epoch
  * @property {boolean} [extend]
