@@ -389,6 +389,29 @@ function edgeWithDefaults(edge) {
 }
 
 /**
+ * A dependency edge's sparse form, the inverse of `withDefaults`: a field is
+ * omitted where it holds what `withDefaults` restores for the edge's strength.
+ * A requires edge's `onRemove` is always written, as it was authored and has
+ * no default.
+ * @param {DependencyEdge} edge
+ * @returns {DependencyEdgeWire}
+ */
+function sparseEdge(edge) {
+  const shared = {
+    ...(edge.condition === 'started' ? {} : { condition: edge.condition }),
+    ...(edge.network === false ? {} : { network: edge.network }),
+  };
+  switch (edge.strength) {
+    case 'wants':
+      return { strength: edge.strength, ...(edge.after === false ? {} : { after: edge.after }), ...shared };
+    case 'boundTo':
+      return { strength: edge.strength, ...shared };
+    default:
+      return { ...(edge.after === false ? {} : { after: edge.after }), ...shared, onRemove: edge.onRemove };
+  }
+}
+
+/**
  * @extends {FluxAppSpecBase<?import('../Chain.js').Chain, FluxAppSpecV9Fields>}
  */
 export class FluxAppSpecV9 extends FluxAppSpecBase {
@@ -914,102 +937,41 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   serialize() {
     const d = FluxAppSpecV9.DEFAULTS;
-    /** @type {SpecBlob} */
-    const out = {
+    const network = {
+      ...(deepEqual(this.network.mode, d.networkMode) ? {} : { mode: this.network.mode }),
+      ...(deepEqual(this.network.mesh, d.networkMesh) ? {} : { mesh: this.network.mesh }),
+    };
+    return {
       version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
-      instances: this.instances,
+      ...(this.instances === undefined ? {} : { instances: this.instances }),
       ttl: this.ttl,
       components: Object.fromEntries(
         Object.entries(this.#components).map(([k, c]) => [k, c.serialize()]),
       ),
+      ...(this.#placement.isDefault() ? {} : { placement: this.#placement.serialize() }),
+      // When pinned the assignment carries the name→node map: sealed into the
+      // encrypted payload for an encrypted app, plaintext otherwise.
+      ...(this.#assignment.isDefault() ? {} : { assignment: this.#assignment.serialize() }),
+      ...(Object.keys(network).length === 0 ? {} : { network }),
+      contacts: {
+        ...(deepEqual(this.contacts.email, d.contactsEmail) ? {} : { email: this.contacts.email }),
+        ...(deepEqual(this.contacts.storageRef, d.contactsStorageRef) ? {} : { storageRef: this.contacts.storageRef }),
+      },
+      ...(deepEqual(this.marketplace, d.marketplace) ? {} : { marketplace: this.marketplace }),
+      ...(this.#telemetry === null ? {} : { telemetry: this.#telemetry.serialize() }),
+      ...(deepEqual(this.content, d.content) ? {} : { content: this.content }),
+      ...(deepEqual(this.grants, d.grants) ? {} : { grants: this.grants }),
+      ...(deepEqual(this.referral, d.referral) ? {} : { referral: this.referral }),
+      ...(deepEqual(this.activation, d.activation) ? {} : { activation: this.activation }),
+      ...(this.dependencies === null ? {} : {
+        dependencies: Object.fromEntries(
+          Object.entries(this.dependencies).map(([appName, edge]) => [appName, sparseEdge(edge)]),
+        ),
+      }),
     };
-
-    // placement: omit if every field equals its default
-    if (!this.#placement.isDefault()) {
-      out.placement = this.#placement.serialize();
-    }
-
-    // assignment: omit when empty (candidate/none placement). When pinned it
-    // carries the name→node map — sealed into the encrypted payload for an
-    // encrypted app, plaintext otherwise.
-    if (!this.#assignment.isDefault()) {
-      out.assignment = this.#assignment.serialize();
-    }
-
-    // network: omit the whole field if both sub-fields are at defaults.
-    // Otherwise emit a sparse object containing only the sub-fields that
-    // differ from defaults — mirrors the contacts pattern.
-    /** @type {Partial<V9Network>} */
-    const ns = {};
-    if (!deepEqual(this.network.mode, d.networkMode)) ns.mode = this.network.mode;
-    if (!deepEqual(this.network.mesh, d.networkMesh)) ns.mesh = this.network.mesh;
-    if (Object.keys(ns).length > 0) {
-      out.network = ns;
-    }
-
-    // contacts: required (schema-guaranteed post-fromSubmission). Strip
-    // sub-fields equal to default.
-    /** @type {Partial<V9Contacts>} */
-    const cs = {};
-    if (!deepEqual(this.contacts.email, d.contactsEmail)) cs.email = this.contacts.email;
-    if (!deepEqual(this.contacts.storageRef, d.contactsStorageRef)) cs.storageRef = this.contacts.storageRef;
-    out.contacts = cs;
-
-    // marketplace: omit if equal to default (null)
-    if (!deepEqual(this.marketplace, d.marketplace)) {
-      out.marketplace = this.marketplace;
-    }
-
-    // telemetry: omit if null (default). Otherwise delegate to the
-    // variant's sparse serializer.
-    if (this.#telemetry !== null) {
-      out.telemetry = this.#telemetry.serialize();
-    }
-
-    // content, grants: omit when null (default)
-    if (!deepEqual(this.content, d.content)) {
-      out.content = this.content;
-    }
-    if (!deepEqual(this.grants, d.grants)) {
-      out.grants = this.grants;
-    }
-
-    // referral: omit if equal to default (null)
-    if (!deepEqual(this.referral, d.referral)) {
-      out.referral = this.referral;
-    }
-
-    // activation: omit if equal to default (null)
-    if (!deepEqual(this.activation, d.activation)) {
-      out.activation = this.activation;
-    }
-
-    // dependencies: omit when null. Each edge is projected sparsely as the
-    // inverse of withDefaults: strength-aware fields (after, and the forced
-    // onRemove on wants/boundTo edges) are omitted when they equal what
-    // withDefaults would restore; a requires-strength edge's onRemove is
-    // always emitted — it was authored, there is no default to restore.
-    if (this.dependencies !== null) {
-      out.dependencies = Object.fromEntries(
-        Object.entries(this.dependencies).map(([appName, edge]) => {
-          /** @type {Partial<DependencyEdge>} */
-          const e = {};
-          if (edge.strength !== 'requires') e.strength = edge.strength;
-          if (edge.after !== (edge.strength === 'boundTo')) e.after = edge.after;
-          if (edge.condition !== 'started') e.condition = edge.condition;
-          if (edge.network !== false) e.network = edge.network;
-          const forced = edge.strength === 'wants' ? 'detach'
-            : edge.strength === 'boundTo' ? 'cascade' : null;
-          if (edge.onRemove !== forced) e.onRemove = edge.onRemove;
-          return [appName, e];
-        }),
-      );
-    }
-
-    return /** @type {V9Submission} */ (out);
   }
 
   // ── Marketplace verification ─────────────────────────────────────────────

@@ -80,13 +80,14 @@ function normaliseEntry(entry, index) {
   // schema engine has already made this decision for its own entries, with the
   // `x-secret` half a schema-less entry cannot answer; re-deciding here reaches
   // the same verdict, which is what lets the CLI merge entries from both paths.
-  const out = { ...entry, field: renderPath(entry.path) };
-  delete out.value;
-  delete out.redacted;
-  const { value, redacted } = describeValue(entry.value, entry.redacted === true);
-  if (value !== undefined) out.value = value;
-  if (redacted || entry.redacted === true) out.redacted = true;
-  return /** @type {import('./types.js').ErrorEntry} */ (out);
+  const { value: given, redacted: withheld, ...rest } = entry;
+  const { value, redacted } = describeValue(given, withheld === true);
+  return {
+    ...rest,
+    field: renderPath(entry.path),
+    ...(value === undefined ? {} : { value }),
+    ...(redacted || withheld === true ? { redacted: true } : {}),
+  };
 }
 
 /**

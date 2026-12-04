@@ -333,6 +333,19 @@ function convertDenyEntry(parts, entry, warnings, unresolved) {
 const NOWHERE = Symbol('nowhere');
 
 /**
+ * One level of two allow terms met: the level either names, or null when
+ * both name it and differ.
+ * @template {string} L
+ * @param {L|undefined} a
+ * @param {L|undefined} b
+ * @returns {L|undefined|null}
+ */
+function meet(a, b) {
+  if (a !== undefined && b !== undefined && a !== b) return null;
+  return a !== undefined ? a : b;
+}
+
+/**
  * The intersection of two allow terms, or null when no location satisfies
  * both. Locations are a hierarchy and no level in it is special: where both
  * terms name a level they must agree, and where one is silent the other
@@ -343,19 +356,17 @@ const NOWHERE = Symbol('nowhere');
  * @returns {GeoEntry|null}
  */
 function intersectTerms(a, b) {
-  /** @type {Partial<Record<'continent'|'country'|'region', string>>} */
-  const out = {};
+  if (a.continent !== b.continent) return null;
+  const country = meet(a.country, b.country);
+  const region = meet(a.region, b.region);
+  if (country === null || region === null) return null;
   // Ordered coarse to fine, which is also the key order every other allow
   // entry is built in and the one the content hash covers.
-  for (const level of /** @type {const} */ (['continent', 'country', 'region'])) {
-    const av = a[level];
-    const bv = b[level];
-    if (av !== undefined && bv !== undefined && av !== bv) return null;
-    const value = av !== undefined ? av : bv;
-    if (value !== undefined) out[level] = value;
-  }
-  // Both terms name a continent, and where they both name one it is the same.
-  return /** @type {GeoEntry} */ (out);
+  return {
+    continent: a.continent,
+    ...(country === undefined ? {} : { country }),
+    ...(region === undefined ? {} : { region }),
+  };
 }
 
 /**

@@ -373,7 +373,8 @@ export class SealedSpecV8 extends SealedSpecBase {
     }), 'utf8');
     const encrypted = await cryptoProvider.encrypt(plaintext);
 
-    const metadata = /** @type {SealedV8Metadata} */ ({
+    /** @type {SealedV8Metadata} */
+    const metadata = {
       version: doc.version,
       name: doc.name,
       description: doc.description,
@@ -383,7 +384,7 @@ export class SealedSpecV8 extends SealedSpecBase {
       expire: doc.expire,
       nodes: doc.nodes,
       staticip: doc.staticip,
-    });
+    };
     if (doc.datacenter !== undefined) metadata.datacenter = doc.datacenter;
 
     return new SealedSpecV8({ metadata, encrypted, chain: spec.chain });

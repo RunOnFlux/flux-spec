@@ -21,7 +21,7 @@
  * @property {PathSegment[]} path - where it failed
  * @property {string} code - which rule failed, a code from CODES
  * @property {string} message - prose derived from the code; not contract
- * @property {object} [meta] - every runtime value the message interpolates, by name
+ * @property {Record<string, unknown>} [meta] - every runtime value the message interpolates, by name
  * @property {unknown} [value] - the offending input; withheld unless a scalar
  * @property {boolean} [redacted] - the value is a credential and is withheld
  */

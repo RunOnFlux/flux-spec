@@ -90,11 +90,19 @@ export class Mount extends DomainObject {
   constructor(data) {
 
     super();
-    /** @type {Record<string, unknown>} */
-    const fields = {};
-    for (const field of SCALAR_FIELDS) fields[field] = data[field];
-    for (const field of DATA_FIELDS) fields[field] = data[field] === null ? null : deepFreeze(structuredClone(data[field]));
-    this.#fields = /** @type {Readonly<MountData>} */ (Object.freeze(fields));
+    this.#fields = Object.freeze({
+      source: data.source,
+      destination: data.destination,
+      type: data.type,
+      contentSlot: data.contentSlot,
+      atomic: data.atomic,
+      readOnly: data.readOnly,
+      uid: data.uid,
+      gid: data.gid,
+      mode: data.mode,
+      contentRef: data.contentRef === null ? null : deepFreeze(structuredClone(data.contentRef)),
+      onUpdate: data.onUpdate === null ? null : deepFreeze(structuredClone(data.onUpdate)),
+    });
   }
 
   /** @returns {string} a path on the component's volume */
@@ -144,12 +152,25 @@ export class Mount extends DomainObject {
    * @returns {MountWire}
    */
   serialize() {
-    /** @type {Record<string, unknown>} */
-    const out = { source: this.source, destination: this.destination };
-    for (const [field, fallback] of Object.entries(Mount.DEFAULTS)) {
-      if (!deepEqual(this[/** @type {keyof MountData} */ (field)], fallback)) out[field] = this[/** @type {keyof MountData} */ (field)];
-    }
-    return /** @type {MountWire} */ (out);
+    const d = Mount.DEFAULTS;
+    const f = this.#fields;
+    const head = {
+      source: f.source,
+      destination: f.destination,
+      ...(f.type === d.type ? {} : { type: f.type }),
+      ...(f.contentRef === d.contentRef ? {} : { contentRef: f.contentRef }),
+    };
+    const onUpdate = f.onUpdate === d.onUpdate ? {} : { onUpdate: f.onUpdate };
+    const tail = {
+      ...(f.readOnly === d.readOnly ? {} : { readOnly: f.readOnly }),
+      ...(f.uid === d.uid ? {} : { uid: f.uid }),
+      ...(f.gid === d.gid ? {} : { gid: f.gid }),
+      ...(f.mode === d.mode ? {} : { mode: f.mode }),
+    };
+    // An atomic mount always names its content slot.
+    return f.atomic
+      ? { ...head, contentSlot: f.contentSlot, ...onUpdate, atomic: true, ...tail }
+      : { ...head, ...(f.contentSlot === d.contentSlot ? {} : { contentSlot: f.contentSlot }), ...onUpdate, ...tail };
   }
 }
 
@@ -182,10 +203,7 @@ export class CrossComponentMount extends DomainObject {
   constructor(data) {
 
     super();
-    /** @type {Record<string, unknown>} */
-    const fields = {};
-    for (const field of CROSS_FIELDS) fields[field] = data[field];
-    this.#fields = /** @type {Readonly<CrossComponentMountData>} */ (Object.freeze(fields));
+    this.#fields = Object.freeze({ sourceComponent: data.sourceComponent, source: data.source, destination: data.destination });
   }
 
   /** @returns {string} the sibling component whose volume holds the source */

@@ -206,6 +206,12 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   getComponent(name) { return name === this.name ? this.#component : undefined; }
 
   /**
+   * @returns {3}
+   * @override
+   */
+  get version() { return this._field('version'); }
+
+  /**
    * @returns {undefined}
    * @override
    */
@@ -244,7 +250,8 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
    */
   serialize() {
     // `instances` is written last, after the tier sub-fields, as the signed bytes order it.
-    const doc = /** @type {SpecDocumentV3} */ ({
+    /** @type {Omit<SpecDocumentV3, 'instances'>} */
+    const doc = {
       version: this.version,
       name: this.name,
       description: this.description,
@@ -260,7 +267,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       ram: this._field('_ram'),
       hdd: this._field('_hdd'),
       tiered: this._field('_tiered'),
-    });
+    };
 
     if (this._field('_tiered')) {
       doc.cpubasic = this._field('_cpubasic');
@@ -274,8 +281,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       doc.hddbamf = this._field('_hddbamf');
     }
 
-    doc.instances = this.instances;
-    return doc;
+    return { ...doc, instances: this.instances };
   }
 
   /**
@@ -294,7 +300,8 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
 
   /** @returns {SpecDocumentV3} */
   #buildWithRepotagBeforeOwner() {
-    const doc = /** @type {SpecDocumentV3} */ ({
+    /** @type {Omit<SpecDocumentV3, 'instances'>} */
+    const doc = {
       version: this.version,
       name: this.name,
       description: this.description,
@@ -310,7 +317,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       ram: this._field('_ram'),
       hdd: this._field('_hdd'),
       tiered: this._field('_tiered'),
-    });
+    };
 
     if (this._field('_tiered')) {
       doc.cpubasic = this._field('_cpubasic');
@@ -324,8 +331,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       doc.hddbamf = this._field('_hddbamf');
     }
 
-    doc.instances = this.instances;
-    return doc;
+    return { ...doc, instances: this.instances };
   }
 
   /**

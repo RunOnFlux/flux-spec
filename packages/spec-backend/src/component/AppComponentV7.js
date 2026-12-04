@@ -344,7 +344,7 @@ export class AppComponentV7 extends AppComponentBase {
    * @returns {ComposeComponentV7}
    */
   toOrdered(tailFields) {
-    /** @type {Omit<ComposeComponentV7, 'repoauth'|'secrets'> & Partial<Pick<ComposeComponentV7, 'repoauth'|'secrets'>>} */
+    /** @type {Omit<ComposeComponentV7, 'repoauth'|'secrets'>} */
     const obj = {
       name: this._field('_name'),
       description: this._field('_description'),
@@ -373,12 +373,9 @@ export class AppComponentV7 extends AppComponentBase {
       obj.hddbamf = this._field('_hddbamf');
     }
 
-    for (const field of tailFields) {
-      obj[field] = this._field(`_${field}`);
-    }
-
-    // Both tail fields are written: a tail order names each once.
-    return /** @type {ComposeComponentV7} */ (obj);
+    const repoauth = this._field('_repoauth');
+    const secrets = this._field('_secrets');
+    return tailFields[0] === 'repoauth' ? { ...obj, repoauth, secrets } : { ...obj, secrets, repoauth };
   }
 
   /** @returns {ComposeComponentV7} the stored form, in the current formatter's field order */
