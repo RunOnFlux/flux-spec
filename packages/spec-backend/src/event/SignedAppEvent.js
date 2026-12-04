@@ -417,7 +417,7 @@ export class SignedAppEvent {
       timestamp: this.#timestamp,
       extend: this.#extend,
       signature: this.#signature,
-      arcaneAttestation: this.#arcaneAttestation,
+      ...(this.#arcaneAttestation === undefined ? {} : { arcaneAttestation: this.#arcaneAttestation }),
       ...(this.#contentManifest === null ? {} : { contentManifest: this.#contentManifest }),
     };
   }

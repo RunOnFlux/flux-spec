@@ -20,7 +20,10 @@ export class LegacyHttpRoute extends LoadBalancerProvider {
   /** @returns {boolean} */
   get managedCertificates() { return this._field('managedCertificates'); }
 
-  /** @returns {import('./types.js').LegacyRouteEntry} the same four fields: a legacy route has no defaults to omit */
+  /**
+   * @returns {import('./types.js').LegacyRouteEntry} the same four fields: a legacy route has no defaults to omit
+   * @override
+   */
   serialize() { return this.toCanonical(); }
 }
 

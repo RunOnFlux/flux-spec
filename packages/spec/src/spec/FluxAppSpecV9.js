@@ -349,8 +349,11 @@ export const ARCANE_REQUIRING_FEATURES = Object.freeze(
 
 
 export class FluxAppSpecV9 extends FluxAppSpecBase {
+  /** @override */
   static get specVersion() { return 9; }
+  /** @override */
   static get submissionSchema() { return v9SubmissionSchema; }
+  /** @override */
   static get canonicalSchema() { return v9CanonicalSchema; }
 
   /** @type {Object<string, AppComponentV9>} */
@@ -400,6 +403,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * would fork the node applying it off the network.
    *
    * See `SpecConstraintsV9.maxSerializedBytes` for why 2 MB.
+   * @override
    */
   static get maxInputBytes() { return SpecConstraintsV9.maxSerializedBytes; }
 
@@ -485,6 +489,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /**
    * @param {V9Submission} blob - Cloned user input.
    * @returns {V9Document} `blob`, filled
+   * @override
    */
   static fillDefaults(blob) {
     const d = FluxAppSpecV9.DEFAULTS;
@@ -599,6 +604,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @param {V9Document} blob - Cloned, defaulted blob; `instances` and
    *   `placement.mode` may still be absent
    * @returns {V9Document} `blob`, with its projections filled
+   * @override
    */
   static derive(blob) {
     const assignment = Assignment.from(blob.assignment);
@@ -625,7 +631,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /** @returns {Object<string, AppComponentV9>} */
   get components() { return this.#components; }
-  /** @returns {Placement} */
+  /**
+   * @returns {Placement}
+   * @override
+   */
   get placement() { return this.#placement; }
   /** @returns {Assignment} */
   get assignment() { return this.#assignment; }
@@ -661,6 +670,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * submission.
    *
    * @returns {ErrorEntryInput[]}
+   * @override
    */
   clearContentErrors() {
     return ENCRYPTION_FORCING_FIELDS
@@ -671,6 +681,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /**
    * @param {string} name
    * @returns {AppComponentV9|undefined}
+   * @override
    */
   getComponent(name) {
     return this.#components[name];
@@ -703,6 +714,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * v9 raised the on-chain price to equal the display price, so a v9 app has a
    * single figure: what its owner is quoted is what consensus demands.
    * @returns {string} a PricingModel value
+   * @override
    */
   get pricingModel() {
     return PricingModel.UNIFIED;
@@ -712,6 +724,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * A private v9 spec is sealed to the network's transport key and read back
    * through an HPKE view. See VIEW_MECHANISM.
    * @returns {string}
+   * @override
    */
   get viewMechanism() {
     return VIEW_MECHANISM.HPKE_VIEW;
@@ -725,18 +738,25 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * The edge to one target app, or undefined when none is declared.
    * @param {string} appName
    * @returns {DependencyEdge|undefined}
+   * @override
    */
   getDependency(appName) {
     const deps = this.dependencies;
     return deps ? deps[appName] : undefined;
   }
 
-  /** @returns {string[]} target app names, empty when none */
+  /**
+   * @returns {string[]} target app names, empty when none
+   * @override
+   */
   dependencyNames() {
     return this.dependencies ? Object.keys(this.dependencies) : [];
   }
 
-  /** @returns {Array<[string, DependencyEdge]>} [appName, edge] pairs */
+  /**
+   * @returns {Array<[string, DependencyEdge]>} [appName, edge] pairs
+   * @override
+   */
   dependencyEntries() {
     return this.dependencies ? Object.entries(this.dependencies) : [];
   }
@@ -758,6 +778,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * not significant; `signingPayload()` imposes the canonical order when it
    * serializes.
    * @returns {V9Document}
+   * @override
    */
   toCanonical() {
     return {
@@ -794,6 +815,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ExpiryClock} clock
    * @returns {boolean}
+   * @override
    */
   isExpired(state, clock) {
     return isExpiredByTtl({
@@ -807,6 +829,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @returns {TermExpiry}
+   * @override
    */
   expiresAt(state) {
     return expiryByTtl({ registeredAt: state.registeredAt, ttl: /** @type {number} */ (this.ttl) });
@@ -818,6 +841,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @returns {number}
+   * @override
    */
   termEndTime(state) {
     return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: /** @type {number} */ (this.ttl) });
@@ -828,6 +852,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    *
    * @param {{registeredAt?: ?number, height: number}} state
    * @returns {number}
+   * @override
    */
   termSeconds(state) {
     return /** @type {number} */ (this.ttl);
@@ -840,6 +865,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ChainClock} clock
    * @returns {number}
+   * @override
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByTtl({
@@ -851,6 +877,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * This spec with `ttl: 0`, v9's explicit cancellation.
    *
    * @returns {FluxAppSpecV9}
+   * @override
    */
   cancellation() {
     return new FluxAppSpecV9({ ...structuredClone(this.toCanonical()), ttl: 0 });
@@ -862,6 +889,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * the same question.
    *
    * @returns {import('../types.js').FeatureSummary}
+   * @override
    */
   featureSummary() {
     return featureSummary(this);
@@ -878,6 +906,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * Component-level sparse projection happens in AppComponentV9.serialize().
    *
    * @returns {V9Submission}
+   * @override
    */
   serialize() {
     const d = FluxAppSpecV9.DEFAULTS;
@@ -1050,6 +1079,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /**
    * @param {ValidationContext} [context]
    * @returns {ErrorEntryInput[]}
+   * @override
    */
   validateSemantics(context = {}) {
     assertKnownPurpose(context.purpose);

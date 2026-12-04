@@ -24,7 +24,7 @@ import { SealedSpecV9 } from './SealedSpecV9.js';
  * class.
  *
  * @param {import('@runonflux/flux-spec').SpecBlob} doc - Raw wire-form document (from DB, message, etc.)
- * @param {{chain?: import('@runonflux/flux-spec').Chain, height?: number}} [context] - the
+ * @param {import('../spec/types.js').LegacyReadContext} [context] - the
  *   chain the document is on, which every v1-v8 and sealed v8 door requires;
  *   `height`, when the document does not carry its own, is the height its rules
  *   are judged at

@@ -31,7 +31,10 @@ class LegacySyncSettings extends SyncSettings {
     this.#storage = storage;
   }
 
-  /** @returns {readonly string[]} the sources the layout keeps out of sync. @throws {Error} on an unreadable layout */
+  /**
+   * @returns {readonly string[]} the sources the layout keeps out of sync. @throws {Error} on an unreadable layout
+   * @override
+   */
   get exclude() { return this.#storage.layoutSyncExclusions(); }
 }
 
@@ -112,13 +115,22 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
     return this.#layout;
   }
 
-  /** @returns {Readonly<Record<string, Mount>>} by destination, frozen. @throws {Error} on an unreadable string */
+  /**
+   * @returns {Readonly<Record<string, Mount>>} by destination, frozen. @throws {Error} on an unreadable string
+   * @override
+   */
   get mounts() { return this.#resolve().mounts; }
 
-  /** @returns {Readonly<Record<string, CrossComponentMount>>} by destination, frozen. @throws {Error} on an unreadable string */
+  /**
+   * @returns {Readonly<Record<string, CrossComponentMount>>} by destination, frozen. @throws {Error} on an unreadable string
+   * @override
+   */
   get crossComponentMounts() { return this.#resolve().crossComponentMounts; }
 
-  /** @returns {LegacySyncSettings|null} null when the string declares no sync mode */
+  /**
+   * @returns {LegacySyncSettings|null} null when the string declares no sync mode
+   * @override
+   */
   get sync() {
     if (this.#sync === undefined) {
       const mode = declaredSyncMode(this.#inputs.containerData);

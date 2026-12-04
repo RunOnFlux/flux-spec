@@ -168,9 +168,9 @@
  * @typedef {Object} SealedMetadata
  * @property {number} version
  * @property {string} name
- * @property {string} [description]
+ * @property {string} description
  * @property {string} owner
- * @property {number} [instances]
+ * @property {number} instances
  * @property {number} [ttl] - v9: seconds the app is paid to live for
  * @property {number} [expire] - v8: the subscription length in blocks
  * @property {?import('@runonflux/flux-spec').V9Grants} [grants] - v9: the owner
@@ -535,12 +535,12 @@
  * @property {string} appName
  * @property {Record<string, import('./DeploymentComponent.js').DeploymentComponent>} components
  * @property {string[]} startupOrder
- * @property {?import('@runonflux/flux-spec').TelemetryEntry} [telemetry]
- * @property {string[]} [linkedApps]
- * @property {Array<[string, import('@runonflux/flux-spec').DependencyEdge]>} [appDependencies]
- * @property {boolean} [meshEnabled]
- * @property {?string} [replica]
- * @property {?string} [identity]
+ * @property {import('@runonflux/flux-spec').TelemetryEntry|null|undefined} [telemetry]
+ * @property {string[]|undefined} [linkedApps]
+ * @property {Array<[string, import('@runonflux/flux-spec').DependencyEdge]>|undefined} [appDependencies]
+ * @property {boolean|undefined} [meshEnabled]
+ * @property {string|null|undefined} [replica]
+ * @property {string|null|undefined} [identity]
  */
 
 /**

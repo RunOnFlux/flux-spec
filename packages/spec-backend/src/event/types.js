@@ -120,11 +120,11 @@
  * @property {number} version - the envelope version
  * @property {string} contentHash - the SHA-256 the owner signed over
  * @property {number} timestamp - milliseconds since epoch
- * @property {boolean} [extend] - false when absent
+ * @property {boolean|undefined} [extend] - false when absent
  * @property {string} signature
  * @property {string} hash
- * @property {?string} [arcaneAttestation] - present for a sealed spec
- * @property {?import('@runonflux/flux-spec').ContentManifest} [contentManifest]
+ * @property {string|null|undefined} [arcaneAttestation] - present for a sealed spec
+ * @property {import('@runonflux/flux-spec').ContentManifest|null|undefined} [contentManifest]
  */
 
 /**

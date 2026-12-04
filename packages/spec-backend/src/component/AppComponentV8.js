@@ -90,23 +90,39 @@ export class AppComponentV8 extends AppComponentBase {
   // container unconditionally. The getter reflects the runtime allocation,
   // not the (absent) spec field — this keeps reservableHostDiskGb() honest
   // for resource accounting.
+  /** @override */
   get swapGb() { return 2; }
+  /** @override */
   get rootFsGb() { return 10; }
+  /** @override */
   get init() { return true; }
+  /** @override */
   get autoUpdate() { return true; }
-  /** @returns {'always'|'onFailure'|'never'} */
+  /**
+   * @returns {'always'|'onFailure'|'never'}
+   * @override
+   */
   get restartPolicy() { return 'always'; }
-  /** @returns {null} */
+  /**
+   * @returns {null}
+   * @override
+   */
   get dependsOn() { return null; }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
-  /** @returns {Readonly<Record<string, Port>>} each host port on both protocols, frozen */
+  /**
+   * @returns {Readonly<Record<string, Port>>} each host port on both protocols, frozen
+   * @override
+   */
   get ports() {
     return legacyPorts(this._field('_ports') || [], this._field('_containerPorts') || []);
   }
 
-  /** @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports` */
+  /**
+   * @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports`
+   * @override
+   */
   get loadBalancing() {
     /** @type {Array<number|string>} */
     const raw = this._field('_ports') || [];
@@ -133,7 +149,10 @@ export class AppComponentV8 extends AppComponentBase {
 
   // Legacy specs have no per-port opt-in: an entry is synthesized for every declared
   // port, so its presence says nothing about whether the owner wanted it published.
-  /** @returns {boolean} */
+  /**
+   * @returns {boolean}
+   * @override
+   */
   routesEveryPort() {
     return true;
   }
@@ -147,13 +166,17 @@ export class AppComponentV8 extends AppComponentBase {
    * mirrors the app-level dependencyOnly/networkWith tokens and retires with v8
    * registrations.
    * @returns {ShutdownSettings|null}
+   * @override
    */
   get shutdown() {
     const seconds = parseGracefulShutdownSec(this.description);
     return seconds === null ? null : ShutdownSettings.from({ gracefulTimeout: seconds });
   }
 
-  /** @returns {Readonly<Record<string, string>>} */
+  /**
+   * @returns {Readonly<Record<string, string>>}
+   * @override
+   */
   get env() {
     /** @type {string[]} */
     const raw = this._field('_environmentParameters') || [];
@@ -168,7 +191,10 @@ export class AppComponentV8 extends AppComponentBase {
     return Object.fromEntries(entries);
   }
 
-  /** @returns {ComponentPersistentStorage} */
+  /**
+   * @returns {ComponentPersistentStorage}
+   * @override
+   */
   get persistentStorage() {
     /** @type {ComposeContext|null} */
     const ctx = this._field('_composeContext');

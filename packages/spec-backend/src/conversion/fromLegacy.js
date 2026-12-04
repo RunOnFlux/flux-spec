@@ -50,7 +50,7 @@ const MAX_V9_DEPENDENCIES = 5;
  * (upgradeToV9.js), reached through `upgradeDraft()`.
  *
  * @param {LegacySpec} oldSpec - a readable v1-v8 spec: a legacy class instance, or an OpenedSpec holding one
- * @param {{ confirmationHeight?: number }} options - confirmationHeight: blockchain height when this spec was last confirmed (needed for TTL conversion)
+ * @param {{ confirmationHeight?: number|undefined }} options - confirmationHeight: blockchain height when this spec was last confirmed (needed for TTL conversion)
  * @returns {{ spec: V9Draft, warnings: string[], unresolvedRegions: UnresolvedRegion[] }}
  *   v9 canonical spec blob, warnings, and any region name the vocabulary could
  *   not spell. An unresolved region is ABSENT from the returned placement — it

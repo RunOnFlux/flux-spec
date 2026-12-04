@@ -66,6 +66,7 @@ export class EnterpriseSealProvider extends CryptoProvider {
    * @param {Uint8Array} plaintext
    * @param {undefined} [aad] - refused: a v8 blob binds none
    * @returns {Promise<EnterpriseBlob>}
+   * @override
    */
   async encrypt(plaintext, aad) {
     if (aad !== undefined) {
@@ -97,6 +98,7 @@ export class EnterpriseSealProvider extends CryptoProvider {
   /**
    * A client cannot open a v8 enterprise blob; only a node holds the key.
    * @returns {Promise<Uint8Array>}
+   * @override
    */
   async decrypt() {
     throw new Error('EnterpriseSealProvider: a client cannot open a v8 enterprise blob; only a node holds the key');

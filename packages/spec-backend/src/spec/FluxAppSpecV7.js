@@ -33,8 +33,11 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  * v7 components have: tiered, repoauth, secrets
  */
 export class FluxAppSpecV7 extends FluxAppSpecBase {
+  /** @override */
   static get specVersion() { return 7; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; }
 
   /** @type {Set<string>} */
@@ -96,6 +99,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
    * @throws {ValidationError}
+   * @override
    */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV7.fromSubmission');
@@ -188,6 +192,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   /**
    * This spec with the shortest term the chain sells, which is how a v7 app is ended early.
    * @returns {FluxAppSpecV7}
+   * @override
    */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
@@ -197,6 +202,7 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   /** @returns {string[]} */
   get nodes() { return this._field('nodes'); }
+  /** @override */
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
     // The mixed-identity legacy nodes array splits into the v9 typed targeting
@@ -212,7 +218,10 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   /** @returns {boolean} */
   get staticip() { return this._field('staticip'); }
-  /** @returns {undefined} */
+  /**
+   * @returns {undefined}
+   * @override
+   */
   get ttl() { return undefined; }
   /** @returns {undefined} */
   get enterprise() { return undefined; }
@@ -224,10 +233,14 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
   /**
    * @param {string} name
    * @returns {AppComponentV7|undefined}
+   * @override
    */
   getComponent(name) { return Object.hasOwn(this.#componentsByName, name) ? this.#componentsByName[name] : undefined; }
 
-  /** @returns {ComponentSecrets[]} */
+  /**
+   * @returns {ComponentSecrets[]}
+   * @override
+   */
   getComponentSecrets() {
     /** @type {ComponentSecrets[]} */
     const results = [];
@@ -241,7 +254,10 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     return results;
   }
 
-  /** @returns {ComponentRepoauth[]} */
+  /**
+   * @returns {ComponentRepoauth[]}
+   * @override
+   */
   getComponentRepoauth() {
     /** @type {ComponentRepoauth[]} */
     const results = [];
@@ -257,7 +273,10 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   // ── Serialization ───────────────────────────────────────────────────
 
-  /** @returns {SpecDocumentV7} */
+  /**
+   * @returns {SpecDocumentV7}
+   * @override
+   */
   serialize() {
     return {
       version: /** @type {7} */ (this.version),
@@ -276,7 +295,10 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     };
   }
 
-  /** @returns {SpecDocumentV7} */
+  /**
+   * @returns {SpecDocumentV7}
+   * @override
+   */
   toCanonical() {
     return this.serialize();
   }
@@ -361,7 +383,10 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
     return validateResourceCapacity(this.components);
   }
 
-  /** @returns {ErrorEntryInput[]} */
+  /**
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics() {
     return [
       ...validateComposeResources(this.components, composeComponentPath),

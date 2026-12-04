@@ -120,6 +120,7 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
    * own registrar; nothing is routed host-header-wise platform-side.
    *
    * @returns {null}
+   * @override
    */
   get customDomains() { return null; }
 
@@ -129,6 +130,7 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
    * don't apply.
    *
    * @returns {string[]}
+   * @override
    */
   getRoutedDomains() { return []; }
 
@@ -139,6 +141,7 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
    *
    * @param {PowerDnsWire} entry
    * @returns {PowerDnsEntry}
+   * @override
    */
   static fillDefaults(entry) {
     const d = PowerDnsLoadBalancer.DEFAULTS;
@@ -160,6 +163,7 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
    * omitted. Discriminators (`provider`, `mode`) always emitted.
    *
    * @returns {PowerDnsWire}
+   * @override
    */
   serialize() {
     const d = PowerDnsLoadBalancer.DEFAULTS;

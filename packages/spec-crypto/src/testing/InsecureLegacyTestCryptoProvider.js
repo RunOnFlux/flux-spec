@@ -38,6 +38,7 @@ export class InsecureLegacyTestCryptoProvider extends CryptoProvider {
    * @param {Uint8Array} plaintext
    * @param {Uint8Array} [aad]
    * @returns {Promise<EnterpriseBlob>}
+   * @override
    */
   async encrypt(plaintext, aad) {
     const nonce = InsecureTestCryptoProvider.NONCE;
@@ -54,6 +55,7 @@ export class InsecureLegacyTestCryptoProvider extends CryptoProvider {
    * @param {EncryptedPayload} encrypted
    * @param {Uint8Array} [aad]
    * @returns {Promise<Uint8Array>}
+   * @override
    */
   async decrypt(encrypted, aad) {
     const blob = base64ToBytes(encrypted.ciphertext);

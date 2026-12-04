@@ -52,9 +52,9 @@ function requireResolver(resolveStorageRef, name) {
  * An unreachable or malformed payload throws, so a draft is never missing its
  * configuration or still carrying a reference.
  *
- * @param {Record<string, {env?: Record<string, string>, cmd?: string[]}>} components - v9 components
+ * @param {Record<string, import('@runonflux/flux-spec').AppComponentV9Wire>} components - v9 components
  *   keyed by name
- * @param {(link: string) => Promise<unknown>} [resolveStorageRef] - fetches a link's payload, any JSON value
+ * @param {((link: string) => Promise<unknown>)|undefined} [resolveStorageRef] - fetches a link's payload, any JSON value
  * @returns {Promise<boolean>} whether any value was inlined
  */
 export async function inlineStorageRefs(components, resolveStorageRef) {

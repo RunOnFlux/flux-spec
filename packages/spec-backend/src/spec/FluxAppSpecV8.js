@@ -58,8 +58,11 @@ import { V8_MESSAGE } from '../event/AppEventLegacy.js';
  * v8 dropped from components: tiered, secrets
  */
 export class FluxAppSpecV8 extends FluxAppSpecBase {
+  /** @override */
   static get specVersion() { return 8; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; } // Legacy — no JSON Schema validation
 
   /** @type {Set<string>} */
@@ -131,6 +134,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
    * @throws {ValidationError}
+   * @override
    */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV8.fromSubmission');
@@ -242,6 +246,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * A private v8 spec is sealed by its owner under the app's enterprise key
    * and read back over the same channel. See VIEW_MECHANISM.
    * @returns {string}
+   * @override
    */
   get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
   /** @returns {number} */
@@ -250,6 +255,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   /**
    * This spec with the shortest term the chain sells, which is how a v8 app is ended early.
    * @returns {FluxAppSpecV8}
+   * @override
    */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
@@ -263,6 +269,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   get staticip() { return this._field('staticip'); }
   /** @returns {boolean} */
   get datacenter() { return this._field('datacenter') || false; }
+  /** @override */
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
     // The mixed-identity v8 nodes array splits into the v9 typed targeting
@@ -276,7 +283,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     });
   }
 
-  /** @returns {undefined} */
+  /**
+   * @returns {undefined}
+   * @override
+   */
   get ttl() { return undefined; }
   /** @returns {undefined} */
   get network() { return undefined; }
@@ -302,6 +312,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   /**
    * @param {string} name
    * @returns {AppComponentV8|undefined}
+   * @override
    */
   getComponent(name) { return Object.hasOwn(this.#componentsByName, name) ? this.#componentsByName[name] : undefined; }
 
@@ -319,6 +330,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * spelling. Transition shim — carries live v8 apps until they are
    * re-registered as v9; retires with v8 registrations.
    * @returns {Array<[string, DependencyEdge]>}
+   * @override
    */
   dependencyEntries() {
     const selfName = String(this.name).toLowerCase();
@@ -336,6 +348,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
   /**
    * @param {string} appName
    * @returns {DependencyEdge|undefined}
+   * @override
    */
   getDependency(appName) {
     const entry = this.dependencyEntries()
@@ -343,7 +356,10 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     return entry ? entry[1] : undefined;
   }
 
-  /** @returns {string[]} */
+  /**
+   * @returns {string[]}
+   * @override
+   */
   dependencyNames() {
     return this.dependencyEntries().map(([name]) => name);
   }
@@ -355,6 +371,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * specificationFormatter uses for v8 specs. This determines
    * JSON.stringify output and therefore signature validity.
    * @returns {SpecDocumentV8}
+   * @override
    */
   toCanonical() {
     /** @type {SpecDocumentV8} */
@@ -402,6 +419,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * `toCanonical()` holds the implementation.
    *
    * @returns {SpecDocumentV8}
+   * @override
    */
   serialize() {
     return this.toCanonical();
@@ -477,6 +495,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    *
    * @param {ValidationContext} [context]
    * @returns {ErrorEntryInput[]}
+   * @override
    */
   validateSemantics(context = {}) {
     /** @type {ErrorEntryInput[]} */

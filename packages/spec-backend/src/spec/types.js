@@ -4,7 +4,7 @@
 /**
  * What a v1-v8 read door takes: the chain the document is on, and the height it
  * is judged at when the document states none.
- * @typedef {{chain?: import('@runonflux/flux-spec').Chain, height?: number}} LegacyReadContext
+ * @typedef {{chain?: import('@runonflux/flux-spec').Chain|undefined, height?: number|undefined}} LegacyReadContext
  */
 
 /**

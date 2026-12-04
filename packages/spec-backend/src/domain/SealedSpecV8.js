@@ -194,13 +194,23 @@ export class SealedSpecV8 extends SealedSpecBase {
     Object.freeze(this);
   }
 
+  /** @override */
   get encrypted() { return this.#encrypted; }
 
-  /** The owner sealed this under the app's enterprise key; a viewer presents that key. */
+  /**
+   * The owner sealed this under the app's enterprise key; a viewer presents that key.
+   * @override
+   */
   get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
 
   /** The subscription length in blocks, cleartext on v8 so a node can price and expire the app. */
   get expire() { return this.metadata.expire; }
+
+  /**
+   * A v8 term is `expire` blocks, so a v8 spec states no ttl.
+   * @returns {undefined}
+   */
+  get ttl() { return undefined; }
 
   /** Priced under the model its cleartext form states: the chain floor. */
   // eslint-disable-next-line class-methods-use-this
@@ -209,7 +219,10 @@ export class SealedSpecV8 extends SealedSpecBase {
   // eslint-disable-next-line class-methods-use-this
   get pricesFlatPerApp() { return false; }
 
-  /** Derive Placement from raw v8 fields — same as FluxAppSpecV8.placement */
+  /**
+   * Derive Placement from raw v8 fields — same as FluxAppSpecV8.placement
+   * @override
+   */
   get placement() {
     const m = this.metadata;
     const { geoAllow, geoDeny } = convertGeolocation(m.geolocation);
@@ -235,7 +248,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    *   - `contacts`: empty array (sentinel)
    *
    * @param {SpecBlob} blob
-   * @param {{chain?: ?Chain}} [context] - the chain, which this door requires
+   * @param {{chain?: Chain|null|undefined}} [context] - the chain, which this door requires
    * @returns {SealedSpecV8}
    * @throws {ValidationError}
    */
@@ -311,7 +324,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    * carried it.
    *
    * @param {SpecBlob} doc
-   * @param {{chain?: ?Chain}} [context] - the chain, which this door requires
+   * @param {{chain?: Chain|null|undefined}} [context] - the chain, which this door requires
    * @returns {SealedSpecV8}
    */
   static deserialize(doc, context = {}) {
@@ -373,6 +386,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    *
    * @param {CryptoProvider} cryptoProvider
    * @returns {Promise<OpenedSpec>}
+   * @override
    */
   async decrypt(cryptoProvider) {
     if (!(cryptoProvider instanceof CryptoProvider)) {
@@ -407,6 +421,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    * consensus change.
    *
    * @returns {SpecBlob}
+   * @override
    */
   serialize() {
     const m = this.metadata;
@@ -432,6 +447,7 @@ export class SealedSpecV8 extends SealedSpecBase {
   /**
    * v8 uses explicit insertion order — canonical form IS the serialized form.
    * @returns {SpecBlob}
+   * @override
    */
   toCanonical() {
     return this.serialize();
@@ -451,6 +467,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    * @param {CryptoProvider} cryptoProvider
    * @param {SpecBlob} [doc] - the spec's wire form
    * @returns {Promise<SealedSpecV8>}
+   * @override
    */
   async reencryptFrom(spec, cryptoProvider, doc = /** @type {SpecBlob} */ (spec.serialize())) {
     if (!(cryptoProvider instanceof CryptoProvider)) {

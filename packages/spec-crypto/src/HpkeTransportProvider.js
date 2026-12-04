@@ -87,6 +87,7 @@ export class HpkeTransportProvider extends TransportCryptoProvider {
   /**
    * @param {TransportSealArgs} args
    * @returns {Promise<TransportEnvelope>}
+   * @override
    */
   async sealToKey({ plaintext, aad, publicKey, info }) {
     assertBytes({ plaintext, aad });
@@ -112,6 +113,7 @@ export class HpkeTransportProvider extends TransportCryptoProvider {
    * @returns {Promise<Uint8Array>} plaintext
    * @throws {Error} when the envelope is a submission (it carries a nonce), or
    *   does not open under this key, `info` and `aad`
+   * @override
    */
   async open({ envelope, aad, info }) {
     if (!(envelope instanceof TransportEnvelope)) {

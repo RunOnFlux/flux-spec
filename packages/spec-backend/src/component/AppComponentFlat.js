@@ -102,6 +102,7 @@ export class AppComponentFlat extends AppComponentBase {
    * @param {string|null} [identity]
    * @param {string|null} [key]
    * @returns {string}
+   * @override
    */
   // eslint-disable-next-line no-unused-vars
   containerIdentifier(appName, replica = null, identity = null, key = null) {
@@ -112,18 +113,31 @@ export class AppComponentFlat extends AppComponentBase {
   // container unconditionally. The getter reflects the runtime allocation,
   // not the (absent) spec field — this keeps reservableHostDiskGb() honest
   // for resource accounting.
+  /** @override */
   get swapGb() { return 2; }
+  /** @override */
   get rootFsGb() { return 10; }
+  /** @override */
   get init() { return true; }
+  /** @override */
   get autoUpdate() { return true; }
-  /** @returns {'always'|'onFailure'|'never'} */
+  /**
+   * @returns {'always'|'onFailure'|'never'}
+   * @override
+   */
   get restartPolicy() { return 'always'; }
-  /** @returns {null} */
+  /**
+   * @returns {null}
+   * @override
+   */
   get dependsOn() { return null; }
 
   // Keyed by HOST port: a container port can receive many host ports, but a
   // host port binds once, so it is what identifies a binding.
-  /** @returns {Readonly<Record<string, Port>>} each host port on both protocols, frozen */
+  /**
+   * @returns {Readonly<Record<string, Port>>} each host port on both protocols, frozen
+   * @override
+   */
   get ports() {
     if (this._field('_version') === 1) {
       /** @type {number|string} */
@@ -135,7 +149,10 @@ export class AppComponentFlat extends AppComponentBase {
     return legacyPorts(this._field('_ports') || [], this._field('_containerPorts') || []);
   }
 
-  /** @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports` */
+  /**
+   * @returns {Readonly<Record<string, LegacyHttpRoute>>} one route per host port, keyed as `ports`
+   * @override
+   */
   get loadBalancing() {
     const version = this._field('_version');
     if (version === 1) return {}; // v1 has no domains
@@ -164,12 +181,18 @@ export class AppComponentFlat extends AppComponentBase {
 
   // Legacy specs have no per-port opt-in: an entry is synthesized for every declared
   // port, so its presence says nothing about whether the owner wanted it published.
-  /** @returns {boolean} */
+  /**
+   * @returns {boolean}
+   * @override
+   */
   routesEveryPort() {
     return true;
   }
 
-  /** @returns {Readonly<Record<string, string>>} */
+  /**
+   * @returns {Readonly<Record<string, string>>}
+   * @override
+   */
   get env() {
     /** @type {string[]} */
     const raw = this._field('_enviromentParameters') || [];
@@ -240,7 +263,10 @@ export class AppComponentFlat extends AppComponentBase {
     return errors;
   }
 
-  /** @returns {ComponentPersistentStorage} */
+  /**
+   * @returns {ComponentPersistentStorage}
+   * @override
+   */
   get persistentStorage() {
     /** @type {string} */
     const name = this._field('_name');

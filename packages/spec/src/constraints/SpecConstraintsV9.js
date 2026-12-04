@@ -83,6 +83,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * Used by FluxAppSpecV9.validateSemantics() per-app sum check:
    * the JSON schema enforces per-component caps; this enforces the
    * sum across all components in an app.
+   * @override
    */
   static get resourceLimits() {
     return NodeTierV9.maxAppResources();

@@ -420,9 +420,21 @@ export class SealedSpecV9 extends SealedSpecBase {
     Object.freeze(this);
   }
 
+  /**
+   * Seconds the app is paid to live for, from `registeredAt`. Cleartext because
+   * expiry has to be readable WITHOUT the key: a node that cannot decrypt an app
+   * still has to expire its registration, and `ttl === 0` is how v9 states a
+   * cancellation. Missing this delegate, `isExpired` reads undefined, no
+   * cancellation is ever seen, and the app runs on after it was cancelled.
+   * @returns {number}
+   */
+  get ttl() { return this.metadata.ttl; }
+
+  /** @override */
   get encrypted() { return this.#encrypted; }
 
   /** The node sealed this and the storage key never leaves it; a viewer presents
+   * @override
    * a transport public key and receives the cleartext re-sealed toward it. */
   get viewMechanism() { return VIEW_MECHANISM.HPKE_VIEW; }
 
@@ -433,6 +445,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ExpiryClock} clock
    * @returns {boolean}
+   * @override
    */
   isExpired(state, clock) {
     return isExpiredByTtl({
@@ -446,6 +459,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @returns {TermExpiry}
+   * @override
    */
   expiresAt(state) {
     return expiryByTtl({ registeredAt: state.registeredAt, ttl: this.ttl });
@@ -457,6 +471,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @returns {number}
+   * @override
    */
   termEndTime(state) {
     return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: this.ttl });
@@ -467,6 +482,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    *
    * @param {{registeredAt?: ?number, height: number}} state
    * @returns {number}
+   * @override
    */
   termSeconds(state) {
     return this.ttl;
@@ -479,6 +495,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ChainClock} clock
    * @returns {number}
+   * @override
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByTtl({
@@ -497,6 +514,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * vantage asks one question. Null only if the container carries no summary.
    *
    * @returns {import('@runonflux/flux-spec').ResourceTotals|null}
+   * @override
    */
   resourceTotals() {
     return resourceTotalsFromStored(this.#resources);
@@ -517,12 +535,16 @@ export class SealedSpecV9 extends SealedSpecBase {
    * Null only if the container carries no summary.
    *
    * @returns {import('@runonflux/flux-spec').FeatureSummary|null}
+   * @override
    */
   featureSummary() {
     return this.#features ? { ...this.#features, flags: [...this.#features.flags] } : null;
   }
 
-  /** v9 metadata has placement directly — build a Placement instance */
+  /**
+   * v9 metadata has placement directly — build a Placement instance
+   * @override
+   */
   get placement() {
     return Placement.from(this.metadata.placement);
   }
@@ -581,6 +603,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    *
    * @param {CryptoProvider} cryptoProvider
    * @returns {Promise<OpenedSpec>}
+   * @override
    */
   async decrypt(cryptoProvider) {
     if (!(cryptoProvider instanceof CryptoProvider)) {
@@ -632,6 +655,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * Produce a plain object for storage. v9 encrypted shape:
    * metadata fields at top level + encrypted object + resources.
    * @returns {SpecBlob}
+   * @override
    */
   serialize() {
     /** @type {SpecBlob} */
@@ -695,6 +719,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * @param {CryptoProvider} cryptoProvider
    * @param {object} [doc] - the spec's sparse wire form
    * @returns {Promise<SealedSpecV9>}
+   * @override
    */
   async reencryptFrom(spec, cryptoProvider, doc = spec.serialize()) {
     if (!(cryptoProvider instanceof CryptoProvider)) {

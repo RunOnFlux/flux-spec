@@ -91,15 +91,6 @@ export class SealedSpecBase extends DomainObject {
   /** @returns {M['instances']} */
   get instances() { return this.#metadata.instances; }
   /**
-   * Seconds the app is paid to live for, from `registeredAt`. Cleartext because
-   * expiry has to be readable WITHOUT the key: a node that cannot decrypt an app
-   * still has to expire its registration, and `ttl === 0` is how v9 states a
-   * cancellation. Missing this delegate, `isExpired` reads undefined, no
-   * cancellation is ever seen, and the app runs on after it was cancelled.
-   * @returns {M['ttl']}
-   */
-  get ttl() { return this.#metadata.ttl; }
-  /**
    * The owner generation records the spec stands on, by role, or null: in the
    * clear on a sealed v9 spec so that every node, Arcane or not, reads which
    * record each role's committee is drawn from.

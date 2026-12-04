@@ -29,8 +29,11 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  * v6 added: expire
  */
 export class FluxAppSpecV6 extends FluxAppSpecBase {
+  /** @override */
   static get specVersion() { return 6; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; }
 
   /** @type {Set<string>} */
@@ -88,6 +91,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
    * @throws {ValidationError}
+   * @override
    */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV6.fromSubmission');
@@ -173,6 +177,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
   /**
    * This spec with the shortest term the chain sells, which is how a v6 app is ended early.
    * @returns {FluxAppSpecV6}
+   * @override
    */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
@@ -180,6 +185,7 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     return new FluxAppSpecV6({ ...fields, expire: cancellationExpire(chain) }, this.toCanonical().compose, chain);
   }
 
+  /** @override */
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
     return new Placement({
@@ -196,7 +202,10 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     });
   }
 
-  /** @returns {undefined} */
+  /**
+   * @returns {undefined}
+   * @override
+   */
   get ttl() { return undefined; }
   /** @returns {undefined} */
   get nodes() { return undefined; }
@@ -210,10 +219,14 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
   /**
    * @param {string} name
    * @returns {AppComponentV6|undefined}
+   * @override
    */
   getComponent(name) { return Object.hasOwn(this.#componentsByName, name) ? this.#componentsByName[name] : undefined; }
 
-  /** @returns {SpecDocumentV6} */
+  /**
+   * @returns {SpecDocumentV6}
+   * @override
+   */
   serialize() {
     return {
       version: /** @type {6} */ (this.version),
@@ -230,7 +243,10 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     };
   }
 
-  /** @returns {SpecDocumentV6} */
+  /**
+   * @returns {SpecDocumentV6}
+   * @override
+   */
   toCanonical() { return this.serialize(); }
 
   /**
@@ -280,7 +296,10 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     return validateResourceCapacity(this.components);
   }
 
-  /** @returns {ErrorEntryInput[]} */
+  /**
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics() {
     return [
       ...validateComposeResources(this.components, composeComponentPath),

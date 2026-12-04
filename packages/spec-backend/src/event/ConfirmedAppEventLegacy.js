@@ -29,6 +29,7 @@ export class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
    *   message document with its txid, height and valueSat
    * @param {LegacyReadContext} [context] - the chain the message is on, required
    * @returns {ConfirmedAppEventLegacy}
+   * @override
    */
   static deserialize(doc, context = {}) {
     assertLegacyMessageBounds(doc);
@@ -70,6 +71,7 @@ export class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
   /**
    * The message with the chain facts of its payment, for permanent storage.
    * @returns {ConfirmedLegacyMessage}
+   * @override
    */
   serialize() {
     return {

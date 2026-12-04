@@ -423,7 +423,7 @@ export class ConfirmedAppEvent {
       height: this.#height,
       valueSat: this.#valueSat,
       registeredAt: this.#registeredAt,
-      arcaneAttestation: this.#arcaneAttestation,
+      ...(this.#arcaneAttestation === undefined ? {} : { arcaneAttestation: this.#arcaneAttestation }),
       ...(this.#contentManifest === null ? {} : { contentManifest: this.#contentManifest }),
     };
   }

@@ -20,9 +20,9 @@
 /**
  * What an upgrade needs beyond the spec.
  * @typedef {Object} UpgradeOptions
- * @property {number} [confirmationHeight] - the height the spec was last
+ * @property {number|undefined} [confirmationHeight] - the height the spec was last
  *   confirmed at; required for a spec that states its term in blocks
- * @property {function(string): Promise<unknown>} [resolveStorageRef] - fetches the
+ * @property {(function(string): Promise<unknown>)|undefined} [resolveStorageRef] - fetches the
  *   payload, any JSON value, a Flux Storage link holds; required for a spec
  *   that has one
  */
@@ -46,7 +46,7 @@
  * @property {'fluxappregister'|'fluxappupdate'} type
  * @property {import('../types.js').AppSpec} spec - a cleartext spec, or the OpenedSpec of a private one
  * @property {number} timestamp - milliseconds since epoch
- * @property {boolean} [extend] - whether a v9+ message buys a new term: required true on a
+ * @property {boolean|undefined} [extend] - whether a v9+ message buys a new term: required true on a
  *   registration, which always pays for one; false on an update when absent. A v1-v8
  *   message has no such flag.
  */
@@ -118,8 +118,8 @@
  *   gate some rules by it.
  * - `chain`: the chain a frozen version reads heights against.
  * - a symbol key: a flag internal to this package, which no caller outside it can name.
- * @typedef {{purpose?: string, encrypted?: boolean, height?: number,
- *   chain?: ?import('../Chain.js').Chain} & {[internal: symbol]: boolean|undefined}} ValidationContext
+ * @typedef {{purpose?: string|undefined, encrypted?: boolean|undefined, height?: number|undefined,
+ *   chain?: import('../Chain.js').Chain|null|undefined} & {[internal: symbol]: boolean|undefined}} ValidationContext
  */
 
 /**

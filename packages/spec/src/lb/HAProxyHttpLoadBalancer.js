@@ -134,6 +134,7 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
    *
    * @param {HAProxyHttpWire} entry
    * @returns {HAProxyHttpEntry}
+   * @override
    */
   static fillDefaults(entry) {
     const d = HAProxyHttpLoadBalancer.DEFAULTS;
@@ -239,6 +240,7 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
    * the "toggle on" intent vs `null` which means "toggle off").
    *
    * @returns {HAProxyHttpWire}
+   * @override
    */
   serialize() {
     const d = HAProxyHttpLoadBalancer.DEFAULTS;
@@ -251,9 +253,10 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
     if (!deepEqual(this.customDomains, d.customDomains)) out.customDomains = this.customDomains;
     if (!deepEqual(this.managedCertificates, d.managedCertificates)) out.managedCertificates = this.managedCertificates;
     if (!deepEqual(this.scheme, d.scheme)) out.scheme = this.scheme;
-    if (!deepEqual(this.balancing, d.balancing)) out.balancing = this.balancing;
-    if (!deepEqual(this.maxConnectionsPerServer, d.maxConnectionsPerServer)) {
-      out.maxConnectionsPerServer = this.maxConnectionsPerServer;
+    const { balancing, maxConnectionsPerServer } = this;
+    if (balancing !== undefined && !deepEqual(balancing, d.balancing)) out.balancing = balancing;
+    if (maxConnectionsPerServer !== undefined && !deepEqual(maxConnectionsPerServer, d.maxConnectionsPerServer)) {
+      out.maxConnectionsPerServer = maxConnectionsPerServer;
     }
 
     // Tunable sub-objects: omit entirely if all sub-fields match defaults;

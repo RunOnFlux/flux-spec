@@ -202,7 +202,7 @@ export async function seal(plaintext, recipientPublicKey, { kid, purpose, provid
  *
  * @param {SealedEnvelope} sealed - the envelope produced by seal(); its shape is checked
  * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
- * @param {{purpose?: SealPurpose, provider?: SealProvider}} [opts] - the purpose the
+ * @param {{purpose?: SealPurpose|undefined, provider?: SealProvider|undefined}} [opts] - the purpose the
  *   envelope must have been sealed for, and the provider that opens it; both required
  * @returns {Promise<Uint8Array>} the recovered plaintext bytes
  */

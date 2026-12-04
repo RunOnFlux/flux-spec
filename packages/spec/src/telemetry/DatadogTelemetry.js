@@ -55,6 +55,7 @@ export class DatadogTelemetry extends TelemetryProvider {
    *
    * @param {DatadogEntry} entry
    * @returns {DatadogEntry}
+   * @override
    */
   static fillDefaults(entry) {
     const d = DatadogTelemetry.DEFAULTS;
@@ -72,6 +73,7 @@ export class DatadogTelemetry extends TelemetryProvider {
    * discriminator and the required credential).
    *
    * @returns {DatadogEntry}
+   * @override
    */
   serialize() {
     const d = DatadogTelemetry.DEFAULTS;

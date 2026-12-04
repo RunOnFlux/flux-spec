@@ -130,7 +130,7 @@ export function convertGeolocation(geoArray) {
       continue;
     }
 
-    const [continent] = filtered;
+    const [continent, country, ...regionParts] = filtered;
     if (!isContinentCode(continent)) {
       warnings.push(`'${entry}' names no known continent; dropped`);
       unresolved.push({ entry, list: 'allow' });
@@ -139,8 +139,7 @@ export function convertGeolocation(geoArray) {
 
     /** @type {GeoEntry} */
     const geoEntry = { continent };
-    if (filtered.length >= 2) {
-      const country = /** @type {string} */ (filtered[1]);
+    if (country !== undefined) {
       if (!/^[A-Z]{2}$/.test(country)) {
         // A malformed country never matched a node at install time; widening an
         // allow to its continent is bounded.
@@ -149,22 +148,19 @@ export function convertGeolocation(geoArray) {
         continue;
       }
       geoEntry.country = country;
-    }
-    if (filtered.length >= 3) {
-      const slot = filtered.slice(2).join('_');
-      // Set: a malformed country slot continues the loop above.
-      const regionCode = resolveRegionCode(filtered.slice(2), /** @type {string} */ (geoEntry.country));
-      if (regionCode) {
+      if (regionParts.length > 0) {
+        const regionCode = resolveRegionCode(regionParts, country);
+        if (!regionCode) {
+          // Dropped from the list and reported, never widened to the country:
+          // the owner bought a region, and a spec reading as the whole country
+          // would say otherwise with nothing at the read site to contradict it.
+          unresolved.push({
+            entry, list: 'allow', country, region: regionParts.join('_'),
+          });
+          // eslint-disable-next-line no-continue
+          continue;
+        }
         geoEntry.region = regionCode;
-      } else {
-        // Dropped from the list and reported, never widened to the country:
-        // the owner bought a region, and a spec reading as the whole country
-        // would say otherwise with nothing at the read site to contradict it.
-        unresolved.push({
-          entry, list: 'allow', country: geoEntry.country, region: slot,
-        });
-        // eslint-disable-next-line no-continue
-        continue;
       }
     }
 

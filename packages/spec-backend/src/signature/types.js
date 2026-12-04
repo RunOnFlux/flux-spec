@@ -20,7 +20,7 @@
 /**
  * How a message signature is recovered: `allowLegacyEncoding` opens the replay door
  * (see `verifySignature`), and `curve` is the arithmetic it runs on.
- * @typedef {{allowLegacyEncoding?: boolean, curve?: RecoveryCurve}} RecoveryOptions
+ * @typedef {{allowLegacyEncoding?: boolean|undefined, curve?: RecoveryCurve|undefined}} RecoveryOptions
  */
 
 /** @typedef {'ingress-note'|'playground-audit'} SealPurpose */

@@ -1,6 +1,7 @@
 /**
  * A spec as the network stores it: cleartext, or sealed by its owner.
- * @typedef {import('@runonflux/flux-spec').FluxAppSpecBase | import('./domain/SealedSpecBase.js').SealedSpecBase} StoredSpec
+ * @typedef {import('@runonflux/flux-spec').FluxAppSpecBase | import('./domain/SealedSpecV8.js').SealedSpecV8
+ *   | import('./domain/SealedSpecV9.js').SealedSpecV9} StoredSpec
  */
 
 export {};

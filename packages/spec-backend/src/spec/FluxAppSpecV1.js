@@ -37,13 +37,17 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
    * Flat per-app pricing. v1 has no node pinning, no static IP and no
    * instance count, so there is nothing for a scope fee, a static IP fee or an
    * instance multiple to apply to.
+   * @override
    */
   // eslint-disable-next-line class-methods-use-this
   get pricesFlatPerApp() {
     return true;
   }
+  /** @override */
   static get specVersion() { return 1; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; }
 
   /** @type {Set<string>} */
@@ -85,6 +89,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
    * @throws {ValidationError}
+   * @override
    */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV1.fromSubmission');
@@ -183,10 +188,14 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
   /**
    * @param {string} name
    * @returns {AppComponentFlat|undefined}
+   * @override
    */
   getComponent(name) { return name === this.name ? this.#component : undefined; }
 
-  /** @returns {undefined} */
+  /**
+   * @returns {undefined}
+   * @override
+   */
   get ttl() { return undefined; }
   /** @returns {undefined} */
   get expire() { return undefined; }
@@ -194,11 +203,13 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
   /**
    * A v1 spec has no term to shorten, so it cannot express a cancellation.
    * @returns {never}
+   * @override
    */
   cancellation() { throw cannotCancel(this); }
 
   /** @returns {string[]} */
   get contacts() { return []; }
+  /** @override */
   get placement() { return Placement.none(); }
   /** @returns {undefined} */
   get nodes() { return undefined; }
@@ -209,7 +220,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
   /** @returns {undefined} */
   get marketplace() { return undefined; }
 
-  /** @returns {SpecDocumentV1} */
+  /**
+   * @returns {SpecDocumentV1}
+   * @override
+   */
   serialize() {
     /** @type {SpecDocumentV1} */
     const doc = {
@@ -244,7 +258,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
     return doc;
   }
 
-  /** @returns {SpecDocumentV1} */
+  /**
+   * @returns {SpecDocumentV1}
+   * @override
+   */
   toCanonical() { return this.serialize(); }
 
   /**
@@ -334,7 +351,10 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
     return validateFlatResources(this.components);
   }
 
-  /** @returns {ErrorEntryInput[]} */
+  /**
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics() {
     return [
       ...validateFlatResources(this.components),

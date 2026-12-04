@@ -21,10 +21,16 @@ const NONCE_BYTES = 24;
  * seal means one message's key leaking says nothing about another's.
  */
 export class X25519SealProvider extends SealProvider {
-  /** @returns {'x25519-xchacha20poly1305'} */
+  /**
+   * @returns {'x25519-xchacha20poly1305'}
+   * @override
+   */
   get alg() { return 'x25519-xchacha20poly1305'; }
 
-  /** @returns {Promise<SealKeypair>} */
+  /**
+   * @returns {Promise<SealKeypair>}
+   * @override
+   */
   async generateKeypair() {
     const privateKey = x25519.utils.randomSecretKey();
     return { publicKey: x25519.getPublicKey(privateKey), privateKey };
@@ -33,6 +39,7 @@ export class X25519SealProvider extends SealProvider {
   /**
    * @param {Uint8Array} privateKey
    * @returns {Promise<Uint8Array>}
+   * @override
    */
   async publicKeyFor(privateKey) {
     assertKey('privateKey', privateKey);
@@ -46,6 +53,7 @@ export class X25519SealProvider extends SealProvider {
    * @param {Uint8Array} args.info
    * @param {Uint8Array} args.aad
    * @returns {Promise<SealedBox>}
+   * @override
    */
   async seal({ plaintext, recipientPublicKey, info, aad }) {
     assertKey('recipientPublicKey', recipientPublicKey);
@@ -62,6 +70,7 @@ export class X25519SealProvider extends SealProvider {
   /**
    * @param {SealedBox & {recipientPrivateKey: Uint8Array, info: Uint8Array, aad: Uint8Array}} args
    * @returns {Promise<Uint8Array>}
+   * @override
    */
   async open({ epk, n, ct, recipientPrivateKey, info, aad }) {
     assertKey('recipientPrivateKey', recipientPrivateKey);

@@ -423,7 +423,7 @@ export * from './transport/types.js';
 /**
  * The now a term's end time is projected from, and the time of a past height
  * where the caller can look one up.
- * @typedef {ChainClock & {blockTimeAt?: function(number): (number|Promise<number>)}} TermEndClock
+ * @typedef {ChainClock & {blockTimeAt?: (function(number): (number|Promise<number>))|undefined}} TermEndClock
  */
 
 /**

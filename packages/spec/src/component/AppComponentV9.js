@@ -224,27 +224,46 @@ export class AppComponentV9 extends AppComponentBase {
    */
   get renamedFrom() { return this._field('renamedFrom'); }
 
-  /** @returns {Readonly<Record<string, Dependency>>|null} by sibling name, frozen; null when it depends on none */
+  /**
+   * @returns {Readonly<Record<string, Dependency>>|null} by sibling name, frozen; null when it depends on none
+   * @override
+   */
   get dependsOn() { return this.#dependsOn; }
 
-  /** @returns {ShutdownSettings|null} */
+  /**
+   * @returns {ShutdownSettings|null}
+   * @override
+   */
   get shutdown() { return this.#shutdown; }
 
-  /** @returns {PreStopHook|null} */
+  /**
+   * @returns {PreStopHook|null}
+   * @override
+   */
   get preStop() { return this.#preStop; }
 
-  /** @returns {LivenessProbe|null} */
+  /**
+   * @returns {LivenessProbe|null}
+   * @override
+   */
   get livenessProbe() { return this.#livenessProbe; }
 
-  /** @returns {Readonly<Record<string, Port>>} by name, frozen */
+  /**
+   * @returns {Readonly<Record<string, Port>>} by name, frozen
+   * @override
+   */
   get ports() { return this.#ports; }
 
-  /** @returns {Readonly<Record<string, MeshPort>>} by name, frozen */
+  /**
+   * @returns {Readonly<Record<string, MeshPort>>} by name, frozen
+   * @override
+   */
   get meshPorts() { return this.#meshPorts; }
 
   /**
    * Returns a ComponentPersistentStorage instance (not a plain object).
    * @returns {ComponentPersistentStorage}
+   * @override
    */
   get persistentStorage() {
     return this.#persistentStorage;
@@ -253,6 +272,7 @@ export class AppComponentV9 extends AppComponentBase {
   /**
    * Returns loadBalancing as { [portName]: V9LoadBalancer } or null.
    * @returns {Readonly<Record<string, import('../lb/types.js').V9LoadBalancer>>|null}
+   * @override
    */
   get loadBalancing() {
     return this.#loadBalancing;
@@ -308,6 +328,7 @@ export class AppComponentV9 extends AppComponentBase {
    *
    * @param {string|null} [replicaName]
    * @returns {AppComponentV9} the effective component view
+   * @override
    */
   effectiveForReplica(replicaName) {
     if (replicaName == null) return this;
@@ -340,11 +361,13 @@ export class AppComponentV9 extends AppComponentBase {
    * v9 rootFsGb budgets the whole container root filesystem (image + writable),
    * so the writable-layer cap subtracts the measured image size.
    * @returns {boolean}
+   * @override
    */
   get rootFsIncludesImage() { return true; }
   /**
    * Every v9 port is keyed by the name the owner wrote.
    * @returns {Readonly<Record<string, Port>>}
+   * @override
    */
   get namedPorts() { return this.ports; }
 
@@ -447,7 +470,8 @@ export class AppComponentV9 extends AppComponentBase {
     }
 
     if (!deepEqual(this.env, d.env)) out.env = this.env;
-    if (!deepEqual(this.secretEnvironment, d.secretEnvironment)) out.secretEnvironment = this.secretEnvironment;
+    const { secretEnvironment } = this;
+    if (secretEnvironment !== undefined && !deepEqual(secretEnvironment, d.secretEnvironment)) out.secretEnvironment = secretEnvironment;
     if (Object.keys(this.replicaOverrides).length > 0) out.replicaOverrides = formsOf(this.replicaOverrides, 'serialize');
     if (!deepEqual(this.cmd, d.cmd)) out.cmd = this.cmd;
     if (!deepEqual(this.entrypoint, d.entrypoint)) out.entrypoint = this.entrypoint;

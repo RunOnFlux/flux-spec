@@ -89,6 +89,7 @@ export class OtlpTelemetry extends TelemetryProvider {
    * No secret rides this variant — the agent component owns its backend
    * credentials.
    * @returns {boolean}
+   * @override
    */
   get carriesCredentials() { return false; }
 
@@ -100,6 +101,7 @@ export class OtlpTelemetry extends TelemetryProvider {
    *
    * @param {OtlpEntry} entry
    * @returns {OtlpEntry}
+   * @override
    */
   static fillDefaults(entry) {
     const d = OtlpTelemetry.DEFAULTS;
@@ -118,6 +120,7 @@ export class OtlpTelemetry extends TelemetryProvider {
    * discriminator and the required receiver reference).
    *
    * @returns {OtlpEntry}
+   * @override
    */
   serialize() {
     const d = OtlpTelemetry.DEFAULTS;

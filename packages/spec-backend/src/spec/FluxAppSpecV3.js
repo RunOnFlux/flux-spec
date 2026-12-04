@@ -37,13 +37,17 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
    * Flat per-app pricing. v3 has no node pinning, no static IP and no
    * instance count, so there is nothing for a scope fee, a static IP fee or an
    * instance multiple to apply to.
+   * @override
    */
   // eslint-disable-next-line class-methods-use-this
   get pricesFlatPerApp() {
     return true;
   }
+  /** @override */
   static get specVersion() { return 3; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; }
 
   /** @type {Set<string>} */
@@ -92,6 +96,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
    * @param {ValidationContext} [context] - `chain` is required
    * @returns {T}
    * @throws {ValidationError}
+   * @override
    */
   static fromSubmission(blob, context = {}) {
     const chain = requireChain(context.chain, 'FluxAppSpecV3.fromSubmission');
@@ -192,10 +197,14 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   /**
    * @param {string} name
    * @returns {AppComponentFlat|undefined}
+   * @override
    */
   getComponent(name) { return name === this.name ? this.#component : undefined; }
 
-  /** @returns {undefined} */
+  /**
+   * @returns {undefined}
+   * @override
+   */
   get ttl() { return undefined; }
   /** @returns {undefined} */
   get expire() { return undefined; }
@@ -203,11 +212,13 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   /**
    * A v3 spec has no term to shorten, so it cannot express a cancellation.
    * @returns {never}
+   * @override
    */
   cancellation() { throw cannotCancel(this); }
 
   /** @returns {string[]} */
   get contacts() { return []; }
+  /** @override */
   get placement() { return Placement.none(); }
   /** @returns {undefined} */
   get nodes() { return undefined; }
@@ -220,7 +231,10 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
 
   // ── Serialization ───────────────────────────────────────────────────
 
-  /** @returns {SpecDocumentV3} */
+  /**
+   * @returns {SpecDocumentV3}
+   * @override
+   */
   serialize() {
     // `instances` is written last, after the tier sub-fields, as the signed bytes order it.
     const doc = /** @type {SpecDocumentV3} */ ({
@@ -257,7 +271,10 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     return doc;
   }
 
-  /** @returns {SpecDocumentV3} */
+  /**
+   * @returns {SpecDocumentV3}
+   * @override
+   */
   toCanonical() { return this.serialize(); }
 
   /** @returns {SpecDocumentV3[]} */
@@ -360,7 +377,10 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     return validateFlatResources(this.components);
   }
 
-  /** @returns {ErrorEntryInput[]} */
+  /**
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics() {
     return [
       ...validateFlatResources(this.components),

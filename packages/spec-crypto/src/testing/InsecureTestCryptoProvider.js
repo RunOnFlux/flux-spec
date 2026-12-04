@@ -44,6 +44,7 @@ export class InsecureTestCryptoProvider extends CryptoProvider {
    * @param {Uint8Array} plaintext
    * @param {Uint8Array} [aad]
    * @returns {Promise<SealedPayload>}
+   * @override
    */
   async encrypt(plaintext, aad) {
     const nonce = InsecureTestCryptoProvider.NONCE;
@@ -62,6 +63,7 @@ export class InsecureTestCryptoProvider extends CryptoProvider {
    * @param {EncryptedPayload} encrypted
    * @param {Uint8Array} [aad]
    * @returns {Promise<Uint8Array>}
+   * @override
    */
   async decrypt(encrypted, aad) {
     if (encrypted.algorithm !== 'AES-256-GCM') {

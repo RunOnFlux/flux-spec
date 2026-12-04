@@ -110,6 +110,7 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
    *
    * @param {HAProxyTcpWire} entry
    * @returns {HAProxyTcpEntry}
+   * @override
    */
   static fillDefaults(entry) {
     const d = HAProxyTcpLoadBalancer.DEFAULTS;
@@ -190,6 +191,7 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
    * omitted. Inverse of `fillDefaults`.
    *
    * @returns {HAProxyTcpWire}
+   * @override
    */
   serialize() {
     const d = HAProxyTcpLoadBalancer.DEFAULTS;
@@ -201,8 +203,9 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
     // Top-level scalars
     if (!deepEqual(this.customDomains, d.customDomains)) out.customDomains = this.customDomains;
     if (!deepEqual(this.balancing, d.balancing)) out.balancing = /** @type {TcpBalancing} */ (this.balancing);
-    if (!deepEqual(this.maxConnectionsPerServer, d.maxConnectionsPerServer)) {
-      out.maxConnectionsPerServer = this.maxConnectionsPerServer;
+    const { maxConnectionsPerServer } = this;
+    if (maxConnectionsPerServer !== undefined && !deepEqual(maxConnectionsPerServer, d.maxConnectionsPerServer)) {
+      out.maxConnectionsPerServer = maxConnectionsPerServer;
     }
 
     // Toggles: omit if null. Non-null, emit with sub-fields stripped.

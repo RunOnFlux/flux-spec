@@ -27,7 +27,7 @@ import { verifySignature, signerAddress } from './verify.js';
  * @property {Delegable|null} delegable
  * @property {(owner: string, id: string) => (boolean|Promise<boolean>)} isDelegationRevoked
  * @property {number|null} issuedFrom
- * @property {RecoveryCurve} [curve]
+ * @property {RecoveryCurve|undefined} [curve]
  */
 
 /**

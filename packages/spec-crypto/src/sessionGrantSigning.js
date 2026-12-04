@@ -100,7 +100,7 @@ export function signLine(line, wallet) {
  * `content-digest`, `signature-input`, `signature` and `authorization`
  * headers.
  *
- * @param {{method: string, target: string, body?: Uint8Array, contentDigest?: string, fluxTarget: string}} request -
+ * @param {{method: string, target: string, body?: Uint8Array|undefined, contentDigest?: string|undefined, fluxTarget: string}} request -
  *   `contentDigest` for a body hashed incrementally; neither for no body
  * @param {{signer: SessionSigner, created: number, nonce: string, credential: Omit<AuthorizationParams, 'key'>}} signing -
  *   `credential` holds the Authorization parameters other than the key: grant, sig, and any

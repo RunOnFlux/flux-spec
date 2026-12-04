@@ -86,6 +86,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {StorageQuery} [query]
    * @param {FindOptions} [options]
    * @returns {Promise<StorageRecord[]>}
+   * @override
    */
   async find(store, query = {}, { fields, sort, limit } = {}) {
     let found = this.#records(store).filter((r) => queryMatches(r, query));
@@ -113,6 +114,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {StorageQuery} query
    * @param {FindOptions} [options]
    * @returns {Promise<StorageRecord|null>}
+   * @override
    */
   async findOne(store, query, options = {}) {
     const [first] = await this.find(store, query, { ...options, limit: 1 });
@@ -123,6 +125,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {string} store
    * @param {StorageQuery} [query]
    * @returns {Promise<number>}
+   * @override
    */
   async count(store, query = {}) {
     return this.#records(store).filter((r) => queryMatches(r, query)).length;
@@ -132,6 +135,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {string} store
    * @param {readonly StorageRecord[]} records
    * @returns {Promise<void>}
+   * @override
    */
   async insert(store, records) {
     this.#records(store).push(...records.map((r) => structuredClone(r)));
@@ -143,6 +147,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {StorageRecord} record
    * @param {ReplaceOptions} [options]
    * @returns {Promise<void>}
+   * @override
    */
   async replace(store, query, record, { upsert = false } = {}) {
     const records = this.#records(store);
@@ -156,6 +161,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {StorageQuery} query
    * @param {StorageChange} change
    * @returns {Promise<number>}
+   * @override
    */
   async update(store, query, { set = {}, unset = [] }) {
     let matched = 0;
@@ -172,6 +178,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {string} store
    * @param {readonly StorageUpdate[]} changes
    * @returns {Promise<number>}
+   * @override
    */
   async updateEach(store, changes) {
     let matched = 0;
@@ -186,6 +193,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {string} store
    * @param {StorageQuery} query
    * @returns {Promise<number>}
+   * @override
    */
   async remove(store, query) {
     const records = this.#records(store);
@@ -198,6 +206,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @param {string} store
    * @param {readonly StorageIndex[]} indexes
    * @returns {Promise<void>}
+   * @override
    */
   async ensureIndexes(store, indexes) {
     this.indexes.set(store, indexes);
