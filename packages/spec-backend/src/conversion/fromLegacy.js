@@ -19,8 +19,10 @@ import { customDomainsFromLegacy } from './domains.js';
 
 /**
  * A readable v1-v8 spec: a legacy class instance, or an OpenedSpec holding one.
- * Each field a version does not state reads undefined.
+ * Each field a version does not state reads undefined; every version holds an
+ * instance count (v1 and v2, which state none, hold 3).
  * @typedef {import('@runonflux/flux-spec').FluxAppSpecBase & {
+ *   instances: number,
  *   components: Record<string, LegacyComponent>,
  *   nodes?: string[], geolocation?: string[], contacts?: string[],
  *   staticip?: boolean, datacenter?: boolean, expire?: number|null,

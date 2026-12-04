@@ -781,12 +781,16 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   toCanonical() {
+    const { instances } = this;
+    if (instances === undefined) {
+      throw new Error(`FluxAppSpecV9 ${this.name}: a spec without instances has no canonical form; only one submitted for a session leaves it out`);
+    }
     return {
       version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
-      instances: this.instances,
+      instances,
       ttl: this.ttl,
       network: this.network,
       placement: this.#placement.toCanonical(),
@@ -1126,7 +1130,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // a user error as a bug in this library.
     const network = this.network;
     if (network && network.mesh === true) {
-      if (this.instances > SpecConstraintsV9.maxMeshInstances) {
+      if (this.instances !== undefined && this.instances > SpecConstraintsV9.maxMeshInstances) {
         errors.push({
           path: ['instances'],
           code: CODES.MESH_INSTANCE_CAP_EXCEEDED,

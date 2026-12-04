@@ -578,7 +578,7 @@ export class FluxAppSpecBase extends DomainObject {
   get description() { return this._field('description'); }
   /** @returns {string} */
   get owner() { return this._field('owner'); }
-  /** @returns {number} */
+  /** @returns {F['instances']} as the version stores it */
   get instances() { return this._field('instances'); }
   /** @returns {number|undefined} seconds the app is paid for; undefined on a version that pays by blocks */
   get ttl() { return undefined; }

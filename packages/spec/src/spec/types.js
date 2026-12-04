@@ -29,7 +29,7 @@
  * @property {string} name
  * @property {string} description
  * @property {string} owner
- * @property {number} instances
+ * @property {number|undefined} instances - absent only on a v9 spec submitted for a session, which runs one copy
  */
 
 /**
@@ -41,7 +41,7 @@
  * @property {string} name
  * @property {string} description
  * @property {string} owner
- * @property {number} instances
+ * @property {number|undefined} instances - absent only on a spec submitted for a session, which runs one copy
  * @property {number} ttl - seconds
  * @property {V9Network} network
  * @property {V9Contacts} contacts
