@@ -28,12 +28,7 @@ import { DomainObject } from '../DomainObject.js';
 
 /** @typedef {import('./types.js').LbDrain} LbDrain */
 
-/**
- * A registered variant: the class for one (provider, mode), built from that
- * variant's canonical entry.
- * @typedef {{new (entry: never): import('./types.js').V9LoadBalancer,
- *   fillDefaults(entry: LoadBalancingEntryWire): LoadBalancingEntryWire}} VariantClass
- */
+/** @typedef {import('./types.js').VariantClass} VariantClass */
 
 /** @type {Map<string, VariantClass>} */
 const variants = new Map();
