@@ -3,7 +3,8 @@ import { networkDiscounts, networkFreeUpdate, networkSurcharges } from './networ
 import { applyAdjustments, applyEntry } from './AdjustmentEntry.js';
 import { fiatPrice } from './charmPrice.js';
 import { convertMicrodollarsToSats, convertSatsToMicrodollars } from '../chain/RateMessage.js';
-import { FEATURE_REGISTRY } from '../features/registry.js';
+import { FEATURE_KEYS, FEATURE_REGISTRY, FEATURES } from '../features/registry.js';
+import { fromKeys } from '@runonflux/flux-spec/internal';
 
 /** @import { FreeUpdateCheckResult } from './types.js' */
 /** @import { PricesInForce } from './types.js' */
@@ -543,25 +544,22 @@ export class PricingEngine {
    */
   #computeFeatures(inputs) {
     const fees = this.#fees;
-    /** @type {Partial<Record<FeatureKey, FeatureLeaf>>} */
-    const byKey = {};
-    let subtotal = 0;
-    for (const entry of FEATURE_REGISTRY) {
-      const unitFee = rateOrZero(fees, entry.feeTagName);
-      const units = entry.units(inputs);
-      const leafSubtotal = units * unitFee;
-      byKey[entry.key] = {
-        kind: entry.feeKind,
-        group: entry.group,
+    const byKey = fromKeys(FEATURE_KEYS, (key) => {
+      const feature = FEATURES[key];
+      const unitFee = rateOrZero(fees, feature.feeTagName);
+      const units = feature.units(inputs);
+      return {
+        kind: feature.feeKind,
+        group: feature.group,
         applies: units > 0,
         units,
         unitFee,
-        subtotal: leafSubtotal,
+        subtotal: units * unitFee,
       };
-      subtotal += leafSubtotal;
-    }
-    // The loop above leaves a leaf under every registry key.
-    return { byKey: /** @type {Record<FeatureKey, FeatureLeaf>} */ (byKey), subtotal };
+    });
+    let subtotal = 0;
+    for (const key of FEATURE_KEYS) subtotal += byKey[key].subtotal;
+    return { byKey, subtotal };
   }
 }
 

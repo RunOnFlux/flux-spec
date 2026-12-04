@@ -20,12 +20,13 @@ import {
   NON_FEATURE_FORCING,
   ARCANE_NAME_TO_FEATURE,
   ARCANE_REQUIRING_FEATURES,
-  buildFeatureFeeTagMap,
 } from '../../src/features/registry.js';
+import { FEATURE_FEE_TAGS } from '../../src/chain/featureFeeTags.js';
 
 /**
- * The feature registry is the single definition; FEATURE_BIT, TAG_BY_NAME's
- * feature slice, and FEATURE_DETECTORS are projections of it. So these
+ * The feature registry is the single definition; FEATURE_BIT and
+ * FEATURE_DETECTORS are projections of it, and each feature's fee is the
+ * FEATURE_FEE_TAGS entry it names. So these
  * tests do two jobs:
  *
  *   1. Pin the on-chain wire numbers (bit positions, fee tags) so a registry
@@ -134,8 +135,8 @@ describe('wire identifiers are pinned (re-homing did not shift a number)', () =>
     expect(FEATURE_BIT).to.deep.equal(EXPECTED_FEATURE_BIT);
   });
 
-  it('the feature-fee tag slice equals the permanent tag map', () => {
-    expect(buildFeatureFeeTagMap()).to.deep.equal(EXPECTED_FEATURE_FEE_TAGS);
+  it('the feature-fee tag table equals the permanent tag map', () => {
+    expect(FEATURE_FEE_TAGS).to.deep.equal(EXPECTED_FEATURE_FEE_TAGS);
   });
 
   it('TAG_BY_NAME carries every feature fee tag', () => {

@@ -1,7 +1,7 @@
 import { ValidationError, CODES } from '@runonflux/flux-spec';
 import { entriesOf, hasOwnKey, present } from '@runonflux/flux-spec/internal';
 import { encodeVarint, decodeVarint, skipField } from './varint.js';
-import { buildFeatureFeeTagMap } from '../features/registry.js';
+import { FEATURE_FEE_TAGS } from './featureFeeTags.js';
 import { MIN_STANDARD_PERIOD_SECONDS } from '../pricing/PricingEngine.js';
 
 /** @import { PriceFieldName } from './types.js' */
@@ -81,9 +81,9 @@ export const PRICE_MESSAGE_VERSION_BYTE = 0x02;
  * Frozen so typos throw instead of silently creating new fields.
  */
 // Commodity rates, floors, and the global pricing param (tags 1-9). These are
-// NOT features (no detector, no gate bit), so they stay literal here. The
-// feature-fee tags (128 up) are a projection of the feature registry, merged
-// into TAG_BY_NAME below so the wire table stays one frozen object.
+// NOT features (no detector, no gate bit). The feature-fee tags (128 up) are
+// FEATURE_FEE_TAGS, merged into TAG_BY_NAME below so the wire table stays one
+// frozen object.
 const COMMODITY_TAGS = {
   // Commodity rates in USD microdollars (1-3, 1-byte tags)
   cpuRate: 1,       // per 0.1 core per month
@@ -112,9 +112,7 @@ const COMMODITY_TAGS = {
 /** @type {Readonly<Record<PriceFieldName, number>>} */
 export const TAG_BY_NAME = Object.freeze({
   ...COMMODITY_TAGS,
-  // Feature fees in USD microdollars (from 128, 2-byte tags), projected from the
-  // feature registry.
-  ...buildFeatureFeeTagMap(),
+  ...FEATURE_FEE_TAGS,
 });
 
 /**

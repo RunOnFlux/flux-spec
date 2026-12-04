@@ -46,4 +46,10 @@
  * @property {true} [requiresArcane]
  */
 
+/**
+ * One feature's definition in the registry, keyed there by its FeatureKey; its
+ * fee's tag number is FEATURE_FEE_TAGS[feeTagName].
+ * @typedef {Omit<FeatureRegistryEntry, 'key'|'feeTag'>} FeatureDefinition
+ */
+
 export {};
