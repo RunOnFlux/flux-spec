@@ -152,6 +152,16 @@ describe('Placement', () => {
     it("omits mode when it is the default 'none'", () => {
       expect(Placement.none().serialize()).to.not.have.property('mode');
     });
+
+    it("is the caller's own copy: changing it changes neither the placement nor its next form", () => {
+      const allow = [{ continent: 'EU', country: 'DE' }];
+      const p = placement({ geoAllow: allow, targetIps: ['1.2.3.4'], mode: 'candidate' });
+      const s = p.serialize();
+      s.targetIps?.push('5.6.7.8');
+      s.geoAllow?.push({ continent: 'NA' });
+      expect(p.serialize().targetIps).to.deep.equal(['1.2.3.4']);
+      expect(p.serialize().geoAllow).to.deep.equal(allow);
+    });
   });
 
   describe('equals', () => {

@@ -162,6 +162,13 @@ describe('Assignment', () => {
       expect(s).to.not.have.property('targetIps');
       expect(s.targetOutpoints).to.deep.equal({ [OUTPOINT]: ['s1'] });
     });
+
+    it("is the caller's own copy: changing it changes neither the assignment nor its next form", () => {
+      const a = assignment({ targetIps: { '1.2.3.4': ['s1'] } });
+      const s = a.serialize();
+      s.targetIps?.['1.2.3.4']?.push('s2');
+      expect(a.serialize().targetIps).to.deep.equal({ '1.2.3.4': ['s1'] });
+    });
   });
 
   describe('withDefaults', () => {

@@ -433,22 +433,21 @@ export class Placement extends DomainObject {
    * wire/storage representation. May return an empty object if every field is
    * at its default; callers can use `isDefault()` to decide whether to omit
    * the entire placement field from their own sparse output.
-   * @returns {Partial<FrozenPlacementData>}
+   * @returns {PlacementWire} the caller's own copy
    */
   serialize() {
-    // The wire/storage form, for the same reason as toCanonical().
     const d = Placement.DEFAULTS;
-    /** @type {Partial<FrozenPlacementData>} */
-    const out = {};
-    if (!deepEqual(this.#staticIp, d.staticIp)) out.staticIp = this.#staticIp;
-    if (!deepEqual(this.#dataCenter, d.dataCenter)) out.dataCenter = this.#dataCenter;
-    if (!deepEqual(this.#geoAllow, d.geoAllow)) out.geoAllow = this.#geoAllow;
-    if (!deepEqual(this.#geoDeny, d.geoDeny)) out.geoDeny = this.#geoDeny;
-    if (!deepEqual(this.#targetIps, d.targetIps)) out.targetIps = this.#targetIps;
-    if (!deepEqual(this.#targetOutpoints, d.targetOutpoints)) out.targetOutpoints = this.#targetOutpoints;
-    if (!deepEqual(this.#targetOperators, d.targetOperators)) out.targetOperators = this.#targetOperators;
-    if (!deepEqual(this.#mode, d.mode)) out.mode = this.#mode;
-    return out;
+    const c = this.toCanonical();
+    return {
+      ...(deepEqual(c.staticIp, d.staticIp) ? {} : { staticIp: c.staticIp }),
+      ...(deepEqual(c.dataCenter, d.dataCenter) ? {} : { dataCenter: c.dataCenter }),
+      ...(deepEqual(c.geoAllow, d.geoAllow) ? {} : { geoAllow: c.geoAllow }),
+      ...(deepEqual(c.geoDeny, d.geoDeny) ? {} : { geoDeny: c.geoDeny }),
+      ...(deepEqual(c.targetIps, d.targetIps) ? {} : { targetIps: c.targetIps }),
+      ...(deepEqual(c.targetOutpoints, d.targetOutpoints) ? {} : { targetOutpoints: c.targetOutpoints }),
+      ...(deepEqual(c.targetOperators, d.targetOperators) ? {} : { targetOperators: c.targetOperators }),
+      ...(deepEqual(c.mode, d.mode) ? {} : { mode: c.mode }),
+    };
   }
 
   /**

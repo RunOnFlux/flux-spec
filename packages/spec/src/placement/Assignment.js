@@ -231,17 +231,14 @@ export class Assignment extends DomainObject {
    * Returns the sparse plain object — maps equal to their default (empty) are
    * omitted. May return an empty object; callers use `isDefault()` to decide
    * whether to omit the entire `assignment` field from their sparse output.
-   * @returns {{targetIps?: Readonly<Record<string, readonly string[]>>,
-   *   targetOutpoints?: Readonly<Record<string, readonly string[]>>}} its maps frozen
+   * @returns {AssignmentWire} the caller's own copy
    */
   serialize() {
-    const d = Assignment.DEFAULTS;
-    /** @type {{targetIps?: Readonly<Record<string, readonly string[]>>,
-      targetOutpoints?: Readonly<Record<string, readonly string[]>>}} */
-    const out = {};
-    if (!deepEqual(this.#targetIps, d.targetIps)) out.targetIps = this.#targetIps;
-    if (!deepEqual(this.#targetOutpoints, d.targetOutpoints)) out.targetOutpoints = this.#targetOutpoints;
-    return out;
+    const { targetIps, targetOutpoints } = this.toCanonical();
+    return {
+      ...(Object.keys(targetIps).length === 0 ? {} : { targetIps }),
+      ...(Object.keys(targetOutpoints).length === 0 ? {} : { targetOutpoints }),
+    };
   }
 
   /**
