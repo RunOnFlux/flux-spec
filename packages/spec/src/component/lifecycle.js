@@ -2,6 +2,7 @@ import { brandClass } from '../identity.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical, arraysEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
+import { fromKeys } from '../typedObject.js';
 
 /** @import { ShutdownData } from './types.js' */
 
@@ -168,8 +169,7 @@ export class LivenessProbe extends DomainObject {
 
     super();
     this.#cmd = Object.freeze([...data.cmd]);
-    this.#timings = /** @type {Readonly<Record<ProbeTiming, number>>} */ (
-      Object.freeze(Object.fromEntries(PROBE_TIMINGS.map((field) => [field, data[field]]))));
+    this.#timings = Object.freeze(fromKeys(PROBE_TIMINGS, (field) => data[field]));
   }
 
   /** @returns {readonly string[]} the argv, frozen */

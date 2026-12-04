@@ -4,6 +4,7 @@ import { applyAdjustments, applyEntry } from './AdjustmentEntry.js';
 import { fiatPrice } from './charmPrice.js';
 import { convertMicrodollarsToSats, convertSatsToMicrodollars } from '../chain/RateMessage.js';
 import { FEATURE_REGISTRY } from '../features/registry.js';
+import { entriesOf } from '@runonflux/flux-spec';
 
 /** @import { FreeUpdateCheckResult } from './types.js' */
 /** @import { PricesInForce } from './types.js' */
@@ -622,8 +623,8 @@ export function usedFeatureKeys(features) {
   }
   /** @type {Set<FeatureKey>} */
   const used = new Set();
-  for (const [key, leaf] of Object.entries(features.byKey)) {
-    if (leaf && leaf.applies) used.add(/** @type {FeatureKey} */ (key));
+  for (const [key, leaf] of entriesOf(features.byKey)) {
+    if (leaf && leaf.applies) used.add(key);
   }
   return used;
 }

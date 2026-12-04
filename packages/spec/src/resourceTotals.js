@@ -1,4 +1,5 @@
 import { CODES } from './errorCodes.js';
+import { fromKeys } from './typedObject.js';
 
 /** @import { ResourceTotals } from './types.js' */
 
@@ -191,7 +192,7 @@ export function resourceTotalsFromStored(stored) {
  */
 export function storedResourceTotals(components) {
   const totals = sumResourceTotals(components);
-  return /** @type {StoredResourceTotals} */ (Object.fromEntries(STORED_RESOURCE_KEYS.map((key) => [key, totals[key]])));
+  return fromKeys(STORED_RESOURCE_KEYS, (key) => totals[key]);
 }
 
 /**
