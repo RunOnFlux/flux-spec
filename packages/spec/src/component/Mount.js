@@ -3,12 +3,13 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
+import { given } from '../given.js';
 
 /** @import { MountOnUpdate } from './types.js' */
 
-/** @import { MountData } from './types.js' */
+/** @import { MountData } from '../v9Types.js' */
 
-/** @import { MountWire } from './types.js' */
+/** @import { MountWire } from '../v9Types.js' */
 
 /**
  * The fields of a mount's canonical form whose values are scalars.
@@ -33,9 +34,9 @@ const DATA_FIELDS = Object.freeze(['contentRef', 'onUpdate']);
  */
 export class Mount extends DomainObject {
   /**
-   * Default values for a mount's fields. Single source of truth: `fillDefaults`
+   * Default values for a mount's fields. Single source of truth: `withDefaults`
    * applies them and `serialize` omits them. Deeply frozen.
-   * @type {Readonly<Pick<import('./types.js').MountData, 'type'|'contentRef'|'contentSlot'|'onUpdate'|'atomic'|'readOnly'|'uid'|'gid'|'mode'>>}
+   * @type {Readonly<Pick<import('../v9Types.js').MountData, 'type'|'contentRef'|'contentSlot'|'onUpdate'|'atomic'|'readOnly'|'uid'|'gid'|'mode'>>}
    */
   static DEFAULTS = deepFreeze({
     type: 'directory',
@@ -50,16 +51,25 @@ export class Mount extends DomainObject {
   });
 
   /**
-   * Fill a mount's missing fields with their defaults. Mutates `blob` in
-   * place and returns it.
-   * @param {Record<string, unknown>} blob - one mount's plain object
-   * @returns {Record<string, unknown>}
+   * A mount with each absent field at its default.
+   * @param {MountWire} wire - one mount as submitted
+   * @returns {MountData}
    */
-  static fillDefaults(blob) {
-    for (const [field, value] of Object.entries(Mount.DEFAULTS)) {
-      if (blob[field] === undefined) blob[field] = value;
-    }
-    return blob;
+  static withDefaults(wire) {
+    const d = Mount.DEFAULTS;
+    const fields = {
+      ...wire,
+      type: given(wire.type, d.type),
+      contentRef: given(wire.contentRef, d.contentRef),
+      onUpdate: given(wire.onUpdate, d.onUpdate),
+      readOnly: given(wire.readOnly, d.readOnly),
+      uid: given(wire.uid, d.uid),
+      gid: given(wire.gid, d.gid),
+      mode: given(wire.mode, d.mode),
+    };
+    return wire.atomic === true
+      ? { ...fields, atomic: true, contentSlot: wire.contentSlot }
+      : { ...fields, atomic: false, contentSlot: given(wire.contentSlot, d.contentSlot) };
   }
 
   /** @type {Readonly<MountData>} */
@@ -67,7 +77,7 @@ export class Mount extends DomainObject {
 
   /**
    * @param {MountData} data - the canonical form, every field present, as
-   *   `ComponentPersistentStorage.fillDefaults` leaves it
+   *   `ComponentPersistentStorage.withDefaults` leaves it
    * @returns {Mount}
    * @throws {TypeError} when a field is missing
    */
@@ -145,7 +155,7 @@ export class Mount extends DomainObject {
 
 brandClass(Mount, 'Mount');
 
-/** @import { CrossComponentMountData } from './types.js' */
+/** @import { CrossComponentMountData } from '../v9Types.js' */
 
 /** @type {readonly (keyof CrossComponentMountData)[]} */
 const CROSS_FIELDS = Object.freeze(['sourceComponent', 'source', 'destination']);

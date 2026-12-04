@@ -153,7 +153,7 @@ export function specValidate(file, opts, w) {
   }
 
   // Canonical mode: validate only against the strict canonical schema.
-  // Does not run fillDefaults or construct an instance — callers using this
+  // Does not run withDefaults or construct an instance — callers using this
   // mode are asserting the blob is already in canonical form.
   if (opts.canonical) {
     if (!VersionClass.canonicalSchema) {

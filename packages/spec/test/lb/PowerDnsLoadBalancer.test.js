@@ -4,7 +4,7 @@ import { PowerDnsLoadBalancer } from '../../src/lb/PowerDnsLoadBalancer.js';
 
 function make(overrides = {}) {
   return LoadBalancerProvider.from(
-    PowerDnsLoadBalancer.fillDefaults({
+    PowerDnsLoadBalancer.withDefaults({
       provider: 'powerdns',
       ...overrides,
     }),
@@ -28,9 +28,9 @@ describe('PowerDnsLoadBalancer', () => {
     expect(lb.mode).to.equal('dns');
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('auto-fills mode to "dns" when omitted', () => {
-      const filled = PowerDnsLoadBalancer.fillDefaults({ provider: 'powerdns' });
+      const filled = PowerDnsLoadBalancer.withDefaults({ provider: 'powerdns' });
       expect(filled.mode).to.equal('dns');
     });
 
@@ -38,17 +38,17 @@ describe('PowerDnsLoadBalancer', () => {
     // published. The default is the single-answer mode so that saying nothing
     // cannot produce the unsafe shape.
     it('defaults strategy to "failover"', () => {
-      const filled = PowerDnsLoadBalancer.fillDefaults({ provider: 'powerdns' });
+      const filled = PowerDnsLoadBalancer.withDefaults({ provider: 'powerdns' });
       expect(filled.strategy).to.equal('failover');
     });
 
     it('defaults ttl to 60', () => {
-      const filled = PowerDnsLoadBalancer.fillDefaults({ provider: 'powerdns' });
+      const filled = PowerDnsLoadBalancer.withDefaults({ provider: 'powerdns' });
       expect(filled.ttl).to.equal(60);
     });
 
     it('preserves caller-supplied values', () => {
-      const filled = PowerDnsLoadBalancer.fillDefaults({
+      const filled = PowerDnsLoadBalancer.withDefaults({
         provider: 'powerdns',
         strategy: 'roundRobin',
         ttl: 120,
@@ -67,7 +67,7 @@ describe('PowerDnsLoadBalancer', () => {
     // path, and the resolution layer cannot probe UDP or answer which
     // containers are running.
     it('fills exactly the fields this variant declares, and no others', () => {
-      const filled = PowerDnsLoadBalancer.fillDefaults({ provider: 'powerdns' });
+      const filled = PowerDnsLoadBalancer.withDefaults({ provider: 'powerdns' });
       expect(Object.keys(filled).sort()).to.deep.equal(
         ['mode', 'provider', 'strategy', 'ttl'],
       );
@@ -109,10 +109,10 @@ describe('PowerDnsLoadBalancer', () => {
       expect(make({ ttl: 120 }).serialize().ttl).to.equal(120);
     });
 
-    it('round-trips through fillDefaults', () => {
+    it('round-trips through withDefaults', () => {
       const original = make({ strategy: 'roundRobin', ttl: 300 });
       const reconstructed = LoadBalancerProvider.from(
-        PowerDnsLoadBalancer.fillDefaults(original.serialize()),
+        PowerDnsLoadBalancer.withDefaults(original.serialize()),
       );
       expect(reconstructed.toCanonical()).to.deep.equal(original.toCanonical());
     });

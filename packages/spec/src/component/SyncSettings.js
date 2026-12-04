@@ -18,7 +18,7 @@ export class SyncSettings extends DomainObject {
 
   /**
    * @param {{mode: import('../types.js').SyncModeName, exclude: string[]}} data - the canonical form, as
-   *   `ComponentPersistentStorage.fillDefaults` leaves it
+   *   `ComponentPersistentStorage.withDefaults` leaves it
    * @returns {SyncSettings}
    * @throws {TypeError} when `exclude` is not an array
    */

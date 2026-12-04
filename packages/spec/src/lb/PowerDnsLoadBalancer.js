@@ -1,10 +1,11 @@
 import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
+import { given } from '../given.js';
 
-/** @import { PowerDnsEntry } from './types.js' */
+/** @import { PowerDnsEntry } from '../v9Types.js' */
 
-/** @import { PowerDnsWire } from './types.js' */
+/** @import { PowerDnsWire } from '../v9Types.js' */
 
 /**
  * PowerDNS DNS-based load balancer.
@@ -86,7 +87,7 @@ import { deepEqual } from '../compare.js';
  *       around.
  *
  * Schema branch: `$defs/powerdnsDns` in v9/{submission,canonical}.schema.js.
- * @extends {LoadBalancerProvider<import('./types.js').PowerDnsEntry>}
+ * @extends {LoadBalancerProvider<import('../v9Types.js').PowerDnsEntry>}
  */
 export class PowerDnsLoadBalancer extends LoadBalancerProvider {
   /**
@@ -137,23 +138,20 @@ export class PowerDnsLoadBalancer extends LoadBalancerProvider {
   // ── Defaults ─────────────────────────────────────────────────────────
 
   /**
-   * Fill defaults for a sparse powerdns-dns entry.
+   * A powerdns entry with each absent field at its default; `mode` is its one
+   * mode, so a submission may leave it out.
    *
-   * @param {PowerDnsWire} entry
+   * @param {PowerDnsWire} wire
    * @returns {PowerDnsEntry}
-   * @override
    */
-  static fillDefaults(entry) {
+  static withDefaults(wire) {
     const d = PowerDnsLoadBalancer.DEFAULTS;
-    const filled = { ...entry };
-
-    // Auto-fill mode so submission specs can omit it (canonical requires it).
-    if (filled.mode === undefined) filled.mode = 'dns';
-
-    if (filled.strategy === undefined) filled.strategy = d.strategy;
-    if (filled.ttl === undefined) filled.ttl = d.ttl;
-
-    return /** @type {PowerDnsEntry} */ (filled);
+    return {
+      ...wire,
+      mode: given(wire.mode, 'dns'),
+      strategy: given(wire.strategy, d.strategy),
+      ttl: given(wire.ttl, d.ttl),
+    };
   }
 
   // ── Sparse serialization ─────────────────────────────────────────────

@@ -3,7 +3,7 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 import { DomainObject } from '../DomainObject.js';
 
-/** @import { ReplicaOverrideData } from './types.js' */
+/** @import { ReplicaOverrideData } from '../v9Types.js' */
 
 /**
  * One named replica's override of its component: a sparse delta the schema

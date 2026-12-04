@@ -21,7 +21,7 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * @typedef {FluxAppSpecBase
  *   & Partial<Pick<FluxAppSpecV9, 'assignment'|'activation'|'network'|'marketplace'|'referral'
  *     |'telemetry'|'content'|'grants'|'dependencies'|'matchesTemplate'|'arcaneRequiredFeatures'>>
- *   & {contacts?: string[]|import('./types.js').V9Contacts, enterprise?: string,
+ *   & {contacts?: string[]|import('../v9Types.js').V9Contacts, enterprise?: string,
  *     staticip?: boolean, geolocation?: string[], datacenter?: boolean,
  *     nodes?: string[]}} HeldSpec
  */

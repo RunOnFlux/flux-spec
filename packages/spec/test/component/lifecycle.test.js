@@ -64,8 +64,8 @@ describe('LivenessProbe', () => {
   };
 
   it('fills its inner defaults, and refuses a form missing a field', () => {
-    expect(LivenessProbe.fillDefaults({ cmd: ['/bin/true'] })).to.deep.equal(full);
-    expect(LivenessProbe.fillDefaults({ cmd: ['/bin/true'], retries: 5 }).retries).to.equal(5);
+    expect(LivenessProbe.withDefaults({ cmd: ['/bin/true'] })).to.deep.equal(full);
+    expect(LivenessProbe.withDefaults({ cmd: ['/bin/true'], retries: 5 }).retries).to.equal(5);
     expect(() => LivenessProbe.from({ cmd: ['/bin/true'] })).to.throw(TypeError, /interval/);
   });
 

@@ -36,7 +36,7 @@ import { finishDraft } from './SpecDraft.js';
 
 /** @import { ErrorEntryInput } from '../types.js' */
 
-/** @import { DependencyEdge } from './types.js' */
+/** @import { DependencyEdge } from '../v9Types.js' */
 
 /** @import { UpgradeOptions } from './types.js' */
 
@@ -224,8 +224,8 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Returns the lenient submission schema for this version. Used to validate
-   * raw user input before fillDefaults() runs. Defaultable fields are not
-   * required here — fillDefaults() populates them before construction.
+   * raw user input before withDefaults() runs. Defaultable fields are not
+   * required here — withDefaults() populates them before construction.
    *
    * Subclasses must override. Subclasses that don't use JSON Schema (legacy
    * v1-v8) override to return null explicitly.
@@ -238,7 +238,7 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Returns the strict canonical schema for this version. Every field always
-   * present, no defaults. Used as an invariant check after fillDefaults() to
+   * present, no defaults. Used as an invariant check after withDefaults() to
    * confirm the class-side defaults produce the canonical shape, and by
    * callers (frontend, CLI, tests) to verify arbitrary blobs are already in
    * canonical form.
@@ -427,16 +427,17 @@ export class FluxAppSpecBase extends DomainObject {
       }
     }
 
-    // Fill defaults for missing optional fields. Schema validates shape,
-    // code fills defaults (per JSON Schema spec — defaults are annotations)
-    const withDefaults = this.fillDefaults(structuredClone(blob));
+    // Defaults for absent fields: the schema validates the shape, the version
+    // supplies the defaults (in JSON Schema a default is an annotation). The
+    // caller's blob is cloned once, so nothing built from it shares its objects.
+    const defaulted = this.withDefaults(structuredClone(blob));
     // Derive materialized projections from their source-of-truth fields — e.g.
     // the cleartext placement identity-set, `mode`, and `instances` from the
     // (sealed) assignment. Submission-only, on purpose: `fromCanonical` must
     // VERIFY the signed projections against the source, never recompute them
-    // (recomputing would silently mask tampering). Distinct from fillDefaults,
+    // (recomputing would silently mask tampering). Distinct from withDefaults,
     // which only materializes absent fields to their static defaults.
-    const derived = this.derive(withDefaults);
+    const derived = this.derive(defaulted);
     // The version's constructor takes the document its schema has accepted.
     const instance = new this(/** @type {never} */ (derived));
 
@@ -446,8 +447,8 @@ export class FluxAppSpecBase extends DomainObject {
       throw new ValidationError(semanticErrors);
     }
 
-    // Canonical invariant check — verify fillDefaults() produced the
-    // canonical shape. Failure here indicates a bug in fillDefaults or
+    // Canonical invariant check — verify withDefaults() produced the
+    // canonical shape. Failure here indicates a bug in withDefaults or
     // the class itself, not a user input error. Skipped for legacy
     // versions that don't define a canonical schema, and for SESSION
     // purpose: the canonical form is the wire/storage shape a session spec
@@ -472,7 +473,7 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Construct from a blob that is already in canonical form. Validates
-   * against the strict canonical schema, skips fillDefaults (every field
+   * against the strict canonical schema, skips withDefaults (every field
    * is expected to be present), still runs structural validation.
    *
    * Use this when ingesting output from a prior `toCanonical()` call — e.g.
@@ -500,7 +501,7 @@ export class FluxAppSpecBase extends DomainObject {
       throw new ValidationError(canonicalErrors);
     }
 
-    // No fillDefaults — canonical form is already complete. Clone to keep
+    // No withDefaults — canonical form is already complete. Clone to keep
     // the caller's blob isolated from internal state.
     // The version's constructor takes the document its schema has accepted.
     const instance = new this(/** @type {never} */ (structuredClone(blob)));
@@ -520,25 +521,25 @@ export class FluxAppSpecBase extends DomainObject {
   }
 
   /**
-   * Fill defaults for missing optional fields. Override in version classes
-   * to define version-specific defaults. Returns the mutated blob.
+   * The spec with each absent field at its default. Override in version
+   * classes to define version-specific defaults; the input is not changed.
    *
-   * @param {SpecBlob} blob - Cloned user input.
+   * @param {SpecBlob} blob - a submission its schema accepted
    * @returns {SpecBlob}
    */
-  static fillDefaults(blob) {
+  static withDefaults(blob) {
     return blob;
   }
 
   /**
    * Derive materialized projections from their source-of-truth fields, on the
-   * post-fillDefaults blob, before construction. Runs on the submission path
+   * defaulted spec, before construction. Runs on the submission path
    * only (see `fromSubmission`) — never on `fromCanonical`, where the signed
    * projections are verified rather than recomputed. A projection is filled
    * only when absent; an authored value is left untouched so `validateSemantics`
    * can reject an inconsistent one. Override in version classes; default no-op.
    *
-   * @param {SpecBlob} blob - Cloned, defaulted blob.
+   * @param {SpecBlob} blob - the defaulted spec
    * @returns {SpecBlob}
    */
   static derive(blob) {
@@ -934,7 +935,7 @@ export class FluxAppSpecBase extends DomainObject {
   /**
    * Validate a blob against this version's canonical schema. Every field
    * must be present, no defaults allowed. Use this to confirm a blob is
-   * already in canonical form (e.g. before signing, after fillDefaults,
+   * already in canonical form (e.g. before signing, after withDefaults,
    * in roundtrip tests).
    *
    * Only available on version classes that define a canonical schema (v9+).
@@ -961,10 +962,10 @@ export class FluxAppSpecBase extends DomainObject {
   //
   //   serialize()   — wire/storage form. For v1-v8 this equals toCanonical()
   //                   (no sparse↔canonical distinction — those versions
-  //                   don't run fillDefaults and have no defaultable fields
+  //                   don't run withDefaults and have no defaultable fields
   //                   at the class level). For v9+ this is the sparse
   //                   projection: fields equal to their default are omitted,
-  //                   inverse of fillDefaults().
+  //                   inverse of withDefaults().
   //
   // Both are abstract on the base class; the relationship between them
   // differs per version.
@@ -1028,7 +1029,7 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Returns a plain object representation of this spec — the wire/storage
-   * form. For v9+ this is the sparse projection (inverse of fillDefaults);
+   * form. For v9+ this is the sparse projection (inverse of withDefaults);
    * for v1-v8 this equals toCanonical() because legacy versions don't have
    * a defaults layer.
    *

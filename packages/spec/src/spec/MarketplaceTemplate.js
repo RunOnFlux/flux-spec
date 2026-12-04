@@ -178,7 +178,7 @@ export class MarketplaceTemplate {
    * deployer's own name, owner and contacts.
    *
    * @param {?string} configId - the tier; null for an untiered template
-   * @param {{name: string, owner: string, contacts: import('./types.js').V9Contacts}} deployer
+   * @param {{name: string, owner: string, contacts: import('../v9Types.js').V9Contacts}} deployer
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError} for a configId the template does not accept, and as
    *   `FluxAppSpecV9.fromSubmission` does for a template spec that is not valid

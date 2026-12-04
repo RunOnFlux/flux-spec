@@ -164,13 +164,13 @@ describe('Assignment', () => {
     });
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('fills both maps from null', () => {
-      expect(Assignment.fillDefaults(null)).to.deep.equal({ targetIps: {}, targetOutpoints: {} });
+      expect(Assignment.withDefaults(null)).to.deep.equal({ targetIps: {}, targetOutpoints: {} });
     });
 
     it('fills missing maps on partial object, preserving existing', () => {
-      const blob = Assignment.fillDefaults({ targetIps: { '1.2.3.4': ['s1'] } });
+      const blob = Assignment.withDefaults({ targetIps: { '1.2.3.4': ['s1'] } });
       expect(blob.targetIps).to.deep.equal({ '1.2.3.4': ['s1'] });
       expect(blob.targetOutpoints).to.deep.equal({});
     });

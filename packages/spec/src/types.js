@@ -67,55 +67,6 @@
 export {};
 
 /**
- * A v9 document in canonical form: every field present, a toggle null when off.
- * @typedef {Object} V9Document
- * @property {9} version
- * @property {string} name
- * @property {string} description
- * @property {string} owner
- * @property {number} instances
- * @property {number} ttl
- * @property {Object<string, import('./component/types.js').AppComponentV9Data>} components
- * @property {import('./spec/types.js').V9Network} network
- * @property {import('./placement/types.js').FrozenPlacementData} placement
- * @property {import('./placement/Assignment.js').FrozenAssignmentData|null} assignment
- * @property {import('./spec/types.js').V9Contacts} contacts
- * @property {import('./spec/types.js').V9Marketplace|null} marketplace
- * @property {import('./telemetry/types.js').TelemetryEntry|null} telemetry
- * @property {import('./spec/types.js').V9Content|null} content
- * @property {import('./spec/types.js').V9Grants|null} grants
- * @property {string|null} referral
- * @property {import('./spec/types.js').V9Activation} activation
- * @property {Object<string, import('./spec/types.js').DependencyEdge>|null} dependencies
- */
-
-/**
- * A v9 document as submitted, which the submission schema has accepted: a field
- * left out takes its default.
- * @typedef {Object} V9Submission
- * @property {9} version
- * @property {string} name
- * @property {string} [description]
- * @property {string} owner
- * @property {number} [instances]
- * @property {number} [ttl]
- * @property {Object<string, import('./component/types.js').AppComponentV9Wire>} components
- * @property {Partial<import('./spec/types.js').V9Network>} [network]
- * @property {Partial<import('./placement/types.js').PlacementData>
- *   |Partial<import('./placement/types.js').FrozenPlacementData>} [placement]
- * @property {import('./placement/types.js').AssignmentData
- *   |import('./placement/Assignment.js').FrozenAssignmentData|null} [assignment]
- * @property {Partial<import('./spec/types.js').V9Contacts>} contacts
- * @property {(Omit<import('./spec/types.js').V9Marketplace, 'configId'> & {configId?: ?string})|null} [marketplace]
- * @property {import('./telemetry/types.js').TelemetryEntry|null} [telemetry]
- * @property {import('./spec/types.js').V9Content|null} [content]
- * @property {import('./spec/types.js').V9Grants|null} [grants]
- * @property {string|null} [referral]
- * @property {Partial<import('./spec/types.js').V9Activation>} [activation]
- * @property {Object<string, Partial<import('./spec/types.js').DependencyEdge>>|null} [dependencies]
- */
-
-/**
  * A sync mode: one of the values of `SyncMode`.
  * @typedef {typeof import('./SyncMode.js').SyncMode[keyof typeof import('./SyncMode.js').SyncMode]} SyncModeName
  */
@@ -412,6 +363,7 @@ export * from './provider/types.js';
 export * from './spec/types.js';
 export * from './telemetry/types.js';
 export * from './transport/types.js';
+export * from './v9Types.js';
 
 /** @typedef {number | string | import('./structuredFields.js').Token | Uint8Array | boolean} BareItem */
 

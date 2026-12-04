@@ -17,7 +17,7 @@ import { utf8ByteLength } from './bytes.js';
  *  2. Maps ajv errors to our { path, code, message, meta?, value? } format
  *
  * Default values in schemas are documentation only (per JSON Schema spec).
- * Application code fills defaults via fillDefaults() before construction.
+ * Application code fills defaults via withDefaults() before construction.
  *
  * Semantic validation (cross-field referential integrity, cycle detection,
  * port uniqueness across components, contacts XOR) is handled separately in

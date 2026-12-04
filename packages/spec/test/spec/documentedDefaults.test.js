@@ -6,7 +6,7 @@ import { ValidationPurpose } from '../../src/ValidationPurpose.js';
 /**
  * What an omitted field becomes is part of the contract.
  *
- * The canonical form requires every field, and `fillDefaults` is what puts them
+ * The canonical form requires every field, and `withDefaults` is what puts them
  * there — so a field the author leaves out still ends up in the document that
  * gets hashed and signed. An implementation reading our published schema has to
  * arrive at the same document from the same submission, and the only thing that

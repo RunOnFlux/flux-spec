@@ -1,6 +1,7 @@
 import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
+import { given } from '../given.js';
 
 /** @import { LbDrain } from './types.js' */
 
@@ -22,9 +23,9 @@ import { deepEqual } from '../compare.js';
 
 /** @import { BackendTls } from './types.js' */
 
-/** @import { HAProxyHttpEntry } from './types.js' */
+/** @import { HAProxyHttpEntry } from '../v9Types.js' */
 
-/** @import { HAProxyHttpWire } from './types.js' */
+/** @import { HAProxyHttpWire } from '../v9Types.js' */
 
 /**
  * HAProxy HTTP-mode load balancer.
@@ -35,12 +36,12 @@ import { deepEqual } from '../compare.js';
  * injection requires the spec to be encrypted with Arcane).
  *
  * Schema branch: `$defs/haproxyHttp` in v9/{submission,canonical}.schema.js.
- * @extends {LoadBalancerProvider<import('./types.js').HAProxyHttpEntry>}
+ * @extends {LoadBalancerProvider<import('../v9Types.js').HAProxyHttpEntry>}
  */
 export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
   /**
    * Default values for the haproxy-http entry. Single source of truth —
-   * both `fillDefaults` and `serialize` consume this. Deeply frozen,
+   * both `withDefaults` and `serialize` consume this. Deeply frozen,
    * allocated once at module load.
    *
    * Top-level fields keyed by name. Toggle sub-field defaults (applied
@@ -173,111 +174,79 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
   // ── Defaults ─────────────────────────────────────────────────────────
 
   /**
-   * Fill defaults for a sparse haproxyHttp entry. Mutable defaults
-   * (objects, arrays) are cloned so the returned entry never holds a
-   * reference into frozen DEFAULTS.
+   * An haproxy http entry with each absent field at its default. A tunable
+   * stated as null takes its defaults; a toggle stated as null stays off, and
+   * one stated on takes its own defaults for the fields it leaves out.
+   * `maxConnectionsPerServer` 0 is unset.
    *
-   * @param {HAProxyHttpWire} entry
+   * @param {HAProxyHttpWire} wire
    * @returns {HAProxyHttpEntry}
-   * @override
    */
-  static fillDefaults(entry) {
+  static withDefaults(wire) {
     const d = HAProxyHttpLoadBalancer.DEFAULTS;
-    const filled = { ...entry };
-
-    // Top-level scalars
-    if (filled.customDomains === undefined) filled.customDomains = d.customDomains;
-    if (filled.managedCertificates === undefined) filled.managedCertificates = d.managedCertificates;
-    if (filled.scheme === undefined) filled.scheme = d.scheme;
-    if (filled.balancing === undefined) filled.balancing = d.balancing;
-    // maxConnectionsPerServer: 0 is treated as "unset" — legacy submission
-    // shape uses 0 as a sentinel, normalize to the canonical default.
-    if (filled.maxConnectionsPerServer === undefined || filled.maxConnectionsPerServer === 0) {
-      filled.maxConnectionsPerServer = d.maxConnectionsPerServer;
-    }
-
-    // Tunable sub-objects: always populated. When the user provides a
-    // partial object, fill in the missing sub-fields.
-    if (filled.timeouts === undefined || filled.timeouts === null) {
-      filled.timeouts = { ...d.timeouts };
-    } else {
-      const t = { ...filled.timeouts };
-      if (t.connect === undefined) t.connect = d.timeouts.connect;
-      if (t.server === undefined) t.server = d.timeouts.server;
-      if (t.httpRequest === undefined) t.httpRequest = d.timeouts.httpRequest;
-      if (t.tunnel === undefined) t.tunnel = d.timeouts.tunnel;
-      filled.timeouts = t;
-    }
-
-    if (filled.retries === undefined || filled.retries === null) {
-      filled.retries = { ...d.retries, retryOn: [...d.retries.retryOn] };
-    } else {
-      const r = { ...filled.retries };
-      if (r.count === undefined) r.count = d.retries.count;
-      if (r.retryOn === undefined) r.retryOn = [...d.retries.retryOn];
-      if (r.redispatch === undefined) r.redispatch = d.retries.redispatch;
-      filled.retries = r;
-    }
-
-    // Toggles: null means feature disabled. Only materialize inner defaults
-    // when the user opted in by passing an object.
-    if (filled.stickySessions === undefined) filled.stickySessions = d.stickySessions;
-    if (filled.healthCheck === undefined) filled.healthCheck = d.healthCheck;
-    if (filled.backendTls === undefined) filled.backendTls = d.backendTls;
-    if (filled.drain === undefined) filled.drain = d.drain;
-
-    if (filled.stickySessions !== null) {
-      const ss = { ...filled.stickySessions };
-      const ssd = d.stickySessionsInner;
-      if (ss.cookieName === undefined) ss.cookieName = ssd.cookieName;
-      if (ss.maxIdle === undefined) ss.maxIdle = ssd.maxIdle;
-      if (ss.maxLife === undefined) ss.maxLife = ssd.maxLife;
-      filled.stickySessions = ss;
-    }
-
-    if (filled.healthCheck !== null) {
-      const hc = { ...filled.healthCheck };
-      const hcd = d.healthCheckInner;
-      if (hc.method === undefined) hc.method = hcd.method;
-      if (hc.expectedStatus === undefined) hc.expectedStatus = hcd.expectedStatus;
-      if (hc.expectString === undefined) hc.expectString = hcd.expectString;
-      if (hc.interval === undefined) hc.interval = hcd.interval;
-      if (hc.timeout === undefined) hc.timeout = hcd.timeout;
-      if (hc.rise === undefined) hc.rise = hcd.rise;
-      if (hc.fall === undefined) hc.fall = hcd.fall;
-      if (hc.path === undefined) hc.path = hcd.path;
-      filled.healthCheck = hc;
-    }
-
-    if (filled.backendTls !== null) {
-      const bt = { ...filled.backendTls };
-      if (bt.verify === undefined) bt.verify = d.backendTlsInner.verify;
-      // Canonical carries every field, so reload always materializes — the
-      // sparse form is where omission belongs. Under verify:required an absent
-      // reload means SIGHUP and an explicit null means self-watch; under
-      // verify:none there is no managed cert to rotate, so null is the only
-      // value validateSemantics permits and the only one filled here.
-      if (bt.reload === undefined) {
-        bt.reload = bt.verify === 'required' ? { ...d.backendTlsInner.reload } : null;
-      }
-      filled.backendTls = bt;
-    }
-
-    if (filled.drain !== null) {
-      const dr = { ...filled.drain };
-      if (dr.timeout === undefined) dr.timeout = d.drainInner.timeout;
-      if (dr.waitForConnections === undefined) dr.waitForConnections = d.drainInner.waitForConnections;
-      filled.drain = dr;
-    }
-
-    return /** @type {HAProxyHttpEntry} */ (filled);
+    const timeouts = wire.timeouts ?? {};
+    const retries = wire.retries ?? {};
+    const stickySessions = given(wire.stickySessions, d.stickySessions);
+    const healthCheck = given(wire.healthCheck, d.healthCheck);
+    const backendTls = given(wire.backendTls, d.backendTls);
+    const drain = given(wire.drain, d.drain);
+    return {
+      ...wire,
+      customDomains: given(wire.customDomains, d.customDomains),
+      managedCertificates: given(wire.managedCertificates, d.managedCertificates),
+      scheme: given(wire.scheme, d.scheme),
+      balancing: given(wire.balancing, d.balancing),
+      maxConnectionsPerServer: wire.maxConnectionsPerServer === undefined || wire.maxConnectionsPerServer === 0
+        ? d.maxConnectionsPerServer : wire.maxConnectionsPerServer,
+      timeouts: {
+        ...timeouts,
+        connect: given(timeouts.connect, d.timeouts.connect),
+        server: given(timeouts.server, d.timeouts.server),
+        httpRequest: given(timeouts.httpRequest, d.timeouts.httpRequest),
+        tunnel: given(timeouts.tunnel, d.timeouts.tunnel),
+      },
+      retries: {
+        ...retries,
+        count: given(retries.count, d.retries.count),
+        retryOn: given(retries.retryOn, [...d.retries.retryOn]),
+        redispatch: given(retries.redispatch, d.retries.redispatch),
+      },
+      stickySessions: stickySessions === null ? null : {
+        ...stickySessions,
+        cookieName: given(stickySessions.cookieName, d.stickySessionsInner.cookieName),
+        maxIdle: given(stickySessions.maxIdle, d.stickySessionsInner.maxIdle),
+        maxLife: given(stickySessions.maxLife, d.stickySessionsInner.maxLife),
+      },
+      healthCheck: healthCheck === null ? null : {
+        ...healthCheck,
+        method: given(healthCheck.method, d.healthCheckInner.method),
+        expectedStatus: given(healthCheck.expectedStatus, d.healthCheckInner.expectedStatus),
+        expectString: given(healthCheck.expectString, d.healthCheckInner.expectString),
+        interval: given(healthCheck.interval, d.healthCheckInner.interval),
+        timeout: given(healthCheck.timeout, d.healthCheckInner.timeout),
+        rise: given(healthCheck.rise, d.healthCheckInner.rise),
+        fall: given(healthCheck.fall, d.healthCheckInner.fall),
+        path: given(healthCheck.path, d.healthCheckInner.path),
+      },
+      // Under verify:required an absent reload is the managed signal and an
+      // explicit null self-watch; under verify:none there is no managed cert to
+      // rotate, and null is the only reload.
+      backendTls: backendTls === null ? null
+        : backendTls.verify === 'none' ? { ...backendTls, verify: 'none', reload: null }
+        : { ...backendTls, verify: 'required', reload: given(backendTls.reload, { ...d.backendTlsInner.reload }) },
+      drain: drain === null ? null : {
+        ...drain,
+        timeout: given(drain.timeout, d.drainInner.timeout),
+        waitForConnections: given(drain.waitForConnections, d.drainInner.waitForConnections),
+      },
+    };
   }
 
   // ── Sparse serialization ────────────────────────────────────────────
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
+   * omitted. Inverse of `withDefaults`. Used for wire/storage representation.
    *
    * Discriminators (`provider`, `mode`) are always emitted since they
    * select this variant. Toggle sub-objects emit as empty objects `{}`
@@ -359,14 +328,11 @@ export class HAProxyHttpLoadBalancer extends LoadBalancerProvider {
 
     const bt = this.backendTls;
     if (bt !== null && !deepEqual(bt, d.backendTls)) {
-      /** @type {Partial<BackendTls>} */
-      const bts = {};
-      if (!deepEqual(bt.verify, d.backendTlsInner.verify)) bts.verify = bt.verify;
-      // What reload would be re-derived as, so the sparse form omits it: SIGHUP
-      // under verify:required, null under verify:none.
-      const impliedReload = bt.verify === 'required' ? d.backendTlsInner.reload : null;
-      if (bt.reload !== undefined && !deepEqual(bt.reload, impliedReload)) bts.reload = bt.reload;
-      out.backendTls = bts;
+      // verify is omitted at its default (required), and reload where it is what
+      // withDefaults would give: the managed signal under required, null under none.
+      out.backendTls = bt.verify === 'none'
+        ? { verify: 'none' }
+        : (deepEqual(bt.reload, d.backendTlsInner.reload) ? {} : { reload: bt.reload });
     }
 
     const dr = this.drain;

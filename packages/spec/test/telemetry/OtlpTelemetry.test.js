@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { telemetryWithDefaults } from '../../src/telemetry/variants.js';
 import { TelemetryProvider } from '../../src/telemetry/TelemetryProvider.js';
 import { OtlpTelemetry } from '../../src/telemetry/OtlpTelemetry.js';
 import { DatadogTelemetry } from '../../src/telemetry/DatadogTelemetry.js';
@@ -18,9 +19,9 @@ describe('OtlpTelemetry', () => {
     });
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('materializes port when absent', () => {
-      const filled = OtlpTelemetry.fillDefaults({
+      const filled = OtlpTelemetry.withDefaults({
         provider: 'otlp',
         component: 'otelagent',
       });
@@ -32,7 +33,7 @@ describe('OtlpTelemetry', () => {
     });
 
     it('preserves a user-supplied port', () => {
-      const filled = OtlpTelemetry.fillDefaults({
+      const filled = OtlpTelemetry.withDefaults({
         provider: 'otlp',
         component: 'otelagent',
         port: 4317,
@@ -42,7 +43,7 @@ describe('OtlpTelemetry', () => {
 
     it('does not mutate the input object', () => {
       const input = { provider: 'otlp', component: 'otelagent' };
-      OtlpTelemetry.fillDefaults(input);
+      OtlpTelemetry.withDefaults(input);
       expect(input).to.not.have.property('port');
     });
   });
@@ -170,19 +171,19 @@ describe('OtlpTelemetry', () => {
       expect(TelemetryProvider.getVariantClass('otlp')).to.equal(OtlpTelemetry);
     });
 
-    it('fillDefaults dispatches through the base factory', () => {
-      const filled = TelemetryProvider.fillDefaults({ provider: 'otlp', component: 'otelagent' });
+    it('withDefaults dispatches through the base factory', () => {
+      const filled = telemetryWithDefaults({ provider: 'otlp', component: 'otelagent' });
       expect(filled).to.deep.equal({ provider: 'otlp', component: 'otelagent', port: 4318 });
     });
 
-    it('fillDefaults leaves app and components untouched — they have no value default', () => {
-      const filled = TelemetryProvider.fillDefaults({
+    it('withDefaults leaves app and components untouched — they have no value default', () => {
+      const filled = telemetryWithDefaults({
         provider: 'otlp', app: 'logstack', component: 'collector', components: ['web'],
       });
       expect(filled).to.deep.equal({
         provider: 'otlp', app: 'logstack', component: 'collector', components: ['web'], port: 4318,
       });
-      const bare = TelemetryProvider.fillDefaults({ provider: 'otlp', component: 'otelagent' });
+      const bare = telemetryWithDefaults({ provider: 'otlp', component: 'otelagent' });
       expect(bare).to.not.have.property('app');
       expect(bare).to.not.have.property('components');
     });

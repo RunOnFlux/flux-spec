@@ -95,7 +95,7 @@ describe('how a validation failure reaches the caller', () => {
 
   // ── Classification ───────────────────────────────────────────────────────
   //
-  // CanonicalInvariantError means fillDefaults produced a spec that fails its own
+  // CanonicalInvariantError means withDefaults produced a spec that fails its own
   // canonical schema — a library bug, which by definition no fixture can trigger while
   // the library is correct. It is classified here directly, because the alternative is
   // a branch that ships untested and is wrong the first time it ever runs.
@@ -358,7 +358,7 @@ describe('how a validation failure reaches the caller', () => {
       expect(wrapped.exitCode).to.equal(EXIT.INTERNAL);
       expect(wrapped.exitCode).to.not.equal(EXIT.INVALID_SPEC);
       expect(wrapped.message, 'the library names the step that broke')
-        .to.include('fillDefaults()');
+        .to.include('withDefaults()');
     });
 
     it('hash on a genuinely invalid spec still exits INVALID_SPEC', async () => {

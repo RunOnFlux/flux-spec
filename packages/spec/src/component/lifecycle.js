@@ -3,10 +3,11 @@ import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical, arraysEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 import { fromKeys } from '../typedObject.js';
+import { given } from '../given.js';
 
-/** @import { ShutdownData } from './types.js' */
+/** @import { ShutdownData } from '../v9Types.js' */
 
-/** @import { PreStopHookData } from './types.js' */
+/** @import { PreStopHookData } from '../v9Types.js' */
 
 /**
  * How long a component has to exit after its stop signal before it is
@@ -114,7 +115,8 @@ brandClass(PreStopHook, 'PreStopHook');
 
 /** @import { ProbeTiming } from './types.js' */
 
-/** @import { LivenessProbeData } from './types.js' */
+/** @import { LivenessProbeData } from '../v9Types.js' */
+/** @import { LivenessProbeWire } from '../v9Types.js' */
 
 /** @type {readonly ProbeTiming[]} */
 const PROBE_TIMINGS = Object.freeze(['interval', 'timeout', 'retries', 'startPeriod']);
@@ -125,7 +127,7 @@ const PROBE_TIMINGS = Object.freeze(['interval', 'timeout', 'retries', 'startPer
  */
 export class LivenessProbe extends DomainObject {
   /**
-   * Default values for a probe's timings. `fillDefaults` applies them and `serialize` omits them.
+   * Default values for a probe's timings. `withDefaults` applies them and `serialize` omits them.
    * @type {Readonly<Record<import('./types.js').ProbeTiming, number>>}
    */
   static DEFAULTS = deepFreeze({
@@ -136,16 +138,19 @@ export class LivenessProbe extends DomainObject {
   });
 
   /**
-   * Fill a probe's missing timings with their defaults. Mutates `blob` in
-   * place and returns it.
-   * @param {Record<string, unknown>} blob - one probe's plain object
-   * @returns {Record<string, unknown>}
+   * A probe with each absent timing at its default.
+   * @param {LivenessProbeWire} wire - one probe as submitted
+   * @returns {LivenessProbeData}
    */
-  static fillDefaults(blob) {
-    for (const [field, value] of Object.entries(LivenessProbe.DEFAULTS)) {
-      if (blob[field] === undefined) blob[field] = value;
-    }
-    return blob;
+  static withDefaults(wire) {
+    const d = LivenessProbe.DEFAULTS;
+    return {
+      ...wire,
+      interval: given(wire.interval, d.interval),
+      timeout: given(wire.timeout, d.timeout),
+      retries: given(wire.retries, d.retries),
+      startPeriod: given(wire.startPeriod, d.startPeriod),
+    };
   }
 
   /**

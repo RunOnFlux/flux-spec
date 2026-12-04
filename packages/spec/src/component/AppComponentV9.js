@@ -14,16 +14,18 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual, omit } from '../compare.js';
 import { deepMerge } from '../deepMerge.js';
 import { utf8ByteLength } from '../bytes.js';
+import { given } from '../given.js';
+import { loadBalancingWithDefaults } from '../lb/variants.js';
 
-/** @import { LoadBalancingEntryData } from '../lb/types.js' */
-/** @import { LoadBalancingEntryWire } from '../lb/types.js' */
+/** @import { LoadBalancingEntryData } from '../v9Types.js' */
+/** @import { LoadBalancingEntryWire } from '../v9Types.js' */
 /** @import { DependencyCondition } from './types.js' */
-/** @import { ReplicaOverrideData } from './types.js' */
-/** @import { LivenessProbeData } from './types.js' */
+/** @import { ReplicaOverrideData } from '../v9Types.js' */
+/** @import { LivenessProbeData } from '../v9Types.js' */
 
-/** @import { AppComponentV9Data } from './types.js' */
+/** @import { AppComponentV9Data } from '../v9Types.js' */
 
-/** @import { AppComponentV9Wire } from './types.js' */
+/** @import { AppComponentV9Wire } from '../v9Types.js' */
 
 /** @import { AppComponentV9Fields } from './types.js' */
 
@@ -36,14 +38,14 @@ import { utf8ByteLength } from '../bytes.js';
 export class AppComponentV9 extends AppComponentBase {
   /**
    * Default values for component fields. Single source of truth — both
-   * `fillDefaults` and `serialize` consume this. Deeply frozen, allocated
+   * `withDefaults` and `serialize` consume this. Deeply frozen, allocated
    * once at module load.
    *
    * Top-level fields are keyed by their own name. Sub-field defaults for
    * structured fields use an `*Inner` key carrying a nested object with
    * the per-field defaults. A part's own defaults are its class's: `Port`,
    * `MeshPort` and `LivenessProbe` each carry `DEFAULTS`.
-   * @type {Readonly<Pick<import('./types.js').AppComponentV9Data, 'renamedFrom'|'description'|'imageAuth'|'swapGb'|'rootFsGb'|'ports'|'meshPorts'|'loadBalancing'|'env'|'secretEnvironment'|'replicaOverrides'|'cmd'|'entrypoint'|'init'|'autoUpdate'|'restartPolicy'|'shutdown'|'preStop'|'livenessProbe'|'dependsOn'>>}
+   * @type {Readonly<Pick<import('../v9Types.js').AppComponentV9Data, 'renamedFrom'|'description'|'imageAuth'|'swapGb'|'rootFsGb'|'ports'|'meshPorts'|'loadBalancing'|'env'|'secretEnvironment'|'replicaOverrides'|'cmd'|'entrypoint'|'init'|'autoUpdate'|'restartPolicy'|'shutdown'|'preStop'|'livenessProbe'|'dependsOn'>>}
    */
   static DEFAULTS = deepFreeze({
     renamedFrom: null,
@@ -71,64 +73,44 @@ export class AppComponentV9 extends AppComponentBase {
   });
 
   /**
-   * Fill missing component fields with defaults. Mutates `blob` in place,
-   * returns it. Mutable defaults (objects, arrays) are cloned so the blob
-   * gets its own mutable copy — never a reference into frozen DEFAULTS.
+   * A component with each absent field at its default, and each of its parts
+   * with its own. A component that states no storage is stateless: sizeGb 0,
+   * nothing on it.
    *
-   * Delegates persistentStorage sub-defaults to
-   * `ComponentPersistentStorage.fillDefaults`. Delegates loadBalancing
-   * entry-level defaults to `LoadBalancerProvider.fillDefaults`.
-   *
-   * @param {AppComponentV9Wire} blob - A component plain object.
-   * @returns {AppComponentV9Data} `blob`, filled
+   * @param {AppComponentV9Wire} wire - one component as submitted
+   * @returns {AppComponentV9Data}
    */
-  static fillDefaults(blob) {
+  static withDefaults(wire) {
     const d = AppComponentV9.DEFAULTS;
-    if (blob.renamedFrom === undefined) blob.renamedFrom = d.renamedFrom;
-    if (blob.description === undefined) blob.description = d.description;
-    if (blob.imageAuth === undefined) blob.imageAuth = d.imageAuth;
-    if (blob.swapGb === undefined) blob.swapGb = d.swapGb;
-    if (blob.rootFsGb === undefined) blob.rootFsGb = d.rootFsGb;
-
-    // A component may omit persistentStorage entirely — that is how a stateless
-    // component is declared, and it materializes to sizeGb 0 with no mounts.
-    // Canonical still carries the whole sub-object (every field always present).
-    if (blob.persistentStorage === undefined) blob.persistentStorage = {};
-    ComponentPersistentStorage.fillDefaults(blob.persistentStorage);
-
-    if (blob.ports === undefined) blob.ports = { ...d.ports };
-    for (const port of Object.values(blob.ports)) Port.fillDefaults(port);
-
-    if (blob.meshPorts === undefined) blob.meshPorts = { ...d.meshPorts };
-    for (const port of Object.values(blob.meshPorts)) MeshPort.fillDefaults(port);
-
-    if (blob.loadBalancing === undefined) {
-      blob.loadBalancing = d.loadBalancing;
-    } else if (blob.loadBalancing !== null) {
-      for (const [portName, entry] of Object.entries(blob.loadBalancing)) {
-        blob.loadBalancing[portName] = /** @type {LoadBalancingEntryWire} */ (LoadBalancerProvider.fillDefaults(entry));
-      }
-    }
-
-    if (blob.env === undefined) blob.env = { ...d.env };
-    if (blob.secretEnvironment === undefined) blob.secretEnvironment = { ...d.secretEnvironment };
-    if (blob.replicaOverrides === undefined) blob.replicaOverrides = { ...d.replicaOverrides };
-    if (blob.cmd === undefined) blob.cmd = [...d.cmd];
-    if (blob.entrypoint === undefined) blob.entrypoint = [...d.entrypoint];
-
-    if (blob.init === undefined) blob.init = d.init;
-    if (blob.autoUpdate === undefined) blob.autoUpdate = d.autoUpdate;
-    if (blob.restartPolicy === undefined) blob.restartPolicy = d.restartPolicy;
-    if (blob.shutdown === undefined) blob.shutdown = d.shutdown;
-    if (blob.preStop === undefined) blob.preStop = d.preStop;
-    if (blob.livenessProbe === undefined) {
-      blob.livenessProbe = d.livenessProbe;
-    } else if (blob.livenessProbe !== null) {
-      LivenessProbe.fillDefaults(blob.livenessProbe);
-    }
-    if (blob.dependsOn === undefined) blob.dependsOn = d.dependsOn;
-
-    return /** @type {AppComponentV9Data} */ (blob);
+    const loadBalancing = given(wire.loadBalancing, d.loadBalancing);
+    const livenessProbe = given(wire.livenessProbe, d.livenessProbe);
+    return {
+      ...wire,
+      renamedFrom: given(wire.renamedFrom, d.renamedFrom),
+      description: given(wire.description, d.description),
+      imageAuth: given(wire.imageAuth, d.imageAuth),
+      swapGb: given(wire.swapGb, d.swapGb),
+      rootFsGb: given(wire.rootFsGb, d.rootFsGb),
+      persistentStorage: ComponentPersistentStorage.withDefaults(wire.persistentStorage),
+      ports: Object.fromEntries(Object.entries(given(wire.ports, { ...d.ports }))
+        .map(([name, port]) => [name, Port.withDefaults(port)])),
+      meshPorts: Object.fromEntries(Object.entries(given(wire.meshPorts, { ...d.meshPorts }))
+        .map(([name, port]) => [name, MeshPort.withDefaults(port)])),
+      loadBalancing: loadBalancing === null ? null : Object.fromEntries(Object.entries(loadBalancing)
+        .map(([name, entry]) => [name, loadBalancingWithDefaults(entry)])),
+      env: given(wire.env, { ...d.env }),
+      secretEnvironment: given(wire.secretEnvironment, { ...d.secretEnvironment }),
+      replicaOverrides: given(wire.replicaOverrides, { ...d.replicaOverrides }),
+      cmd: given(wire.cmd, [...d.cmd]),
+      entrypoint: given(wire.entrypoint, [...d.entrypoint]),
+      init: given(wire.init, d.init),
+      autoUpdate: given(wire.autoUpdate, d.autoUpdate),
+      restartPolicy: given(wire.restartPolicy, d.restartPolicy),
+      shutdown: given(wire.shutdown, d.shutdown),
+      preStop: given(wire.preStop, d.preStop),
+      livenessProbe: livenessProbe === null ? null : LivenessProbe.withDefaults(livenessProbe),
+      dependsOn: given(wire.dependsOn, d.dependsOn),
+    };
   }
 
   /** @type {ComponentPersistentStorage} */
@@ -477,7 +459,7 @@ export class AppComponentV9 extends AppComponentBase {
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
+   * omitted. Inverse of `withDefaults`. Used for wire/storage representation.
    *
    * Always emits: name, image, cpu, memory, persistentStorage (required,
    * no defaults). Sub-objects delegate to their own `serialize()`:

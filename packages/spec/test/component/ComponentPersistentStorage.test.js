@@ -3,7 +3,7 @@ import { ComponentPersistentStorage } from '../../src/component/ComponentPersist
 import { Mount, CrossComponentMount } from '../../src/component/Mount.js';
 import { SyncSettings } from '../../src/component/SyncSettings.js';
 
-const storage = (fields = {}) => new ComponentPersistentStorage(ComponentPersistentStorage.fillDefaults({
+const storage = (fields = {}) => new ComponentPersistentStorage(ComponentPersistentStorage.withDefaults({
   sizeGb: 10,
   mounts: { '/data': { source: 'data', destination: '/data' } },
   crossComponentMounts: { '/shared': { sourceComponent: 'db', source: 'shared', destination: '/shared' } },

@@ -1539,7 +1539,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     });
 
     // Canonical is the shape that gets signed and hashed, so it must admit one
-    // document per spec. Both of these are materialized by fillDefaults, so
+    // document per spec. Both of these are materialized by withDefaults, so
     // canonical requires them: otherwise one app could hash two ways.
     it('rejects a canonical document missing backendTls.reload or healthCheck.expectString', () => {
       const spec = minimalValid();

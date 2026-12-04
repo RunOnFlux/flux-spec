@@ -85,7 +85,7 @@ export class TelemetryProvider extends DomainObject {
   //                   Used when signing / hashing the parent spec.
   //
   //   serialize()   — sparse wire form, fields equal to their default
-  //                   are omitted. Inverse of the variant's fillDefaults.
+  //                   are omitted. Inverse of the variant's withDefaults.
 
   /**
    * Serialize to canonical form for signing/storage. Every field present.
@@ -110,7 +110,7 @@ export class TelemetryProvider extends DomainObject {
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of the variant's `fillDefaults`. Each provider
+   * omitted. Inverse of the variant's `withDefaults`. Each provider
    * variant implements its own projection.
    *
    * @returns {TelemetryEntry}
@@ -137,24 +137,6 @@ export class TelemetryProvider extends DomainObject {
    */
   static getVariantClass(provider) {
     return variants.get(provider);
-  }
-
-  /**
-   * Dispatch fillDefaults to the matching variant. Returns a new entry
-   * with all defaults filled. Called by FluxAppSpecV9.fillDefaults
-   * before instances are constructed.
-   *
-   * Accepts null/undefined (pass-through — the top-level toggle).
-   *
-   * @param {TelemetryEntry|null|undefined} entry
-   * @returns {TelemetryEntry|null}
-   */
-  static fillDefaults(entry) {
-    if (entry === null || entry === undefined) return null;
-    if (!entry.provider) return entry; // schema validation will reject
-    const VariantClass = variants.get(entry.provider);
-    if (!VariantClass || typeof VariantClass.fillDefaults !== 'function') return entry;
-    return VariantClass.fillDefaults(entry);
   }
 
   /**

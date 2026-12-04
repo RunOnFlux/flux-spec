@@ -1,9 +1,10 @@
 import { TelemetryProvider } from './TelemetryProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
+import { given } from '../given.js';
 
-/** @import { OtlpEntry } from './types.js' */
-/** @import { OtlpTelemetryFields } from './types.js' */
+/** @import { OtlpEntry } from '../v9Types.js' */
+/** @import { OtlpWire } from '../v9Types.js' */
 
 /**
  * OTLP telemetry provider — route via the customer's own observability agent.
@@ -39,12 +40,12 @@ import { deepEqual } from '../compare.js';
  * Schema branch: `$defs/telemetryOtlp` in
  * v9/{submission,canonical}.schema.js.
  *
- * @extends {TelemetryProvider<OtlpTelemetryFields>}
+ * @extends {TelemetryProvider<OtlpEntry>}
  */
 export class OtlpTelemetry extends TelemetryProvider {
   /**
    * Default values for the OTLP entry. Single source of truth — both
-   * `fillDefaults` and `serialize` consume this. Deeply frozen, allocated
+   * `withDefaults` and `serialize` consume this. Deeply frozen, allocated
    * once at module load.
    *
    * `port` is a tunable (materialized to 4318, the standard OTLP/HTTP
@@ -99,19 +100,13 @@ export class OtlpTelemetry extends TelemetryProvider {
   // ── Defaults ─────────────────────────────────────────────────────────
 
   /**
-   * Fill defaults for a sparse OTLP entry. `port` is materialized to 4318
-   * when unset; `component` is left as-is (required, no default).
+   * An OTLP entry with `port` at its default when absent.
    *
-   * @param {OtlpEntry} entry
+   * @param {OtlpWire} wire
    * @returns {OtlpEntry}
-   * @override
    */
-  static fillDefaults(entry) {
-    const d = OtlpTelemetry.DEFAULTS;
-    /** @type {OtlpEntry} */
-    const filled = { ...entry };
-    if (filled.port === undefined) filled.port = d.port;
-    return filled;
+  static withDefaults(wire) {
+    return { ...wire, port: given(wire.port, OtlpTelemetry.DEFAULTS.port) };
   }
 
   // ── Sparse serialization ────────────────────────────────────────────
@@ -122,14 +117,14 @@ export class OtlpTelemetry extends TelemetryProvider {
    * when set. `provider` and `component` are always emitted (the
    * discriminator and the required receiver reference).
    *
-   * @returns {OtlpEntry}
+   * @returns {OtlpWire}
    * @override
    */
   serialize() {
     const d = OtlpTelemetry.DEFAULTS;
-    /** @type {OtlpEntry} */
+    /** @type {OtlpWire} */
     const out = {
-      provider: this._field('provider'),
+      provider: 'otlp',
       component: this._field('component'),
     };
     if (this.app !== undefined) out.app = this.app;

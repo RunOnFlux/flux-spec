@@ -6,7 +6,7 @@ import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 
 /** A component built as a spec builds one: from its blob with the defaults filled. */
 function componentOf(blob) {
-  return AppComponentV9.fromBlob(AppComponentV9.fillDefaults(structuredClone(blob)));
+  return AppComponentV9.fromBlob(AppComponentV9.withDefaults(structuredClone(blob)));
 }
 
 function minimalBlob(overrides = {}) {
@@ -297,7 +297,7 @@ describe('AppComponentV9', () => {
 
     it('appears in the canonical form even when defaulted', () => {
       const comp = componentOf(
-        AppComponentV9.fillDefaults(withoutRootFs()),
+        AppComponentV9.withDefaults(withoutRootFs()),
       );
       expect(comp.toCanonical().rootFsGb).to.equal(5);
     });
@@ -759,7 +759,7 @@ describe('AppComponentV9', () => {
       expect(comp.reservableHostDiskGb()).to.equal(12);
     });
 
-    // fromBlob is reachable without fillDefaults — effectiveForReplica builds
+    // fromBlob is reachable without withDefaults — effectiveForReplica builds
     // one from a merge, decrypted blobs arrive as plain objects. Every missing
     // term must read as 0: a NaN total compares false against the disk cap, so
     // the check it feeds would pass by doing nothing.

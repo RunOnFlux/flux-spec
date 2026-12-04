@@ -212,7 +212,7 @@ describe('AppComponentV8', () => {
 
     it('equals a v9 storage declaring the same parts', () => {
       const legacy = storageOf('g:/data');
-      const v9 = new ComponentPersistentStorage(ComponentPersistentStorage.fillDefaults(legacy.serialize()));
+      const v9 = new ComponentPersistentStorage(ComponentPersistentStorage.withDefaults(legacy.serialize()));
       expect(legacy.equals(v9)).to.equal(true);
       expect(v9.equals(legacy)).to.equal(true);
     });

@@ -4,16 +4,17 @@ import { SyncSettings } from './SyncSettings.js';
 import { Mount, CrossComponentMount } from './Mount.js';
 import { mapOf, formsOf, mapsEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
+import { given } from '../given.js';
 
-/** @import { MountData } from './types.js' */
-/** @import { MountWire } from './types.js' */
-/** @import { CrossComponentMountData } from './types.js' */
+/** @import { MountData } from '../v9Types.js' */
+/** @import { MountWire } from '../v9Types.js' */
+/** @import { CrossComponentMountData } from '../v9Types.js' */
 
-/** @import { PersistentStorageData } from './types.js' */
+/** @import { PersistentStorageData } from '../v9Types.js' */
 
 /** @import { PersistentStorageInit } from './types.js' */
 
-/** @import { PersistentStorageWire } from './types.js' */
+/** @import { PersistentStorageWire } from '../v9Types.js' */
 
 /**
  * Wraps the persistentStorage sub-object of a v9 component.
@@ -22,12 +23,12 @@ import { DomainObject } from '../DomainObject.js';
 export class ComponentPersistentStorage extends DomainObject {
   /**
    * Default values for persistentStorage fields. Single source of truth —
-   * both `fillDefaults` and `serialize` consume this. Deeply frozen,
+   * both `withDefaults` and `serialize` consume this. Deeply frozen,
    * allocated once at module load.
    *
    * Top-level fields keyed by name. `syncInner` holds the defaults applied
    * when `sync` is non-null; a mount's own defaults are `Mount.DEFAULTS`.
-   * @type {Readonly<Pick<import('./types.js').PersistentStorageData, 'sizeGb'|'mounts'|'crossComponentMounts'|'sync'> & {syncInner: {exclude: string[]}}>}
+   * @type {Readonly<Pick<import('../v9Types.js').PersistentStorageData, 'sizeGb'|'mounts'|'crossComponentMounts'|'sync'> & {syncInner: {exclude: string[]}}>}
    */
   static DEFAULTS = deepFreeze({
     sizeGb: 0,
@@ -38,30 +39,23 @@ export class ComponentPersistentStorage extends DomainObject {
   });
 
   /**
-   * Fill missing persistentStorage fields with defaults. Mutates `blob` in
-   * place, returns it. Mutable defaults (arrays, objects) are cloned so the
-   * blob gets its own mutable copy — never a reference into frozen DEFAULTS.
+   * A component's storage with each absent field at its default, its mounts
+   * with theirs; the stateless default (sizeGb 0, nothing on it) for none.
    *
-   * @param {PersistentStorageWire} blob - The persistentStorage plain object.
-   * @returns {PersistentStorageData} `blob`, filled
+   * @param {PersistentStorageWire} [wire] - as submitted
+   * @returns {PersistentStorageData}
    */
-  static fillDefaults(blob) {
+  static withDefaults(wire) {
     const d = ComponentPersistentStorage.DEFAULTS;
-    // sizeGb 0 is the stateless component: no volume is created for it, so
-    // mounts and sync — which live on that volume — must stay empty/null
-    // (enforced in validateSemantics, not here).
-    if (blob.sizeGb === undefined) blob.sizeGb = d.sizeGb;
-    if (blob.mounts === undefined) blob.mounts = { ...d.mounts };
-    if (blob.crossComponentMounts === undefined) {
-      blob.crossComponentMounts = { ...d.crossComponentMounts };
-    }
-    if (blob.sync === undefined) {
-      blob.sync = d.sync;
-    } else if (blob.sync !== null) {
-      if (blob.sync.exclude === undefined) blob.sync.exclude = [...d.syncInner.exclude];
-    }
-    for (const m of Object.values(blob.mounts || {})) Mount.fillDefaults(m);
-    return /** @type {PersistentStorageData} */ (blob);
+    const sync = given(wire?.sync, d.sync);
+    return {
+      ...wire,
+      sizeGb: given(wire?.sizeGb, d.sizeGb),
+      mounts: Object.fromEntries(Object.entries(given(wire?.mounts, { ...d.mounts }))
+        .map(([name, mount]) => [name, Mount.withDefaults(mount)])),
+      crossComponentMounts: given(wire?.crossComponentMounts, { ...d.crossComponentMounts }),
+      sync: sync === null ? null : { ...sync, exclude: given(sync.exclude, [...d.syncInner.exclude]) },
+    };
   }
 
   /** @type {number} */
@@ -232,7 +226,7 @@ export class ComponentPersistentStorage extends DomainObject {
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
+   * omitted. Inverse of `withDefaults`. Used for wire/storage representation.
    *
    * `sizeGb` and `mounts` are required and always emitted, each mount in its
    * own sparse form. `crossComponentMounts` is omitted when empty.

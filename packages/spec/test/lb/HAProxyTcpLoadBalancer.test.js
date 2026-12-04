@@ -6,7 +6,7 @@ function make(overrides = {}) {
   return LoadBalancerProvider.from({
     provider: 'haproxy',
     mode: 'tcp',
-    ...HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp', ...overrides }),
+    ...HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp', ...overrides }),
   });
 }
 
@@ -27,14 +27,14 @@ describe('HAProxyTcpLoadBalancer', () => {
     expect(lb.mode).to.equal('tcp');
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('reads maxConnectionsPerServer 0 as unset, as the http variant does', () => {
-      expect(HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp', maxConnectionsPerServer: 0 }).maxConnectionsPerServer)
+      expect(HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp', maxConnectionsPerServer: 0 }).maxConnectionsPerServer)
         .to.equal(2000);
     });
 
     it('fills all top-level scalars', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp' });
+      const filled = HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp' });
       expect(filled.customDomains).to.be.null;
       expect(filled.balancing).to.equal('roundrobin');
       expect(filled.stickySessions).to.be.null;
@@ -49,7 +49,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills drain.waitForConnections default to true when drain is populated', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         drain: { timeout: 240 },
       });
@@ -60,7 +60,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills drain.timeout default to 120 when drain is enabled bare ({})', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         drain: {},
       });
@@ -71,14 +71,14 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('does NOT add scheme, managedCertificates, or backendTls (http-only)', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp' });
+      const filled = HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp' });
       expect(filled).to.not.have.property('scheme');
       expect(filled).to.not.have.property('managedCertificates');
       expect(filled).to.not.have.property('backendTls');
     });
 
     it('fills source-IP stickySessions sub-defaults', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         stickySessions: {},
       });
@@ -89,7 +89,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('preserves user-set stickySessions fields', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         stickySessions: { expire: '2h', tableSize: 50000 },
       });
@@ -98,7 +98,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills tcp healthCheck sub-defaults (no http-specific fields)', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         healthCheck: {},
       });
@@ -115,7 +115,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('preserves probe send/expect when set', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         healthCheck: { probe: { send: 'PING\r\n', expect: '+PONG' } },
       });
@@ -126,7 +126,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills tcp timeouts (no httpRequest)', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         timeouts: { server: '300s' },
       });
@@ -139,7 +139,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills retries, which carries no retryOn in tcp mode', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         retries: { count: 2 },
       });

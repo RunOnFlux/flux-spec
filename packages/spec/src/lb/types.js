@@ -1,6 +1,8 @@
 // The types this area's public API hands out, declared here so the package entry
 // re-exports them whole and a consumer can name them.
 
+/** @import { HAProxyHttpEntry, LoadBalancingEntryWire } from '../v9Types.js' */
+
 /**
  * Cookie-based session affinity.
  * @typedef {Object} HttpStickySessions
@@ -33,47 +35,10 @@
  */
 
 /**
- * TLS from the proxy to the backend.
- * @typedef {Object} BackendTls
- * @property {'none'|'required'} verify
- * @property {BackendTlsReload|null} reload - null when the app watches the certificate itself, and always under verify none
- */
-
-/**
- * A haproxy http entry's canonical form.
- * @typedef {Object} HAProxyHttpEntry
- * @property {'haproxy'} provider
- * @property {'http'} mode
- * @property {string[]|null} customDomains
- * @property {boolean} managedCertificates
- * @property {HttpScheme} scheme
- * @property {HttpBalancing} balancing
- * @property {number} maxConnectionsPerServer - concurrent requests per backend
- * @property {HttpTimeouts} timeouts
- * @property {HttpRetries} retries
- * @property {HttpStickySessions|null} stickySessions - null when off
- * @property {HttpHealthCheck|null} healthCheck - null when off
- * @property {BackendTls|null} backendTls - null when off
- * @property {LbDrain|null} drain - null when off
- */
-
-/**
- * A haproxy http entry's sparse form: an absent field takes its default, and a
- * toggle present as an object is on with its absent sub-fields at theirs.
- * @typedef {Object} HAProxyHttpWire
- * @property {'haproxy'} provider
- * @property {'http'} mode
- * @property {string[]|null} [customDomains]
- * @property {boolean} [managedCertificates]
- * @property {HttpScheme} [scheme]
- * @property {HttpBalancing} [balancing]
- * @property {number} [maxConnectionsPerServer] - 0 reads as absent
- * @property {Partial<HttpTimeouts>|null} [timeouts] - null reads as absent
- * @property {Partial<HttpRetries>|null} [retries] - null reads as absent
- * @property {Partial<HttpStickySessions>|null} [stickySessions]
- * @property {Partial<HttpHealthCheck>|null} [healthCheck]
- * @property {Partial<BackendTls>|null} [backendTls]
- * @property {Partial<LbDrain>|null} [drain]
+ * TLS from the proxy to the backend: under verify none no reload; under verify
+ * required how the app is told a rotated certificate is in place, or null when it
+ * watches the certificate itself.
+ * @typedef {NonNullable<HAProxyHttpEntry['backendTls']>} BackendTls
  */
 
 /**
@@ -99,74 +64,10 @@
  */
 
 /**
- * A haproxy tcp entry's canonical form.
- * @typedef {Object} HAProxyTcpEntry
- * @property {'haproxy'} provider
- * @property {'tcp'} mode
- * @property {string[]|null} customDomains
- * @property {TcpBalancing} balancing
- * @property {number} maxConnectionsPerServer - concurrent connections per backend
- * @property {TcpTimeouts} timeouts
- * @property {TcpRetries} retries
- * @property {TcpStickySessions|null} stickySessions - null when off
- * @property {TcpHealthCheck|null} healthCheck - null when off
- * @property {LbDrain|null} drain - null when off
- */
-
-/**
- * A haproxy tcp entry's sparse form: an absent field takes its default, and a
- * toggle present as an object is on with its absent sub-fields at theirs.
- * @typedef {Object} HAProxyTcpWire
- * @property {'haproxy'} provider
- * @property {'tcp'} mode
- * @property {string[]|null} [customDomains]
- * @property {TcpBalancing} [balancing]
- * @property {number} [maxConnectionsPerServer]
- * @property {Partial<TcpTimeouts>|null} [timeouts] - null reads as absent
- * @property {Partial<TcpRetries>|null} [retries] - null reads as absent
- * @property {Partial<TcpStickySessions>|null} [stickySessions]
- * @property {Partial<TcpHealthCheck>|null} [healthCheck]
- * @property {Partial<LbDrain>|null} [drain]
- */
-
-/**
- * A load-balancing entry's canonical form: every field of its variant present.
- * @typedef {import('./types.js').HAProxyHttpEntry
- *   | import('./types.js').HAProxyTcpEntry
- *   | import('./types.js').PowerDnsEntry} LoadBalancingEntryData
- */
-
-/**
- * A load-balancing entry's sparse form: its provider and mode, and the fields
- * its variant fills when absent.
- * @typedef {import('./types.js').HAProxyHttpWire
- *   | import('./types.js').HAProxyTcpWire
- *   | import('./types.js').PowerDnsWire} LoadBalancingEntryWire
- */
-
-/**
  * How long a draining backend keeps its connections before it is stopped.
  * @typedef {Object} LbDrain
  * @property {number} timeout - seconds
  * @property {boolean} waitForConnections - whether the drain ends early once no connection is open
- */
-
-/**
- * A powerdns entry's canonical form.
- * @typedef {Object} PowerDnsEntry
- * @property {'powerdns'} provider
- * @property {'dns'} mode
- * @property {'failover'|'roundRobin'} strategy
- * @property {number} ttl - seconds
- */
-
-/**
- * A powerdns entry's sparse form: an absent field takes its default.
- * @typedef {Object} PowerDnsWire
- * @property {'powerdns'} provider
- * @property {'dns'} [mode]
- * @property {'failover'|'roundRobin'} [strategy]
- * @property {number} [ttl] - seconds
  */
 
 /** @typedef {'roundrobin'|'leastconn'|'source'|'uri'|'random'} HttpBalancing */
@@ -205,8 +106,7 @@
 /**
  * A registered variant: the class for one (provider, mode), built from that
  * variant's canonical entry.
- * @typedef {{new (entry: never): V9LoadBalancer,
- *   fillDefaults(entry: LoadBalancingEntryWire): LoadBalancingEntryWire}} VariantClass
+ * @typedef {{new (entry: never): V9LoadBalancer}} VariantClass
  */
 
 export {};

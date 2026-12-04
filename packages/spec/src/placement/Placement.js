@@ -3,18 +3,20 @@ import { deepEqual } from '../compare.js';
 import { brandClass } from '../identity.js';
 import { nodeAddressesMatch } from '../nodeAddress.js';
 import { DomainObject } from '../DomainObject.js';
+import { given } from '../given.js';
 
 /** @import { PlacementMode } from './types.js' */
 
-/** @import { GeoEntry } from './types.js' */
+/** @import { GeoEntry } from '../v9Types.js' */
 
 /** @import { GeoLocation } from './types.js' */
 
-/** @import { PlacementData } from './types.js' */
+/** @import { PlacementData } from '../v9Types.js' */
 
 /** @import { FrozenPlacementData } from './types.js' */
 
 /** @import { NodeIdentity } from './types.js' */
+/** @import { PlacementWire } from '../v9Types.js' */
 
 /**
  * Placement — the cleartext node-selection constraints for app deployment.
@@ -60,7 +62,7 @@ import { DomainObject } from '../DomainObject.js';
 export class Placement extends DomainObject {
   /**
    * Default values for placement fields. Single source of truth — both
-   * `fillDefaults` and `serialize` consume this. Deeply frozen, allocated
+   * `withDefaults` and `serialize` consume this. Deeply frozen, allocated
    * once at module load. Any change here must be matched by the walkers.
    * @type {Readonly<PlacementData>}
    */
@@ -76,39 +78,26 @@ export class Placement extends DomainObject {
   });
 
   /**
-   * Fill missing placement fields with their defaults. Mutates `blob` in
-   * place, returns it. If called with `undefined`/`null`, produces a fresh
-   * mutable all-default object (not a reference to the frozen DEFAULTS).
+   * A placement with each absent field at its default; every default for none.
    *
-   * `mode` is NOT filled here — it is a derived summary of the assignment,
-   * materialized by `FluxAppSpecV9.derive` (the submission-time derive step),
-   * not a static default. Leaving it absent lets `derive` distinguish
-   * "author omitted mode" (compute it) from "author stated it" (verify it).
+   * `mode` is not defaulted: it summarizes the assignment and
+   * `FluxAppSpecV9.derive` computes it, or verifies it where the author stated it.
    *
-   * @param {Partial<PlacementData>|null} [blob]
-   * @returns {Omit<PlacementData, 'mode'> & {mode?: PlacementMode}} `blob`, filled, or a fresh object
+   * @param {PlacementWire|null} [wire]
+   * @returns {Omit<PlacementData, 'mode'> & {mode?: PlacementMode}}
    */
-  static fillDefaults(blob) {
+  static withDefaults(wire) {
     const d = Placement.DEFAULTS;
-    if (blob === undefined || blob === null) {
-      return {
-        staticIp: d.staticIp,
-        dataCenter: d.dataCenter,
-        geoAllow: d.geoAllow,
-        geoDeny: d.geoDeny,
-        targetIps: [],
-        targetOutpoints: [],
-        targetOperators: [],
-      };
-    }
-    if (blob.staticIp === undefined) blob.staticIp = d.staticIp;
-    if (blob.dataCenter === undefined) blob.dataCenter = d.dataCenter;
-    if (blob.geoAllow === undefined) blob.geoAllow = d.geoAllow;
-    if (blob.geoDeny === undefined) blob.geoDeny = d.geoDeny;
-    if (blob.targetIps === undefined) blob.targetIps = [...d.targetIps];
-    if (blob.targetOutpoints === undefined) blob.targetOutpoints = [...d.targetOutpoints];
-    if (blob.targetOperators === undefined) blob.targetOperators = [...d.targetOperators];
-    return /** @type {Omit<PlacementData, 'mode'> & {mode?: PlacementMode}} */ (blob);
+    return {
+      ...wire,
+      staticIp: given(wire?.staticIp, d.staticIp),
+      dataCenter: given(wire?.dataCenter, d.dataCenter),
+      geoAllow: given(wire?.geoAllow, d.geoAllow),
+      geoDeny: given(wire?.geoDeny, d.geoDeny),
+      targetIps: given(wire?.targetIps, [...d.targetIps]),
+      targetOutpoints: given(wire?.targetOutpoints, [...d.targetOutpoints]),
+      targetOperators: given(wire?.targetOperators, [...d.targetOperators]),
+    };
   }
 
   /** @type {boolean} */
@@ -419,26 +408,28 @@ export class Placement extends DomainObject {
   // ── Serialization ──────────────────────────────────────────────────────
 
   /**
-   * Returns the canonical plain object — every field present.
+   * The canonical plain object, every field present, the caller's own copy.
    * Used for signing and contentHash computation.
-   * @returns {FrozenPlacementData}
+   * @returns {PlacementData}
    */
   toCanonical() {
+    /** @param {?readonly GeoEntry[]} entries */
+    const geo = (entries) => (entries === null ? null : entries.map((entry) => ({ ...entry })));
     return {
       staticIp: this.#staticIp,
       dataCenter: this.#dataCenter,
-      geoAllow: this.#geoAllow,
-      geoDeny: this.#geoDeny,
-      targetIps: this.#targetIps,
-      targetOutpoints: this.#targetOutpoints,
-      targetOperators: this.#targetOperators,
+      geoAllow: geo(this.#geoAllow),
+      geoDeny: geo(this.#geoDeny),
+      targetIps: [...this.#targetIps],
+      targetOutpoints: [...this.#targetOutpoints],
+      targetOperators: [...this.#targetOperators],
       mode: this.#mode,
     };
   }
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults` (plus `derive` for `mode`). Used for
+   * omitted. Inverse of `withDefaults` (plus `derive` for `mode`). Used for
    * wire/storage representation. May return an empty object if every field is
    * at its default; callers can use `isDefault()` to decide whether to omit
    * the entire placement field from their own sparse output.

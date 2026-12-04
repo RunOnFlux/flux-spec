@@ -583,7 +583,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     const features = spec.featureSummary();
 
     // Encrypt the sensitive fields with AAD. doc is sparse — unset fields are
-    // absent and decrypt restores them via fillDefaults.
+    // absent and decrypt restores them via withDefaults.
     const aad = computeAad(metadata, resources, features, ENCRYPTION_ALGORITHM);
     const plaintext = sealedPlaintext(doc, aad);
     const encrypted = assertSealedWithExpectedAlgorithm(

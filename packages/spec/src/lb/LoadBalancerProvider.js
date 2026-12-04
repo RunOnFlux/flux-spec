@@ -22,9 +22,9 @@ import { DomainObject } from '../DomainObject.js';
  * alongside the provider-specific fields.
  */
 
-/** @import { LoadBalancingEntryData } from './types.js' */
+/** @import { LoadBalancingEntryData } from '../v9Types.js' */
 
-/** @import { LoadBalancingEntryWire } from './types.js' */
+/** @import { LoadBalancingEntryWire } from '../v9Types.js' */
 
 /** @import { LbDrain } from './types.js' */
 
@@ -135,7 +135,7 @@ export class LoadBalancerProvider extends DomainObject {
   //                   Used when signing / hashing the parent spec.
   //
   //   serialize()   — sparse wire form, fields equal to their default
-  //                   are omitted. Inverse of the variant's fillDefaults.
+  //                   are omitted. Inverse of the variant's withDefaults.
   //
   // The base default for toCanonical returns a shallow copy of the entry
   // since the entry IS the filled canonical form. serialize() is abstract
@@ -164,7 +164,7 @@ export class LoadBalancerProvider extends DomainObject {
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of the variant's `fillDefaults`. Used for wire/storage.
+   * omitted. Inverse of the variant's `withDefaults`. Used for wire/storage.
    *
    * Each (provider, mode) variant implements its own projection using its
    * own DEFAULTS table.
@@ -196,43 +196,6 @@ export class LoadBalancerProvider extends DomainObject {
    */
   static getVariantClass(provider, mode) {
     return variants.get(variantKey(provider, mode));
-  }
-
-  /**
-   * Dispatch fillDefaults to the matching (provider, mode) variant.
-   * Returns a new entry with all defaults filled. Called by
-   * FluxAppSpecV9.fillDefaults before instances are constructed.
-   *
-   * If `mode` is missing and the provider has exactly one registered
-   * variant, infer it automatically. This lets single-variant providers
-   * (like `powerdns` with only the `dns` mode) omit `mode` in the
-   * submission spec; the variant's own fillDefaults then materializes it.
-   * Providers with multiple registered modes (like `haproxy`) must
-   * supply `mode` explicitly.
-   *
-   * @param {LoadBalancingEntryWire|null|undefined} entry
-   * @returns {LoadBalancingEntryWire|null|undefined} the filled entry; `entry`
-   *   itself when it is empty or names no single registered variant
-   */
-  static fillDefaults(entry) {
-    if (!entry || !entry.provider) return entry;
-
-    /** @type {string|undefined} */
-    let mode = entry.mode;
-    if (!mode) {
-      const candidates = [];
-      for (const key of variants.keys()) {
-        const [p, m] = key.split('/');
-        if (p === entry.provider) candidates.push(m);
-      }
-      const [only, another] = candidates;
-      if (only === undefined || another !== undefined) return entry;
-      mode = only;
-    }
-
-    const VariantClass = variants.get(variantKey(entry.provider, mode));
-    if (!VariantClass || typeof VariantClass.fillDefaults !== 'function') return entry;
-    return VariantClass.fillDefaults(entry);
   }
 
   /**

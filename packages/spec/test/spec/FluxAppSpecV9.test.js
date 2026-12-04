@@ -869,7 +869,7 @@ describe('FluxAppSpecV9', () => {
           strength: 'boundTo', after: true, condition: 'healthy', network: false, onRemove: 'cascade',
         },
       });
-      // serialize is the inverse of fillDefaults: forced/default fields drop,
+      // serialize is the inverse of withDefaults: forced/default fields drop,
       // a boundTo edge's after among them.
       expect(spec.serialize().dependencies).to.deep.equal({
         collector: { strength: 'wants', network: true },
@@ -1705,7 +1705,7 @@ describe('FluxAppSpecV9', () => {
       expect(spec.telemetry.apiKey).to.equal('dd-test-key');
     });
 
-    it('materializes site to datadoghq.com via fillDefaults when omitted', () => {
+    it('materializes site to datadoghq.com via withDefaults when omitted', () => {
       const spec = sealed(minimalSpec({
         telemetry: {
           provider: 'datadog',
@@ -1851,7 +1851,7 @@ describe('FluxAppSpecV9', () => {
         expect(spec.telemetry.component).to.equal('web');
       });
 
-      it('materializes port to 4318 via fillDefaults when omitted', () => {
+      it('materializes port to 4318 via withDefaults when omitted', () => {
         const spec = sealed(minimalSpec({
           telemetry: { provider: 'otlp', component: 'web' },
         }));

@@ -4,7 +4,7 @@ import { ComponentPersistentStorage } from '../../src/component/ComponentPersist
 import { canonicalJson } from '../../src/canonicalJson.js';
 
 /** A mount in its canonical form, every field present. */
-const canonical = (fields = {}) => ComponentPersistentStorage.fillDefaults({
+const canonical = (fields = {}) => ComponentPersistentStorage.withDefaults({
   sizeGb: 1,
   mounts: { '/data': { source: 'data', destination: '/data', ...fields } },
 }).mounts['/data'];
@@ -18,7 +18,7 @@ describe('Mount', () => {
     for (const [field, value] of Object.entries(data)) expect(mount[field], field).to.deep.equal(value);
   });
 
-  it('refuses a form missing a field, which fillDefaults supplies', () => {
+  it('refuses a form missing a field, which withDefaults supplies', () => {
     expect(() => Mount.from({ source: 'data', destination: '/data' })).to.throw(TypeError, /type/);
   });
 

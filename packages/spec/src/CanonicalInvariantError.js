@@ -2,10 +2,10 @@ import { normaliseEntries, composeMessage } from './errorEntry.js';
 import { brandClass } from './identity.js';
 
 /**
- * Thrown when `fillDefaults()` produces a blob that fails canonical-schema
+ * Thrown when `withDefaults()` produces a blob that fails canonical-schema
  * validation. This is never a user-input error — the user's blob was already
  * past submission-schema validation. A CanonicalInvariantError is always a
- * bug in `fillDefaults` or the version class itself, and should be caught
+ * bug in `withDefaults` or the version class itself, and should be caught
  * and logged as an internal error, not surfaced to the end user.
  *
  * Separated from `ValidationError` so callers can distinguish
@@ -29,7 +29,7 @@ export class CanonicalInvariantError extends Error {
     const normalised = normaliseEntries('CanonicalInvariantError', errors);
     // The prefix is a statement about the class, not about any one entry, so
     // it belongs here rather than in an entry's prose.
-    super(`fillDefaults() did not produce canonical form — ${composeMessage(normalised)}`);
+    super(`withDefaults() did not produce canonical form — ${composeMessage(normalised)}`);
     this.name = 'CanonicalInvariantError';
     /** @type {import('./types.js').ErrorEntry[]} */
     this.errors = normalised;

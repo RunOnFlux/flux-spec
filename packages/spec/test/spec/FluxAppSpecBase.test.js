@@ -54,13 +54,13 @@ class TestSpec extends FluxAppSpecBase {
     flag: false,
   });
 
-  static fillDefaults(blob) {
+  static withDefaults(blob) {
     if (blob.value === undefined) blob.value = TestSpec.DEFAULTS.value;
     if (blob.flag === undefined) blob.flag = TestSpec.DEFAULTS.flag;
     return blob;
   }
 
-  // Sparse wire form — inverse of fillDefaults. Omits either field when it
+  // Sparse wire form — inverse of withDefaults. Omits either field when it
   // equals its default.
   serialize() {
     const d = TestSpec.DEFAULTS;
@@ -139,7 +139,7 @@ class StrictSpec extends FluxAppSpecBase {
   }
 }
 
-// A version class whose fillDefaults does NOT produce canonical form — the
+// A version class whose withDefaults does NOT produce canonical form — the
 // library-bug case, which routes through CanonicalInvariantError rather than
 // ValidationError. Both classes share one normaliser, so the entries
 // `validateSchema` hands over have to satisfy the same contract.
@@ -414,7 +414,7 @@ describe('FluxAppSpecBase', () => {
       expect(err.errors[0].path).to.deep.equal(['derived']);
       expect(err.errors[0].field).to.equal('derived');
       expect(err.errors[0].code).to.equal(CODES.MISSING_FIELD);
-      expect(err.message).to.contain('fillDefaults() did not produce canonical form');
+      expect(err.message).to.contain('withDefaults() did not produce canonical form');
       expect(err.message).to.not.contain('undefined:');
     });
   });

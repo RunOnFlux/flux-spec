@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { telemetryWithDefaults } from '../../src/telemetry/variants.js';
 import { TelemetryProvider } from '../../src/telemetry/TelemetryProvider.js';
 // Side-effect import — register Datadog variant with the factory
 import '../../src/telemetry/DatadogTelemetry.js';
@@ -41,17 +42,17 @@ describe('TelemetryProvider (base + factory)', () => {
     });
   });
 
-  describe('fillDefaults dispatch', () => {
+  describe('withDefaults dispatch', () => {
     it('passes null through unchanged', () => {
-      expect(TelemetryProvider.fillDefaults(null)).to.be.null;
+      expect(telemetryWithDefaults(null)).to.be.null;
     });
 
     it('passes undefined through as null', () => {
-      expect(TelemetryProvider.fillDefaults(undefined)).to.be.null;
+      expect(telemetryWithDefaults(undefined)).to.be.null;
     });
 
     it('dispatches to datadog variant and materializes site default', () => {
-      const filled = TelemetryProvider.fillDefaults({
+      const filled = telemetryWithDefaults({
         provider: 'datadog',
         apiKey: 'dd-test-key',
       });
@@ -61,7 +62,7 @@ describe('TelemetryProvider (base + factory)', () => {
     });
 
     it('leaves a non-default site untouched', () => {
-      const filled = TelemetryProvider.fillDefaults({
+      const filled = telemetryWithDefaults({
         provider: 'datadog',
         site: 'datadoghq.eu',
         apiKey: 'dd-test-key',
@@ -69,10 +70,6 @@ describe('TelemetryProvider (base + factory)', () => {
       expect(filled.site).to.equal('datadoghq.eu');
     });
 
-    it('passes through entries with unknown provider unchanged', () => {
-      const entry = { provider: 'unknown', foo: 'bar' };
-      expect(TelemetryProvider.fillDefaults(entry)).to.equal(entry);
-    });
   });
 
   describe('registration', () => {

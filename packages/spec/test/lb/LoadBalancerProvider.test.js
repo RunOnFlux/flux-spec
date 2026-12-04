@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { loadBalancingWithDefaults } from '../../src/lb/variants.js';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 // Side-effect imports — register variants with the factory
 import '../../src/lb/HAProxyHttpLoadBalancer.js';
@@ -52,26 +53,21 @@ describe('LoadBalancerProvider (base + factory)', () => {
     });
   });
 
-  describe('fillDefaults dispatch', () => {
+  describe('withDefaults dispatch', () => {
     it('dispatches to (haproxy, http) variant', () => {
-      const filled = LoadBalancerProvider.fillDefaults({ provider: 'haproxy', mode: 'http' });
+      const filled = loadBalancingWithDefaults({ provider: 'haproxy', mode: 'http' });
       expect(filled.scheme).to.equal('httpsRedirect'); // http-only field present
     });
 
     it('dispatches to (haproxy, tcp) variant', () => {
-      const filled = LoadBalancerProvider.fillDefaults({ provider: 'haproxy', mode: 'tcp' });
+      const filled = loadBalancingWithDefaults({ provider: 'haproxy', mode: 'tcp' });
       expect(filled).to.not.have.property('scheme'); // http-only field absent
     });
 
-    it('passes through entries with unknown provider/mode unchanged', () => {
-      const entry = { provider: 'unknown', mode: 'x' };
-      const result = LoadBalancerProvider.fillDefaults(entry);
-      expect(result).to.equal(entry);
-    });
   });
 
   describe('equals', () => {
-    const lb = (entry) => LoadBalancerProvider.from(LoadBalancerProvider.fillDefaults(structuredClone(entry)));
+    const lb = (entry) => LoadBalancerProvider.from(loadBalancingWithDefaults(structuredClone(entry)));
     const http = { provider: 'haproxy', mode: 'http', healthCheck: { path: '/healthz' }, drain: { timeout: 120 } };
 
     it('is true for the same entry, the defaults it leaves out included', () => {

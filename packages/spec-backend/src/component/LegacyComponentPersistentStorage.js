@@ -105,7 +105,7 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
       const parsed = parseContainerData(
         containerData, hdd, composeNames, index,
       );
-      const persistentStorage = ComponentPersistentStorage.fillDefaults(parsed.persistentStorage);
+      const persistentStorage = ComponentPersistentStorage.withDefaults(parsed.persistentStorage);
       this.#layout = {
         mounts: partsOf(persistentStorage.mounts, Mount),
         crossComponentMounts: partsOf(persistentStorage.crossComponentMounts, CrossComponentMount),

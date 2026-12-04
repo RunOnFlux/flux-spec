@@ -271,7 +271,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
   /**
    * Maximum serialized size of a v9 submission blob (bytes).
    * Measured as the UTF-8 byte length of `JSON.stringify(blob)` at the entry
-   * of `FluxAppSpecV9.fromSubmission`, before any validation or fillDefaults.
+   * of `FluxAppSpecV9.fromSubmission`, before any validation or withDefaults.
    *
    * Soft cap against pathological / malicious submissions that push every
    * schema field to its ceiling. The schema's per-field limits already

@@ -2,16 +2,17 @@ import { brandClass } from '../identity.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
+import { given } from '../given.js';
 
 /** @import { PortProtocol } from './types.js' */
 
-/** @import { PortData } from './types.js' */
+/** @import { PortData } from '../v9Types.js' */
 
-/** @import { PortWire } from './types.js' */
+/** @import { PortWire } from '../v9Types.js' */
 
-/** @import { MeshPortData } from './types.js' */
+/** @import { MeshPortData } from '../v9Types.js' */
 
-/** @import { MeshPortWire } from './types.js' */
+/** @import { MeshPortWire } from '../v9Types.js' */
 
 const PORT_FIELDS = Object.freeze(['containerPort', 'hostPort', 'protocol']);
 
@@ -21,21 +22,18 @@ const PORT_FIELDS = Object.freeze(['containerPort', 'hostPort', 'protocol']);
  */
 export class Port extends DomainObject {
   /**
-   * Default values for a port's fields. `fillDefaults` applies them and `serialize` omits them.
+   * Default values for a port's fields. `withDefaults` applies them and `serialize` omits them.
    * @type {Readonly<{protocol: import('./types.js').PortProtocol}>}
    */
   static DEFAULTS = deepFreeze({ protocol: 'tcp' });
 
   /**
-   * Fill a port's missing fields with their defaults. Mutates `blob` in place
-   * and returns it.
-   * @template {{protocol?: string}} B
-   * @param {B} blob - one port's plain object
-   * @returns {B}
+   * A port with its protocol defaulted.
+   * @param {PortWire} wire - one port as submitted
+   * @returns {PortData}
    */
-  static fillDefaults(blob) {
-    if (blob.protocol === undefined) blob.protocol = Port.DEFAULTS.protocol;
-    return blob;
+  static withDefaults(wire) {
+    return { ...wire, protocol: given(wire.protocol, Port.DEFAULTS.protocol) };
   }
 
   /**
@@ -108,19 +106,18 @@ const MESH_PORT_FIELDS = Object.freeze(['containerPort', 'protocol']);
  */
 export class MeshPort extends DomainObject {
   /**
-   * Default values for a mesh port's fields. `fillDefaults` applies them and `serialize` omits them.
+   * Default values for a mesh port's fields. `withDefaults` applies them and `serialize` omits them.
    * @type {Readonly<{protocol: import('./types.js').PortProtocol}>}
    */
   static DEFAULTS = deepFreeze({ protocol: 'tcp' });
 
   /**
-   * @template {{protocol?: string}} B
-   * @param {B} blob - one mesh port's plain object
-   * @returns {B} `blob`, its missing fields filled
+   * A mesh port with its protocol defaulted.
+   * @param {MeshPortWire} wire - one mesh port as submitted
+   * @returns {MeshPortData}
    */
-  static fillDefaults(blob) {
-    if (blob.protocol === undefined) blob.protocol = MeshPort.DEFAULTS.protocol;
-    return blob;
+  static withDefaults(wire) {
+    return { ...wire, protocol: given(wire.protocol, MeshPort.DEFAULTS.protocol) };
   }
 
   /**

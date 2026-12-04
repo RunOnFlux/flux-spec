@@ -5,12 +5,12 @@ import { canonicalJson } from '../../src/canonicalJson.js';
 describe('Port', () => {
   const data = { containerPort: 80, hostPort: 31000, protocol: 'tcp' };
 
-  it('reads its fields, and refuses a form missing one, which fillDefaults supplies', () => {
+  it('reads its fields, and refuses a form missing one, which withDefaults supplies', () => {
     const port = Port.from(data);
     expect([port.containerPort, port.hostPort, port.protocol]).to.deep.equal([80, 31000, 'tcp']);
     expect(() => Port.from({ containerPort: 80, hostPort: 31000 })).to.throw(TypeError, /protocol/);
-    expect(Port.fillDefaults({ containerPort: 80, hostPort: 31000 })).to.deep.equal(data);
-    expect(Port.fillDefaults({ containerPort: 80, hostPort: 31000, protocol: 'udp' }).protocol).to.equal('udp');
+    expect(Port.withDefaults({ containerPort: 80, hostPort: 31000 })).to.deep.equal(data);
+    expect(Port.withDefaults({ containerPort: 80, hostPort: 31000, protocol: 'udp' }).protocol).to.equal('udp');
   });
 
   describe('equals', () => {
@@ -45,11 +45,11 @@ describe('Port', () => {
 describe('MeshPort', () => {
   const data = { containerPort: 2380, protocol: 'tcp' };
 
-  it('reads its fields, and refuses a form missing one, which fillDefaults supplies', () => {
+  it('reads its fields, and refuses a form missing one, which withDefaults supplies', () => {
     const port = MeshPort.from(data);
     expect([port.containerPort, port.protocol]).to.deep.equal([2380, 'tcp']);
     expect(() => MeshPort.from({ containerPort: 2380 })).to.throw(TypeError, /protocol/);
-    expect(MeshPort.fillDefaults({ containerPort: 2380 })).to.deep.equal(data);
+    expect(MeshPort.withDefaults({ containerPort: 2380 })).to.deep.equal(data);
   });
 
   it('equals by every field', () => {

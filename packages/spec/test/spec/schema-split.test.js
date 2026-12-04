@@ -14,15 +14,15 @@ describe('v9 schema split — submission and canonical invariants', () => {
   // The two schemas serve different purposes:
   //
   //   submission — lenient, what users type. Defaultable fields may be absent;
-  //                fillDefaults() populates them before construction.
+  //                withDefaults() populates them before construction.
   //
   //   canonical  — strict, every field always present, null = not set. This is
   //                what gets signed and hashed. Used as an invariant check
-  //                inside fromSubmission() after fillDefaults() runs.
+  //                inside fromSubmission() after withDefaults() runs.
   //
   // Two separate ingestion paths:
-  //   FluxAppSpecV9.fromSubmission(sparse)    — submission schema → fillDefaults
-  //   FluxAppSpecV9.fromCanonical(canonical)  — canonical schema, no fillDefaults
+  //   FluxAppSpecV9.fromSubmission(sparse)    — submission schema → withDefaults
+  //   FluxAppSpecV9.fromCanonical(canonical)  — canonical schema, no withDefaults
 
   describe('synthetic fixtures pass both schemas at the right stage', () => {
     for (const [name, blob] of Object.entries(fixtures)) {
@@ -61,8 +61,8 @@ describe('v9 schema split — submission and canonical invariants', () => {
     //
     // This means canonical IS a valid submission — every canonical form can
     // be re-ingested via fromSubmission. The two paths exist for clarity:
-    //   - fromSubmission: user-facing, runs fillDefaults
-    //   - fromCanonical:  internal/test, skips fillDefaults
+    //   - fromSubmission: user-facing, runs withDefaults
+    //   - fromCanonical:  internal/test, skips withDefaults
     //
     // The schemas distinguish themselves in the OPPOSITE direction: a sparse
     // submission with defaultable fields missing fails canonical validation.
@@ -85,7 +85,7 @@ describe('v9 schema split — submission and canonical invariants', () => {
     });
   });
 
-  describe('canonical invariant catches bugs in fillDefaults', () => {
+  describe('canonical invariant catches bugs in withDefaults', () => {
     it('throws CANONICAL_INVARIANT_FAILED if toCanonical output is incomplete', () => {
       // Construct a buggy subclass whose toCanonical() drops a required
       // canonical field, then verify the invariant check catches it. The

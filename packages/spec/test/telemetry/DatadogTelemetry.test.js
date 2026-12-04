@@ -17,9 +17,9 @@ describe('DatadogTelemetry', () => {
     });
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('materializes site when absent', () => {
-      const filled = DatadogTelemetry.fillDefaults({
+      const filled = DatadogTelemetry.withDefaults({
         provider: 'datadog',
         apiKey: 'dd-test',
       });
@@ -31,7 +31,7 @@ describe('DatadogTelemetry', () => {
     });
 
     it('preserves a user-supplied site', () => {
-      const filled = DatadogTelemetry.fillDefaults({
+      const filled = DatadogTelemetry.withDefaults({
         provider: 'datadog',
         site: 'datadoghq.eu',
         apiKey: 'dd-test',
@@ -41,7 +41,7 @@ describe('DatadogTelemetry', () => {
 
     it('does not mutate the input object', () => {
       const input = { provider: 'datadog', apiKey: 'dd-test' };
-      DatadogTelemetry.fillDefaults(input);
+      DatadogTelemetry.withDefaults(input);
       expect(input).to.not.have.property('site');
     });
   });

@@ -1,6 +1,7 @@
 import { LoadBalancerProvider } from './LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
+import { given } from '../given.js';
 
 /** @import { LbDrain } from './types.js' */
 
@@ -16,9 +17,9 @@ import { deepEqual } from '../compare.js';
 
 /** @import { TcpRetries } from './types.js' */
 
-/** @import { HAProxyTcpEntry } from './types.js' */
+/** @import { HAProxyTcpEntry } from '../v9Types.js' */
 
-/** @import { HAProxyTcpWire } from './types.js' */
+/** @import { HAProxyTcpWire } from '../v9Types.js' */
 
 /**
  * HAProxy TCP-mode load balancer (pure passthrough).
@@ -42,7 +43,7 @@ import { deepEqual } from '../compare.js';
  *   - `maxConnectionsPerServer` counts connections, not multiplexed requests
  *
  * Schema branch: `$defs/haproxyTcp` in v9/{submission,canonical}.schema.js.
- * @extends {LoadBalancerProvider<import('./types.js').HAProxyTcpEntry>}
+ * @extends {LoadBalancerProvider<import('../v9Types.js').HAProxyTcpEntry>}
  */
 export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
   /**
@@ -150,91 +151,64 @@ export class HAProxyTcpLoadBalancer extends LoadBalancerProvider {
   // ── Defaults ─────────────────────────────────────────────────────────
 
   /**
-   * Fill defaults for a sparse haproxyTcp entry. Mutable defaults are
-   * cloned so the returned entry never holds a reference into frozen
-   * DEFAULTS.
+   * An haproxy tcp entry with each absent field at its default. A tunable
+   * stated as null takes its defaults; a toggle stated as null stays off, and
+   * one stated on takes its own defaults for the fields it leaves out.
+   * `maxConnectionsPerServer` 0 is unset.
    *
-   * @param {HAProxyTcpWire} entry
+   * @param {HAProxyTcpWire} wire
    * @returns {HAProxyTcpEntry}
-   * @override
    */
-  static fillDefaults(entry) {
+  static withDefaults(wire) {
     const d = HAProxyTcpLoadBalancer.DEFAULTS;
-    const filled = { ...entry };
-
-    // Top-level scalars
-    if (filled.customDomains === undefined) filled.customDomains = d.customDomains;
-    if (filled.balancing === undefined) filled.balancing = d.balancing;
-    // 0 is "unset", as the http variant reads it.
-    if (filled.maxConnectionsPerServer === undefined || filled.maxConnectionsPerServer === 0) {
-      filled.maxConnectionsPerServer = d.maxConnectionsPerServer;
-    }
-
-    // Tunables: never null, materialized whether or not the caller sent them.
-    if (filled.timeouts === undefined || filled.timeouts === null) {
-      filled.timeouts = { ...d.timeouts };
-    }
-    if (filled.retries === undefined || filled.retries === null) {
-      filled.retries = { ...d.retries };
-    }
-
-    // Toggle top-level defaults
-    if (filled.stickySessions === undefined) filled.stickySessions = d.stickySessions;
-    if (filled.healthCheck === undefined) filled.healthCheck = d.healthCheck;
-    if (filled.drain === undefined) filled.drain = d.drain;
-
-    // Toggle inner sub-defaults (applied when the toggle is non-null)
-    if (filled.stickySessions !== null) {
-      const ss = { ...filled.stickySessions };
-      const ssd = d.stickySessionsInner;
-      if (ss.expire === undefined) ss.expire = ssd.expire;
-      if (ss.tableSize === undefined) ss.tableSize = ssd.tableSize;
-      filled.stickySessions = ss;
-    }
-
-    if (filled.healthCheck !== null) {
-      const hc = { ...filled.healthCheck };
-      const hcd = d.healthCheckInner;
-      if (hc.interval === undefined) hc.interval = hcd.interval;
-      if (hc.timeout === undefined) hc.timeout = hcd.timeout;
-      if (hc.rise === undefined) hc.rise = hcd.rise;
-      if (hc.fall === undefined) hc.fall = hcd.fall;
-      if (hc.probe === undefined) hc.probe = hcd.probe;
-      filled.healthCheck = hc;
-    }
-
-    {
-      const t = { ...filled.timeouts };
-      const td = d.timeouts;
-      if (t.connect === undefined) t.connect = td.connect;
-      if (t.server === undefined) t.server = td.server;
-      if (t.tunnel === undefined) t.tunnel = td.tunnel;
-      filled.timeouts = t;
-    }
-
-    {
-      const r = { ...filled.retries };
-      const rd = d.retries;
-      if (r.count === undefined) r.count = rd.count;
-      if (r.redispatch === undefined) r.redispatch = rd.redispatch;
-      filled.retries = r;
-    }
-
-    if (filled.drain !== null) {
-      const dr = { ...filled.drain };
-      if (dr.timeout === undefined) dr.timeout = d.drainInner.timeout;
-      if (dr.waitForConnections === undefined) dr.waitForConnections = d.drainInner.waitForConnections;
-      filled.drain = dr;
-    }
-
-    return /** @type {HAProxyTcpEntry} */ (filled);
+    const timeouts = wire.timeouts ?? {};
+    const retries = wire.retries ?? {};
+    const stickySessions = given(wire.stickySessions, d.stickySessions);
+    const healthCheck = given(wire.healthCheck, d.healthCheck);
+    const drain = given(wire.drain, d.drain);
+    return {
+      ...wire,
+      customDomains: given(wire.customDomains, d.customDomains),
+      balancing: given(wire.balancing, d.balancing),
+      maxConnectionsPerServer: wire.maxConnectionsPerServer === undefined || wire.maxConnectionsPerServer === 0
+        ? d.maxConnectionsPerServer : wire.maxConnectionsPerServer,
+      timeouts: {
+        ...timeouts,
+        connect: given(timeouts.connect, d.timeouts.connect),
+        server: given(timeouts.server, d.timeouts.server),
+        tunnel: given(timeouts.tunnel, d.timeouts.tunnel),
+      },
+      retries: {
+        ...retries,
+        count: given(retries.count, d.retries.count),
+        redispatch: given(retries.redispatch, d.retries.redispatch),
+      },
+      stickySessions: stickySessions === null ? null : {
+        ...stickySessions,
+        expire: given(stickySessions.expire, d.stickySessionsInner.expire),
+        tableSize: given(stickySessions.tableSize, d.stickySessionsInner.tableSize),
+      },
+      healthCheck: healthCheck === null ? null : {
+        ...healthCheck,
+        interval: given(healthCheck.interval, d.healthCheckInner.interval),
+        timeout: given(healthCheck.timeout, d.healthCheckInner.timeout),
+        rise: given(healthCheck.rise, d.healthCheckInner.rise),
+        fall: given(healthCheck.fall, d.healthCheckInner.fall),
+        probe: given(healthCheck.probe, d.healthCheckInner.probe),
+      },
+      drain: drain === null ? null : {
+        ...drain,
+        timeout: given(drain.timeout, d.drainInner.timeout),
+        waitForConnections: given(drain.waitForConnections, d.drainInner.waitForConnections),
+      },
+    };
   }
 
   // ── Sparse serialization ────────────────────────────────────────────
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`.
+   * omitted. Inverse of `withDefaults`.
    *
    * @returns {HAProxyTcpWire}
    * @override

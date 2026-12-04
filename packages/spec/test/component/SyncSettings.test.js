@@ -20,7 +20,7 @@ describe('SyncSettings', () => {
     expect(Object.isFrozen(sync.exclude)).to.equal(true);
   });
 
-  it('refuses data with no exclusions, which fillDefaults supplies', () => {
+  it('refuses data with no exclusions, which withDefaults supplies', () => {
     expect(() => SyncSettings.from({ mode: 'sync' })).to.throw(TypeError, /exclude/);
   });
 

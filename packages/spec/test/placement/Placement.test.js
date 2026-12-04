@@ -560,9 +560,9 @@ describe('Placement', () => {
     });
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('fills all target/geo fields from null (mode is NOT filled — it is derived)', () => {
-      const blob = Placement.fillDefaults(null);
+      const blob = Placement.withDefaults(null);
       expect(blob).to.deep.equal({
         staticIp: false, dataCenter: false, geoAllow: null, geoDeny: null,
         targetIps: [], targetOutpoints: [], targetOperators: [],
@@ -571,7 +571,7 @@ describe('Placement', () => {
     });
 
     it('fills missing fields on partial object', () => {
-      const blob = Placement.fillDefaults({ staticIp: true });
+      const blob = Placement.withDefaults({ staticIp: true });
       expect(blob.staticIp).to.equal(true);
       expect(blob.targetIps).to.deep.equal([]);
       expect(blob.targetOutpoints).to.deep.equal([]);
@@ -579,7 +579,7 @@ describe('Placement', () => {
     });
 
     it('preserves existing target values', () => {
-      const blob = Placement.fillDefaults({ targetIps: ['1.2.3.4'] });
+      const blob = Placement.withDefaults({ targetIps: ['1.2.3.4'] });
       expect(blob.targetIps).to.deep.equal(['1.2.3.4']);
     });
   });

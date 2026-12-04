@@ -37,29 +37,35 @@ import v9SubmissionSchema from '../../schemas/v9/submission.schema.js';
 import v9CanonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { AppEvent } from '../event/AppEvent.js';
 import { present } from '../present.js';
+import { given } from '../given.js';
+import { telemetryWithDefaults, telemetryFrom } from '../telemetry/variants.js';
 
 /** @import { SpecBlob } from './types.js' */
 /** @import { ErrorEntryInput, TermExpiry } from '../types.js' */
-/** @import { DependencyEdge } from './types.js' */
-/** @import { GeoEntry } from '../placement/types.js' */
+/** @import { DependencyEdge } from '../v9Types.js' */
+/** @import { GeoEntry } from '../v9Types.js' */
 /** @import { ValidationContext } from './types.js' */
 
-/** @import { V9Network } from './types.js' */
+/** @import { V9Network } from '../v9Types.js' */
 
-/** @import { V9Contacts } from './types.js' */
+/** @import { V9Contacts } from '../v9Types.js' */
 
-/** @import { V9Marketplace } from './types.js' */
+/** @import { V9Marketplace } from '../v9Types.js' */
 
-/** @import { V9Activation } from './types.js' */
+/** @import { V9Activation } from '../v9Types.js' */
 
-/** @import { V9Content } from './types.js' */
+/** @import { V9Content } from '../v9Types.js' */
 
-/** @import { V9Grants } from './types.js' */
+/** @import { V9Grants } from '../v9Types.js' */
 
-/** @import { V9Document } from '../types.js' */
+/** @import { V9Document } from '../v9Types.js' */
 /** @import { FluxAppSpecV9Fields } from './types.js' */
-/** @import { V9Submission } from '../types.js' */
+/** @import { V9Submission } from '../v9Types.js' */
 /** @import { ChainClock, ExpiryClock } from '../types.js' */
+/** @import { DependencyEdgeWire } from '../v9Types.js' */
+/** @import { V9Defaulted, V9Derived } from './types.js' */
+/** @import { DatadogTelemetry } from '../telemetry/DatadogTelemetry.js' */
+/** @import { OtlpTelemetry } from '../telemetry/OtlpTelemetry.js' */
 
 /**
  * A feature a rule is kept for, and the occurrences of it `collect` finds in a
@@ -352,6 +358,37 @@ export const ARCANE_REQUIRING_FEATURES = Object.freeze(
 
 
 /**
+ * A dependency edge with each absent field at its default for its strength:
+ * `wants` detaches and need not start after, `boundTo` cascades and starts
+ * after, `requires` (the default strength) states its own removal. An edge that
+ * does not start after waits for `started`.
+ *
+ * @param {DependencyEdgeWire} edge
+ * @returns {DependencyEdge}
+ */
+function edgeWithDefaults(edge) {
+  const network = given(edge.network, false);
+  const strength = edge.strength ?? 'requires';
+  const onRemove = edge.strength === 'wants' ? given(edge.onRemove, 'detach')
+    : edge.strength === 'boundTo' ? given(edge.onRemove, 'cascade')
+    : present(edge.onRemove, "a requires edge's onRemove, which the submission schema requires");
+  const after = given(edge.after, strength === 'boundTo');
+  if (strength === 'boundTo' || after) {
+    const condition = given(edge.condition, 'started');
+    if (strength === 'boundTo') return { ...edge, strength, network, after: true, onRemove: 'cascade', condition };
+    return strength === 'wants'
+      ? { ...edge, strength, network, after: true, onRemove: 'detach', condition }
+      : { ...edge, strength, network, after: true, onRemove, condition };
+  }
+  if (edge.condition === 'healthy') {
+    throw new Error('a dependency edge that does not start after waits for started: the submission schema refuses healthy');
+  }
+  return strength === 'wants'
+    ? { ...edge, strength, network, after: false, onRemove: 'detach', condition: 'started' }
+    : { ...edge, strength, network, after: false, onRemove, condition: 'started' };
+}
+
+/**
  * @extends {FluxAppSpecBase<?import('../Chain.js').Chain, FluxAppSpecV9Fields>}
  */
 export class FluxAppSpecV9 extends FluxAppSpecBase {
@@ -368,7 +405,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   #placement;
   /** @type {Assignment} */
   #assignment;
-  /** @type {TelemetryProvider|null} */
+  /** @type {DatadogTelemetry|OtlpTelemetry|null} */
   #telemetry;
 
   /** @param {V9Document} fields - the document, every field present */
@@ -396,7 +433,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     this.#components = Object.freeze(built);
     this.#placement = Placement.from(rawPlacement);
     this.#assignment = Assignment.from(rawAssignment);
-    this.#telemetry = TelemetryProvider.from(rawTelemetry);
+    this.#telemetry = telemetryFrom(rawTelemetry);
   }
 
   // ── Construction ─────────────────────────────────────────────────────────
@@ -468,7 +505,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   // ── Defaults ────────────────────────────────────────────────────────────
 
   /**
-   * Spec-level default values. Single source of truth — both `fillDefaults`
+   * Spec-level default values. Single source of truth — both `withDefaults`
    * and `serialize` consume this. Deeply frozen, allocated once at module
    * load. Component and placement sub-defaults live on their own classes
    * (`AppComponentV9.DEFAULTS`, `Placement.DEFAULTS`,
@@ -493,144 +530,86 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   });
 
   /**
-   * @param {V9Submission} blob - Cloned user input.
-   * @returns {V9Document} `blob`, filled
+   * A v9 spec with each absent field at its default, and each of its parts with
+   * its own. `instances` and `placement.mode` are not defaulted: `derive`
+   * projects them from the assignment, or leaves an authored value to be judged.
+   *
+   * @param {V9Submission} wire - a submission the submission schema accepted
+   * @returns {V9Defaulted}
    * @override
    */
-  static fillDefaults(blob) {
+  static withDefaults(wire) {
     const d = FluxAppSpecV9.DEFAULTS;
-
-    // Spec-level defaults — delegate to sub-class walkers where they own
-    // the field. Placement.fillDefaults handles the undefined case by
-    // returning a fresh mutable all-default object.
-    blob.placement = Placement.fillDefaults(/** @type {Partial<import('../placement/types.js').PlacementData>|undefined} */ (blob.placement));
-
-    // instances is NOT defaulted here: for a pinned app it is a derived
-    // projection of the assignment (see derive()); otherwise it is required and
-    // validateSemantics reports the miss. It is never a static default.
-
-    // network has a populated default object ({ mode, mesh }). Fill the
-    // whole thing if absent; otherwise fill sub-fields individually so
-    // partial user input (e.g. only `mesh: { selfMesh: true }`) still
-    // materializes the `mode` default.
-    if (blob.network === undefined) {
-      blob.network = {
-        mode: d.networkMode,
-        mesh: d.networkMesh,
-      };
-    } else {
-      if (blob.network.mode === undefined) blob.network.mode = d.networkMode;
-      if (blob.network.mesh === undefined) blob.network.mesh = d.networkMesh;
-    }
-
-    // contacts and components are required by submissionSchema, which is
-    // validated before fillDefaults runs. They're guaranteed present here.
-    if (blob.contacts.email === undefined) blob.contacts.email = d.contactsEmail;
-    if (blob.contacts.storageRef === undefined) blob.contacts.storageRef = d.contactsStorageRef;
-
-    if (blob.marketplace === undefined) {
-      blob.marketplace = d.marketplace;
-    } else if (blob.marketplace !== null && blob.marketplace.configId === undefined) {
-      // configId is a toggle (null = non-tiered). Materialize it so canonical
-      // always carries the field, like every other nullable canonical field.
-      blob.marketplace.configId = null;
-    }
-
-    // referral: opaque attribution code, default null. No sub-structure —
-    // the registry that resolves code → payout lives outside the spec.
-    if (blob.referral === undefined) blob.referral = d.referral;
-
-    // activation: a tunable, not a toggle — both dials have defaults knowable
-    // at spec time (a normal app runs on its own and is never reaped), so
-    // canonical carries the object rather than null. Filled per sub-field the
-    // way network is, so a spec that states one dial keeps the default for the
-    // other.
-    if (blob.activation === undefined) {
-      blob.activation = { ...d.activation };
-    } else {
-      if (blob.activation.standalone === undefined) {
-        blob.activation.standalone = d.activation.standalone;
-      }
-      if (blob.activation.stopWhenUnneeded === undefined) {
-        blob.activation.stopWhenUnneeded = d.activation.stopWhenUnneeded;
-      }
-    }
-
-    // dependencies: a toggle — null = no inter-app relationships. When
-    // populated, each edge fills per-field. after and onRemove are
-    // strength-aware: their only-legal values on wants/boundTo edges are
-    // defaultable (a forced value is knowable at spec time), while a
-    // requires-strength edge's onRemove has no default at all — the
-    // submission schema already rejected the omission before this runs.
-    if (blob.dependencies === undefined) blob.dependencies = d.dependencies;
-    if (blob.dependencies !== null) {
-      for (const edge of Object.values(blob.dependencies)) {
-        if (edge.strength === undefined) edge.strength = 'requires';
-        if (edge.after === undefined) edge.after = edge.strength === 'boundTo';
-        if (edge.condition === undefined) edge.condition = 'started';
-        if (edge.network === undefined) edge.network = false;
-        if (edge.onRemove === undefined) {
-          if (edge.strength === 'wants') edge.onRemove = 'detach';
-          if (edge.strength === 'boundTo') edge.onRemove = 'cascade';
-        }
-      }
-    }
-
-    // telemetry: default null (no telemetry sink). When populated, dispatch
-    // to the variant's fillDefaults to materialize tunables (e.g. Datadog's
-    // `site` → "datadoghq.com").
-    if (blob.telemetry === undefined) blob.telemetry = d.telemetry;
-    blob.telemetry = TelemetryProvider.fillDefaults(blob.telemetry);
-
-    // content and grants: toggles, null when the owner the spec names signed
-    // what stands.
-    if (blob.content === undefined) blob.content = d.content;
-    if (blob.grants === undefined) blob.grants = d.grants;
-
-    // Component-level defaults — delegate to AppComponentV9.fillDefaults
-    // which in turn delegates persistentStorage to its own class walker.
-    for (const comp of Object.values(blob.components)) {
-      AppComponentV9.fillDefaults(comp);
-    }
-
-    return /** @type {V9Document} */ (blob);
+    const { network, activation } = wire;
+    const marketplace = given(wire.marketplace, d.marketplace);
+    const dependencies = given(wire.dependencies, d.dependencies);
+    return {
+      ...wire,
+      placement: Placement.withDefaults(wire.placement),
+      assignment: wire.assignment === null || wire.assignment === undefined ? null : Assignment.withDefaults(wire.assignment),
+      network: { ...network, mode: given(network?.mode, d.networkMode), mesh: given(network?.mesh, d.networkMesh) },
+      contacts: {
+        ...wire.contacts,
+        email: given(wire.contacts.email, d.contactsEmail),
+        storageRef: given(wire.contacts.storageRef, d.contactsStorageRef),
+      },
+      // configId is a toggle (null = non-tiered), carried like every nullable canonical field.
+      marketplace: marketplace === null ? null : { ...marketplace, configId: given(marketplace.configId, null) },
+      referral: given(wire.referral, d.referral),
+      activation: {
+        ...activation,
+        standalone: given(activation?.standalone, d.activation.standalone),
+        stopWhenUnneeded: given(activation?.stopWhenUnneeded, d.activation.stopWhenUnneeded),
+      },
+      dependencies: dependencies === null ? null : Object.fromEntries(Object.entries(dependencies)
+        .map(([app, edge]) => [app, edgeWithDefaults(edge)])),
+      telemetry: telemetryWithDefaults(wire.telemetry),
+      content: given(wire.content, d.content),
+      grants: given(wire.grants, d.grants),
+      components: Object.fromEntries(Object.entries(wire.components)
+        .map(([name, component]) => [name, AppComponentV9.withDefaults(component)])),
+    };
   }
 
   /**
-   * Derive the materialized projections of the placement/assignment split, on
-   * the post-fillDefaults submission blob (submission path only — see
-   * FluxAppSpecBase.fromSubmission; fromCanonical verifies these instead).
+   * The projections of the placement/assignment split, on the defaulted spec
+   * (submission path only — see FluxAppSpecBase.fromSubmission; fromCanonical
+   * verifies these instead).
    *
    * The sealed `assignment` (name→node map) is the single source of truth for
    * a pinned app; the cleartext `placement` identity set, `placement.mode`, and
    * the spec-level `instances` are projections of it. Each is filled only when
-   * the author left it absent — an authored value is left in place so
-   * validateSemantics can reject it if it disagrees with the assignment.
+   * the author left it absent — an authored value is kept so validateSemantics
+   * can reject it if it disagrees with the assignment. An app that is not
+   * pinned keeps `instances` as authored: validateSemantics reports a miss.
    *
-   * @param {V9Document} blob - Cloned, defaulted blob; `instances` and
-   *   `placement.mode` may still be absent
-   * @returns {V9Document} `blob`, with its projections filled
+   * @param {V9Defaulted} doc
+   * @returns {V9Derived}
    * @override
    */
-  static derive(blob) {
-    const assignment = Assignment.from(blob.assignment);
-    const placement = blob.placement;
+  static derive(doc) {
+    const assignment = Assignment.from(doc.assignment);
+    const { placement } = doc;
     if (assignment.hasAssignments()) {
       // Pinned: the identity set (sorted), instances, and mode all project from
       // the assignment. targetOperators cannot pin, so it stays empty.
       const idSet = assignment.identitySet();
-      if (placement.targetIps.length === 0) placement.targetIps = idSet.targetIps;
-      if (placement.targetOutpoints.length === 0) placement.targetOutpoints = idSet.targetOutpoints;
-      if (blob.instances === undefined) blob.instances = assignment.instanceCount();
-      if (placement.mode === undefined) placement.mode = 'pinned';
-    } else if (placement.mode === undefined) {
-      // No assignment: candidate if any identity is targeted, else none.
-      // instances stays as authored (required) — validateSemantics reports a miss.
-      placement.mode = (placement.targetIps.length > 0
-        || placement.targetOutpoints.length > 0
-        || placement.targetOperators.length > 0) ? 'candidate' : 'none';
+      return {
+        ...doc,
+        instances: given(doc.instances, assignment.instanceCount()),
+        placement: {
+          ...placement,
+          targetIps: placement.targetIps.length === 0 ? [...idSet.targetIps] : placement.targetIps,
+          targetOutpoints: placement.targetOutpoints.length === 0 ? [...idSet.targetOutpoints] : placement.targetOutpoints,
+          mode: given(placement.mode, 'pinned'),
+        },
+      };
     }
-    return blob;
+    // No assignment: candidate if any identity is targeted, else none.
+    const targeted = placement.targetIps.length > 0
+      || placement.targetOutpoints.length > 0
+      || placement.targetOperators.length > 0;
+    return { ...doc, placement: { ...placement, mode: given(placement.mode, targeted ? 'candidate' : 'none') } };
   }
 
   // ── Getters ─────────────────────────────────────────────────────────────
@@ -790,7 +769,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   //                   which impose the canonical byte order themselves.
   //
   //   serialize()   — fields equal to their default are omitted.
-  //                   Inverse of fillDefaults. Used for wire/storage.
+  //                   Inverse of withDefaults. Used for wire/storage.
   //
   // Both walk the same in-memory state (`#fields`, `#components`, `#placement`).
 
@@ -918,7 +897,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
+   * omitted. Inverse of `withDefaults`. Used for wire/storage representation.
    *
    * Always emits: version, name, description, owner, instances, ttl,
    * components, contacts (all required, no defaults).
@@ -1005,9 +984,9 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     }
 
     // dependencies: omit when null. Each edge is projected sparsely as the
-    // inverse of fillDefaults: strength-aware fields (after, and the forced
+    // inverse of withDefaults: strength-aware fields (after, and the forced
     // onRemove on wants/boundTo edges) are omitted when they equal what
-    // fillDefaults would restore; a requires-strength edge's onRemove is
+    // withDefaults would restore; a requires-strength edge's onRemove is
     // always emitted — it was authored, there is no default to restore.
     if (this.dependencies !== null) {
       out.dependencies = Object.fromEntries(

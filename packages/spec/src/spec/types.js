@@ -1,6 +1,8 @@
 // The types this area's public API hands out, declared here so the package entry
 // re-exports them whole and a consumer can name them.
 
+/** @import { V9Document, PlacementData, DependencyEdge, V9Activation, V9Contacts, V9Content, V9Grants, V9Marketplace, V9Network } from '../v9Types.js' */
+
 /**
  * A spec document as plain JSON: any object until the version's schema has
  * judged it. The fields a v1-v9 document or a v1-v8 container may carry are
@@ -57,11 +59,6 @@
  */
 
 /**
- * An app-level dependency edge, in the one vocabulary every version answers in.
- * @typedef {{strength: string, after: boolean, condition: string, network: boolean, onRemove: string}} DependencyEdge
- */
-
-/**
  * What an upgrade needs beyond the spec.
  * @typedef {Object} UpgradeOptions
  * @property {number|undefined} [confirmationHeight] - the height the spec was last
@@ -108,37 +105,6 @@
  * with no private form.
  * @typedef {{build(fields: MessageFields): import('../types.js').AppMessage,
  *   seal?(fields: MessageFields, seal: MessageSeal): Promise<import('../types.js').AppMessage>}} MessageBuilder
- */
-
-/**
- * A v9 app's network: its mode and whether its instances form a mesh.
- * @typedef {{mode: string, mesh: boolean}} V9Network
- */
-
-/**
- * A v9 app's contacts: email addresses, or a Flux Storage link holding them.
- * @typedef {{email: ?string[], storageRef: ?string}} V9Contacts
- */
-
-/**
- * The marketplace template a v9 app was deployed from; `configId` is null for a
- * non-tiered template.
- * @typedef {{templateId: string, templateVersion: number, configId: ?string}} V9Marketplace
- */
-
-/**
- * Whether a v9 app runs on its own, and whether it is stopped when nothing needs it.
- * @typedef {{standalone: boolean, stopWhenUnneeded: boolean}} V9Activation
- */
-
-/**
- * The content manifest a v9 spec stands on, as `sha256:<hex>`.
- * @typedef {{manifest: string}} V9Content
- */
-
-/**
- * The owner generation records a v9 spec stands on, by role, each as `sha256:<hex>`.
- * @typedef {{master?: string, founder?: string}} V9Grants
  */
 
 /**
@@ -199,6 +165,19 @@
 /**
  * A v7 component's encrypted registry credential, by the component that carries it.
  * @typedef {{componentName: string, repoauth: string}} ComponentRepoauth
+ */
+
+/**
+ * A v9 spec with its defaults in place and its projections not yet derived:
+ * `instances` and `placement.mode` as the author left them.
+ * @typedef {Omit<V9Document, 'instances'|'placement'> & {instances?: number,
+ *   placement: Omit<PlacementData, 'mode'> & {mode?: PlacementData['mode']}}} V9Defaulted
+ */
+
+/**
+ * A v9 spec with its projections derived. `instances` is absent only where the
+ * author left it out of an app that is not pinned.
+ * @typedef {Omit<V9Document, 'instances'> & {instances?: number}} V9Derived
  */
 
 export {};
