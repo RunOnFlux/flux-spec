@@ -243,9 +243,8 @@ export class HostedInstances {
    */
   async keys(name = null, { includeOwed = false } = {}) {
     const query = name === null ? {} : { nameKey: String(name).toLowerCase() };
-    const stored = /** @type {Array<{name: string, replica: ?string}>} */ (
-      await this.#records.find(standing(query, includeOwed), { fields: ['name', 'replica'] }));
-    return stored.map((s) => ({ name: s.name, replica: s.replica }));
+    const stored = await this.#records.find(standing(query, includeOwed), { fields: ['name', 'replica'] });
+    return stored.map((s) => ({ name: s.name, replica: s.replica ?? null }));
   }
 
   /**

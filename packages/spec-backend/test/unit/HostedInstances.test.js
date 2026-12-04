@@ -89,6 +89,11 @@ describe('HostedInstances', () => {
       expect(await apps.keys('nobody')).to.deep.equal([]);
     });
 
+    it('reads a stored record without a replica as the single instance of its name', async () => {
+      await provider.insert(HostedInstances.STORE, [{ name: 'bare', nameKey: 'bare', owed: null, version: 99 }]);
+      expect(await apps.keys('bare')).to.deep.equal([{ name: 'bare', replica: null }]);
+    });
+
     it('leaves an instance whose removal is in progress out of every read unless asked to include it', async () => {
       await apps.put(hosted(v7a, { replica: 'r1' }));
       await apps.put(hosted(v7a, { replica: 'r2', owed: { since: 5, reason: 'expired', force: false, broadcast: true } }));
