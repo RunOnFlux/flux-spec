@@ -4,6 +4,8 @@
     "checkJs": true,
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
     "noEmit": true,
     "emitDeclarationOnly": false,
     "declaration": false
