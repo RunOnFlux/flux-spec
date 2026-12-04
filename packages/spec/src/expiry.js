@@ -295,6 +295,9 @@ export function termEndTimeByHeight({ height, expire, chain }, clock) {
     }
     return clock.blockTimeAt(endHeight);
   }
+  if (clock.tipBlockTime === null) {
+    throw new Error(`termEndTime: the term ends at height ${endHeight}, after the tip, and the clock has no block time to project it from`);
+  }
   return clock.tipBlockTime + chain.secondsBetween(clock.currentHeight, endHeight);
 }
 

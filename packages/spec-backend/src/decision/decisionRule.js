@@ -366,16 +366,18 @@ async function decideOne(entries, i, name, chain) {
     const standing = latestApplied(entries, i);
     if (standing) {
       // A v1-v8 term asks for no block time: its accessors read heights alone.
-      const clock = { currentHeight: record.height, tipBlockTime: /** @type {number} */ (await blockTimeAgainst(entry, standing, chain)) };
+      const clock = { currentHeight: record.height, tipBlockTime: await blockTimeAgainst(entry, standing, chain) };
       if (!standing.spec.isExpired(standingState(standing), clock)) return refused(entry, name, 'name-held');
       // For 30 days after the term ended only the app's last owner may take the
       // name again, judged at this block's time against the term's end, from
       // the v9 height on so that it never judges history.
-      if (record.height >= /** @type {number} */ (chain.activationHeight(9)) && !entry.signers.includes(standing.spec.owner)) {
+      const v9From = chain.activationHeight(9);
+      if (v9From !== undefined && record.height >= v9From && !entry.signers.includes(standing.spec.owner)) {
+        const now = clock.tipBlockTime ?? await chain.blockTime(entry);
         const ended = await standing.spec.termEndTime(standingState(standing), {
-          ...clock, blockTimeAt: (/** @type {number} */ height) => chain.blockTimeAtHeight(height),
+          currentHeight: clock.currentHeight, tipBlockTime: now, blockTimeAt: (/** @type {number} */ height) => chain.blockTimeAtHeight(height),
         });
-        if (clock.tipBlockTime - ended < NAME_HOLD_SECONDS) return refused(entry, name, 'name-reserved');
+        if (now - ended < NAME_HOLD_SECONDS) return refused(entry, name, 'name-reserved');
       }
     }
 
@@ -385,8 +387,8 @@ async function decideOne(entries, i, name, chain) {
 
     if (await chain.entitlementRefusal(spec, record.height)) return refused(entry, name, 'not-entitled', fee);
 
-    // A parsed spec states a name and a stored message has a hash, so the app has a uuid.
-    const uuid = /** @type {string} */ (appUuid(spec.name, entry.hash));
+    const uuid = appUuid(spec.name, entry.hash);
+    if (uuid === null) throw new Error('decisionRule: a parsed spec states a name and a stored message has a hash');
     return decisionFor(entry, name, {
       decision: APPLIED,
       fee: String(fee),

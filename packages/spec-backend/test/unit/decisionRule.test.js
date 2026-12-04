@@ -378,6 +378,16 @@ describe('decisionRule', () => {
       expect(verdicts(later)).to.deep.equal(['applied', 'applied']);
     });
 
+    it('judges the hold at the registration\'s block time when neither record carries one', async () => {
+      const untimed = (label, height, over = {}) => entry({
+        label, height, blockTime: null, timestamp: stamp(height) * 1000 - 60_000, ...over,
+      });
+      const other = { signers: [OTHER], spec: v8Spec({ owner: OTHER }) };
+      const at = (height) => decide([untimed('first', H), untimed('again', height, other)]);
+      expect(verdicts(await at(legacyEnd() + HOLD_BLOCKS + 100))).to.deep.equal(['applied', 'applied']);
+      expect(verdicts(await at(legacyEnd() + HOLD_BLOCKS - 100))).to.deep.equal(['applied', 'name-reserved']);
+    });
+
     it('still holds the name just before the 30 days are up', async () => {
       const late = await decide([entry({ label: 'first', height: H }), entry({ label: 'again', height: legacyEnd() + HOLD_BLOCKS - 100, signers: [OTHER], spec: v8Spec({ owner: OTHER }) })]);
       expect(verdicts(late)).to.deep.equal(['applied', 'name-reserved']);

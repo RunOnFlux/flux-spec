@@ -478,9 +478,10 @@ export * from './transport/types.js';
  */
 
 /**
- * The now a term's end time is projected from, and the time of a past height
- * where the caller can look one up.
- * @typedef {ChainClock & {blockTimeAt?: (function(number): (number|Promise<number>))|undefined}} TermEndClock
+ * The now a term's end time is read at: a past end is the block time of its
+ * height, which `blockTimeAt` looks up; a future end is projected from the tip,
+ * which refuses an absent block time.
+ * @typedef {ExpiryClock & {blockTimeAt?: (function(number): (number|Promise<number>))|undefined}} TermEndClock
  */
 
 /**
