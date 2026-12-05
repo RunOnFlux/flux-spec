@@ -3,7 +3,7 @@ import { Chain } from '@runonflux/flux-spec';
 import { createRequire } from 'module';
 import { FluxAppSpecV7 } from '../../src/spec/FluxAppSpecV7.js';
 import { AppComponentV7 } from '../../src/component/AppComponentV7.js';
-import { testComposeBasics } from './helpers/spec-test-helpers.js';
+import { firstOf, present, testComposeBasics } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
@@ -14,40 +14,40 @@ describe('FluxAppSpecV7', () => {
 
   describe('v7-specific fields', () => {
     it('has nodes array', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       expect(spec.nodes).to.be.an('array');
     });
 
     it('has staticip boolean', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       expect(spec.staticip).to.be.a('boolean');
     });
 
     it('components have repoauth → imageAuth', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
-      const comp = Object.values(spec.components)[0];
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
+      const comp = firstOf(Object.values(spec.components));
       expect(comp.imageAuth).to.be.a('string');
     });
   });
 
   describe('allSerializations', () => {
     it('returns 2 serializations (repoauth/secrets swap)', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       const serializations = spec.allSerializations();
       expect(serializations).to.have.length(2);
     });
 
     it('current ordering has repoauth before secrets', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
-      const current = spec.allSerializations()[0];
-      const keys = Object.keys(current.compose[0]);
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
+      const current = firstOf(spec.allSerializations());
+      const keys = Object.keys(firstOf(current.compose));
       expect(keys.indexOf('repoauth')).to.be.lessThan(keys.indexOf('secrets'));
     });
 
     it('legacy ordering has secrets before repoauth', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
-      const legacy = spec.allSerializations()[1];
-      const keys = Object.keys(legacy.compose[0]);
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
+      const legacy = present(spec.allSerializations()[1]);
+      const keys = Object.keys(firstOf(legacy.compose));
       expect(keys.indexOf('secrets')).to.be.lessThan(keys.indexOf('repoauth'));
     });
 
@@ -69,30 +69,32 @@ describe('FluxAppSpecV7', () => {
         nodes: [],
         staticip: false,
       };
-      const serializations = new FluxAppSpecV7(fields, [], Chain.MAIN).allSerializations();
+      // The fields allSerializations reads; it consults no other.
+      const serializations = new FluxAppSpecV7(/** @type {import('../../src/spec/types.js').FluxAppSpecV7Fields} */ (fields), [], Chain.MAIN).allSerializations();
       expect(serializations).to.have.length(2);
-      expect(serializations[0].compose).to.deep.equal([]);
+      expect(firstOf(serializations).compose).to.deep.equal([]);
     });
 
     it('is refused without the chain its heights are positions on', () => {
-      const fields = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN })._fields();
-      expect(() => new FluxAppSpecV7(fields, fixtures[0].compose)).to.throw(/FluxAppSpecV7: a chain is required/);
+      const fields = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN })._fields();
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
+      expect(() => new FluxAppSpecV7(fields, firstOf(fixtures).compose)).to.throw(/FluxAppSpecV7: a chain is required/);
     });
 
     it('reads the orderings off the component class, not through a component', () => {
       // The orderings are a constant of AppComponentV7, so the number of
       // components cannot change how many there are.
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       expect(spec.allSerializations()).to.have.length(
         AppComponentV7.componentFieldOrderings.length,
       );
     });
 
     it('both serializations have identical values', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       const [current, legacy] = spec.allSerializations();
-      const cc = current.compose[0];
-      const lc = legacy.compose[0];
+      const cc = firstOf(present(current).compose);
+      const lc = firstOf(present(legacy).compose);
       expect(cc.repoauth).to.equal(lc.repoauth);
       expect(cc.secrets).to.equal(lc.secrets);
       expect(cc.name).to.equal(lc.name);
@@ -102,7 +104,7 @@ describe('FluxAppSpecV7', () => {
 
   describe('getComponentSecrets', () => {
     it('returns empty array for spec with no secrets', () => {
-      const spec = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV7.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       expect(spec.getComponentSecrets()).to.deep.equal([]);
     });
 
@@ -122,12 +124,12 @@ describe('FluxAppSpecV7', () => {
   describe('AppComponentV7', () => {
     it('componentFieldOrderings has 2 orderings', () => {
       expect(AppComponentV7.componentFieldOrderings).to.have.length(2);
-      expect(AppComponentV7.componentFieldOrderings[0]).to.deep.equal(['repoauth', 'secrets']);
-      expect(AppComponentV7.componentFieldOrderings[1]).to.deep.equal(['secrets', 'repoauth']);
+      expect(firstOf(AppComponentV7.componentFieldOrderings)).to.deep.equal(['repoauth', 'secrets']);
+      expect(present(AppComponentV7.componentFieldOrderings[1])).to.deep.equal(['secrets', 'repoauth']);
     });
 
     it('toOrdered produces correct key order for each ordering', () => {
-      const doc = fixtures[0].compose[0];
+      const doc = firstOf(firstOf(fixtures).compose);
       const comp = AppComponentV7.deserialize(doc);
 
       for (const tailFields of AppComponentV7.componentFieldOrderings) {
@@ -139,7 +141,7 @@ describe('FluxAppSpecV7', () => {
     });
 
     it('toCanonical uses first (current) ordering', () => {
-      const doc = fixtures[0].compose[0];
+      const doc = firstOf(firstOf(fixtures).compose);
       const comp = AppComponentV7.deserialize(doc);
       const canonical = comp.toCanonical();
       const keys = Object.keys(canonical);
