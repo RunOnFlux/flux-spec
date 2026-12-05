@@ -73,6 +73,7 @@ describe('featureSummary', () => {
   });
 
   describe('load balancing', () => {
+    /** @param {import('../src/v9Types.js').LoadBalancingEntryWire} entry */
     const lb = (entry) => app({
       components: {
         web: component({ ports: { http: { containerPort: 80, hostPort: 31000 } }, loadBalancing: { http: entry } }),
@@ -161,6 +162,7 @@ describe('featureSummary', () => {
 
   it('refuses a spec that is not constructed', () => {
     const canonical = FluxAppSpecV9.deserialize(synthetic.minimal).toCanonical();
+    // @ts-expect-error a caller in plain JavaScript can pass a canonical document instead of a spec
     expect(() => featureSummary(canonical)).to.throw(TypeError, /constructed v9 spec/);
   });
 
@@ -187,6 +189,7 @@ describe('featureSummaryShapeError', () => {
     expect(featureSummaryShapeError(NOTHING)).to.equal(null);
   });
 
+  /** @type {[string, unknown, RegExp][]} */
   const refusals = [
     ['not an object', 'x', /must be an object/],
     ['an array', [], /must be an object/],

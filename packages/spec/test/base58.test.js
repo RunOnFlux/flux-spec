@@ -1,8 +1,9 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { base58Encode, base58Decode, base58CheckEncode, base58CheckDecode } from '../src/base58.js';
 
 const FLUX_ID = '1Jwh4djGdRPvgLwXNGsGCoPE7uu4vihbEg';
 
+/** @param {...number} values */
 function bytes(...values) {
   return Uint8Array.from(values);
 }
@@ -34,6 +35,7 @@ describe('base58', () => {
 
     it('throws on empty or non-string input', () => {
       expect(() => base58Decode('')).to.throw('non-empty string');
+      // @ts-expect-error a caller in plain JavaScript can pass no string
       expect(() => base58Decode(undefined)).to.throw('non-empty string');
     });
   });
@@ -42,6 +44,7 @@ describe('base58', () => {
     it('round-trips a payload through its checksum', () => {
       const payload = bytes(0x00, ...new Array(20).fill(0x11));
       const decoded = base58CheckDecode(base58CheckEncode(payload));
+      assert.isNotNull(decoded);
       expect([...decoded]).to.deep.equal([...payload]);
     });
 
@@ -53,7 +56,9 @@ describe('base58', () => {
     });
 
     it('re-encodes what it decoded', () => {
-      expect(base58CheckEncode(base58CheckDecode(FLUX_ID))).to.equal(FLUX_ID);
+      const decoded = base58CheckDecode(FLUX_ID);
+      assert.isNotNull(decoded);
+      expect(base58CheckEncode(decoded)).to.equal(FLUX_ID);
     });
 
     it('returns null when the checksum does not hold', () => {

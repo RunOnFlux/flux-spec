@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { Assignment } from '../../src/placement/Assignment.js';
@@ -7,14 +7,26 @@ import { loadBalancingWithDefaults } from '../../src/lb/variants.js';
 import { telemetryFrom, telemetryWithDefaults } from '../../src/telemetry/variants.js';
 import { DatadogTelemetry } from '../../src/telemetry/DatadogTelemetry.js';
 import { OtlpTelemetry } from '../../src/telemetry/OtlpTelemetry.js';
+import { validateSchema } from '../../src/schema.js';
+import submissionSchema from '../../schemas/v9/submission.schema.js';
 
 const require = createRequire(import.meta.url);
 const synthetic = require('../fixtures/synthetic-v9-specs.json');
+
+/**
+ * Holds a fixture to the submission schema, which is what makes it a submission.
+ * @param {unknown} doc
+ * @returns {asserts doc is import('../../src/v9Types.js').V9Submission}
+ */
+function assertSubmission(doc) {
+  assert.deepEqual(validateSchema(doc, submissionSchema), [], 'a fixture the submission schema accepts');
+}
 
 describe('withDefaults builds the defaulted spec as a new value', () => {
   it('changes nothing it is given: a frozen submission is defaulted without a write to it', () => {
     for (const [name, spec] of Object.entries(synthetic)) {
       const given = deepFreeze(structuredClone(spec));
+      assertSubmission(given);
       const before = structuredClone(given);
       expect(() => FluxAppSpecV9.withDefaults(given), name).to.not.throw();
       expect(given, name).to.deep.equal(before);
@@ -22,8 +34,10 @@ describe('withDefaults builds the defaulted spec as a new value', () => {
   });
 
   it('gives an edge the defaults of its strength', () => {
+    const minimal = structuredClone(synthetic.minimal);
+    assertSubmission(minimal);
     const { dependencies } = FluxAppSpecV9.withDefaults({
-      ...structuredClone(synthetic.minimal),
+      ...minimal,
       dependencies: { a: { strength: 'wants' }, b: { strength: 'boundTo' }, c: { onRemove: 'detach' } },
     });
     expect(dependencies).to.deep.equal({
@@ -34,8 +48,10 @@ describe('withDefaults builds the defaulted spec as a new value', () => {
   });
 
   it('refuses an edge that waits for health without starting after, which the submission schema refuses first', () => {
+    const minimal = structuredClone(synthetic.minimal);
+    assertSubmission(minimal);
     expect(() => FluxAppSpecV9.withDefaults({
-      ...structuredClone(synthetic.minimal),
+      ...minimal,
       dependencies: { a: { strength: 'wants', condition: 'healthy' } },
     })).to.throw(/waits for started/);
   });
@@ -68,7 +84,9 @@ describe('the variant dispatch', () => {
     expect(loadBalancingWithDefaults({ provider: 'powerdns' })).to.deep.equal({
       provider: 'powerdns', mode: 'dns', strategy: 'failover', ttl: 60,
     });
-    expect(loadBalancingWithDefaults({ provider: 'haproxy', mode: 'http' }).scheme).to.equal('httpsRedirect');
+    const http = loadBalancingWithDefaults({ provider: 'haproxy', mode: 'http' });
+    assert(http.provider === 'haproxy' && http.mode === 'http');
+    expect(http.scheme).to.equal('httpsRedirect');
     expect(loadBalancingWithDefaults({ provider: 'haproxy', mode: 'tcp' })).to.not.have.property('scheme');
   });
 
