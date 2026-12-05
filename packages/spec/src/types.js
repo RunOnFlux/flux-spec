@@ -39,7 +39,7 @@
  */
 
 /**
- * The class of one spec version, as FluxAppSpecBase.getVersionClass answers it: read
+ * The class of one spec version, as a spec's `_versionClass()` answers it: read
  * for its static members, with the `deserialize` door every version defines. Each
  * version's constructor takes its own arguments.
  * @typedef {{new (fields: never, ...rest: never[]): import('./spec/FluxAppSpecBase.js').FluxAppSpecBase}

@@ -5,10 +5,10 @@ import { canonicalJson } from '../canonicalJson.js';
 import { buildSpecViewAad } from '../transport/aad.js';
 import { SPEC_VIEW_INFO, TRANSPORT_INFO } from '../transport/constants.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
-import { FluxAppSpecBase, upgradeOf } from './FluxAppSpecBase.js';
 import { finishOpenedDraft } from './SpecDraft.js';
+
+/** @import { FluxAppSpecBase } from './FluxAppSpecBase.js' */
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
-import { present } from '../present.js';
 
 /** @import { AppComponent, TermExpiry } from '../types.js' */
 /** @import { SpecBlob } from './types.js' */
@@ -50,8 +50,8 @@ const sealedForms = new Map();
  * OpenedSpec — a private app's spec, readable: `isEncrypted`, not `sealed`.
  *
  * Obtained two ways, and no other: `SealedSpecV8.decrypt()` or
- * `SealedSpecV9.decrypt()` open a sealed spec; `OpenedSpec.fromSubmission()`
- * validates a new private spec under the private rules. Wraps a real spec
+ * `SealedSpecV9.decrypt()` open a sealed spec; a version class's
+ * `fromPrivateSubmission()` validates a new private spec under the private rules. Wraps a real spec
  * class instance (FluxAppSpecV8 or FluxAppSpecV9) and answers for it: the
  * version's whole public surface is delegated, so a caller asks this object
  * rather than reaching past it.
@@ -85,30 +85,6 @@ export class OpenedSpec {
    */
   static registerSealedForm(viewMechanism, SealedClass) {
     if (!sealedForms.has(viewMechanism)) sealedForms.set(viewMechanism, SealedClass);
-  }
-
-  /**
-   * Validate a new private spec and hold it readable: the only door to the
-   * private rules, under which fields that must never travel in the clear are
-   * allowed. What comes out has no wire form; its routes to bytes are the
-   * seals below.
-   *
-   * @param {SpecBlob} blob - the spec as its owner wrote it
-   * @param {ValidationContext} [context] - as FluxAppSpecBase.fromSubmission takes it
-   * @returns {OpenedSpec}
-   * @throws {ValidationError} as the version's own door does
-   * @throws {Error} for a version with no private form
-   */
-  static fromSubmission(blob, context = {}) {
-    const VersionClass = blob && FluxAppSpecBase.getVersionClass(blob.version);
-    if (!VersionClass) {
-      throw new Error(`OpenedSpec.fromSubmission: no spec class registered for version ${blob && blob.version}`);
-    }
-    if (VersionClass.prototype.viewMechanism === null) {
-      throw new Error(`OpenedSpec.fromSubmission: a version ${blob.version} spec has no private form`);
-    }
-    const spec = VersionClass.fromSubmission(blob, { ...context, [PRIVATE_SUBMISSION]: true });
-    return new OpenedSpec({ spec, sealedSpec: null });
   }
 
   /**
@@ -154,7 +130,7 @@ export class OpenedSpec {
         value: purpose,
       }]);
     }
-    const VersionClass = present(FluxAppSpecBase.getVersionClass(this.#spec.version), `the class of a version ${this.#spec.version} spec`);
+    const VersionClass = this.#spec._versionClass();
     const blob = this.#spec.serialize();
     // The submission purpose really is a submission — FluxOS holds a v8
     // enterprise blob's contents to submission rules here — so it states the
@@ -203,6 +179,13 @@ export class OpenedSpec {
   get chain() { return this.#spec.chain; }
   get name() { return this.#spec.name; }
   get version() { return this.#spec.version; }
+
+  /**
+   * The version class of the spec it holds.
+   * @returns {import('../types.js').AppSpecClass}
+   */
+  _versionClass() { return this.#spec._versionClass(); }
+
   get owner() { return this.#spec.owner; }
   get description() { return this.#spec.description; }
   get instances() { return this.#spec.instances; }
@@ -403,7 +386,7 @@ export class OpenedSpec {
    * @returns {Promise<import('./SpecDraft.js').OpenedSpecDraft>}
    */
   async upgradeDraft(options = {}) {
-    const { upgraded, VersionClass } = await upgradeOf(this.#spec, options);
+    const { upgraded, VersionClass } = await this.#spec._upgradeDocument(options);
     return finishOpenedDraft(upgraded, VersionClass);
   }
 

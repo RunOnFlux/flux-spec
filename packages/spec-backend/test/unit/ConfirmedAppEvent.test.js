@@ -5,7 +5,6 @@ import { SignedAppEvent } from '../../src/event/SignedAppEvent.js';
 import {
   AppEvent, FluxAppSpecV9, ValidationError, CODES, Chain,
 } from '@runonflux/flux-spec';
-import '../../src/index.js';
 import { SealedSpecV9 } from '../../src/domain/SealedSpecV9.js';
 import { CryptoProvider } from '@runonflux/flux-spec';
 import { ARCANE_ATTEST_DOMAIN, envelopeHash } from '../../src/signature/arcaneAttestation.js';

@@ -88,6 +88,13 @@ export class SealedSpecBase extends DomainObject {
   get name() { return this.#metadata.name; }
   /** @returns {M['version']} */
   get version() { return this.#metadata.version; }
+
+  /**
+   * The version class of the spec it seals, for the statics it answers.
+   * @returns {import('@runonflux/flux-spec').AppSpecClass}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { throw new Error('Not implemented: _versionClass'); }
   /** @returns {M['owner']} */
   get owner() { return this.#metadata.owner; }
   /** @returns {M['description']} */

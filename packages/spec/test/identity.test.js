@@ -136,37 +136,4 @@ describe('cross-copy identity', () => {
       if (seen.length) expect(seen[0]).to.include('two copies of this package');
     });
   });
-
-  describe('the version registry is shared, not per-copy', () => {
-    it('lives on globalThis under the shared key', () => {
-      const registry = globalThis[sharedKey('versionRegistry')];
-      expect(registry).to.be.instanceOf(Map);
-      expect(registry.get(9)).to.equal(FluxAppSpecBase.getVersionClass(9));
-    });
-
-    it('keeps the first registration and reports the second copy', () => {
-      class FirstV42 extends FluxAppSpecBase { static get specVersion() { return 42; } }
-      class SecondV42 extends FluxAppSpecBase { static get specVersion() { return 42; } }
-      const registry = globalThis[sharedKey('versionRegistry')];
-      try {
-        FluxAppSpecBase.registerVersion(FirstV42);
-        FluxAppSpecBase.registerVersion(SecondV42);
-        expect(FluxAppSpecBase.getVersionClass(42)).to.equal(FirstV42);
-      } finally {
-        registry.delete(42);
-      }
-    });
-
-    it('re-registering the identical class is a no-op, not a duplicate report', () => {
-      class OnlyV43 extends FluxAppSpecBase { static get specVersion() { return 43; } }
-      const registry = globalThis[sharedKey('versionRegistry')];
-      try {
-        FluxAppSpecBase.registerVersion(OnlyV43);
-        FluxAppSpecBase.registerVersion(OnlyV43);
-        expect(FluxAppSpecBase.getVersionClass(43)).to.equal(OnlyV43);
-      } finally {
-        registry.delete(43);
-      }
-    });
-  });
 });

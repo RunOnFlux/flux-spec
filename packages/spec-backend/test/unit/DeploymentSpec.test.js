@@ -48,7 +48,7 @@ function buildSpec(componentOverrides = {}, { isPrivate = false } = {}) {
     contacts: { email: ['test@example.com'] },
     components: Object.keys(componentOverrides).length > 0 ? componentOverrides : defaultComponents,
   };
-  return isPrivate ? OpenedSpec.fromSubmission(blob) : FluxAppSpecV9.fromSubmission(blob);
+  return isPrivate ? FluxAppSpecV9.fromPrivateSubmission(blob) : FluxAppSpecV9.fromSubmission(blob);
 }
 
 describe('DeploymentSpec — the syncthing folder id (C6)', () => {

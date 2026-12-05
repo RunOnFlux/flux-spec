@@ -206,10 +206,6 @@ class BuggyCanonicalSpec extends DoorSpec {
   toCanonical() { return this.serialize(); }
 }
 
-FluxAppSpecBase.registerVersion(TestSpec);
-FluxAppSpecBase.registerVersion(StrictSpec);
-FluxAppSpecBase.registerVersion(BuggyCanonicalSpec);
-
 // ── Tests ─────────────────────────────────────────────────────────────────
 
 describe('FluxAppSpecBase', () => {
@@ -262,17 +258,6 @@ describe('FluxAppSpecBase', () => {
 
     it('answers with a declared model, never an ad-hoc string', () => {
       expect(Object.values(PricingModel)).to.include(v9Spec().pricingModel);
-    });
-  });
-
-  describe('version registry', () => {
-    it('resolves registered version class', () => {
-      expect(FluxAppSpecBase.getVersionClass(99)).to.equal(TestSpec);
-      expect(FluxAppSpecBase.getVersionClass(98)).to.equal(StrictSpec);
-    });
-
-    it('returns undefined for unregistered version', () => {
-      expect(FluxAppSpecBase.getVersionClass(1)).to.be.undefined;
     });
   });
 

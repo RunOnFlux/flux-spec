@@ -118,8 +118,8 @@ function collectContentMountOccurrences(spec) {
 /**
  * Fields/features whose presence requires the spec to be submitted encrypted: a
  * cleartext spec carrying any of them is rejected by validateSemantics under the
- * REGISTRATION purpose unless it is a private spec, validated by
- * OpenedSpec.fromSubmission. Single source
+ * REGISTRATION purpose unless it is a private spec, validated by its version
+ * class's fromPrivateSubmission. Single source
  * of truth — the
  * flux-spec-policy FEATURE_REGISTRY mirrors these names for its forcesEncryption
  * flag, so the validation rule and the pricing/gating model can't drift.
@@ -413,6 +413,13 @@ function sparseEdge(edge) {
 export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @override */
   static get specVersion() { return 9; }
+
+  /** @override */
+  static get message() { return V9_MESSAGE; }
+
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV9; }
   /** @override */
   static get submissionSchema() { return v9SubmissionSchema; }
   /** @override */
@@ -2109,7 +2116,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // document that already exists, and refusing to parse it would not unpublish
     // it. Neither has an encryption decision to state, so neither is asked for one.
     //
-    // Within REGISTRATION, a spec is cleartext unless OpenedSpec.fromSubmission
+    // Within REGISTRATION, a spec is cleartext unless fromPrivateSubmission
     // is validating it as a private one. The spec class cannot know its own
     // encryption status, so the private rules belong to the one door whose
     // result has no wire form: a spec holding a registry password can exist
@@ -2187,8 +2194,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   }
 }
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV9);
-FluxAppSpecBase.registerMessage(FluxAppSpecV9.specVersion, {
+/** @type {import('./types.js').MessageBuilder} */
+const V9_MESSAGE = {
   build: (fields) => AppEvent.of(fields),
   seal: (fields, { provider, recipient }) => {
     if (!(provider instanceof TransportCryptoProvider)) {
@@ -2199,7 +2206,7 @@ FluxAppSpecBase.registerMessage(FluxAppSpecV9.specVersion, {
     }
     return AppEvent.of(fields).sealedTo(provider, recipient);
   },
-});
+};
 
 // ── matchesTemplate helpers ─────────────────────────────────────────────
 

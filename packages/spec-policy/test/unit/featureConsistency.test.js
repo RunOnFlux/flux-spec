@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES, OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES } from '@runonflux/flux-spec';
 import {
   FEATURE_BIT,
   FEATURE_PARENT,
@@ -412,7 +412,7 @@ function allFeaturesSpec() {
   // Several gated features force encryption (telemetry carries an API key), and
   // entitlement is a separate question from confidentiality — these specs are
   // the private kind, so they come through the private door.
-  return OpenedSpec.fromSubmission({
+  return FluxAppSpecV9.fromPrivateSubmission({
     version: 9,
     name: 'all-features',
     description: 'exercises every feature detector',

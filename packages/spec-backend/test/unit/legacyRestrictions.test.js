@@ -105,7 +105,7 @@ function errorsAt(run) {
 
 const atDoors = (Cls, doc, height, { isPrivate = false } = {}) => ({
   deserialize: errorsAt(() => Cls.deserialize({ ...doc, hash: 'h', height }, { chain: Chain.MAIN })),
-  fromSubmission: errorsAt(() => (isPrivate ? OpenedSpec : Cls).fromSubmission(doc, { chain: Chain.MAIN, height })),
+  fromSubmission: errorsAt(() => (isPrivate ? Cls.fromPrivateSubmission(doc, { chain: Chain.MAIN, height }) : Cls.fromSubmission(doc, { chain: Chain.MAIN, height }))),
 });
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -371,7 +371,7 @@ describe('a v8 registry credential on a cleartext spec', () => {
   });
 
   it('is accepted on a private registration', () => {
-    expect(errorsAt(() => OpenedSpec.fromSubmission(withCredential(), { chain: Chain.MAIN, height: NOW }))).to.equal(null);
+    expect(errorsAt(() => FluxAppSpecV8.fromPrivateSubmission(withCredential(), { chain: Chain.MAIN, height: NOW }))).to.equal(null);
   });
 
   it('is accepted for a session, which broadcasts nothing', () => {
@@ -436,7 +436,7 @@ describe('a cleartext v8 registration states enterprise as the empty string and 
   });
 
   it('is accepted, sentinel unstated and nodes selected, on a private registration', () => {
-    expect(errorsAt(() => OpenedSpec.fromSubmission({ ...unstated(), nodes: ['1.2.3.4'] }, { chain: Chain.MAIN, height: NOW }))).to.equal(null);
+    expect(errorsAt(() => FluxAppSpecV8.fromPrivateSubmission({ ...unstated(), nodes: ['1.2.3.4'] }, { chain: Chain.MAIN, height: NOW }))).to.equal(null);
   });
 
   it('is accepted for a session, which broadcasts nothing', () => {

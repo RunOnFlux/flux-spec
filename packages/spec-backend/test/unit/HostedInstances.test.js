@@ -5,7 +5,6 @@ import { HostedInstances, HOSTED_DERIVED_FIELDS, HOSTED_LEGACY_FIELDS } from '..
 import { HostedInstance } from '../../src/domain/HostedInstance.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
-import '../../src/index.js'; // register version classes
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');

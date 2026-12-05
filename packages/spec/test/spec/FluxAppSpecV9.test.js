@@ -1,7 +1,6 @@
 import { expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { FluxAppSpecBase } from '../../src/spec/FluxAppSpecBase.js';
-import { OpenedSpec } from '../../src/spec/OpenedSpec.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
 import { ValidationError } from '../../src/ValidationError.js';
 import { CODES } from '../../src/errorCodes.js';
@@ -85,8 +84,8 @@ describe('FluxAppSpecV9', () => {
       expect(spec.name).to.equal('my-app');
     });
 
-    it('is registered in version factory', () => {
-      expect(FluxAppSpecBase.getVersionClass(9)).to.equal(FluxAppSpecV9);
+    it('answers its own version class', () => {
+      expect(FluxAppSpecV9.fromSubmission(minimalSpec())._versionClass()).to.equal(FluxAppSpecV9);
     });
 
     it('applies defaults', () => {
@@ -1015,20 +1014,20 @@ describe('FluxAppSpecV9', () => {
 
     it('refuses a hash that is not sha256 and 64 hex characters, in either block', () => {
       for (const bad of ['sha256:abc', `sha256:${'C'.repeat(64)}`, `md5:${'c'.repeat(64)}`, 'c'.repeat(64)]) {
-        expect(errorsAt(() => OpenedSpec.fromSubmission(slotSpec({ content: { manifest: bad } })), 'content'), bad).to.not.be.empty;
+        expect(errorsAt(() => FluxAppSpecV9.fromPrivateSubmission(slotSpec({ content: { manifest: bad } })), 'content'), bad).to.not.be.empty;
         expect(errorsAt(() => FluxAppSpecV9.fromSubmission(minimalSpec({ grants: { master: bad } })), 'grants'), bad).to.not.be.empty;
       }
       expect(errorsAt(() => FluxAppSpecV9.fromSubmission(minimalSpec({ grants: { admin: RECORD } })), 'grants')).to.not.be.empty;
-      expect(errorsAt(() => OpenedSpec.fromSubmission(slotSpec({ content: { manifest: HASH, version: 2 } })), 'content')).to.not.be.empty;
+      expect(errorsAt(() => FluxAppSpecV9.fromPrivateSubmission(slotSpec({ content: { manifest: HASH, version: 2 } })), 'content')).to.not.be.empty;
     });
 
     it('refuses content on a spec that declares no content slot', () => {
-      const errors = errorsAt(() => OpenedSpec.fromSubmission(minimalSpec({ content: { manifest: HASH } })), 'content');
+      const errors = errorsAt(() => FluxAppSpecV9.fromPrivateSubmission(minimalSpec({ content: { manifest: HASH } })), 'content');
       expect(errors).to.have.length(1);
       expect(errors[0].code).to.equal(CODES.UNKNOWN_REFERENCE);
       expect(errors[0].message).to.match(/no component declares a content slot/);
       // the same spec with a slot is taken: the slot is what the rule reads
-      expect(OpenedSpec.fromSubmission(slotSpec({ content: { manifest: HASH } })).content).to.deep.equal({ manifest: HASH });
+      expect(FluxAppSpecV9.fromPrivateSubmission(slotSpec({ content: { manifest: HASH } })).content).to.deep.equal({ manifest: HASH });
     });
 
     it('refuses content on a cleartext registration and takes it on a sealed one', () => {
@@ -1036,7 +1035,7 @@ describe('FluxAppSpecV9', () => {
       expect(errors).to.have.length(1);
       expect(errors[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
       expect(errors[0].meta).to.include({ feature: 'content', reason: 'mechanism', kind: 'content' });
-      expect(OpenedSpec.fromSubmission(slotSpec({ content: { manifest: HASH } })).content).to.deep.equal({ manifest: HASH });
+      expect(FluxAppSpecV9.fromPrivateSubmission(slotSpec({ content: { manifest: HASH } })).content).to.deep.equal({ manifest: HASH });
       // grants hold hashes of records gossiped in the clear: no envelope needed
       expect(FluxAppSpecV9.fromSubmission(minimalSpec({ grants: { master: RECORD } })).grants).to.deep.equal({ master: RECORD });
     });
@@ -1458,7 +1457,7 @@ describe('FluxAppSpecV9', () => {
     // block is a private spec, through the private door. Without it the
     // encryption-forcing rules read the spec as cleartext and refuse it, which
     // is the point of those rules.
-    const sealed = (blob) => OpenedSpec.fromSubmission(blob);
+    const sealed = (blob) => FluxAppSpecV9.fromPrivateSubmission(blob);
     // A plain spec, read as a document that already exists, for the tests of its own wire form.
     const read = (blob) => FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.INSPECTION });
     function fileMount(extra) {
@@ -1679,7 +1678,7 @@ describe('FluxAppSpecV9', () => {
     // block is a private spec, through the private door. Without it the
     // encryption-forcing rules read the spec as cleartext and refuse it, which
     // is the point of those rules.
-    const sealed = (blob) => OpenedSpec.fromSubmission(blob);
+    const sealed = (blob) => FluxAppSpecV9.fromPrivateSubmission(blob);
     // A plain spec, read as a document that already exists, for the tests of its own wire form.
     const read = (blob) => FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.INSPECTION });
 

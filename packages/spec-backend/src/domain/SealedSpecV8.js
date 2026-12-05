@@ -165,6 +165,10 @@ function validateWireDocument(doc) {
 
 /** @extends {SealedSpecBase<SealedV8Metadata>} */
 export class SealedSpecV8 extends SealedSpecBase {
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV8; }
+
   /** @type {Readonly<EncryptedPayload>} */
   #encrypted;
 

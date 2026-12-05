@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import {
   networkSurcharges, networkDiscounts, networkFreeUpdate,
 } from '../../../src/pricing/networkAdjustments.js';
@@ -39,7 +39,7 @@ const CTX = {
 };
 
 function makeSpec(overrides = {}) {
-  return OpenedSpec.fromSubmission({
+  return FluxAppSpecV9.fromPrivateSubmission({
     version: 9,
     name: 'test-app',
     description: 'fixture',

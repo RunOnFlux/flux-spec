@@ -1,7 +1,6 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
-import '../../src/index.js'; // Register all version classes
 import { componentKeysFor, Chain } from '@runonflux/flux-spec';
 
 const require = createRequire(import.meta.url);

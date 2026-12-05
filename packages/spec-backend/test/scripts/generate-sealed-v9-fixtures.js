@@ -23,10 +23,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { OpenedSpec, buildSignaturePayloadV2 } from '@runonflux/flux-spec';
+import { OpenedSpec, buildSignaturePayloadV2, FluxAppSpecV9 } from '@runonflux/flux-spec';
 // Registers the sealed forms OpenedSpec.seal draws on.
-import '../../src/index.js';
-import '../../src/index.js'; // register version classes
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { sourceSpecs } from './sealedV9Sources.js';
 
@@ -63,7 +61,7 @@ const PLACEHOLDER_SIGNATURE = Buffer.concat([
  * spec carrying imageAuth or telemetry unless it is one, and it seals itself.
  */
 export async function sealOne(blob) {
-  const sealed = await OpenedSpec.fromSubmission(blob).seal(new InsecureTestCryptoProvider());
+  const sealed = await FluxAppSpecV9.fromPrivateSubmission(blob).seal(new InsecureTestCryptoProvider());
   return sealed.serialize();
 }
 
@@ -79,7 +77,7 @@ export async function sealOne(blob) {
 export function wrapInEvent(sealedDoc, sourceBlob) {
   // Same blob, same envelope: this is the cleartext hash of a spec that is
   // sealed in the document this event wraps.
-  const contentHash = OpenedSpec.fromSubmission(sourceBlob).contentHash();
+  const contentHash = FluxAppSpecV9.fromPrivateSubmission(sourceBlob).contentHash();
   const type = 'fluxappregister';
   // Built through the library, not restated here: these fixtures exist to be
   // read back by the event classes and the CLI, so a second copy of the payload

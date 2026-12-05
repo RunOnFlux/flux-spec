@@ -11,7 +11,7 @@ export const PRIVATE_SUBMISSION = Symbol('flux-spec private submission');
 
 /**
  * The context a door runs semantic validation under. `encrypted` is true only
- * for a spec OpenedSpec.fromSubmission is validating; a caller asking for it
+ * for a spec fromPrivateSubmission is validating; a caller asking for it
  * directly is refused, so no door hands back a plain spec holding what may
  * only be published sealed.
  *
@@ -21,7 +21,7 @@ export const PRIVATE_SUBMISSION = Symbol('flux-spec private submission');
  */
 export function submissionContext(context, door) {
   if (context.encrypted === true) {
-    throw new Error(`${door}: a private spec is validated by OpenedSpec.fromSubmission, which keeps its contents off the wire`);
+    throw new Error(`${door}: a private spec is validated by its version class's fromPrivateSubmission, which keeps its contents off the wire`);
   }
   return { ...context, encrypted: context[PRIVATE_SUBMISSION] === true };
 }

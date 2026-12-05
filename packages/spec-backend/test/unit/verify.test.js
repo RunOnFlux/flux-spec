@@ -11,7 +11,6 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { verifyBtcMessage, verifyEthMessage, verifySignature } from '../../src/signature/verify.js';
 import { SECP256K1_N } from '../../src/signature/canonical.js';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
-import '../../src/index.js'; // Register all version classes
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');

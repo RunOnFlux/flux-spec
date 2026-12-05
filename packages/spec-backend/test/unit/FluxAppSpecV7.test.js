@@ -4,7 +4,6 @@ import { createRequire } from 'module';
 import { FluxAppSpecV7 } from '../../src/spec/FluxAppSpecV7.js';
 import { AppComponentV7 } from '../../src/component/AppComponentV7.js';
 import { testComposeBasics } from './helpers/spec-test-helpers.js';
-import '../../src/index.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');

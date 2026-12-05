@@ -17,7 +17,6 @@ import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
 import { sealForStorage } from '../../src/domain/sealForStorage.js';
 import { CryptoProvider, OpenedSpec, ValidationPurpose } from '@runonflux/flux-spec';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
-import '../../src/index.js'; // register version classes
 
 // Mock crypto provider — extends CryptoProvider, simple base64 encoding
 // Binds the AAD, as AES-GCM does. A mock that accepted any AAD would make
@@ -1670,11 +1669,11 @@ describe('SealedSpecV9 — a version this class does not know is not its own', (
     expect(SealedSpecV9.matchesWire(cleartext)).to.equal(false);
   });
 
-  it('sends an unknown encrypted version to the registry, which names it', () => {
+  it('sends an unknown encrypted version to the version table, which names it', () => {
     // Falling through is the point: the caller gets told which version nothing
     // handles, instead of holding a v9 that was never one.
     expect(() => deserializeSpec(withVersion(10), { chain: Chain.MAIN }))
-      .to.throw(/no spec class registered for version 10/);
+      .to.throw(/there is no spec version 10/);
   });
 });
 
@@ -2046,7 +2045,7 @@ describe('createProviderFor + sealForStorage', () => {
     },
   });
   const makeV9Spec = () => FluxAppSpecV9.fromSubmission(v9Document());
-  const makePrivateV9Spec = () => OpenedSpec.fromSubmission(v9Document());
+  const makePrivateV9Spec = () => FluxAppSpecV9.fromPrivateSubmission(v9Document());
 
   describe('createProviderFor', () => {
     it('builds a provider from the registered factory with the given name and owner', () => {

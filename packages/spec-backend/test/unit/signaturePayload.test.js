@@ -4,7 +4,6 @@ import { computeMessageHash, computeMessageHashV2 } from '../../src/signature/si
 import { buildSignaturePayloadV2, Chain } from '@runonflux/flux-spec';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { FluxAppSpecBase } from '@runonflux/flux-spec';
-import '../../src/index.js'; // Register all version classes
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');

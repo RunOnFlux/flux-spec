@@ -8,7 +8,6 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { verifySignature } from '../../src/signature/verify.js';
-import '../../src/index.js';
 
 const { items, batchSize = 50 } = workerData;
 

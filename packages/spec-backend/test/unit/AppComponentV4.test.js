@@ -1,7 +1,6 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { AppComponentV4 } from '../../src/component/AppComponentV4.js';
-import '../../src/index.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');

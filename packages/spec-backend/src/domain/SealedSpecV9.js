@@ -383,6 +383,10 @@ function assertWireFeatures(features) {
  */
 /** @extends {SealedSpecBase<SealedV9Metadata>} */
 export class SealedSpecV9 extends SealedSpecBase {
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV9; }
+
   /** @type {Readonly<SealedV9Payload>} */
   #encrypted;
   /** @type {?Readonly<StoredResourceTotals>} */

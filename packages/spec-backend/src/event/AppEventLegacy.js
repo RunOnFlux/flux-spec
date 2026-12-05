@@ -106,9 +106,8 @@ export class AppEventLegacy {
 }
 
 /**
- * How a v1-v8 message is built: each legacy version registers it
- * (FluxAppSpecBase.registerMessage). `build` takes a spec carried as it is,
- * cleartext or sealed by its owner.
+ * How a v1-v7 message is built: each such version's `message`. `build` takes
+ * a spec carried as it is, cleartext or sealed by its owner.
  * @type {Readonly<MessageBuilder>}
  */
 export const LEGACY_MESSAGE = Object.freeze({

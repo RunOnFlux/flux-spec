@@ -2,7 +2,6 @@ import { expect } from 'chai';
 import { FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../../src/ValidationError.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
-import { OpenedSpec } from '../../src/spec/OpenedSpec.js';
 import { CODES } from '../../src/errorCodes.js';
 import { validateSchema } from '../../src/schema.js';
 import { SpecConstraintsV9 } from '../../src/constraints/SpecConstraintsV9.js';
@@ -734,7 +733,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
 
   describe('imageAuth encryption check', () => {
     // The ordinary door is the cleartext door. Only a private spec, through
-    // OpenedSpec.fromSubmission, may carry a registry password, so one cannot
+    // its version class's fromPrivateSubmission, may carry a registry password, so one cannot
     // reach the chain in the clear by a caller forgetting to say otherwise.
     it('refuses imageAuth when the caller states nothing about encryption', () => {
       const spec = minimalValid();
@@ -791,7 +790,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     });
 
     it('accepts under REGISTRATION through the private door', () => {
-      expect(codes(() => OpenedSpec.fromSubmission(withCredentials(), {
+      expect(codes(() => FluxAppSpecV9.fromPrivateSubmission(withCredentials(), {
         purpose: ValidationPurpose.REGISTRATION,
       }))).to.not.include(CODES.ENCRYPTION_REQUIRED);
     });
@@ -799,11 +798,11 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('refuses the private rules asked for at the ordinary door, which would hand back a plain spec', () => {
       expect(() => FluxAppSpecV9.fromSubmission(withCredentials(), {
         purpose: ValidationPurpose.REGISTRATION, encrypted: true,
-      })).to.throw(/validated by OpenedSpec\.fromSubmission/);
+      })).to.throw(/validated by its version class's fromPrivateSubmission/);
       expect(() => FluxAppSpecV9.fromCanonical(
         FluxAppSpecV9.fromSubmission(withCredentials(), INSPECTED).toCanonical(),
         { purpose: ValidationPurpose.REGISTRATION, encrypted: true },
-      )).to.throw(/validated by OpenedSpec\.fromSubmission/);
+      )).to.throw(/validated by its version class's fromPrivateSubmission/);
     });
 
     it('does not ask under SESSION — a session is never broadcast', () => {
@@ -1942,7 +1941,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           contentRef: { hash: 'sha256:' + 'a'.repeat(64) },
         },
       };
-      OpenedSpec.fromSubmission(spec);
+      FluxAppSpecV9.fromPrivateSubmission(spec);
     });
 
     it('validateSemantics({ encrypted: false }) rejects content (contentRef forces encryption)', () => {
@@ -3016,7 +3015,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         // Baseline must be valid, or the rejection below proves nothing.
         const baseline = minimalValid();
         locate(baseline);
-        OpenedSpec.fromSubmission(baseline);
+        FluxAppSpecV9.fromPrivateSubmission(baseline);
 
         const spec = minimalValid();
         locate(spec)[UNKNOWN] = 'x';

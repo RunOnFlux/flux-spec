@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
 
 const APPS_FOLDER = '/dat/var/lib/fluxos/flux-apps';
@@ -8,7 +8,7 @@ const HASH = `sha256:${'a'.repeat(64)}`;
 function specWith(mounts) {
   // contentRef and contentSlot only work on the encrypted path, so the
   // encryption-forcing rules refuse them unless the envelope is stated.
-  return OpenedSpec.fromSubmission({
+  return FluxAppSpecV9.fromPrivateSubmission({
     version: 9,
     name: 'myapp',
     description: 'test',

@@ -1,8 +1,8 @@
 import { expect } from 'chai';
-import { Chain, OpenedSpec } from '@runonflux/flux-spec';
+import { Chain } from '@runonflux/flux-spec';
 import { InsecureTestCryptoProvider, InsecureLegacyTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
-import '../../src/index.js'; // register version classes
+import { FluxAppSpecV8 } from '../../src/index.js';
 
 // The `/testing` subpath holds helpers for testing against this library. Nothing
 // in it is reachable from the main entry, and its surface is pinned.
@@ -30,7 +30,7 @@ describe('the /testing entry point', () => {
   // has two providers for this reason — the legacy one packs the nonce and tag
   // inside the blob.
   it('seals a v8 spec so it survives the wire form v8 actually has', async () => {
-    const spec = OpenedSpec.fromSubmission({
+    const spec = FluxAppSpecV8.fromPrivateSubmission({
       version: 8,
       name: 'legacyapp',
       description: 'a legacy enterprise app',

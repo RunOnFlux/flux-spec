@@ -5,7 +5,6 @@ import {
 } from '@runonflux/flux-spec';
 import { ConfirmedAppEvent } from '../../src/event/ConfirmedAppEvent.js';
 import { SignedAppEvent } from '../../src/event/SignedAppEvent.js';
-import '../../src/index.js';
 
 // A spec update that adds a content slot carries the file list covering it in
 // its own message, beside the attestation and outside the signed text.

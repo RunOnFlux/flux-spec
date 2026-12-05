@@ -14,7 +14,6 @@ import { verifySignature } from '../../src/signature/verify.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
 import { fromLegacy } from '../../src/conversion/fromLegacy.js';
-import '../../src/index.js'; // Register all version classes
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(__dirname, '..', 'fixtures');

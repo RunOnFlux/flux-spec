@@ -1,12 +1,10 @@
-import { messageBuilderFor } from '../spec/FluxAppSpecBase.js';
-
 /**
  * The unsigned message that registers or updates an app with `spec`, built as
- * its version registered (FluxAppSpecBase.registerMessage): an AppEvent
- * (envelope version 2) for v9, registered here; an AppEventLegacy (envelope
- * version 1) for v1-v8, registered by flux-spec-backend. Either answers
- * `signaturePayload`, the text the owner signs, `verifyRequest()`, what a node
- * checks it with first, and `submission(signature)`, the message a node takes.
+ * its version builds its message (the version class's `message`): an AppEvent
+ * (envelope version 2) for v9; an AppEventLegacy (envelope version 1) for
+ * v1-v8. Either answers `signaturePayload`, the text the owner signs,
+ * `verifyRequest()`, what a node checks it with first, and
+ * `submission(signature)`, the message a node takes.
  *
  * A private spec — the OpenedSpec of one — is sealed as its message is built,
  * through the channel its version's private form travels, so its message
@@ -22,13 +20,10 @@ import { messageBuilderFor } from '../spec/FluxAppSpecBase.js';
 export async function appEventFor({
   type, spec, timestamp, extend, seal,
 }) {
-  const builder = messageBuilderFor(spec.version);
-  if (!builder) {
-    throw new Error(
-      `appEventFor: no message is registered for a version ${spec.version} spec; `
-      + 'v1-v8 messages are registered by @runonflux/flux-spec-backend',
-    );
+  if (spec === null || typeof spec !== 'object' || typeof spec._versionClass !== 'function') {
+    throw new TypeError('appEventFor: spec is a spec flux-spec built, cleartext, opened or sealed');
   }
+  const builder = spec._versionClass().message;
   const fields = {
     type, spec, timestamp, extend,
   };

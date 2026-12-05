@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, Placement, sumResourceTotals, OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Placement, sumResourceTotals } from '@runonflux/flux-spec';
 import { extractPricingInputs } from '../../../src/pricing/extractPricingInputs.js';
 
 // isEncrypted is a required arg; most cases here don't exercise encryption, so
@@ -65,7 +65,7 @@ function makeSpec(overrides = {}) {
   // imageAuth, telemetry and contentRef all force encryption. Pricing and the
   // free-update rules are separate questions from confidentiality, so this
   // builder makes private specs, through the private door.
-  return OpenedSpec.fromSubmission(submission);
+  return FluxAppSpecV9.fromPrivateSubmission(submission);
 }
 
 describe('extractPricingInputs', () => {

@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { expect } from 'chai';
 import { SealedSpecV9 } from '../../src/domain/SealedSpecV9.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
-import '../../src/index.js';
 
 const fixtures = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'sealed-v9-specs.json'), 'utf8'));
 

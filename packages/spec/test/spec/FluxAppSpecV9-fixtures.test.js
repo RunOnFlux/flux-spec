@@ -4,7 +4,6 @@ import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { HAProxyHttpLoadBalancer } from '../../src/lb/HAProxyHttpLoadBalancer.js';
 import { HAProxyTcpLoadBalancer } from '../../src/lb/HAProxyTcpLoadBalancer.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
-import { OpenedSpec } from '../../src/spec/OpenedSpec.js';
 
 const require = createRequire(import.meta.url);
 const fixtures = require('../fixtures/synthetic-v9-specs.json');
@@ -40,7 +39,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
       });
 
       it('is a valid private submission', () => {
-        expect(OpenedSpec.fromSubmission(structuredClone(doc)).name).to.equal(doc.name);
+        expect(FluxAppSpecV9.fromPrivateSubmission(structuredClone(doc)).name).to.equal(doc.name);
       });
 
       it('constructs without error', () => {

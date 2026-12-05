@@ -1,14 +1,14 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import {
-  AppEvent, Chain, FluxAppSpecV9, OpenedSpec, TransportEnvelope, appEventFor,
+  AppEvent, Chain, FluxAppSpecV9, TransportEnvelope, appEventFor,
   authorizeViewerKey, buildSignaturePayload, buildSignaturePayloadV2, buildTransportAad,
 } from '@runonflux/flux-spec';
 import { EnterpriseSealProvider, HpkeTransportProvider } from '@runonflux/flux-spec-crypto';
 import { TestTransportNode } from '@runonflux/flux-spec-crypto/testing';
 import {
   AppEventLegacy, SignedAppEvent, SignedAppEventLegacy, deserializeSpec,
-  computeMessageHash, computeMessageHashV2, verifySignature,
+  computeMessageHash, computeMessageHashV2, verifySignature, FluxAppSpecV7, FluxAppSpecV8,
 } from '../../src/index.js';
 import { TestNodeKey } from '../../src/testing/index.js';
 
@@ -56,7 +56,7 @@ const v9Document = (extra = {}) => ({
   },
 });
 const v9Spec = () => FluxAppSpecV9.fromSubmission(v9Document());
-const privateV9Spec = () => OpenedSpec.fromSubmission(v9Document({ secretEnvironment: { TOKEN: MARKER } }));
+const privateV9Spec = () => FluxAppSpecV9.fromPrivateSubmission(v9Document({ secretEnvironment: { TOKEN: MARKER } }));
 
 /** A submission as a node stores it: the spec under `appSpecifications`, with the hash it computes. */
 const stored = ({ appSpecification, ...message }, hash) => ({ ...message, appSpecifications: appSpecification, hash });
@@ -200,7 +200,7 @@ describe('appEventFor', () => {
   describe('a private v8 spec', () => {
     it('is sealed under the enterprise key before it is signed, and a node opens the blob to its contents', async () => {
       const node = await enterpriseNodeKey();
-      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       const event = await appEventFor({ type: 'fluxappregister', spec, timestamp: TIMESTAMP, seal: { provider: node.sealer } });
       expect(event).to.be.instanceOf(AppEventLegacy);
 
@@ -222,7 +222,7 @@ describe('appEventFor', () => {
 
   describe('a private v8 spec sealed by anything but a CryptoProvider', () => {
     it('is refused', async () => {
-      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       const provider = await HpkeTransportProvider.create();
       const error = await refusal(() => appEventFor({
         type: 'fluxappregister', spec, timestamp: TIMESTAMP, seal: { provider },
@@ -256,7 +256,7 @@ describe('appEventFor', () => {
       const aad = buildTransportAad({ contentHash: spec.contentHash(), timestamp: TIMESTAMP, type: 'fluxappregister' });
       const envelope = TransportEnvelope.fromJSON(submission.appSpecification.transportEncrypted);
       const opened = JSON.parse(new TextDecoder().decode(await node.node.open({ envelope, aad })));
-      expect(OpenedSpec.fromSubmission(opened).contentHash()).to.equal(spec.contentHash());
+      expect(FluxAppSpecV9.fromPrivateSubmission(opened).contentHash()).to.equal(spec.contentHash());
       const otherTime = buildTransportAad({ contentHash: spec.contentHash(), timestamp: TIMESTAMP + 1, type: 'fluxappregister' });
       expect((await refusal(() => node.node.open({ envelope, aad: otherTime })))?.message)
         .to.match(/does not open under this key and aad/);
@@ -295,7 +295,7 @@ describe('appEventFor', () => {
     });
 
     it('a legacy message refuses one: a private v8 spec is signed sealed', () => {
-      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       expect(() => new AppEventLegacy({ type: 'fluxappupdate', spec, timestamp: TIMESTAMP }))
         .to.throw(/signed sealed/);
     });
@@ -309,7 +309,7 @@ describe('appEventFor', () => {
 
     it('a private v8 spec is not sealed for transport', async () => {
       const node = await attestedNodeKey();
-      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       const error = await refusal(async () => spec.sealForTransport({
         provider: await HpkeTransportProvider.create(), recipient: node.recipient, aad: new Uint8Array(1),
       }));
@@ -318,7 +318,7 @@ describe('appEventFor', () => {
 
     it('the private door refuses a version with no private form', () => {
       const v7 = messages.v7[0].appSpecifications;
-      expect(() => OpenedSpec.fromSubmission(v7, { chain: Chain.MAIN })).to.throw(/no private form/);
+      expect(() => FluxAppSpecV7.fromPrivateSubmission(v7, { chain: Chain.MAIN })).to.throw(/no private form/);
     });
   });
 });

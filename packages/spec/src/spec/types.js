@@ -77,6 +77,11 @@
  */
 
 /**
+ * An upgraded document and the class of the version it is now, which judges it.
+ * @typedef {{upgraded: UpgradeResult, VersionClass: import('../types.js').AppSpecClass}} Upgrade
+ */
+
+/**
  * The fields a version's message is built from.
  * @typedef {Object} MessageFields
  * @property {'fluxappregister'|'fluxappupdate'} type

@@ -4,7 +4,6 @@ import { isPastExpiry, Chain } from '@runonflux/flux-spec';
 import { AppRegistry, REGISTRY_DERIVED_FIELDS, REGISTRY_LEGACY_FIELDS } from '../../src/domain/AppRegistry.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
-import '../../src/index.js'; // register version classes
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');

@@ -50,7 +50,7 @@ const sealedV9Specs = require('../fixtures/sealed-v9-specs.json');
 const sealedV9Events = require('../fixtures/sealed-v9-events.json');
 const ingressSealVectors = require('../fixtures/ingress-seal-vectors.json');
 
-const DOOR_NAMES = ['deserialize', 'fromSubmission', 'fromCanonical'];
+const DOOR_NAMES = ['deserialize', 'fromSubmission', 'fromCanonical', 'fromPrivateSubmission'];
 
 // Larger than every cap in the library: legacy 1,048,576, v9 2,097,152,
 // encrypted 2,797,227. Built once — three megabytes per probe per door adds up.
@@ -176,8 +176,19 @@ COVERED['FluxAppSpecV9.deserialize'] = {
 COVERED['FluxAppSpecV9.fromSubmission'] = {
   build: () => syntheticV9.minimal, padInside: ['contacts', 'email'], padOutside: ['__notASpecField'],
 };
-COVERED['OpenedSpec.fromSubmission'] = {
+COVERED['FluxAppSpecV9.fromPrivateSubmission'] = {
   build: () => syntheticV9.minimal, padInside: ['contacts', 'email'], padOutside: ['__notASpecField'],
+};
+// The private door takes a v8 document as its owner wrote it, with no `enterprise`.
+COVERED['FluxAppSpecV8.fromPrivateSubmission'] = {
+  build: () => {
+    const doc = submissionSpec(8);
+    if (doc === null) return null;
+    const { enterprise, ...document } = doc;
+    return document;
+  },
+  padInside: ['compose', 0, 'environmentParameters'],
+  padOutside: ['__notASpecField'],
 };
 COVERED['FluxAppSpecV9.fromCanonical'] = {
   build: () => flux.FluxAppSpecV9.fromSubmission(clone(syntheticV9.minimal)).toCanonical(),
@@ -273,6 +284,7 @@ COVERED['HostedInstance.deserialize'] = {
 const EXEMPT = {
   'FluxAppSpecBase.fromSubmission': 'abstract base — each version provides it',
   'FluxAppSpecBase.fromCanonical': 'abstract base — as above',
+  'FluxAppSpecBase.fromPrivateSubmission': 'abstract base — each version with a private form provides it',
   'AppComponentV4.deserialize': 'component-level, reached only from inside a spec door that has already run the guards',
   'AppComponentV5.deserialize': 'component-level, as above',
   'AppComponentV6.deserialize': 'component-level, as above',
@@ -285,6 +297,9 @@ const EXEMPT = {
 };
 for (let version = 1; version <= 8; version += 1) {
   EXEMPT[`FluxAppSpecV${version}.fromCanonical`] = 'the class refuses this door explicitly — legacy versions have no canonical form';
+}
+for (let version = 1; version <= 7; version += 1) {
+  EXEMPT[`FluxAppSpecV${version}.fromPrivateSubmission`] = 'the version has no private form: the door refuses every document before reading it';
 }
 
 /**

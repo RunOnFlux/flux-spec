@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import {
   PricingEngine, DEFAULT_STANDARD_PERIOD_SECONDS, MIN_STANDARD_PERIOD_SECONDS, meteredQuantities,
 } from '../../../src/pricing/PricingEngine.js';
@@ -62,7 +62,7 @@ function makeSpec(overrides = {}) {
   // imageAuth, telemetry and contentRef all force encryption. Pricing and the
   // free-update rules are separate questions from confidentiality, so this
   // builder makes private specs, through the private door.
-  return OpenedSpec.fromSubmission(submission);
+  return FluxAppSpecV9.fromPrivateSubmission(submission);
 }
 
 // Fixture rates in USD microdollars (USD × 10^6).

@@ -47,6 +47,13 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   }
   /** @override */
   static get specVersion() { return 3; }
+
+  /** @override */
+  static get message() { return LEGACY_MESSAGE; }
+
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV3; }
   /** @override */
   static get submissionSchema() { return null; }
   /** @override */
@@ -404,14 +411,9 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   /**
    * @override
    * @param {import('@runonflux/flux-spec').UpgradeOptions} options
-   * @returns {Promise<import('@runonflux/flux-spec').UpgradeResult>}
+   * @returns {Promise<import('@runonflux/flux-spec').Upgrade>}
    */
   _upgradeDocument(options) {
     return upgradeToV9(this, options);
   }
 }
-
-// A legacy version is built through its own doors, never by the registry, so the
-// registry is not handed its constructor.
-FluxAppSpecBase.registerVersion(FluxAppSpecV3);
-FluxAppSpecBase.registerMessage(FluxAppSpecV3.specVersion, LEGACY_MESSAGE);

@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { Chain, OpenedSpec } from '@runonflux/flux-spec';
 import { EnterpriseSealProvider } from '@runonflux/flux-spec-crypto';
-import { SealedSpecV8, deserializeSpec } from '../../src/index.js';
+import { SealedSpecV8, deserializeSpec, FluxAppSpecV8 } from '../../src/index.js';
 
 const { subtle } = globalThis.crypto;
 
@@ -21,7 +21,7 @@ describe('a v8 enterprise spec sealed by a client', () => {
     );
   });
 
-  const cleartext = () => OpenedSpec.fromSubmission({
+  const cleartext = () => FluxAppSpecV8.fromPrivateSubmission({
     version: 8,
     name: 'privateapp',
     description: 'a private app',

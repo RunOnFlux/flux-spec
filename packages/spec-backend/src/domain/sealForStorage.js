@@ -19,7 +19,7 @@ import { asSealedSpec } from './SealedSpecBase.js';
  */
 export async function sealForStorage(opened) {
   if (!(opened instanceof OpenedSpec)) {
-    throw new Error('sealForStorage: a private spec is sealed from its OpenedSpec (OpenedSpec.fromSubmission)');
+    throw new Error('sealForStorage: a private spec is sealed from its OpenedSpec (fromPrivateSubmission on its version class)');
   }
   if (opened.version < 9) {
     throw new Error(

@@ -7,7 +7,6 @@ import {
 } from '@runonflux/flux-spec';
 import { SealedSpecV9, METADATA_KEYS, PAYLOAD_KEYS } from '../../src/domain/SealedSpecV9.js';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
-import '../../src/index.js'; // register version classes
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { buildFixtures, buildEventFixtures } from '../scripts/generate-sealed-v9-fixtures.js';
 import { sourceSpecs } from '../scripts/sealedV9Sources.js';

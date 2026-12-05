@@ -2,7 +2,6 @@ import { expect } from 'chai';
 import { Chain } from '@runonflux/flux-spec';
 import { createRequire } from 'module';
 import { FluxAppSpecV1 } from '../../src/spec/FluxAppSpecV1.js';
-import '../../src/index.js';
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');

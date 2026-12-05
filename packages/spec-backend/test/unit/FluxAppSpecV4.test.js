@@ -3,7 +3,6 @@ import { Chain } from '@runonflux/flux-spec';
 import { createRequire } from 'module';
 import { FluxAppSpecV4 } from '../../src/spec/FluxAppSpecV4.js';
 import { testComposeBasics } from './helpers/spec-test-helpers.js';
-import '../../src/index.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');

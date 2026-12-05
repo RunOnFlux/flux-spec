@@ -6,8 +6,8 @@ import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { SealedSpecV9 } from '../../src/domain/SealedSpecV9.js';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
-import '../../src/index.js'; // Register all version classes
-import { subscriptionSeconds, FluxAppSpecBase, isPastExpiry, Chain } from '@runonflux/flux-spec';
+import { versionClassFor } from '../../src/index.js';
+import { subscriptionSeconds, isPastExpiry, Chain } from '@runonflux/flux-spec';
 
 // A minimal v8 doc with a description-token network link, for the linkedAppNames
 // sealed-vantage cases. Shape mirrors the DeploymentSpec v8 networkWith fixture.
@@ -103,7 +103,7 @@ describe('RegisteredSpec', () => {
     function specFieldNames() {
       const names = new Set([...METADATA_KEYS, ...PAYLOAD_KEYS, 'encrypted', 'resources', 'features', 'enterprise']);
       for (let version = 1; version <= 9; version += 1) {
-        const VersionClass = FluxAppSpecBase.getVersionClass(version);
+        const VersionClass = versionClassFor(version);
         expect(VersionClass, `version ${version} registered`).to.exist;
         (VersionClass.knownKeys ?? []).forEach((key) => names.add(key));
         for (const schema of [VersionClass.canonicalSchema, VersionClass.submissionSchema]) {

@@ -12,16 +12,17 @@ import { assertWireBounds } from '../inputGuards.js';
 import { CanonicalInvariantError } from '../CanonicalInvariantError.js';
 import { CODES } from '../errorCodes.js';
 import { PricingModel } from '../PricingModel.js';
-import { submissionContext } from './privateSubmission.js';
+import { submissionContext, PRIVATE_SUBMISSION } from './privateSubmission.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
 import {
   isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight, termEndTimeByHeight,
 } from '../expiry.js';
 import { requireChain } from '../Chain.js';
-import { brandClass, sharedKey, sharedMap, reportDuplicateCopy } from '../identity.js';
+import { brandClass } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
 import { present } from '../present.js';
 import { finishDraft } from './SpecDraft.js';
+import { OpenedSpec } from './OpenedSpec.js';
 
 /** @import { AppComponent, TermExpiry } from '../types.js' */
 /** @import { ValidationContext } from './types.js' */
@@ -40,7 +41,7 @@ import { finishDraft } from './SpecDraft.js';
 
 /** @import { UpgradeOptions } from './types.js' */
 
-/** @import { UpgradeResult } from './types.js' */
+/** @import { Upgrade } from './types.js' */
 
 
 /** @import { MessageFields } from './types.js' */
@@ -50,53 +51,6 @@ import { finishDraft } from './SpecDraft.js';
 /** @import { MessageBuilder } from './types.js' */
 /** @import { ChainClock, ExpiryClock, TermEndClock } from '../types.js' */
 
-const REGISTRY_KEY = sharedKey('versionRegistry');
-/**
- * Registry of version classes. Populated by each version class calling
- * FluxAppSpecBase.registerVersion() at module load time.
- *
- * Held on globalThis, not in this module. V1-V8 live in flux-spec-backend and register
- * into whichever copy of this package they resolve; V9 lives here. A nested second copy
- * therefore leaves one registry holding V9 alone, and every legacy version resolves to
- * undefined — v9 traffic works, everything on chain today does not.
- * @type {Map<number, AppSpecClass>}
- */
-const versionRegistry = sharedMap(REGISTRY_KEY);
-
-const MESSAGES_KEY = sharedKey('messageRegistry');
-/**
- * How each version's message is built, registered beside the version classes
- * and held on globalThis for the same reason: v9 here, v1-v8 by
- * flux-spec-backend.
- * @type {Map<number, MessageBuilder>}
- */
-const messageRegistry = sharedMap(MESSAGES_KEY);
-
-/**
- * How a version's message is built, or undefined when nothing loaded has
- * registered it.
- *
- * @param {number} version
- * @returns {MessageBuilder|undefined}
- */
-export function messageBuilderFor(version) {
-  return messageRegistry.get(version);
-}
-
-/**
- * A spec upgraded to the next version, with that version's class to judge it.
- *
- * @param {FluxAppSpecBase} spec
- * @param {UpgradeOptions} options
- * @returns {Promise<{upgraded: UpgradeResult, VersionClass: import('../types.js').AppSpecClass}>}
- */
-export async function upgradeOf(spec, { confirmationHeight, resolveStorageRef }) {
-  const upgraded = await spec._upgradeDocument({ confirmationHeight, resolveStorageRef });
-  return {
-    upgraded,
-    VersionClass: present(versionRegistry.get(upgraded.document.version), "the upgraded document's version class"),
-  };
-}
 
 /**
  * A member every version provides; the base has nothing to answer it with.
@@ -258,7 +212,7 @@ export class FluxAppSpecBase extends DomainObject {
    * encrypted, which is needed for the imageAuth-requires-encryption check).
    * `fromSubmission` passes its caller's context; `fromCanonical` reads under
    * INSPECTION unless told otherwise. Through either door `encrypted` is true
-   * only for a spec OpenedSpec.fromSubmission is validating.
+   * only for a spec fromPrivateSubmission is validating.
    *
    * @param {Object} [context]
    * @param {string} [context.purpose] - which question is being asked; see
@@ -286,55 +240,48 @@ export class FluxAppSpecBase extends DomainObject {
     return [];
   }
 
-  // ── Version registry ────────────────────────────────────────────────────
+  // ── Version ────────────────────────────────────────────────────────────
 
   /**
-   * Register a version class in the factory registry.
-   * Called by each version class at module load time.
+   * How this version's message is built: `build` takes `{ type, spec,
+   * timestamp, extend }` for a spec carried as it is, cleartext or already
+   * sealed, and answers its unsigned message; `seal` takes the same fields for
+   * a private spec and the seal its channel takes, and answers its message with
+   * the spec sealed.
    *
-   * @param {AppSpecClass} versionClass
+   * @returns {MessageBuilder}
    */
-  static registerVersion(versionClass) {
-    const existing = versionRegistry.get(versionClass.specVersion);
-    if (existing === versionClass) return;
-    if (existing) {
-      // Same version from a different class object: a second copy of the package. First
-      // registration wins, so the answer is at least stable for the life of the process.
-      reportDuplicateCopy(`version ${versionClass.specVersion} registered twice`);
-      return;
-    }
-    versionRegistry.set(versionClass.specVersion, versionClass);
+  static get message() {
+    throw new Error('Not implemented: message');
   }
 
   /**
-   * Factory — returns the correct version class for a given version number.
+   * Validate a new private spec of this version and hold it readable: the only
+   * door to the private rules, under which fields that must never travel in the
+   * clear are allowed. What comes out has no wire form; its routes to bytes are
+   * its seals.
    *
-   * @param {unknown} version - any value; a value no version registered answers undefined
-   * @returns {AppSpecClass | undefined}
+   * @param {SpecBlob} blob - the spec as its owner wrote it
+   * @param {ValidationContext} [context] - as fromSubmission takes it
+   * @returns {OpenedSpec}
+   * @throws {ValidationError} as this version's own door does
+   * @throws {Error} for a version with no private form
    */
-  static getVersionClass(version) {
-    return typeof version === 'number' ? versionRegistry.get(version) : undefined;
+  static fromPrivateSubmission(blob, context = {}) {
+    if (this.prototype.viewMechanism === null) {
+      throw new Error(`fromPrivateSubmission: a version ${this.specVersion} spec has no private form`);
+    }
+    return new OpenedSpec({ spec: this.fromSubmission(blob, { ...context, [PRIVATE_SUBMISSION]: true }), sealedSpec: null });
   }
 
   /**
-   * Register how a version's message is built. Called beside registerVersion
-   * by each version.
+   * This spec's own version class, for the doors and statics it answers.
    *
-   * @param {number} version
-   * @param {MessageBuilder} builder - `build` takes `{ type, spec, timestamp,
-   *   extend }` for a spec carried as it is, cleartext or already sealed, and
-   *   answers its unsigned message; `seal` takes the same fields for a private
-   *   spec and the seal its channel takes, and answers its message with the
-   *   spec sealed
+   * @returns {AppSpecClass}
    */
-  static registerMessage(version, builder) {
-    const existing = messageRegistry.get(version);
-    if (existing === builder) return;
-    if (existing) {
-      reportDuplicateCopy(`message for version ${version} registered twice`);
-      return;
-    }
-    messageRegistry.set(version, builder);
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() {
+    throw new Error('Not implemented: _versionClass');
   }
 
   // ── Construction ────────────────────────────────────────────────────────
@@ -564,16 +511,17 @@ export class FluxAppSpecBase extends DomainObject {
    * @throws {Error} for the current version, and for a spec with no faithful form in the next
    */
   async upgradeDraft(options = {}) {
-    const { upgraded, VersionClass } = await upgradeOf(this, options);
+    const { upgraded, VersionClass } = await this._upgradeDocument(options);
     return finishDraft(upgraded, VersionClass);
   }
 
   /**
-   * This spec's document upgraded to the next version: the step `upgradeDraft`
-   * judges, used internally. Each version with a successor answers it.
+   * This spec's document upgraded to the next version, with that version's
+   * class to judge it: the step `upgradeDraft` judges, used internally. Each
+   * version with a successor answers it.
    *
    * @param {UpgradeOptions} options
-   * @returns {Promise<UpgradeResult>}
+   * @returns {Promise<Upgrade>}
    * @throws {Error} for the current version
    */
   // eslint-disable-next-line class-methods-use-this, no-unused-vars

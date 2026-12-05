@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FluxAppSpecBase, Placement, Chain } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Placement, Chain } from '@runonflux/flux-spec';
 import {
   FluxAppSpecV1,
   FluxAppSpecV2,
@@ -12,6 +12,7 @@ import {
   FluxAppSpecV6,
   FluxAppSpecV7,
   FluxAppSpecV8,
+  versionClassFor,
 } from '../../src/index.js';
 
 const versionClasses = {
@@ -23,17 +24,18 @@ const versionClasses = {
   6: FluxAppSpecV6,
   7: FluxAppSpecV7,
   8: FluxAppSpecV8,
+  9: FluxAppSpecV9,
 };
 
-describe('Version registry', () => {
+describe('versionClassFor', () => {
   for (const [ver, cls] of Object.entries(versionClasses)) {
     it(`resolves version ${ver} to ${cls.name}`, () => {
-      expect(FluxAppSpecBase.getVersionClass(Number(ver))).to.equal(cls);
+      expect(versionClassFor(Number(ver))).to.equal(cls);
     });
   }
 
-  it('returns undefined for unregistered version', () => {
-    expect(FluxAppSpecBase.getVersionClass(99)).to.be.undefined;
+  it('returns undefined for a number that is not a spec version', () => {
+    expect(versionClassFor(99)).to.be.undefined;
   });
 });
 
@@ -52,7 +54,7 @@ describe('every legacy version answers placement', () => {
     if (!Array.isArray(docs) || docs.length === 0) continue;
 
     it(`v${version} builds a Placement from a real chain spec`, () => {
-      const VersionClass = FluxAppSpecBase.getVersionClass(version);
+      const VersionClass = versionClassFor(version);
       const spec = VersionClass.deserialize(docs[0], { chain: Chain.MAIN });
       const placement = spec.placement;
 
@@ -81,7 +83,7 @@ describe('every legacy version answers the empty feature summary', () => {
     if (!Array.isArray(docs) || docs.length === 0) continue;
 
     it(`v${version} uses none of v9's features, though its components bind ports`, () => {
-      const VersionClass = FluxAppSpecBase.getVersionClass(version);
+      const VersionClass = versionClassFor(version);
       const spec = VersionClass.deserialize(docs[0], { chain: Chain.MAIN });
       const ports = Object.values(spec.components).flatMap((comp) => Object.values(comp.ports || {}));
 

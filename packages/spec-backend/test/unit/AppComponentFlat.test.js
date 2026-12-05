@@ -2,7 +2,6 @@ import { expect } from 'chai';
 import { createRequire } from 'module';
 import { AppComponentFlatV1 } from '../../src/component/AppComponentFlatV1.js';
 import { AppComponentFlatV2 } from '../../src/component/AppComponentFlatV2.js';
-import '../../src/index.js';
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');

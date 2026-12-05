@@ -35,28 +35,6 @@ export function sharedKey(name) {
 }
 
 /**
- * The Map on globalThis under `key`, made by whichever copy of this major asks
- * first, so every copy in the process reads and writes the same one.
- *
- * A symbol-keyed globalThis slot cannot be declared to the compiler
- * (microsoft/TypeScript#36813), so what the Map holds is stated here: every
- * copy stores the same kind of entry under the same key.
- *
- * @template K, V
- * @param {symbol} key - a `sharedKey`
- * @returns {Map<K, V>}
- */
-export function sharedMap(key) {
-  /** @type {unknown} */
-  const held = Reflect.get(globalThis, key);
-  if (held instanceof Map) return /** @type {Map<K, V>} */ (held);
-  /** @type {Map<K, V>} */
-  const created = new Map();
-  Reflect.set(globalThis, key, created);
-  return created;
-}
-
-/**
  * Brand `cls` so `instanceof cls` tests the mark instead of class identity.
  *
  * Subclasses inherit the method, so it checks `this`: invoked on anything but `cls`

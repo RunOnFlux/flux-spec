@@ -51,7 +51,7 @@ const publicV8 = (overrides) => FluxAppSpecV8.fromSubmission(v8Document(override
 /** A private v8 app as its owner holds it; the private door takes no `enterprise`. */
 function privateV8(overrides) {
   const { enterprise, ...document } = v8Document(overrides);
-  return OpenedSpec.fromSubmission(document, { chain: Chain.MAIN });
+  return FluxAppSpecV8.fromPrivateSubmission(document, { chain: Chain.MAIN });
 }
 
 const v9Document = () => ({
@@ -295,7 +295,7 @@ describe('upgradeDraft: a legacy spec as a draft of the current version', () => 
 
   describe('from the current version', () => {
     it('refuses: there is nothing to upgrade it to', async () => {
-      for (const spec of [FluxAppSpecV9.fromSubmission(v9Document()), OpenedSpec.fromSubmission(v9Document())]) {
+      for (const spec of [FluxAppSpecV9.fromSubmission(v9Document()), FluxAppSpecV9.fromPrivateSubmission(v9Document())]) {
         expect((await rejection(spec.upgradeDraft()))?.message, spec.constructor.name)
           .to.equal('upgradeDraft: a version 9 spec is the current version; there is nothing to upgrade it to');
       }
@@ -305,7 +305,7 @@ describe('upgradeDraft: a legacy spec as a draft of the current version', () => 
 
 describe('OpenedSpec.sealForView', () => {
   it('seals the canonical form to the owner\'s viewer key', async () => {
-    const spec = OpenedSpec.fromSubmission(v9Document());
+    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document());
     const provider = recordingProvider();
     const recipient = { viewer: 'key' };
 

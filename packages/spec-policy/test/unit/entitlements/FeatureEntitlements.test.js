@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import { FeatureEntitlements, requiredGrantsFor } from '../../../src/entitlements/FeatureEntitlements.js';
 import { PolicyGroupHistory } from '../../../src/chain/PolicyGroupHistory.js';
 import { GROUP_ACTION, DEFAULT_GROUP_ID, ADDR_TYPE } from '../../../src/chain/PolicyGroupMessage.js';
@@ -81,7 +81,7 @@ function makeSpec(overrides = {}) {
   // Several gated features force encryption (telemetry carries an API key), and
   // entitlement is a separate question from confidentiality — these specs are
   // the private kind, so they come through the private door.
-  return OpenedSpec.fromSubmission(submission);
+  return FluxAppSpecV9.fromPrivateSubmission(submission);
 }
 
 // Minimal spec that uses no gated features.

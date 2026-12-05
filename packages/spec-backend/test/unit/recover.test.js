@@ -15,7 +15,6 @@ import {
 import { SECP256K1_N } from '../../src/signature/canonical.js';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { authorizeAppEvent, recoverEventSigners } from '../../src/event/authorizeAppEvent.js';
-import '../../src/index.js'; // Register all version classes
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');

@@ -1,7 +1,6 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { AppComponentV8 } from '../../src/component/AppComponentV8.js';
-import '../../src/index.js';
 import { ComponentPersistentStorage, Mount } from '@runonflux/flux-spec';
 
 const require = createRequire(import.meta.url);

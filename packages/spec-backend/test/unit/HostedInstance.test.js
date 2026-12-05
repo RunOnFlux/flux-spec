@@ -3,8 +3,8 @@ import { createRequire } from 'module';
 import { HostedInstance, HOSTED_FIELDS } from '../../src/domain/HostedInstance.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
 import { METADATA_KEYS, PAYLOAD_KEYS } from '../../src/domain/SealedSpecV9.js';
-import '../../src/index.js'; // register version classes
-import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
+import { versionClassFor } from '../../src/index.js';
+import { Chain } from '@runonflux/flux-spec';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
@@ -181,7 +181,7 @@ describe('HostedInstance', () => {
     function specFieldNames() {
       const names = new Set([...METADATA_KEYS, ...PAYLOAD_KEYS, 'encrypted', 'resources', 'features', 'enterprise']);
       for (let version = 1; version <= 9; version += 1) {
-        const VersionClass = FluxAppSpecBase.getVersionClass(version);
+        const VersionClass = versionClassFor(version);
         (VersionClass.knownKeys ?? []).forEach((key) => names.add(key));
         for (const schema of [VersionClass.canonicalSchema, VersionClass.submissionSchema]) {
           Object.keys(schema?.properties ?? {}).forEach((key) => names.add(key));

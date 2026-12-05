@@ -8,7 +8,6 @@ import { ConfirmedAppEvent } from '../../src/event/ConfirmedAppEvent.js';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { SignedAppEvent } from '../../src/event/SignedAppEvent.js';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
-import '../../src/index.js'; // register version classes
 
 const require = createRequire(import.meta.url);
 const syntheticV9 = require('../../../spec/test/fixtures/synthetic-v9-specs.json');

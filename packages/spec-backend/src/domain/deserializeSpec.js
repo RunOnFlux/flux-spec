@@ -1,6 +1,6 @@
-import { FluxAppSpecBase } from '@runonflux/flux-spec';
 import { SealedSpecV8 } from './SealedSpecV8.js';
 import { SealedSpecV9 } from './SealedSpecV9.js';
+import { versionClassFor } from '../spec/versionClassFor.js';
 
 /**
  * Deserialize a wire-form spec document into the correct spec class.
@@ -27,9 +27,9 @@ export function deserializeSpec(doc, context = {}) {
   if (SealedSpecV8.matchesWire(doc)) return SealedSpecV8.deserialize(doc, context);
   if (SealedSpecV9.matchesWire(doc)) return SealedSpecV9.deserialize(doc);
 
-  const VersionClass = FluxAppSpecBase.getVersionClass(doc.version);
+  const VersionClass = versionClassFor(doc.version);
   if (!VersionClass) {
-    throw new Error(`deserializeSpec: no spec class registered for version ${doc.version}`);
+    throw new Error(`deserializeSpec: there is no spec version ${doc.version}`);
   }
   // The chain reaches every door; the rest of the context reaches the cleartext
   // door only. The encrypted classes above take a sealed wire document and

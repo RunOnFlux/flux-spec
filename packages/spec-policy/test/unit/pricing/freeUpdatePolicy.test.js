@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, OpenedSpec, ValidationPurpose } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, ValidationPurpose } from '@runonflux/flux-spec';
 import { checkFreeUpdate } from '../../../src/pricing/freeUpdatePolicy.js';
 import { PricingEngine, meteredQuantities } from '../../../src/pricing/PricingEngine.js';
 
@@ -70,7 +70,7 @@ function makeSubmission(overrides = {}) {
 // imageAuth, telemetry and contentRef all force encryption. Pricing and the
 // free-update rules are separate questions from confidentiality, so the specs
 // they price are private ones, through the private door.
-const makeSpec = (overrides) => OpenedSpec.fromSubmission(makeSubmission(overrides));
+const makeSpec = (overrides) => FluxAppSpecV9.fromPrivateSubmission(makeSubmission(overrides));
 /** A spec's wire form: what a caller that skipped construction would pass. */
 const wireOf = (overrides) => FluxAppSpecV9.fromSubmission(makeSubmission(overrides), { purpose: ValidationPurpose.INSPECTION }).serialize();
 

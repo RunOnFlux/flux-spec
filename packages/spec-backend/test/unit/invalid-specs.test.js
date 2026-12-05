@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import {
   FluxAppSpecV1,
   FluxAppSpecV2,
@@ -12,6 +12,7 @@ import {
   SealedSpecV8,
   SealedSpecBase,
   deserializeSpec,
+  versionClassFor,
 } from '../../src/index.js';
 
 function minimalV1() {
@@ -329,25 +330,20 @@ describe('FluxAppSpecV8 — invalid input', () => {
 
 // ── Version registry edge cases ─────────────────────────────────────
 
-describe('Version registry — edge cases', () => {
+describe('versionClassFor — edge cases', () => {
   it('returns undefined for version 0', () => {
-    expect(FluxAppSpecBase.getVersionClass(0)).to.be.undefined;
+    expect(versionClassFor(0)).to.be.undefined;
   });
 
-  it('answers version 9 with the v9 class or nothing, as import order decides', () => {
-    // V9 registers in @runonflux/flux-spec, whose registry this shares, so whether
-    // it is present here depends on import order; when it is, it is version 9.
-    const cls = FluxAppSpecBase.getVersionClass(9);
-    if (cls) {
-      expect(cls.specVersion).to.equal(9);
-    }
+  it('answers version 9 with the v9 class', () => {
+    expect(versionClassFor(9)).to.equal(FluxAppSpecV9);
   });
 
   it('returns undefined for negative version', () => {
-    expect(FluxAppSpecBase.getVersionClass(-1)).to.be.undefined;
+    expect(versionClassFor(-1)).to.be.undefined;
   });
 
   it('returns undefined for non-integer version', () => {
-    expect(FluxAppSpecBase.getVersionClass(1.5)).to.be.undefined;
+    expect(versionClassFor(1.5)).to.be.undefined;
   });
 });

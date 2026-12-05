@@ -15,6 +15,7 @@ export { FluxAppSpecV5 } from './spec/FluxAppSpecV5.js';
 export { FluxAppSpecV6 } from './spec/FluxAppSpecV6.js';
 export { FluxAppSpecV7 } from './spec/FluxAppSpecV7.js';
 export { FluxAppSpecV8 } from './spec/FluxAppSpecV8.js';
+export { versionClassFor } from './spec/versionClassFor.js';
 
 export { assertUpdateInvariants } from './validation/updateInvariants.js';
 
