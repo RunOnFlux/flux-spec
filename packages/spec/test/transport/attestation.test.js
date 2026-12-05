@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
   attestationMessage,
@@ -17,11 +17,25 @@ import { AttestedTransportKey } from '../../src/transport/recipient.js';
 const require = createRequire(import.meta.url);
 const vectors = require('../../vectors/transport.json');
 
+/** @typedef {(typeof vectors.cases)[number]} VectorCase */
+
+/** The first captured signer vector. */
+const firstCase = () => {
+  const c = vectors.cases[0];
+  assert.exists(c);
+  return c;
+};
+
+/** @typedef {Parameters<typeof verifyTransportPubkeyAttestation>[0]} AttestationFields */
+
 /**
  * Ed25519 verifier using node:crypto, wrapping a raw 32-byte pubkey into
  * the SPKI DER form Node expects. We don't add @noble/ed25519 as a
  * dependency just for tests — the production code injects whichever
  * verifier the consumer prefers; this is one such implementation.
+ * @param {Uint8Array} signature
+ * @param {Uint8Array} message
+ * @param {Uint8Array} rawPubkey
  */
 function nodeEd25519Verify(signature, message, rawPubkey) {
   const spkiPrefix = Buffer.from('302a300506032b6570032100', 'hex');
@@ -30,9 +44,13 @@ function nodeEd25519Verify(signature, message, rawPubkey) {
   return crypto.verify(null, Buffer.from(message), key, Buffer.from(signature));
 }
 
+/** @param {string} s */
 function b64(s) { return new Uint8Array(Buffer.from(s, 'base64')); }
 
-/** A chain whose `default` attestation key is the given one. */
+/**
+ * A chain whose `default` attestation key is the given one.
+ * @param {Uint8Array | null} defaultKey
+ */
 function chainWith(defaultKey) {
   return new Chain({
     name: 'attestation-test', powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2,
@@ -89,7 +107,7 @@ describe('transport/attestation', () => {
         appName: 'a', fluxID: 'b',
         publicKey: new Uint8Array(32), timestamp: 1,
       });
-      expect(d).to.be.instanceOf(Uint8Array);
+      assert.instanceOf(d, Uint8Array);
       expect(d.length).to.equal(32);
     });
 
@@ -136,6 +154,7 @@ describe('transport/attestation', () => {
       const one = { appName: 'a', publicKey: p1, fluxID: 'XY', timestamp: 1 };
       const two = { appName: 'ab', publicKey: p2, fluxID: 'Y', timestamp: 1 };
 
+      /** @param {Uint8Array} b */
       const hex = (b) => Buffer.from(b).toString('hex');
       expect(hex(attestationDigest(one))).to.not.equal(hex(attestationDigest(two)));
     });
@@ -145,6 +164,7 @@ describe('transport/attestation', () => {
   // verifier, on a labnet chain carrying the key they were signed under.
   describe('against real signer vectors', () => {
     const chain = Chain.named('labnet').withAttestationKeys({ default: vectors.attestationPubkey_base64 });
+    /** @param {VectorCase} c */
     const argsOf = (c) => ({
       appName: c.appName,
       fluxID: c.fluxID,
@@ -153,6 +173,10 @@ describe('transport/attestation', () => {
     });
     // Captured vectors carry fixed timestamps; these tests are about the bytes,
     // so they decline the freshness check rather than dating themselves.
+    /**
+     * @param {ReturnType<typeof argsOf>} args
+     * @param {Uint8Array} attestation
+     */
     const verify = (args, attestation) => verifyTransportPubkeyAttestation(
       {
         ...args, attestation, chain, maxAgeMs: null,
@@ -176,19 +200,21 @@ describe('transport/attestation', () => {
     }
 
     it('rejects a tampered attestation (last byte flipped)', async () => {
-      const c = vectors.cases[0];
+      const c = firstCase();
       const bad = b64(c.attestation_base64);
-      bad[bad.length - 1] ^= 0x01;
+      const lastByte = bad.at(-1);
+      assert.isDefined(lastByte);
+      bad[bad.length - 1] = lastByte ^ 0x01;
       expect(await verify(argsOf(c), bad)).to.equal(null);
     });
 
     it('rejects a modified appName (cross-binding check)', async () => {
-      const c = vectors.cases[0];
+      const c = firstCase();
       expect(await verify({ ...argsOf(c), appName: `${c.appName}X` }, b64(c.attestation_base64))).to.equal(null);
     });
 
     it('does not verify on a labnet chain with no attestation key supplied', async () => {
-      const c = vectors.cases[0];
+      const c = firstCase();
       let thrown;
       try {
         await verifyTransportPubkeyAttestation(
@@ -198,6 +224,7 @@ describe('transport/attestation', () => {
           nodeEd25519Verify,
         );
       } catch (err) {
+        assert.instanceOf(err, Error);
         thrown = err;
       }
       expect(thrown?.message).to.match(/holds no default attestation key/);
@@ -229,6 +256,7 @@ describe('transport/attestation', () => {
       crypto.sign(null, Buffer.from(attestationDigest(base)), attestPrivObj),
     );
 
+    /** @param {Partial<AttestationFields> & {maxAgeMs: number | null}} extra */
     const args = (extra) => ({
       ...base,
       attestation: signature,
@@ -239,19 +267,24 @@ describe('transport/attestation', () => {
     it('refuses to guess: an absent maxAgeMs throws rather than skipping the check', async () => {
       const { maxAgeMs, ...withoutWindow } = args({ maxAgeMs: null });
       try {
+        // @ts-expect-error a caller in plain JavaScript can leave out maxAgeMs
         await verifyTransportPubkeyAttestation(withoutWindow, nodeEd25519Verify);
         expect.fail('should have thrown');
       } catch (e) {
+        assert.instanceOf(e, Error);
         expect(e.message).to.match(/explicit maxAgeMs/);
       }
     });
 
     it('verifies under the network rule when no verifier is passed', async () => {
       const key = await verifyTransportPubkeyAttestation(args({ maxAgeMs: 24 * HOUR, now: signedAtMs + HOUR }));
-      expect(key).to.be.instanceOf(AttestedTransportKey);
+      assert.instanceOf(key, AttestedTransportKey);
       expect(key?.publicKey).to.deep.equal(base.publicKey);
       expect([key.appName, key.fluxID, key.timestamp]).to.deep.equal([base.appName, base.fluxID, base.timestamp]);
-      const tampered = Uint8Array.from(signature); tampered[0] ^= 1;
+      const tampered = Uint8Array.from(signature);
+      const firstByte = tampered[0];
+      assert.isDefined(firstByte);
+      tampered[0] = firstByte ^ 1;
       expect(await verifyTransportPubkeyAttestation(
         args({ maxAgeMs: 24 * HOUR, now: signedAtMs + HOUR, attestation: tampered }),
       )).to.equal(null);
@@ -268,7 +301,7 @@ describe('transport/attestation', () => {
       const ok = await verifyTransportPubkeyAttestation(
         args({ maxAgeMs: 24 * HOUR, now: signedAtMs + HOUR }), nodeEd25519Verify,
       );
-      expect(ok).to.be.instanceOf(AttestedTransportKey);
+      assert.instanceOf(ok, AttestedTransportKey);
     });
 
     it('rejects once past the window, without asking the verifier', async () => {
@@ -296,15 +329,17 @@ describe('transport/attestation', () => {
       const ok = await verifyTransportPubkeyAttestation(
         args({ maxAgeMs: null, now: signedAtMs + 365 * 24 * HOUR }), nodeEd25519Verify,
       );
-      expect(ok).to.be.instanceOf(AttestedTransportKey);
+      assert.instanceOf(ok, AttestedTransportKey);
     });
 
     it('rejects a nonsensical window rather than treating it as no window', async () => {
       for (const bad of [0, -1, NaN, '24h', undefined]) {
         try {
+          // @ts-expect-error a caller in plain JavaScript can pass a window that is not a positive number
           await verifyTransportPubkeyAttestation(args({ maxAgeMs: bad }), nodeEd25519Verify);
           expect.fail(`maxAgeMs ${String(bad)} should have thrown`);
         } catch (e) {
+          assert.instanceOf(e, Error);
           expect(e.message).to.match(/maxAgeMs|explicit maxAgeMs/);
         }
       }
@@ -316,7 +351,7 @@ describe('transport/attestation', () => {
   });
 
   describe('verifyTransportPubkeyAttestation input validation', () => {
-    const c = vectors.cases[0];
+    const c = firstCase();
     const goodArgs = () => ({
       appName: c.appName,
       fluxID: c.fluxID,
@@ -329,9 +364,11 @@ describe('transport/attestation', () => {
 
     it('throws when ed25519Verify is not a function', async () => {
       try {
+        // @ts-expect-error a caller in plain JavaScript can pass a verifier that is not a function
         await verifyTransportPubkeyAttestation(goodArgs(), 'nope');
         expect.fail('should have thrown');
       } catch (e) {
+        assert.instanceOf(e, Error);
         expect(e.message).to.match(/must be a function/);
       }
     });
@@ -343,16 +380,21 @@ describe('transport/attestation', () => {
         await verifyTransportPubkeyAttestation(args, nodeEd25519Verify);
         expect.fail('should have thrown');
       } catch (e) {
+        assert.instanceOf(e, Error);
         expect(e.message).to.match(/64-byte Uint8Array/);
       }
     });
 
     it('throws without a chain, and with one that holds no default attestation key', async () => {
-      for (const [chain, message] of [[undefined, /a chain is required/], [chainWith(null), /holds no default attestation key/]]) {
+      /** @type {[Chain | undefined, RegExp][]} */
+      const cases = [[undefined, /a chain is required/], [chainWith(null), /holds no default attestation key/]];
+      for (const [chain, message] of cases) {
         try {
+          // @ts-expect-error a caller in plain JavaScript can leave out the chain
           await verifyTransportPubkeyAttestation({ ...goodArgs(), chain }, nodeEd25519Verify);
           expect.fail('should have thrown');
         } catch (e) {
+          assert.instanceOf(e, Error);
           expect(e.message).to.match(message);
         }
       }
