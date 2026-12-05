@@ -9,7 +9,10 @@
  * @returns {Array<[K, V]>}
  */
 export function entriesOf(table) {
-  return /** @type {Array<[K, V]>} */ (Object.entries(table));
+  /** @type {Array<[K, V]>} */
+  const entries = [];
+  for (const key in table) if (Object.hasOwn(table, key)) entries.push([key, table[key]]);
+  return entries;
 }
 
 /**
