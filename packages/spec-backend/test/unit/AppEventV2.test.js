@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import crypto from 'crypto';
 import { ConfirmedAppEvent } from '../../src/event/ConfirmedAppEvent.js';
@@ -9,6 +10,7 @@ import {
 import { SealedSpecV9 } from '../../src/domain/SealedSpecV9.js';
 import { CryptoProvider } from '@runonflux/flux-spec';
 import { ARCANE_ATTEST_DOMAIN, envelopeHash } from '../../src/signature/arcaneAttestation.js';
+import { firstOf, present } from './helpers/spec-test-helpers.js';
 
 // ── Synthetic v9 test fixtures ───────────────────────────────────────
 
@@ -83,20 +85,31 @@ const syntheticMessage = {
 // These tests therefore run against a real sealed envelope rather than the
 // cleartext fixture above.
 class MockCryptoProvider extends CryptoProvider {
+  /**
+   * @override
+   * @param {Uint8Array<ArrayBuffer>} plaintext
+   * @returns {Promise<import('@runonflux/flux-spec').EncryptedPayload>}
+   */
   async encrypt(plaintext) {
     return {
       algorithm: 'AES-256-GCM',
-      ciphertext: plaintext.toString('base64'),
+      ciphertext: Buffer.from(plaintext).toString('base64'),
       nonce: 'mock-nonce',
       tag: 'mock-tag',
     };
   }
 
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted
+   * @returns {Promise<Uint8Array>}
+   */
   async decrypt(encrypted) {
     return Buffer.from(encrypted.ciphertext, 'base64');
   }
 }
 
+/** @type {import('@runonflux/flux-spec').SpecBlob} */
 let encryptedWire;
 
 before(async () => {
@@ -105,7 +118,7 @@ before(async () => {
 });
 
 /** The synthetic message with its spec replaced by the sealed envelope. */
-const encryptedMessage = (extra = {}) => ({
+const encryptedMessage = (/** @type {Record<string, unknown>} */ extra = {}) => ({
   ...syntheticMessage,
   appSpecifications: encryptedWire,
   ...extra,
@@ -186,6 +199,7 @@ describe('ConfirmedAppEvent', () => {
       // one place and the other way in the other.
       for (const bad of ['0', 'no', 1, [], {}, null]) {
         expect(
+          // @ts-expect-error a caller in plain JavaScript can pass any extend flag
           () => ConfirmedAppEvent.deserialize({ ...syntheticMessage, extend: bad }),
           `extend=${JSON.stringify(bad)}`,
         ).to.throw(/extend must be a boolean/);
@@ -232,6 +246,7 @@ describe('ConfirmedAppEvent', () => {
     it('calls verifyFn with contentHash-based payload', async () => {
       const event = ConfirmedAppEvent.deserialize(syntheticMessage);
       let capturedPayload;
+      /** @type {Parameters<typeof event.verifySignature>[0]} */
       const mockVerify = async (payload, address, sig) => {
         capturedPayload = payload;
         return true;
@@ -266,6 +281,7 @@ describe('ConfirmedAppEvent', () => {
         await event.verifySignature(async () => true, []);
         expect.fail('should have thrown');
       } catch (e) {
+        assert(e instanceof Error);
         expect(e.message).to.include('signers array is required');
       }
     });
@@ -290,10 +306,12 @@ describe('ConfirmedAppEvent', () => {
         ConfirmedAppEvent.deserialize(tampered);
         expect.fail('should refuse an event whose spec does not match its signed contentHash');
       } catch (err) {
+        assert(err instanceof Error);
         expect(ValidationError.isValidationError(err), `threw ${err.constructor.name}: ${err.message}`).to.be.true;
-        expect(err.errors[0].code).to.equal(CODES.CONTENT_HASH_MISMATCH);
-        expect(err.errors[0].path).to.deep.equal(['contentHash']);
-        expect(err.errors[0].meta.signed).to.equal(tampered.contentHash);
+        assert(ValidationError.isValidationError(err));
+        expect(firstOf(err.errors).code).to.equal(CODES.CONTENT_HASH_MISMATCH);
+        expect(firstOf(err.errors).path).to.deep.equal(['contentHash']);
+        expect(present(firstOf(err.errors).meta)['signed']).to.equal(tampered.contentHash);
       }
     });
 
@@ -318,8 +336,10 @@ describe('ConfirmedAppEvent', () => {
         ConfirmedAppEvent.deserialize(swapped);
         expect.fail('should refuse a spec that is not the one the signature authorises');
       } catch (err) {
+        assert(err instanceof Error);
         expect(ValidationError.isValidationError(err), `threw ${err.constructor.name}: ${err.message}`).to.be.true;
-        expect(err.errors[0].code).to.equal(CODES.CONTENT_HASH_MISMATCH);
+        assert(ValidationError.isValidationError(err));
+        expect(firstOf(err.errors).code).to.equal(CODES.CONTENT_HASH_MISMATCH);
       }
     });
   });
@@ -362,10 +382,12 @@ describe('ConfirmedAppEvent', () => {
         await event.decryptAndVerify(new MockCryptoProvider());
         expect.fail('should refuse content that is not what the signature authorises');
       } catch (err) {
+        assert(err instanceof Error);
         expect(ValidationError.isValidationError(err), `threw ${err.constructor.name}: ${err.message}`).to.be.true;
-        expect(err.errors[0].code).to.equal(CODES.CONTENT_HASH_MISMATCH);
-        expect(err.errors[0].meta.signed).to.equal(contentHash);
-        expect(err.errors[0].meta.actual).to.equal(otherSpec.contentHash());
+        assert(ValidationError.isValidationError(err));
+        expect(firstOf(err.errors).code).to.equal(CODES.CONTENT_HASH_MISMATCH);
+        expect(present(firstOf(err.errors).meta)['signed']).to.equal(contentHash);
+        expect(present(firstOf(err.errors).meta)['actual']).to.equal(otherSpec.contentHash());
       }
     });
 
@@ -375,6 +397,7 @@ describe('ConfirmedAppEvent', () => {
         await event.decryptAndVerify(new MockCryptoProvider());
         expect.fail('should refuse — there is nothing to decrypt');
       } catch (err) {
+        assert(err instanceof Error);
         expect(err.message).to.match(/not encrypted/);
       }
     });
@@ -417,8 +440,9 @@ describe('ConfirmedAppEvent', () => {
         refusal = err;
       }
       expect(refusal, 'a cleartext event carrying an attestation was built').to.be.instanceOf(ValidationError);
-      expect(refusal.errors[0].path).to.deep.equal(['arcaneAttestation']);
-      expect(refusal.errors[0].code).to.equal(CODES.UNSUPPORTED_COMBINATION);
+      assert(ValidationError.isValidationError(refusal));
+      expect(firstOf(refusal.errors).path).to.deep.equal(['arcaneAttestation']);
+      expect(firstOf(refusal.errors).code).to.equal(CODES.UNSUPPORTED_COMBINATION);
     });
 
     it('takes the same attestation on an event whose spec is sealed', () => {
@@ -447,6 +471,7 @@ describe('ConfirmedAppEvent', () => {
   describe('immutability', () => {
     it('is frozen', () => {
       const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { event.extra = 'nope'; }).to.throw();
     });
   });

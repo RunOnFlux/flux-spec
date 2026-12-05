@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import crypto from 'crypto';
 import { ConfirmedAppEvent } from '../../src/event/ConfirmedAppEvent.js';
@@ -8,6 +9,7 @@ import {
 import { SealedSpecV9 } from '../../src/domain/SealedSpecV9.js';
 import { CryptoProvider } from '@runonflux/flux-spec';
 import { ARCANE_ATTEST_DOMAIN, envelopeHash } from '../../src/signature/arcaneAttestation.js';
+import { firstOf, isRecord } from './helpers/spec-test-helpers.js';
 
 const v9SpecBlob = {
   version: 9,
@@ -76,21 +78,33 @@ const syntheticMessage = {
 // These tests therefore run against a real sealed envelope rather than the
 // cleartext fixture above.
 class MockCryptoProvider extends CryptoProvider {
+  /**
+   * @override
+   * @param {Uint8Array<ArrayBuffer>} plaintext
+   * @returns {Promise<import('@runonflux/flux-spec').EncryptedPayload>}
+   */
   async encrypt(plaintext) {
     return {
       algorithm: 'AES-256-GCM',
-      ciphertext: plaintext.toString('base64'),
+      ciphertext: Buffer.from(plaintext).toString('base64'),
       nonce: 'mock-nonce',
       tag: 'mock-tag',
     };
   }
 
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted
+   * @returns {Promise<Uint8Array>}
+   */
   async decrypt(encrypted) {
     return Buffer.from(encrypted.ciphertext, 'base64');
   }
 }
 
+/** @type {import('@runonflux/flux-spec').SpecBlob} */
 let encryptedWire;
+/** @type {SealedSpecV9} */
 let sealedSpec;
 
 before(async () => {
@@ -99,7 +113,7 @@ before(async () => {
 });
 
 /** The synthetic message with its spec replaced by the sealed envelope. */
-const encryptedMessage = (extra = {}) => ({
+const encryptedMessage = (/** @type {Record<string, unknown>} */ extra = {}) => ({
   ...syntheticMessage,
   appSpecifications: encryptedWire,
   ...extra,
@@ -192,6 +206,7 @@ describe('Three-stage event lifecycle', () => {
         timestamp: TIMESTAMP,
         extend: true,
       });
+      // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { event.extra = 'nope'; }).to.throw();
     });
   });
@@ -249,9 +264,11 @@ describe('Three-stage event lifecycle', () => {
         SignedAppEvent.deserialize(swapped);
         expect.fail('should refuse a spec that is not the one the signature authorises');
       } catch (err) {
+        assert(err instanceof Error);
         expect(ValidationError.isValidationError(err), `threw ${err.constructor.name}: ${err.message}`).to.be.true;
-        expect(err.errors[0].code).to.equal(CODES.CONTENT_HASH_MISMATCH);
-        expect(err.errors[0].path).to.deep.equal(['contentHash']);
+        assert(ValidationError.isValidationError(err));
+        expect(firstOf(err.errors).code).to.equal(CODES.CONTENT_HASH_MISMATCH);
+        expect(firstOf(err.errors).path).to.deep.equal(['contentHash']);
       }
     });
 
@@ -262,7 +279,8 @@ describe('Three-stage event lifecycle', () => {
         expect.fail('should refuse an event whose spec does not match its signed contentHash');
       } catch (err) {
         expect(ValidationError.isValidationError(err)).to.be.true;
-        expect(err.errors[0].code).to.equal(CODES.CONTENT_HASH_MISMATCH);
+        assert(ValidationError.isValidationError(err));
+        expect(firstOf(err.errors).code).to.equal(CODES.CONTENT_HASH_MISMATCH);
       }
     });
 
@@ -299,8 +317,9 @@ describe('Three-stage event lifecycle', () => {
         refusal = err;
       }
       expect(refusal, 'a cleartext event carrying an attestation was built').to.be.instanceOf(ValidationError);
-      expect(refusal.errors[0].path).to.deep.equal(['arcaneAttestation']);
-      expect(refusal.errors[0].code).to.equal(CODES.UNSUPPORTED_COMBINATION);
+      assert(ValidationError.isValidationError(refusal));
+      expect(firstOf(refusal.errors).path).to.deep.equal(['arcaneAttestation']);
+      expect(firstOf(refusal.errors).code).to.equal(CODES.UNSUPPORTED_COMBINATION);
     });
 
     it('reads a null attestation on a cleartext event as none', async () => {
@@ -380,10 +399,10 @@ describe('Three-stage event lifecycle', () => {
       });
       const message = ARCANE_ATTEST_DOMAIN + contentHash + envelopeHash(encryptedWire);
       const signature = crypto.sign(null, Buffer.from(message), privateKey);
-      const event = (attestation) => SignedAppEvent.deserialize(encryptedMessage({ arcaneAttestation: attestation }));
+      const event = (/** @type {string} */ attestation) => SignedAppEvent.deserialize(encryptedMessage({ arcaneAttestation: attestation }));
 
       expect(await event(signature.toString('base64')).verifyArcaneAttestation(chain)).to.equal(true);
-      const tampered = Buffer.from(signature); tampered[10] ^= 1;
+      const tampered = Buffer.from(signature); tampered.writeUInt8(tampered.readUInt8(10) ^ 1, 10);
       expect(await event(tampered.toString('base64')).verifyArcaneAttestation(chain)).to.equal(false);
       expect(await event(signature.toString('base64')).verifyArcaneAttestation(Chain.HARNESS), 'another chain\'s key').to.equal(false);
 
@@ -392,10 +411,11 @@ describe('Three-stage event lifecycle', () => {
       expect(error, 'the chain holds an app key, so this one answers').to.equal(undefined);
       const keyless = new Chain({ name: 'keyless', powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2 });
       try { await event(signature.toString('base64')).verifyArcaneAttestation(keyless); } catch (e) { error = e; }
-      expect(error?.message).to.match(/holds no app attestation key/);
+      expect(error instanceof Error ? error.message : undefined).to.match(/holds no app attestation key/);
       error = undefined;
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       try { await event(signature.toString('base64')).verifyArcaneAttestation(); } catch (e) { error = e; }
-      expect(error?.message).to.match(/a chain is required/);
+      expect(error instanceof Error ? error.message : undefined).to.match(/a chain is required/);
     });
 
     it('builds a different message when the envelope bytes change', async () => {
@@ -403,11 +423,13 @@ describe('Three-stage event lifecycle', () => {
       // different bytes on the wire: a signature made over one must not verify
       // the other, or a node that cannot decrypt learns nothing about what it
       // is about to store and relay.
+      const sealed = encryptedWire['encrypted'];
+      assert(isRecord(sealed));
       const tampered = {
         ...encryptedWire,
-        encrypted: { ...encryptedWire.encrypted, ciphertext: 'dGFtcGVyZWQ=' },
+        encrypted: { ...sealed, ciphertext: 'dGFtcGVyZWQ=' },
       };
-      const capture = async (message) => {
+      const capture = async (/** @type {import('@runonflux/flux-spec').SpecBlob} */ message) => {
         let seen;
         await SignedAppEvent.deserialize({
           ...syntheticMessage,
@@ -482,6 +504,7 @@ describe('Three-stage event lifecycle', () => {
 
     it('is frozen', () => {
       const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { event.extra = 'nope'; }).to.throw();
     });
 
@@ -546,6 +569,7 @@ describe('Three-stage event lifecycle', () => {
   // the decrypt, so an absent or malformed hash is refused at construction.
   describe('a content hash is a digest, or the event does not exist', () => {
     const DIGEST = 'a'.repeat(64);
+    /** @type {Array<[string, unknown, string]>} */
     const notDigests = [
       ['absent', undefined, CODES.MISSING_FIELD],
       ['null', null, CODES.MISSING_FIELD],
@@ -554,14 +578,21 @@ describe('Three-stage event lifecycle', () => {
       ['uppercase hex', DIGEST.toUpperCase(), CODES.INVALID_VALUE],
     ];
 
+    /**
+     * @param {() => unknown} build
+     * @param {string} code
+     * @param {string} what
+     */
     function expectRefusal(build, code, what) {
       try {
         build();
         expect.fail(`${what}: constructed an event with no content-hash digest`);
       } catch (err) {
+        assert(err instanceof Error);
         expect(ValidationError.isValidationError(err), `${what}: threw ${err.constructor.name}: ${err.message}`).to.be.true;
-        expect(err.errors[0].path).to.deep.equal(['contentHash']);
-        expect(err.errors[0].code).to.equal(code);
+        assert(ValidationError.isValidationError(err));
+        expect(firstOf(err.errors).path).to.deep.equal(['contentHash']);
+        expect(firstOf(err.errors).code).to.equal(code);
       }
     }
 
@@ -575,6 +606,7 @@ describe('Three-stage event lifecycle', () => {
     }
 
     it('names a missing hash on a cleartext event too, before comparing it', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a null contentHash
       expectRefusal(() => SignedAppEvent.deserialize({ ...syntheticMessage, contentHash: null }), CODES.MISSING_FIELD, 'cleartext null');
     });
 
@@ -587,17 +619,21 @@ describe('Three-stage event lifecycle', () => {
         type: 'fluxappupdate', version: 2, contentHash: 'a'.repeat(64), timestamp: TIMESTAMP, extend: false,
         signature: 'sig', hash: 'b'.repeat(64),
       };
+      // @ts-expect-error a caller in plain JavaScript can leave the spec out
       expect(() => new AppEvent({ ...fields, spec: undefined })).to.throw(/spec must be a spec instance/);
       for (const Cls of [SignedAppEvent, ConfirmedAppEvent]) {
         let error;
+        // @ts-expect-error a caller in plain JavaScript can pass a null spec
         try { new Cls({ ...fields, spec: null, txid: 't', height: 1, valueSat: 1, registeredAt: 1 }); } catch (e) { error = e; }
         expect(ValidationError.isValidationError(error), Cls.name).to.be.true;
-        expect(error.errors[0].path).to.deep.equal(['spec']);
+        assert(ValidationError.isValidationError(error));
+        expect(firstOf(error.errors).path).to.deep.equal(['spec']);
       }
     });
 
     it('refuses at the constructor, so no construction path can skip it', () => {
       expectRefusal(() => new AppEvent({
+        // @ts-expect-error a caller in plain JavaScript can pass a null contentHash
         type: 'fluxappupdate', spec: v9Spec, version: 2, contentHash: null, timestamp: TIMESTAMP, extend: false,
       }), CODES.MISSING_FIELD, 'direct construction');
     });
@@ -608,6 +644,7 @@ describe('Three-stage event lifecycle', () => {
     // asking is a caller mistake, not bad input.
     it('AppEvent.of refuses a sealed container as a caller error, naming why', () => {
       expect(() => AppEvent.of({
+        // @ts-expect-error a caller in plain JavaScript can pass a sealed container
         type: 'fluxappregister', spec: sealedSpec, timestamp: TIMESTAMP, extend: true,
       })).to.throw(TypeError, /owner-signable/);
     });
