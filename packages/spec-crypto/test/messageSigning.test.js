@@ -4,10 +4,15 @@ import { base58CheckEncode, btcMagicHash } from '@runonflux/flux-spec';
 import { signBtcMessage, privateKeyFromWif } from '../src/index.js';
 
 const KEY = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+/**
+ * @param {Uint8Array} key
+ * @param {boolean} compressed
+ * @param {number} [version]
+ */
 const wif = (key, compressed, version = 0x80) => base58CheckEncode(
   Uint8Array.from([version, ...key, ...(compressed ? [0x01] : [])]),
 );
-const decode = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const decode = (/** @type {string} */ b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
 describe('signing a message with an owner key', () => {
   it('reads a WIF, compressed or not', () => {
@@ -19,6 +24,7 @@ describe('signing a message with an owner key', () => {
     expect(() => privateKeyFromWif(wif(KEY, true, 0xef))).to.throw(/mainnet key/);
     expect(() => privateKeyFromWif(base58CheckEncode(Uint8Array.from([0x80, 1, 2])))).to.throw(/32 bytes/);
     expect(() => privateKeyFromWif('not base58 0OIl')).to.throw(/Not a WIF private key/);
+    // @ts-expect-error a caller in plain JavaScript can pass a non-string
     expect(() => privateKeyFromWif(42)).to.throw(TypeError);
   });
 
@@ -26,8 +32,10 @@ describe('signing a message with an owner key', () => {
     for (const compressed of [true, false]) {
       const signature = decode(signBtcMessage('fluxappregister1{}1700000000000', KEY, { compressed }));
       expect(signature).to.have.length(65);
-      const recovery = signature[0] - 27 - (compressed ? 4 : 0);
-      expect(recovery === 0 || recovery === 1, `header ${signature[0]}`).to.equal(true);
+      const [header] = signature;
+      if (header === undefined) throw new Error('an empty signature');
+      const recovery = header - 27 - (compressed ? 4 : 0);
+      expect(recovery === 0 || recovery === 1, `header ${header}`).to.equal(true);
       const recoverable = Uint8Array.from([recovery, ...signature.subarray(1)]);
       const recovered = secp256k1.recoverPublicKey(recoverable, btcMagicHash('fluxappregister1{}1700000000000'), { prehash: false });
       expect(recovered).to.deep.equal(secp256k1.getPublicKey(KEY, true));
