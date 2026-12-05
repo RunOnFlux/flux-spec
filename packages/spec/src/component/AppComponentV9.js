@@ -7,8 +7,7 @@ import { ReplicaOverride } from './ReplicaOverride.js';
 import { mapOf, canonicalsOf, wiresOf } from './partMaps.js';
 import { LoadBalancerProvider } from '../lb/LoadBalancerProvider.js';
 import { deepFreeze } from '../deepFreeze.js';
-import { deepEqual, omit } from '../compare.js';
-import { deepMerge } from '../deepMerge.js';
+import { deepEqual } from '../compare.js';
 import { utf8ByteLength } from '../bytes.js';
 import { given } from '../given.js';
 import { loadBalancerFrom, loadBalancingWithDefaults } from '../lb/variants.js';
@@ -327,12 +326,12 @@ export class AppComponentV9 extends AppComponentBase {
   get replicaOverrides() { return this.#replicaOverrides; }
 
   /**
-   * The effective component view for a replica: the canonical form deep-merged
-   * with the replica's override entry. Maps merge per key (a port entry keeps
-   * containerPort/protocol and takes the override's hostPort; env merges per
-   * variable, replica wins); the merged view carries no replicaOverrides — it
-   * IS the resolved view. A loose instance (replicaName null/undefined) or a
-   * replica with no override entry is the component itself.
+   * The effective component view for a replica: the canonical form with the
+   * replica's override entry applied. A port entry keeps containerPort/protocol
+   * and takes the override's hostPort; env merges per variable, replica wins;
+   * the merged view carries no replicaOverrides — it IS the resolved view. A
+   * loose instance (replicaName null/undefined) or a replica with no override
+   * entry is the component itself.
    *
    * Always an AppComponentV9, so the full component interface is available for
    * any replica — `hostPorts()`, `hasSyncthing()`, a real
@@ -353,6 +352,7 @@ export class AppComponentV9 extends AppComponentBase {
    *
    * @param {string|null} [replicaName]
    * @returns {AppComponentV9} the effective component view
+   * @throws {TypeError} when the override names a port the component does not declare
    * @override
    */
   effectiveForReplica(replicaName) {
@@ -361,8 +361,19 @@ export class AppComponentV9 extends AppComponentBase {
     // replica returns itself: resolving twice gives the same answer as once.
     const override = this.replicaOverrides[replicaName];
     if (override === undefined) return this;
-    const merged = deepMerge(omit(this.toCanonical(), ['replicaOverrides']), override.toCanonical());
-    return new AppComponentV9(/** @type {AppComponentV9Data} */ (merged), this.loadBalancing);
+    const canonical = this.toCanonical();
+    /** @type {AppComponentV9Data['ports']} */
+    const ports = { ...canonical.ports };
+    for (const [portName, { hostPort }] of Object.entries(override.ports ?? {})) {
+      const port = Object.hasOwn(ports, portName) ? ports[portName] : undefined;
+      if (port === undefined) {
+        throw new TypeError(`AppComponentV9: replica "${replicaName}" overrides port "${portName}", which the component does not declare`);
+      }
+      ports[portName] = { ...port, hostPort };
+    }
+    return new AppComponentV9({
+      ...canonical, ports, env: { ...canonical.env, ...override.env }, replicaOverrides: {},
+    }, this.loadBalancing);
   }
 
   /**

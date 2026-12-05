@@ -794,6 +794,27 @@ describe('AppComponentV9', () => {
     });
   });
 
+  describe('effectiveForReplica', () => {
+    it('applies an override\'s hostPort and env over the component', () => {
+      const comp = componentOf(minimalBlob({
+        env: { A: '1', B: '1' },
+        replicaOverrides: { r1: { ports: { http: { hostPort: 31001 } }, env: { B: '2', C: '3' } } },
+      }));
+      const effective = comp.effectiveForReplica('r1');
+      expect(effective.ports.http.toCanonical()).to.deep.equal({ containerPort: 80, hostPort: 31001, protocol: 'tcp' });
+      expect(effective.env).to.deep.equal({ A: '1', B: '2', C: '3' });
+      expect(effective.replicaOverrides).to.deep.equal({});
+    });
+
+    it('refuses an override naming a port the component does not declare', () => {
+      for (const portName of ['ghost', 'constructor']) {
+        const comp = componentOf(minimalBlob({ replicaOverrides: { r1: { ports: { [portName]: { hostPort: 31001 } } } } }));
+        expect(() => comp.effectiveForReplica('r1'), portName)
+          .to.throw(TypeError, `replica "r1" overrides port "${portName}", which the component does not declare`);
+      }
+    });
+  });
+
   describe('toCanonical', () => {
     it('returns a plain object', () => {
       const comp = componentOf(minimalBlob());
