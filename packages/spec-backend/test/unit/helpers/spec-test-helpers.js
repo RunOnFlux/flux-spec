@@ -54,6 +54,15 @@ export function present(value) {
 }
 
 /**
+ * Whether `value` is a plain record: an object, not null.
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+export function isRecord(value) {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
  * The value at `key`, which a test requires to be there.
  * @template T
  * @param {Readonly<Record<string, T>>} record
