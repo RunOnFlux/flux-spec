@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { UpdatePolicy } from '../../src/UpdatePolicy.js';
@@ -19,7 +19,7 @@ describe('FluxAppSpecV9 cancellation()', () => {
 
       it('is a new v9 spec with ttl 0', () => {
         const { spec, cancelled } = subject();
-        expect(cancelled).to.be.instanceOf(FluxAppSpecV9);
+        assert.instanceOf(cancelled, FluxAppSpecV9);
         expect(cancelled).to.not.equal(spec);
         expect(cancelled.ttl).to.equal(0);
       });

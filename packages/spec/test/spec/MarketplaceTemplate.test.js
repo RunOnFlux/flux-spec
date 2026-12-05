@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { MarketplaceTemplate } from '../../src/spec/MarketplaceTemplate.js';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../../src/ValidationError.js';
@@ -163,7 +163,7 @@ describe('MarketplaceTemplate', () => {
   describe('specFor', () => {
     it('gives the base spec, completed with the deployer, for an untiered template', () => {
       const spec = MarketplaceTemplate.from(untiered()).specFor(null, DEPLOYER);
-      expect(spec).to.be.instanceOf(FluxAppSpecV9);
+      assert.instanceOf(spec, FluxAppSpecV9);
       expect([spec.name, spec.owner, spec.instances]).to.deep.equal(['my-app', OWNER, 3]);
       expect(spec.contacts).to.deep.equal(DEPLOYER.contacts);
     });
@@ -171,8 +171,8 @@ describe('MarketplaceTemplate', () => {
     it('merges the tier\'s overrides into the base spec', () => {
       const spec = MarketplaceTemplate.from(tiered()).specFor(TIER, DEPLOYER);
       expect(spec.instances).to.equal(5);
-      expect(spec.components.web?.cpu).to.equal(2);
-      expect(spec.components.web?.memory).to.equal(300);
+      expect(spec.components['web']?.cpu).to.equal(2);
+      expect(spec.components['web']?.memory).to.equal(300);
     });
 
     it('refuses a configId the template does not accept, at the deployment\'s configId', () => {
@@ -194,7 +194,7 @@ describe('MarketplaceTemplate', () => {
     it('allows a change only where userConfigurable says', () => {
       const template = MarketplaceTemplate.from(untiered());
       const base = deployment(null).serialize();
-      const web = /** @type {Record<string, any>} */ (base.components).web;
+      const web = /** @type {Record<string, any>} */ (base.components)['web'];
       const configured = FluxAppSpecV9.fromSubmission({
         ...base, components: { web: { ...web, env: { ...web.env, USER: 'me' } } },
       });
