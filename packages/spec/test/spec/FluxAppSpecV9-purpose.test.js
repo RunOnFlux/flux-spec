@@ -1,10 +1,17 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
 import { ValidationError } from '../../src/ValidationError.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/** @typedef {import('../../src/v9Types.js').V9Submission} V9Submission */
+/** @typedef {import('../../src/v9Types.js').AppComponentV9Wire} AppComponentV9Wire */
+
+/**
+ * @param {Partial<Omit<V9Submission, 'components'>>} [overrides]
+ * @returns {V9Submission & {components: {web: AppComponentV9Wire}}}
+ */
 function minimalSpec(overrides = {}) {
   return {
     version: 9,
@@ -35,6 +42,10 @@ function minimalSpec(overrides = {}) {
   };
 }
 
+/**
+ * @param {unknown} blob
+ * @param {import('../../src/spec/types.js').ValidationContext} [context]
+ */
 function messagesOf(blob, context) {
   try {
     FluxAppSpecV9.fromSubmission(blob, context);
@@ -80,6 +91,7 @@ describe('FluxAppSpecV9 validation purpose', () => {
   });
 
   it('an unknown purpose is refused loudly, never treated as a weaker question', () => {
+    /** @type {Record<string, (purpose: string) => unknown>} */
     const doors = {
       fromSubmission: (purpose) => FluxAppSpecV9.fromSubmission(minimalSpec(), { purpose }),
       fromCanonical: (purpose) => FluxAppSpecV9.fromCanonical(
@@ -92,7 +104,8 @@ describe('FluxAppSpecV9 validation purpose', () => {
       expect(() => call(ValidationPurpose.INSPECTION), `${door} with a known purpose`).to.not.throw();
       for (const purpose of ['debug', 'Registration', 42, null]) {
         let code;
-        try { call(purpose); } catch (error) { code = error.errors?.[0]?.code; }
+        // @ts-expect-error a caller in plain JavaScript can pass a purpose that is not a string
+        try { call(purpose); } catch (error) { assert.instanceOf(error, ValidationError); code = error.errors?.[0]?.code; }
         expect(code, `${door} with ${JSON.stringify(purpose)}`).to.equal('UNKNOWN_VALIDATION_PURPOSE');
       }
     }
