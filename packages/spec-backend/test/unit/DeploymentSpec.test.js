@@ -674,11 +674,13 @@ describe('DeploymentSpec', () => {
         },
         encrypted: { algorithm: 'AES-256-GCM', ciphertext: 'deadbeef' },
       });
+      // @ts-expect-error a caller in plain JavaScript can pass a sealed spec
       expect(() => DeploymentSpec.fromSpec(enc, APPS_FOLDER, { replica: null })).to.throw(/requires a decrypted spec/);
     });
 
     it('rejects a component-less spec with a distinct (non-decrypt) error', () => {
       const malformed = { name: 'x', version: 8 }; // not encrypted, no components
+      // @ts-expect-error a caller in plain JavaScript can pass any object
       expect(() => DeploymentSpec.fromSpec(malformed, APPS_FOLDER, { replica: null })).to.throw(/has no components/);
     });
 
