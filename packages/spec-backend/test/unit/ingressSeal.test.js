@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { readFileSync } from 'node:fs';
 import { x25519 } from '@noble/curves/ed25519.js';
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
@@ -24,11 +24,29 @@ const keypair = () => {
   return { priv, pub: x25519.getPublicKey(priv) };
 };
 
+/** @typedef {import('../../src/signature/types.js').SealedEnvelope} SealedEnvelope */
+
+/** @param {Uint8Array} bytes */
 const decode = (bytes) => Buffer.from(bytes).toString('utf8');
 
+/**
+ * @param {() => Promise<unknown>} fn
+ * @returns {Promise<unknown>}
+ */
 async function refusal(fn) {
   try { await fn(); } catch (e) { return e; }
   return null;
+}
+
+/**
+ * The error `fn` rejected with.
+ * @param {() => Promise<unknown>} fn
+ * @returns {Promise<Error>}
+ */
+async function rejectionOf(fn) {
+  const err = await refusal(fn);
+  assert.instanceOf(err, Error, 'expected a rejection');
+  return err;
 }
 
 /**
@@ -37,8 +55,12 @@ async function refusal(fn) {
  * `FLUX_INGRESS_SEAL_v1 ‖ recipient public key`, XChaCha20-Poly1305 under
  * `FLUX_INGRESS_SEAL_v1|purpose|alg|kid`. An envelope the module seals must open
  * here, and the recorded vectors were sealed by it.
+ * @param {SealedEnvelope} env
+ * @param {Uint8Array} priv
+ * @param {string} purpose
  */
 function referenceUnseal(env, priv, purpose) {
+  /** @param {string} s */
   const b = (s) => new Uint8Array(Buffer.from(s, 'base64'));
   const epk = b(env.epk);
   const info = concatBytes(utf8ToBytes('FLUX_INGRESS_SEAL_v1'), x25519.getPublicKey(priv));
@@ -55,7 +77,9 @@ describe('ingressSeal', () => {
       expect(env.v).to.equal(INGRESS_SEAL_VERSION);
       expect(env.alg).to.equal(INGRESS_SEAL_ALG);
       expect(env.kid).to.equal('ft-2026a');
-      for (const field of ['epk', 'n', 'ct']) {
+      /** @type {Array<'epk'|'n'|'ct'>} */
+      const fields = ['epk', 'n', 'ct'];
+      for (const field of fields) {
         expect(env[field]).to.be.a('string').with.length.greaterThan(0);
       }
       expect(() => assertSealedEnvelope(env)).to.not.throw();
@@ -86,12 +110,12 @@ describe('ingressSeal', () => {
     });
 
     it('rejects a wrong-length recipient key', async () => {
-      const err = await refusal(() => seal('x', new Uint8Array(31), { kid: 'k', purpose: P, provider }));
+      const err = await rejectionOf(() => seal('x', new Uint8Array(31), { kid: 'k', purpose: P, provider }));
       expect(err.message).to.match(/recipientPublicKey/);
     });
 
     it('rejects a missing kid', async () => {
-      const err = await refusal(() => seal('x', keypair().pub, { purpose: P, provider }));
+      const err = await rejectionOf(() => seal('x', keypair().pub, { purpose: P, provider }));
       expect(err.message).to.match(/kid/);
     });
   });
@@ -114,7 +138,7 @@ describe('ingressSeal', () => {
     it('opens every recorded v1 envelope', async () => {
       const vectors = JSON.parse(readFileSync(new URL('../fixtures/ingress-seal-vectors.json', import.meta.url), 'utf8'));
       const priv = new Uint8Array(Buffer.from(vectors.privateKey, 'base64'));
-      expect(vectors.envelopes.map((e) => e.purpose).sort()).to.deep.equal(Object.values(SEAL_PURPOSE).sort());
+      expect(vectors.envelopes.map((/** @type {{purpose: string}} */ e) => e.purpose).sort()).to.deep.equal(Object.values(SEAL_PURPOSE).sort());
       for (const { purpose, plaintext, sealed } of vectors.envelopes) {
         expect(decode(await unseal(sealed, priv, { purpose, provider })), purpose).to.equal(plaintext);
         expect(decode(referenceUnseal(sealed, priv, purpose)), `${purpose}, reference`).to.equal(plaintext);
@@ -130,7 +154,7 @@ describe('ingressSeal', () => {
       const { priv, pub } = keypair();
       const env = await seal('secret', pub, { kid: 'ft-2026a', purpose: P, provider });
       const ct = Buffer.from(env.ct, 'base64');
-      ct[0] ^= 0x01;
+      ct[0] = (ct[0] ?? 0) ^ 0x01;
       expect(await refusal(() => unseal({ ...env, ct: ct.toString('base64') }, priv, { purpose: P, provider })))
         .to.be.an('error');
     });
@@ -139,7 +163,7 @@ describe('ingressSeal', () => {
       const { priv, pub } = keypair();
       const env = await seal('secret', pub, { kid: 'ft-2026a', purpose: P, provider });
       const n = Buffer.from(env.n, 'base64');
-      n[0] ^= 0x01;
+      n[0] = (n[0] ?? 0) ^ 0x01;
       expect(await refusal(() => unseal({ ...env, n: n.toString('base64') }, priv, { purpose: P, provider })))
         .to.be.an('error');
     });
@@ -153,7 +177,7 @@ describe('ingressSeal', () => {
 
     it('rejects a wrong-length private key', async () => {
       const env = await seal('x', keypair().pub, { kid: 'k', purpose: P, provider });
-      const err = await refusal(() => unseal(env, new Uint8Array(31), { purpose: P, provider }));
+      const err = await rejectionOf(() => unseal(env, new Uint8Array(31), { purpose: P, provider }));
       expect(err.message).to.match(/recipientPrivateKey/);
     });
 
@@ -162,9 +186,9 @@ describe('ingressSeal', () => {
       const env = await seal('x', pub, { kid: 'k', purpose: P, provider });
       const short = Buffer.alloc(16).toString('base64');
       // The envelope's own lengths, refused by the format before any provider sees them.
-      expect((await refusal(() => unseal({ ...env, epk: short }, priv, { purpose: P, provider }))).message)
+      expect((await rejectionOf(() => unseal({ ...env, epk: short }, priv, { purpose: P, provider }))).message)
         .to.equal('ingress seal: epk must decode to 32 bytes');
-      expect((await refusal(() => unseal({ ...env, n: short }, priv, { purpose: P, provider }))).message)
+      expect((await rejectionOf(() => unseal({ ...env, n: short }, priv, { purpose: P, provider }))).message)
         .to.equal('ingress seal: n must decode to 24 bytes');
     });
   });
@@ -172,11 +196,13 @@ describe('ingressSeal', () => {
   describe('purpose', () => {
     it('refuses to seal or open without a known purpose', async () => {
       const { pub, priv } = keypair();
-      expect((await refusal(() => seal('x', pub, { kid: 'k', provider }))).message).to.match(/purpose/);
-      expect((await refusal(() => seal('x', pub, { kid: 'k', purpose: 'other', provider }))).message).to.match(/purpose/);
+      expect((await rejectionOf(() => seal('x', pub, { kid: 'k', provider }))).message).to.match(/purpose/);
+      // @ts-expect-error a caller in plain JavaScript can name an unknown purpose
+      expect((await rejectionOf(() => seal('x', pub, { kid: 'k', purpose: 'other', provider }))).message).to.match(/purpose/);
       const env = await seal('x', pub, { kid: 'k', purpose: P, provider });
-      expect((await refusal(() => unseal(env, priv, { provider }))).message).to.match(/purpose/);
-      expect((await refusal(() => unseal(env, priv, { purpose: 'other', provider }))).message).to.match(/purpose/);
+      expect((await rejectionOf(() => unseal(env, priv, { provider }))).message).to.match(/purpose/);
+      // @ts-expect-error a caller in plain JavaScript can name an unknown purpose
+      expect((await rejectionOf(() => unseal(env, priv, { purpose: 'other', provider }))).message).to.match(/purpose/);
     });
 
     it('opens an envelope only as the purpose it was sealed for', async () => {
@@ -197,40 +223,54 @@ describe('ingressSeal', () => {
       const { pub, priv } = keypair();
       const env = await seal('x', pub, { kid: 'k', purpose: P, provider });
       for (const notOne of [undefined, { seal() {}, open() {}, alg: INGRESS_SEAL_ALG }]) {
-        expect((await refusal(() => seal('x', pub, { kid: 'k', purpose: P, provider: notOne }))).message)
+        // @ts-expect-error a caller in plain JavaScript can pass something that is not a SealProvider
+        expect((await rejectionOf(() => seal('x', pub, { kid: 'k', purpose: P, provider: notOne }))).message)
           .to.match(/SealProvider/);
-        expect((await refusal(() => unseal(env, priv, { purpose: P, provider: notOne }))).message)
+        // @ts-expect-error a caller in plain JavaScript can pass something that is not a SealProvider
+        expect((await rejectionOf(() => unseal(env, priv, { purpose: P, provider: notOne }))).message)
           .to.match(/SealProvider/);
       }
     });
 
     it('refuses a provider of another algorithm', async () => {
       class Other extends X25519SealProvider {
+        /** @override */
+        // @ts-expect-error a provider in plain JavaScript can name another algorithm
         get alg() { return 'rot13'; }
       }
       const { pub, priv } = keypair();
       const env = await seal('x', pub, { kid: 'k', purpose: P, provider });
-      expect((await refusal(() => seal('x', pub, { kid: 'k', purpose: P, provider: new Other() }))).message)
+      expect((await rejectionOf(() => seal('x', pub, { kid: 'k', purpose: P, provider: new Other() }))).message)
         .to.match(/rot13/);
-      expect((await refusal(() => unseal(env, priv, { purpose: P, provider: new Other() }))).message)
+      expect((await rejectionOf(() => unseal(env, priv, { purpose: P, provider: new Other() }))).message)
         .to.match(/rot13/);
     });
 
     it('hands the provider the purpose in the authenticated data and the recipient in the info', async () => {
+      /** @typedef {Parameters<SealProvider['seal']>[0]} SealArgs */
+      /** @type {SealArgs[]} */
       const seen = [];
       class Records extends SealProvider {
+        /** @override */
         get alg() { return INGRESS_SEAL_ALG; }
 
+        /**
+         * @override
+         * @param {SealArgs} args
+         */
         async seal(args) { seen.push(args); return provider.seal(args); }
       }
       const { pub } = keypair();
       await seal('x', pub, { kid: 'k1', purpose: P, provider: new Records() });
-      expect(decode(seen[0].aad)).to.equal(`FLUX_INGRESS_SEAL_v1|${P}|${INGRESS_SEAL_ALG}|k1`);
-      expect(Buffer.from(seen[0].info).equals(Buffer.concat([Buffer.from('FLUX_INGRESS_SEAL_v1'), pub]))).to.be.true;
+      const [args] = seen;
+      assert.exists(args, 'the provider was asked to seal');
+      expect(decode(args.aad)).to.equal(`FLUX_INGRESS_SEAL_v1|${P}|${INGRESS_SEAL_ALG}|k1`);
+      expect(Buffer.from(args.info).equals(Buffer.concat([Buffer.from('FLUX_INGRESS_SEAL_v1'), pub]))).to.be.true;
     });
   });
 
   describe('assertSealedEnvelope', () => {
+    /** @type {() => SealedEnvelope} */
     let valid;
     before(async () => {
       const env = await seal('x', keypair().pub, { kid: 'ft-2026a', purpose: P, provider });

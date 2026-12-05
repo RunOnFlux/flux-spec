@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
   CODES, ValidationError, Chain, FluxAppSpecV9,
@@ -12,8 +12,10 @@ const fixtures = require('../../../spec/test/fixtures/production-specs.json');
 /**
  * A v9 spec of the app my-app: its referral, and its components by name, each
  * with the name it continues (null for none).
+ * @param {{referral?: string|null, components?: Record<string, string|null>}} [options]
  */
 function v9({ referral = null, components = { web: null } } = {}) {
+  /** @type {Record<string, object>} */
   const blobs = {};
   for (const [name, renamedFrom] of Object.entries(components)) {
     blobs[name] = {
@@ -36,7 +38,15 @@ function v9({ referral = null, components = { web: null } } = {}) {
 /** A cleartext v8 spec from the chain: it has no referral field. */
 function v8() {
   const doc = fixtures.v8.find((d) => typeof d.enterprise !== 'string' || d.enterprise === '');
+  assert.exists(doc, 'the corpus holds a cleartext v8 spec');
   return FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
+}
+
+/** The name of that v8 spec's first component. */
+function v8ComponentName() {
+  const [name] = v8().componentNames();
+  assert.exists(name, 'the v8 spec has a component');
+  return name;
 }
 
 describe('assertUpdateInvariants', () => {
@@ -66,7 +76,7 @@ describe('assertUpdateInvariants', () => {
         assertUpdateInvariants(v9({ referral: 'dave10' }), v9({ referral: 'eve20' }));
         expect.fail('should throw');
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         expect(err.errors.some((e) =>
           e.field === 'referral' && /after registration/.test(e.message),
         )).to.be.true;
@@ -82,8 +92,10 @@ describe('assertUpdateInvariants', () => {
         assertUpdateInvariants(v9({ referral: 'dave10' }), v9({ referral: 'eve20' }));
         expect.fail('should throw');
       } catch (err) {
+        assert.instanceOf(err, ValidationError);
         expect(err.errors).to.have.lengthOf(1);
         const [entry] = err.errors;
+        assert.exists(entry);
         expect(entry.path).to.deep.equal(['referral']);
         expect(entry.code).to.equal(CODES.REFERRAL_IMMUTABLE);
         expect(entry.meta).to.deep.equal({ from: 'dave10', to: 'eve20' });
@@ -95,25 +107,27 @@ describe('assertUpdateInvariants', () => {
         assertUpdateInvariants(v9({ referral: 'dave10' }), v9());
         expect.fail('should throw');
       } catch (err) {
-        expect(err.errors[0].code).to.equal(CODES.REFERRAL_IMMUTABLE);
-        expect(err.errors[0].meta).to.deep.equal({ from: 'dave10', to: null });
+        assert.instanceOf(err, ValidationError);
+        expect(err.errors[0]?.code).to.equal(CODES.REFERRAL_IMMUTABLE);
+        expect(err.errors[0]?.meta).to.deep.equal({ from: 'dave10', to: null });
       }
     });
 
     it('reports a referral added to a legacy spec as null → the new value', () => {
       try {
-        assertUpdateInvariants(v8(), v9({ referral: 'dave10', components: { [v8().componentNames()[0]]: null } }));
+        assertUpdateInvariants(v8(), v9({ referral: 'dave10', components: { [v8ComponentName()]: null } }));
         expect.fail('should throw');
       } catch (err) {
-        expect(err.errors[0].code).to.equal(CODES.REFERRAL_IMMUTABLE);
-        expect(err.errors[0].meta).to.deep.equal({ from: null, to: 'dave10' });
+        assert.instanceOf(err, ValidationError);
+        expect(err.errors[0]?.code).to.equal(CODES.REFERRAL_IMMUTABLE);
+        expect(err.errors[0]?.meta).to.deep.equal({ from: null, to: 'dave10' });
       }
     });
   });
 
   describe('cross-version / legacy specs', () => {
     it('treats a legacy spec with no referral field as null (V8 → V9, no referral)', () => {
-      expect(() => assertUpdateInvariants(v8(), v9({ components: { [v8().componentNames()[0]]: null } }))).to.not.throw();
+      expect(() => assertUpdateInvariants(v8(), v9({ components: { [v8ComponentName()]: null } }))).to.not.throw();
     });
 
     it('rejects adding a referral when upgrading from a referral-less legacy spec', () => {
@@ -130,7 +144,7 @@ describe('assertUpdateInvariants', () => {
     });
 
     it('passes a v8 component continued under a new name', () => {
-      const [legacy] = v8().componentNames();
+      const legacy = v8ComponentName();
       expect(() => assertUpdateInvariants(v8(), v9({ components: { renamed: legacy } }))).to.not.throw();
     });
 
@@ -139,10 +153,10 @@ describe('assertUpdateInvariants', () => {
         assertUpdateInvariants(v9({ components: { web: null } }), v9({ components: { site: 'www' } }));
         expect.fail('should throw');
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         expect(err.errors).to.have.lengthOf(1);
-        expect(err.errors[0].path).to.deep.equal(['components', 'site', 'renamedFrom']);
-        expect(err.errors[0].code).to.equal(CODES.UNKNOWN_REFERENCE);
+        expect(err.errors[0]?.path).to.deep.equal(['components', 'site', 'renamedFrom']);
+        expect(err.errors[0]?.code).to.equal(CODES.UNKNOWN_REFERENCE);
       }
     });
 
@@ -151,11 +165,13 @@ describe('assertUpdateInvariants', () => {
         assertUpdateInvariants(v9({ components: { web: null } }), v9({ components: { site: 'web', www: 'web' } }));
         expect.fail('should throw');
       } catch (err) {
+        assert.instanceOf(err, ValidationError);
         expect(err.errors.map((e) => e.code)).to.deep.equal([CODES.DUPLICATE_VALUE, CODES.DUPLICATE_VALUE]);
       }
     });
 
     it('lets an error that is not a refusal through as it is', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass something that is not a spec
       expect(() => assertUpdateInvariants({ referral: null }, v9())).to.throw(TypeError, /componentNames/);
     });
 
@@ -164,6 +180,7 @@ describe('assertUpdateInvariants', () => {
         assertUpdateInvariants(v9({ referral: 'dave10', components: { web: null } }), v9({ referral: 'eve20', components: { site: 'www' } }));
         expect.fail('should throw');
       } catch (err) {
+        assert.instanceOf(err, ValidationError);
         expect(err.errors.map((e) => e.code)).to.have.members([CODES.REFERRAL_IMMUTABLE, CODES.UNKNOWN_REFERENCE]);
       }
     });
