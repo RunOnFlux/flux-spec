@@ -19,11 +19,11 @@ ESM only, Node 24+, and browser-safe. Depends on `@runonflux/flux-spec`.
 | `X25519SealProvider` | `SealProvider` | sealed boxes (`x25519-xchacha20poly1305`): the ingress attestation note and the playground audit record, to the fluxteam key. |
 
 ```js
-import { OpenedSpec, appEventFor } from '@runonflux/flux-spec';
-import '@runonflux/flux-spec-backend'; // registers the v1-v8 spec classes and their messages
+import { appEventFor } from '@runonflux/flux-spec';
+import { versionClassFor } from '@runonflux/flux-spec-backend';
 import { EnterpriseSealProvider } from '@runonflux/flux-spec-crypto';
 
-const spec = OpenedSpec.fromSubmission(document, { purpose, chain, height });
+const spec = versionClassFor(document.version).fromPrivateSubmission(document, { purpose, chain, height });
 const message = await appEventFor({
   type, spec, timestamp, seal: { provider: await EnterpriseSealProvider.fromPublicKey(nodePublicKey) },
 });
@@ -49,3 +49,5 @@ const signature = signBtcMessage(signaturePayload, privateKey, { compressed });
 `@runonflux/flux-spec-crypto/testing` exports `InsecureTestCryptoProvider` (v9's sealed shape) and `InsecureLegacyTestCryptoProvider` (v8's single `enterprise` blob): real AES-256-GCM under a fixed key published in this package. They exist so a test can build real sealed specs without reimplementing the wire shape or the AAD binding. Never seal anything real with them; they are unreachable from the main entry.
 
 `TestTransportNode` is an ArcaneOS node's side of the transport channel for testing a client against: it offers a transport key attested on its own test chain (`chain`, mainnet's rules) as `/apps/transportpubkey` answers it, opens submissions and seals views with the node functions above.
+
+`buildSessionGrantVectors()` builds `@runonflux/flux-spec`'s `vectors/sessionGrants.json` from fixed seeds, byte for byte (`npm run generate:session-grant-vectors` in this package). Every key it uses is public.

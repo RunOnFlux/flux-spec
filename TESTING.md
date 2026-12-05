@@ -2,9 +2,11 @@
 
 Every suite in this repository, what it covers, and how to run it.
 
-Four tiers, separated by what they need rather than by what they assert: nothing,
-a corpus, a network, or a Flux node. Each tier down runs in fewer places and
-catches something the tier above cannot.
+Four tiers, separated by what they need rather than by what they assert: the unit
+suites and the repository checks need nothing, the integration tier a corpus, and the
+install half of the publication check a network. Each tier down runs in fewer places
+and catches something the tier above cannot. The consumers' suites (§5) come after
+them.
 
 ---
 

@@ -46,7 +46,8 @@ new features appear without a code change.
 ```js
 import { FeatureEntitlements } from '@runonflux/flux-spec-policy';
 
-const resolved = entitlements.resolve(fluxid, height);
+const entitlements = new FeatureEntitlements({ groupHistory });  // a PolicyGroupHistory
+const { grantedFeatures } = entitlements.resolve(fluxid, height);
 ```
 
 Features are gated by a bitmap granted to policy groups on chain. Every fluxid is
