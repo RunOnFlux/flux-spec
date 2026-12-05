@@ -24,9 +24,9 @@ import { customDomainsFromLegacy } from './domains.js';
  * @typedef {import('@runonflux/flux-spec').FluxAppSpecBase & {
  *   instances: number,
  *   components: Record<string, LegacyComponent>,
- *   nodes?: string[], geolocation?: string[], contacts?: string[],
- *   staticip?: boolean, datacenter?: boolean, expire?: number|null,
- *   activation?: import('@runonflux/flux-spec').V9Activation|null}} LegacySpec
+ *   nodes?: string[]|undefined, geolocation?: string[]|undefined, contacts?: string[]|undefined,
+ *   staticip?: boolean|undefined, datacenter?: boolean|undefined, expire?: number|null|undefined,
+ *   activation?: import('@runonflux/flux-spec').V9Activation|null|undefined}} LegacySpec
  */
 
 /**

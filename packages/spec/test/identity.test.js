@@ -5,6 +5,7 @@ import {
 } from '../src/identity.js';
 import { FluxAppSpecBase } from '../src/spec/FluxAppSpecBase.js';
 import { ValidationError } from '../src/ValidationError.js';
+import { TransportCryptoProvider } from '../src/transport/TransportCryptoProvider.js';
 
 const require = createRequire(import.meta.url);
 
@@ -110,6 +111,11 @@ describe('cross-copy identity', () => {
     it('ValidationError recognises one thrown by a duplicate copy', () => {
       const fromCopy = Object.create({ [sharedKey('ValidationError')]: true });
       expect(fromCopy instanceof ValidationError).to.equal(true);
+    });
+
+    it('TransportCryptoProvider recognises a provider built on a duplicate copy', () => {
+      const fromCopy = Object.create({ [sharedKey('TransportCryptoProvider')]: true });
+      expect(fromCopy instanceof TransportCryptoProvider).to.equal(true);
     });
   });
 

@@ -1,5 +1,6 @@
 import { OpenedSpec } from '@runonflux/flux-spec';
 import { SealedSpecV9 } from './SealedSpecV9.js';
+import { asSealedSpec } from './SealedSpecBase.js';
 
 /**
  * Seal a private spec into its at-rest SealedSpec, drawing the crypto provider
@@ -26,5 +27,5 @@ export async function sealForStorage(opened) {
     );
   }
   const provider = await SealedSpecV9.createProviderFor(opened.name, opened.owner);
-  return /** @type {Promise<import('./SealedSpecBase.js').SealedSpecBase>} */ (opened.seal(provider));
+  return asSealedSpec(await opened.seal(provider), 'sealForStorage');
 }

@@ -30,6 +30,8 @@ import { isAppIdentity } from '../appIdentity.js';
 import v9SubmissionSchema from '../../schemas/v9/submission.schema.js';
 import v9CanonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { AppEvent } from '../event/AppEvent.js';
+import { TransportCryptoProvider } from '../transport/TransportCryptoProvider.js';
+import { AttestedTransportKey } from '../transport/recipient.js';
 import { present } from '../present.js';
 import { given } from '../given.js';
 import { telemetryWithDefaults, telemetryFrom } from '../telemetry/variants.js';
@@ -2188,7 +2190,15 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 FluxAppSpecBase.registerVersion(FluxAppSpecV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV9.specVersion, {
   build: (fields) => AppEvent.of(fields),
-  seal: (fields, /** @type {{provider: import('../transport/TransportCryptoProvider.js').TransportCryptoProvider, recipient: import('../transport/recipient.js').AttestedTransportKey}} */ { provider, recipient }) => AppEvent.of(fields).sealedTo(provider, recipient),
+  seal: (fields, { provider, recipient }) => {
+    if (!(provider instanceof TransportCryptoProvider)) {
+      throw new TypeError('a v9 private spec is sealed for transport by a TransportCryptoProvider');
+    }
+    if (!(recipient instanceof AttestedTransportKey)) {
+      throw new TypeError('a v9 private spec is sealed for transport to an AttestedTransportKey');
+    }
+    return AppEvent.of(fields).sealedTo(provider, recipient);
+  },
 });
 
 // ── matchesTemplate helpers ─────────────────────────────────────────────

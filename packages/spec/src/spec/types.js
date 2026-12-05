@@ -77,11 +77,6 @@
  */
 
 /**
- * The upgrade from one version to the next.
- * @typedef {function(import('./FluxAppSpecBase.js').FluxAppSpecBase, UpgradeOptions): Promise<UpgradeResult>} Upgrade
- */
-
-/**
  * The fields a version's message is built from.
  * @typedef {Object} MessageFields
  * @property {'fluxappregister'|'fluxappupdate'} type

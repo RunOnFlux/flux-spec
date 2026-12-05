@@ -568,6 +568,15 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     }
     return errors;
   }
+
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').UpgradeOptions} options
+   * @returns {Promise<import('@runonflux/flux-spec').UpgradeResult>}
+   */
+  _upgradeDocument(options) {
+    return upgradeToV9(this, options);
+  }
 }
 
 /**
@@ -644,5 +653,4 @@ function rejectEncryptedBlob(input) {
 // A legacy version is built through its own doors, never by the registry, so the
 // registry is not handed its constructor.
 FluxAppSpecBase.registerVersion(FluxAppSpecV8);
-FluxAppSpecBase.registerUpgrade(FluxAppSpecV8.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV8.specVersion, V8_MESSAGE);

@@ -392,10 +392,18 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
       ...validateMountLayout(this.components, flatComponentPath),
     ];
   }
+
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').UpgradeOptions} options
+   * @returns {Promise<import('@runonflux/flux-spec').UpgradeResult>}
+   */
+  _upgradeDocument(options) {
+    return upgradeToV9(this, options);
+  }
 }
 
 // A legacy version is built through its own doors, never by the registry, so the
 // registry is not handed its constructor.
 FluxAppSpecBase.registerVersion(FluxAppSpecV2);
-FluxAppSpecBase.registerUpgrade(FluxAppSpecV2.specVersion, upgradeToV9);
 FluxAppSpecBase.registerMessage(FluxAppSpecV2.specVersion, LEGACY_MESSAGE);

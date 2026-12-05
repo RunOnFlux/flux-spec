@@ -42,7 +42,6 @@ import { finishDraft } from './SpecDraft.js';
 
 /** @import { UpgradeResult } from './types.js' */
 
-/** @import { Upgrade } from './types.js' */
 
 /** @import { MessageFields } from './types.js' */
 
@@ -84,35 +83,19 @@ export function messageBuilderFor(version) {
   return messageRegistry.get(version);
 }
 
-const UPGRADES_KEY = sharedKey('upgradeRegistry');
 /**
- * The upgrade from each version to the next, registered beside the version
- * classes and held on globalThis for the same reason. Every version but the
- * current one has an entry.
- * @type {Map<number, Upgrade>}
- */
-const upgradeRegistry = sharedMap(UPGRADES_KEY);
-
-/**
- * Upgrade a spec to a draft of the current version. The draft is private when
- * the caller says the spec is, or when the upgrade inlined values a legacy spec
- * kept in Flux Storage.
+ * A spec upgraded to the next version, with that version's class to judge it.
  *
  * @param {FluxAppSpecBase} spec
  * @param {UpgradeOptions} options
- * @param {boolean} encrypted - whether the spec is a private app's
- * @returns {Promise<import('./SpecDraft.js').SpecDraft|import('./SpecDraft.js').OpenedSpecDraft>}
+ * @returns {Promise<{upgraded: UpgradeResult, VersionClass: import('../types.js').AppSpecClass}>}
  */
-export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageRef }, encrypted) {
-  const upgrade = upgradeRegistry.get(spec.version);
-  if (!upgrade) {
-    throw new Error(`upgradeDraft: a version ${spec.version} spec is the current version; there is nothing to upgrade it to`);
-  }
-  const upgraded = await upgrade(spec, { confirmationHeight, resolveStorageRef });
-  return finishDraft(upgraded, {
+export async function upgradeOf(spec, { confirmationHeight, resolveStorageRef }) {
+  const upgraded = await spec._upgradeDocument({ confirmationHeight, resolveStorageRef });
+  return {
+    upgraded,
     VersionClass: present(versionRegistry.get(upgraded.document.version), "the upgraded document's version class"),
-    encrypted: encrypted || upgraded.inlinedSecrets,
-  });
+  };
 }
 
 /**
@@ -354,25 +337,6 @@ export class FluxAppSpecBase extends DomainObject {
     messageRegistry.set(version, builder);
   }
 
-  /**
-   * Register the upgrade from a version to the next. Called beside
-   * registerVersion by each version that has a successor.
-   *
-   * @param {number} version
-   * @param {Upgrade} upgrade - takes a
-   *   spec of `version` and `{ confirmationHeight, resolveStorageRef }`, answers
-   *   `{ document, warnings, unresolvedRegions, inlinedSecrets }`
-   */
-  static registerUpgrade(version, upgrade) {
-    const existing = upgradeRegistry.get(version);
-    if (existing === upgrade) return;
-    if (existing) {
-      reportDuplicateCopy(`upgrade from version ${version} registered twice`);
-      return;
-    }
-    upgradeRegistry.set(version, upgrade);
-  }
-
   // ── Construction ────────────────────────────────────────────────────────
 
   /**
@@ -599,8 +563,22 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {Promise<import('./SpecDraft.js').SpecDraft|import('./SpecDraft.js').OpenedSpecDraft>}
    * @throws {Error} for the current version, and for a spec with no faithful form in the next
    */
-  upgradeDraft(options = {}) {
-    return upgradeDraftOf(this, options, false);
+  async upgradeDraft(options = {}) {
+    const { upgraded, VersionClass } = await upgradeOf(this, options);
+    return finishDraft(upgraded, VersionClass);
+  }
+
+  /**
+   * This spec's document upgraded to the next version: the step `upgradeDraft`
+   * judges, used internally. Each version with a successor answers it.
+   *
+   * @param {UpgradeOptions} options
+   * @returns {Promise<UpgradeResult>}
+   * @throws {Error} for the current version
+   */
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  _upgradeDocument(options) {
+    return Promise.reject(new Error(`upgradeDraft: a version ${this.version} spec is the current version; there is nothing to upgrade it to`));
   }
 
   /** @returns {import('../placement/Placement.js').Placement} */

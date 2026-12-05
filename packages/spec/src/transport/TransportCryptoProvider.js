@@ -1,3 +1,4 @@
+import { brandClass } from '../identity.js';
 import { TransportRecipient } from './recipient.js';
 
 /**
@@ -88,3 +89,5 @@ export class TransportCryptoProvider {
     throw new Error('Not implemented: open');
   }
 }
+
+brandClass(TransportCryptoProvider, 'TransportCryptoProvider');

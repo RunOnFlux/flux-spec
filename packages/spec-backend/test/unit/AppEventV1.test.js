@@ -6,7 +6,7 @@ import { SignedAppEventLegacy } from '../../src/event/SignedAppEventLegacy.js';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { CryptoProvider } from '@runonflux/flux-spec';
 import { verifySignature } from '../../src/signature/verify.js';
-import '../../src/index.js'; // Register all version classes
+import { deserializeSpec } from '../../src/index.js';
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');
@@ -54,6 +54,19 @@ describe('ConfirmedAppEventLegacy', () => {
 
       const sealedV8 = messages.v8.find((m) => m.appSpecifications.enterprise);
       expect(ConfirmedAppEventLegacy.deserialize(sealedV8, { chain: Chain.MAIN }).verifyHash().valid).to.equal(true);
+    });
+
+    it('refuses to sign over a spec with no canonical form when built around one directly', () => {
+      const event = new SignedAppEventLegacy({
+        originalType: 'fluxappregister',
+        spec: deserializeSpec(Object.values(sealedV9Specs)[0], { chain: Chain.MAIN }),
+        version: 1,
+        hash: 'a'.repeat(64),
+        timestamp: 1700000000000,
+        signature: 'sig',
+      });
+      expect(() => event.signaturePayloads()).to.throw(/no canonical form/);
+      expect(() => event.verifyHash()).to.throw(/no canonical form/);
     });
   });
 

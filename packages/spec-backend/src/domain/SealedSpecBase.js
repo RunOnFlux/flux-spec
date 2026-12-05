@@ -376,3 +376,19 @@ export class SealedSpecBase extends DomainObject {
 }
 
 brandClass(SealedSpecBase, 'SealedSpecBase');
+
+/**
+ * What an OpenedSpec's `seal()` produced, as the sealed spec this package
+ * defines: the spec package seals through the form registered here and can
+ * name only its shape.
+ *
+ * @param {unknown} sealed
+ * @param {string} where - the caller, for the refusal
+ * @returns {SealedSpecBase}
+ */
+export function asSealedSpec(sealed, where) {
+  if (!(sealed instanceof SealedSpecBase)) {
+    throw new TypeError(`${where}: sealing produced no SealedSpec of @runonflux/flux-spec-backend`);
+  }
+  return sealed;
+}

@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { createRequire } from 'module';
 import {
   AppEvent, Chain, FluxAppSpecV9, OpenedSpec, TransportEnvelope, appEventFor,
-  buildSignaturePayload, buildSignaturePayloadV2, buildTransportAad,
+  authorizeViewerKey, buildSignaturePayload, buildSignaturePayloadV2, buildTransportAad,
 } from '@runonflux/flux-spec';
 import { EnterpriseSealProvider, HpkeTransportProvider } from '@runonflux/flux-spec-crypto';
 import { TestTransportNode } from '@runonflux/flux-spec-crypto/testing';
@@ -220,6 +220,17 @@ describe('appEventFor', () => {
     });
   });
 
+  describe('a private v8 spec sealed by anything but a CryptoProvider', () => {
+    it('is refused', async () => {
+      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const provider = await HpkeTransportProvider.create();
+      const error = await refusal(() => appEventFor({
+        type: 'fluxappregister', spec, timestamp: TIMESTAMP, seal: { provider },
+      }));
+      expect(error?.message).to.match(/sealed by the enterprise key's CryptoProvider/);
+    });
+  });
+
   describe('a private v9 spec', () => {
     it('is signed over its cleartext and sealed to the attested key, bound to the message, and a node opens it to that spec', async () => {
       const node = await attestedNodeKey();
@@ -249,6 +260,20 @@ describe('appEventFor', () => {
       const otherTime = buildTransportAad({ contentHash: spec.contentHash(), timestamp: TIMESTAMP + 1, type: 'fluxappregister' });
       expect((await refusal(() => node.node.open({ envelope, aad: otherTime })))?.message)
         .to.match(/does not open under this key and aad/);
+    });
+
+    it('refuses a seal that is not a TransportCryptoProvider to an AttestedTransportKey', async () => {
+      const node = await attestedNodeKey();
+      const viewer = await authorizeViewerKey({
+        appName: 'eventapp', owner: owner.address, publicKey: node.recipient.publicKey, timestamp: 1, signature: 'sig', maxAgeMs: null,
+      }, () => true);
+      const sealWith = (seal) => refusal(() => appEventFor({
+        type: 'fluxappregister', spec: privateV9Spec(), timestamp: TIMESTAMP, extend: true, seal,
+      }));
+      expect((await sealWith({ provider: (await enterpriseNodeKey()).sealer, recipient: node.recipient }))?.message)
+        .to.match(/sealed for transport by a TransportCryptoProvider/);
+      expect((await sealWith({ provider: await HpkeTransportProvider.create(), recipient: viewer }))?.message)
+        .to.match(/sealed for transport to an AttestedTransportKey/);
     });
 
     it('refuses to build a message without its seal', async () => {

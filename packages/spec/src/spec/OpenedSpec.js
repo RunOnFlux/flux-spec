@@ -5,7 +5,8 @@ import { canonicalJson } from '../canonicalJson.js';
 import { buildSpecViewAad } from '../transport/aad.js';
 import { SPEC_VIEW_INFO, TRANSPORT_INFO } from '../transport/constants.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
-import { FluxAppSpecBase, upgradeDraftOf } from './FluxAppSpecBase.js';
+import { FluxAppSpecBase, upgradeOf } from './FluxAppSpecBase.js';
+import { finishOpenedDraft } from './SpecDraft.js';
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 import { present } from '../present.js';
 
@@ -401,8 +402,9 @@ export class OpenedSpec {
    * @param {import('./types.js').UpgradeOptions} [options] - as FluxAppSpecBase.upgradeDraft takes them
    * @returns {Promise<import('./SpecDraft.js').OpenedSpecDraft>}
    */
-  upgradeDraft(options = {}) {
-    return /** @type {Promise<import('./SpecDraft.js').OpenedSpecDraft>} */ (upgradeDraftOf(this.#spec, options, true));
+  async upgradeDraft(options = {}) {
+    const { upgraded, VersionClass } = await upgradeOf(this.#spec, options);
+    return finishOpenedDraft(upgraded, VersionClass);
   }
 
   /**

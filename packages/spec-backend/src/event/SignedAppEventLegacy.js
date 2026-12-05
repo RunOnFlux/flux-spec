@@ -46,12 +46,19 @@ function wireUnchangedButExpire(priorSpec, newSpec) {
  * versions have one, the canonical form; versions whose field order changed
  * over time answer every historical form through allSerializations().
  *
+ * A spec with no canonical form cannot be carried by a legacy message: its hash
+ * and signature would bind nothing of what it contains.
+ *
  * @param {SignedSpec} spec - the spec the message carries
- * @returns {Array<SpecBlob|null>}
+ * @returns {SpecBlob[]}
  */
 function signedForms(spec) {
   if (typeof spec.allSerializations === 'function') return spec.allSerializations();
-  return [spec.toCanonical()];
+  const canonical = spec.toCanonical();
+  if (canonical === null) {
+    throw new Error('SignedAppEventLegacy: this spec has no canonical form for a legacy message to sign over');
+  }
+  return [canonical];
 }
 
 /**
@@ -71,12 +78,7 @@ export function signedLegacyFields(doc, context = {}) {
   }
 
   const spec = deserializeSpec(specBlob, { chain: context.chain, height: doc.height });
-  // A spec answers null when it has no canonical form to give. A legacy
-  // message signs over that form, so such a spec cannot be carried by one:
-  // its hash and signature would bind nothing of what it contains.
-  if (signedForms(spec).some((form) => form == null)) {
-    throw new Error('SignedAppEventLegacy: this spec has no canonical form for a legacy message to sign over');
-  }
+  signedForms(spec);
 
   return {
     originalType: doc.type,
@@ -221,9 +223,7 @@ export class SignedAppEventLegacy {
    * @returns {SpecBlob[]}
    */
   #getSerializations() {
-    // signedLegacyFields, the door a stored or gossiped message is read through,
-    // refuses a spec with no canonical form.
-    return /** @type {SpecBlob[]} */ (signedForms(this.#spec));
+    return signedForms(this.#spec);
   }
 
   /**

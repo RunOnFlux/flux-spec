@@ -68,12 +68,11 @@ function regionError(u) {
  *
  * @param {UpgradeResult} upgraded - `document` in the current version's shape,
  *   `unresolvedRegions` as fromLegacy reports them
- * @param {Object} judge
- * @param {import('../types.js').AppSpecClass} judge.VersionClass - the document's version class
- * @param {boolean} judge.encrypted - whether the draft holds private contents
- * @returns {SpecDraft|OpenedSpecDraft}
+ * @param {import('../types.js').AppSpecClass} VersionClass - the document's version class
+ * @param {boolean} encrypted - whether the draft holds private contents
+ * @returns {{document: import('./types.js').SpecDocument, warnings: string[], errors: ErrorEntryInput[]}}
  */
-export function finishDraft({ document, warnings, unresolvedRegions }, { VersionClass, encrypted }) {
+function judgeDraft({ document, warnings, unresolvedRegions }, VersionClass, encrypted) {
   const schema = VersionClass.validateSchema(document);
   /** @type {ErrorEntryInput[]} */
   const errors = [...schema.errors];
@@ -87,8 +86,32 @@ export function finishDraft({ document, warnings, unresolvedRegions }, { Version
     }
   }
   errors.push(...unresolvedRegions.map(regionError));
-  const Draft = encrypted ? OpenedSpecDraft : SpecDraft;
-  return new Draft({ document: held, warnings, errors });
+  return { document: held, warnings, errors };
+}
+
+/**
+ * An upgraded spec as a draft: private when the upgrade inlined values the
+ * spec kept in Flux Storage.
+ *
+ * @param {UpgradeResult} upgraded
+ * @param {import('../types.js').AppSpecClass} VersionClass - the document's version class
+ * @returns {SpecDraft|OpenedSpecDraft}
+ */
+export function finishDraft(upgraded, VersionClass) {
+  return upgraded.inlinedSecrets
+    ? finishOpenedDraft(upgraded, VersionClass)
+    : new SpecDraft(judgeDraft(upgraded, VersionClass, false));
+}
+
+/**
+ * A private spec's upgrade as a draft, private whatever the upgrade inlined.
+ *
+ * @param {UpgradeResult} upgraded
+ * @param {import('../types.js').AppSpecClass} VersionClass - the document's version class
+ * @returns {OpenedSpecDraft}
+ */
+export function finishOpenedDraft(upgraded, VersionClass) {
+  return new OpenedSpecDraft(judgeDraft(upgraded, VersionClass, true));
 }
 
 export class SpecDraft {

@@ -1,10 +1,10 @@
-import { assertSignature, buildSignaturePayload } from '@runonflux/flux-spec';
+import {
+  assertSignature, buildSignaturePayload, CryptoProvider, OpenedSpec,
+} from '@runonflux/flux-spec';
+import { asSealedSpec } from '../domain/SealedSpecBase.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
 /** @import { MessageBuilder } from '@runonflux/flux-spec' */
-/** @import { OpenedSpec } from '@runonflux/flux-spec' */
-/** @import { CryptoProvider } from '@runonflux/flux-spec' */
-/** @import { SealedSpecBase } from '../domain/SealedSpecBase.js' */
 /** @import { LegacyEventFields } from './types.js' */
 
 /** The envelope version a v1-v8 message is carried in. */
@@ -122,12 +122,11 @@ export const LEGACY_MESSAGE = Object.freeze({
  */
 export const V8_MESSAGE = Object.freeze({
   ...LEGACY_MESSAGE,
-  // Only a private spec is sealed, so `spec` is an OpenedSpec, and its sealed form
-  // under the enterprise key is a SealedSpecV8 sealed by the provider given.
-  seal: async ({ type, spec, timestamp }, { provider }) => new AppEventLegacy({
-    type,
-    spec: /** @type {SealedSpecBase} */ ((
-      await /** @type {OpenedSpec} */ (spec).seal(/** @type {CryptoProvider} */ (provider)))),
-    timestamp,
-  }),
+  seal: async ({ type, spec, timestamp }, { provider }) => {
+    if (!(spec instanceof OpenedSpec)) throw new TypeError('V8_MESSAGE.seal: a private spec is sealed from its OpenedSpec');
+    if (!(provider instanceof CryptoProvider)) {
+      throw new TypeError('V8_MESSAGE.seal: a v8 private spec is sealed by the enterprise key\'s CryptoProvider');
+    }
+    return new AppEventLegacy({ type, spec: asSealedSpec(await spec.seal(provider), 'V8_MESSAGE.seal'), timestamp });
+  },
 });
