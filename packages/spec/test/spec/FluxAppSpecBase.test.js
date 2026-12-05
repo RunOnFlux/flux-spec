@@ -336,8 +336,8 @@ describe('FluxAppSpecBase', () => {
   describe('fromSubmission', () => {
     it('constructs valid instance', () => {
       const spec = TestSpec.fromSubmission({ version: 99, name: 'test' });
-      expect(spec).to.be.instanceOf(TestSpec);
-      expect(spec).to.be.instanceOf(FluxAppSpecBase);
+      assert.instanceOf(spec, TestSpec);
+      assert.instanceOf(spec, FluxAppSpecBase);
       expect(spec.version).to.equal(99);
       expect(spec.name).to.equal('test');
     });

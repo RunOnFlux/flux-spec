@@ -119,8 +119,8 @@ describe('FluxAppSpecV9', () => {
   describe('construction', () => {
     it('creates from valid submission', () => {
       const spec = FluxAppSpecV9.fromSubmission(minimalSpec());
-      expect(spec).to.be.instanceOf(FluxAppSpecV9);
-      expect(spec).to.be.instanceOf(FluxAppSpecBase);
+      assert.instanceOf(spec, FluxAppSpecV9);
+      assert.instanceOf(spec, FluxAppSpecBase);
       expect(spec.version).to.equal(9);
       expect(spec.name).to.equal('my-app');
     });

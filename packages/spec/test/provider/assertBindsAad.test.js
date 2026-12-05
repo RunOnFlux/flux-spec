@@ -74,7 +74,7 @@ describe('assertBindsAad', () => {
     try { await assertBindsAad(new Records()); } catch { /* the probe fails it; the arguments are the point */ }
     expect(seen).to.have.length(2);
     for (const bytes of seen) {
-      expect(bytes).to.be.instanceOf(Uint8Array);
+      assert.instanceOf(bytes, Uint8Array);
       expect(Buffer.isBuffer(bytes), 'a provider must accept any Uint8Array').to.equal(false);
     }
   });
