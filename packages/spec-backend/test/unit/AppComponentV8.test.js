@@ -1,14 +1,17 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { AppComponentV8 } from '../../src/component/AppComponentV8.js';
 import { ComponentPersistentStorage, Mount } from '@runonflux/flux-spec';
+import { entryOf, firstOf, present } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
 
 describe('AppComponentV8', () => {
   const fixtures = specs.v8;
-  const doc = fixtures[0].compose[0];
+  const doc = firstOf(firstOf(fixtures).compose);
+  /** @type {AppComponentV8} */
   let comp;
 
   before(() => {
@@ -42,7 +45,7 @@ describe('AppComponentV8', () => {
   it('toCanonical produces correct field order', () => {
     const canonical = comp.toCanonical();
     const keys = Object.keys(canonical);
-    expect(keys[0]).to.equal('name');
+    expect(firstOf(keys)).to.equal('name');
     expect(keys).to.not.include('tiered');
     expect(keys).to.not.include('secrets');
     expect(keys).to.include('repoauth');
@@ -68,6 +71,7 @@ describe('AppComponentV8', () => {
         const c = AppComponentV8.deserialize(blob);
         const entry = c.loadBalancing[`tcp_${(blob.ports || [])[idx]}`];
         expect(entry, `${blob.name} port ${idx}`).to.not.be.undefined;
+        assert(entry);
         expect(entry.provider).to.equal('haproxy');
         expect(entry.mode).to.equal('http');
         expect(entry.customDomains).to.be.null;
@@ -82,7 +86,7 @@ describe('AppComponentV8', () => {
       ...doc, ports: [12345], containerPorts: [8080], domains: ['a.example.com, b.example.com'],
     };
     const c = AppComponentV8.deserialize(blob);
-    expect(c.loadBalancing.tcp_12345.customDomains).to.deep.equal(['a.example.com', 'b.example.com']);
+    expect(entryOf(c.loadBalancing, 'tcp_12345').customDomains).to.deep.equal(['a.example.com', 'b.example.com']);
   });
 
   it('keeps every host port when two of them publish one container port', () => {
@@ -92,8 +96,8 @@ describe('AppComponentV8', () => {
       ...doc, ports: [34325, 35002, 37060, 39886], containerPorts: [25, 587, 587, 993],
     });
     expect(c.hostPorts()).to.deep.equal([34325, 35002, 37060, 39886]);
-    expect(c.ports.tcp_35002.toCanonical()).to.deep.equal({ containerPort: 587, hostPort: 35002, protocol: 'tcp' });
-    expect(c.ports.tcp_37060.toCanonical()).to.deep.equal({ containerPort: 587, hostPort: 37060, protocol: 'tcp' });
+    expect(entryOf(c.ports, 'tcp_35002').toCanonical()).to.deep.equal({ containerPort: 587, hostPort: 35002, protocol: 'tcp' });
+    expect(entryOf(c.ports, 'tcp_37060').toCanonical()).to.deep.equal({ containerPort: 587, hostPort: 37060, protocol: 'tcp' });
     expect(c.containerPorts()).to.deep.equal([25, 587, 993]);
   });
 
@@ -107,8 +111,8 @@ describe('AppComponentV8', () => {
       domains: ['', 'a.example.com', 'b.example.com', ''],
     });
     expect(Object.keys(c.loadBalancing)).to.deep.equal(['tcp_34325', 'tcp_35002', 'tcp_37060', 'tcp_39886']);
-    expect(c.loadBalancing.tcp_35002.customDomains).to.deep.equal(['a.example.com']);
-    expect(c.loadBalancing.tcp_37060.customDomains).to.deep.equal(['b.example.com']);
+    expect(entryOf(c.loadBalancing, 'tcp_35002').customDomains).to.deep.equal(['a.example.com']);
+    expect(entryOf(c.loadBalancing, 'tcp_37060').customDomains).to.deep.equal(['b.example.com']);
   });
 
   it('reports swap as 2GB — platform default FluxOS allocates per container', () => {
@@ -136,7 +140,7 @@ describe('AppComponentV8', () => {
         s.compose.some((c) => c.containerData.includes('|m:')),
       );
       if (mDoc) {
-        const blob = mDoc.compose.find((c) => c.containerData.includes('|m:'));
+        const blob = present(mDoc.compose.find((c) => c.containerData.includes('|m:')));
         const c = AppComponentV8.deserialize(blob);
         expect(c.name).to.equal(blob.name);
       }
@@ -147,7 +151,7 @@ describe('AppComponentV8', () => {
         s.compose.some((c) => c.containerData.includes('|f:')),
       );
       if (fDoc) {
-        const blob = fDoc.compose.find((c) => c.containerData.includes('|f:'));
+        const blob = present(fDoc.compose.find((c) => c.containerData.includes('|f:')));
         const c = AppComponentV8.deserialize(blob);
         expect(c.name).to.equal(blob.name);
       }
@@ -155,16 +159,16 @@ describe('AppComponentV8', () => {
   });
 
   describe('shutdown (gracefulShutdownSec description token)', () => {
-    const withDescription = (description) =>
+    const withDescription = (/** @type {string} */ description) =>
       AppComponentV8.deserialize({ ...doc, description });
 
     it('parses gracefulShutdownSec:<n> onto the v9 shutdown shape', () => {
-      expect(withDescription('gracefulShutdownSec:30').shutdown.toCanonical())
+      expect(present(withDescription('gracefulShutdownSec:30').shutdown).toCanonical())
         .to.deep.equal({ gracefulTimeout: 30 });
     });
 
     it('matches case-insensitively, tolerates = separator and surrounding prose', () => {
-      expect(withDescription('My app. GRACEFULSHUTDOWNSEC = 45 end').shutdown.toCanonical())
+      expect(present(withDescription('My app. GRACEFULSHUTDOWNSEC = 45 end').shutdown).toCanonical())
         .to.deep.equal({ gracefulTimeout: 45 });
     });
 
@@ -174,7 +178,7 @@ describe('AppComponentV8', () => {
     });
 
     it('clamps above the 6h ceiling', () => {
-      expect(withDescription('gracefulShutdownSec:99999').shutdown.toCanonical())
+      expect(present(withDescription('gracefulShutdownSec:99999').shutdown).toCanonical())
         .to.deep.equal({ gracefulTimeout: 21600 });
     });
 
@@ -194,11 +198,12 @@ describe('AppComponentV8', () => {
   // The layout a containerData string encodes is the same parts a v9 storage
   // declares, so the two compare part by part.
   describe('persistent storage, read from containerData', () => {
-    const storageOf = (containerData) => AppComponentV8.deserialize({ ...doc, containerData, hdd: 10 }, { composeNames: [doc.name] }).persistentStorage;
+    const storageOf = (/** @type {string} */ containerData) => AppComponentV8.deserialize({ ...doc, containerData, hdd: 10 }, { composeNames: [doc.name] }).persistentStorage;
 
     it('holds its mounts as Mount objects with every default filled', () => {
       const mount = storageOf('/data|f:a.json:/a.json').mounts['/a.json'];
       expect(mount).to.be.instanceOf(Mount);
+      assert(mount instanceof Mount);
       expect(mount.toCanonical()).to.include({ type: 'file', readOnly: false, contentRef: null });
     });
 

@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import { createRequire } from 'module';
 import { AppComponentFlatV1 } from '../../src/component/AppComponentFlatV1.js';
 import { AppComponentFlatV2 } from '../../src/component/AppComponentFlatV2.js';
+import { entryOf, firstOf } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');
@@ -14,7 +15,8 @@ const v3Docs = specs.v3;
 
 describe('AppComponentFlatV1 and AppComponentFlatV2', () => {
   describe('v1 — singular port', () => {
-    const doc = v1Docs[0];
+    const doc = firstOf(v1Docs);
+    /** @type {AppComponentFlatV1} */
     let comp;
 
     before(() => {
@@ -35,12 +37,12 @@ describe('AppComponentFlatV1 and AppComponentFlatV2', () => {
 
     it('creates tcp+udp port entries from singular port/containerPort', () => {
       const ports = comp.ports;
-      expect(ports[`tcp_${doc.port}`].toCanonical()).to.deep.equal({
+      expect(entryOf(ports, `tcp_${doc.port}`).toCanonical()).to.deep.equal({
         containerPort: doc.containerPort,
         hostPort: doc.port,
         protocol: 'tcp',
       });
-      expect(ports[`udp_${doc.port}`].toCanonical()).to.deep.equal({
+      expect(entryOf(ports, `udp_${doc.port}`).toCanonical()).to.deep.equal({
         containerPort: doc.containerPort,
         hostPort: doc.port,
         protocol: 'udp',
@@ -74,7 +76,8 @@ describe('AppComponentFlatV1 and AppComponentFlatV2', () => {
   });
 
   describe('v2 — string ports in arrays', () => {
-    const doc = v2Docs[0];
+    const doc = firstOf(v2Docs);
+    /** @type {AppComponentFlatV2} */
     let comp;
 
     before(() => {
@@ -98,8 +101,8 @@ describe('AppComponentFlatV1 and AppComponentFlatV2', () => {
       for (let i = 0; i < doc.ports.length; i++) {
         const hp = Number(doc.ports[i]);
         const cp = Number(doc.containerPorts[i]);
-        expect(ports[`tcp_${hp}`].containerPort).to.equal(cp);
-        expect(ports[`udp_${hp}`].containerPort).to.equal(cp);
+        expect(entryOf(ports, `tcp_${hp}`).containerPort).to.equal(cp);
+        expect(entryOf(ports, `udp_${hp}`).containerPort).to.equal(cp);
       }
     });
 
@@ -110,7 +113,7 @@ describe('AppComponentFlatV1 and AppComponentFlatV2', () => {
       expect(Object.keys(distinct.ports)).to.have.length(4);
       expect(distinct.validateRestrictions()).to.deep.equal([]);
       const repeated = AppComponentFlatV2.fromFlatSpec('x', { ...doc, ports: ['31000', '31000'], containerPorts: ['80', '443'] });
-      const [entry] = repeated.validateRestrictions();
+      const entry = firstOf(repeated.validateRestrictions());
       expect(entry.code).to.equal('DUPLICATE_VALUE');
       expect(entry.path).to.deep.equal(['ports']);
       expect(entry.meta).to.deep.equal({ hostPort: 31000 });
