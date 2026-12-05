@@ -121,7 +121,7 @@ describe('RegisteredSpec', () => {
         expect(VersionClass, `version ${version} registered`).to.exist;
         assert(VersionClass);
         const knownKeys = Reflect.get(VersionClass, 'knownKeys');
-        (Array.isArray(knownKeys) ? knownKeys : []).forEach((key) => names.add(key));
+        (knownKeys instanceof Set ? knownKeys : []).forEach((key) => names.add(key));
         for (const schema of [VersionClass.canonicalSchema, VersionClass.submissionSchema]) {
           const properties = schema?.['properties'];
           Object.keys(isRecord(properties) ? properties : {}).forEach((key) => names.add(key));
