@@ -8,7 +8,9 @@ const { subtle } = globalThis.crypto;
 // A private v8 app written by a client: its OpenedSpec sealed with the client's
 // sealer, signed as `serialize()` returns it.
 describe('a v8 enterprise spec sealed by a client', () => {
+  /** @type {CryptoKey} */
   let node;
+  /** @type {EnterpriseSealProvider} */
   let sealer;
   before(async () => {
     const pair = await subtle.generateKey(
@@ -34,7 +36,10 @@ describe('a v8 enterprise spec sealed by a client', () => {
     instances: 3, contacts: ['owner@example.com'], geolocation: [], expire: 88000, nodes: [], staticip: false,
   }, { chain: Chain.MAIN });
 
-  /** What a node recovers from the blob. */
+  /**
+   * What a node recovers from the blob.
+   * @param {string} enterprise
+   */
   async function openAsANode(enterprise) {
     const blob = Buffer.from(enterprise, 'base64');
     const keyText = new TextDecoder().decode(await subtle.decrypt({ name: 'RSA-OAEP' }, node, blob.subarray(0, 256)));

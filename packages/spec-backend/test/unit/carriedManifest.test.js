@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import crypto from 'crypto';
 import {
   FluxAppSpecV9, ValidationError, CODES, ValidationPurpose,
@@ -44,6 +44,7 @@ const SIGNATURE = Buffer.concat([Buffer.from([31]), Buffer.alloc(32, 0xfb), Buff
 const payload = `fluxappevent-${TYPE}:2|${contentHash}|${TIMESTAMP}|0`;
 const hash = crypto.createHash('sha256').update(Buffer.from(payload, 'utf8')).update(Buffer.from(SIGNATURE, 'base64')).digest('hex');
 
+/** @type {import('@runonflux/flux-spec').ContentManifest} */
 const manifest = {
   appName: 'slotapp',
   identity: `b${'a'.repeat(51)}q`,
@@ -55,10 +56,18 @@ const manifest = {
   ownerSignature: 'H-owner-sig',
 };
 
-const doc = (extra = {}) => ({
+/**
+ * @template {object} T
+ * @param {T} extra
+ */
+const doc = (extra) => ({
   type: TYPE, version: 2, appSpecifications: specBlob, contentHash, hash, timestamp: TIMESTAMP, extend: false, signature: SIGNATURE, ...extra,
 });
-const confirmedDoc = (extra = {}) => doc({
+/**
+ * @template {object} T
+ * @param {T} extra
+ */
+const confirmedDoc = (extra) => doc({
   txid: 'abc123def456', height: 2500000, valueSat: 1000000000, registeredAt: 1751628800, ...extra,
 });
 
@@ -72,20 +81,21 @@ describe('a manifest carried by a spec update', () => {
   });
 
   it('rides with its slots sealed, which is how an encrypted app\'s manifest travels', () => {
+    /** @type {import('@runonflux/flux-spec').ContentManifest} */
     const sealed = { ...manifest, slots: { sealed: { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' } } };
     expect(SignedAppEvent.deserialize(doc({ contentManifest: sealed })).contentManifest).to.deep.equal(sealed);
     expect(ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: sealed })).serialize().contentManifest).to.deep.equal(sealed);
   });
 
   it('is absent from the wire form when the update carries none', () => {
-    const event = SignedAppEvent.deserialize(doc());
+    const event = SignedAppEvent.deserialize(doc({}));
     expect(event.contentManifest).to.equal(null);
     expect(event.serialize()).to.not.have.property('contentManifest');
-    expect(ConfirmedAppEvent.deserialize(confirmedDoc()).serialize()).to.not.have.property('contentManifest');
+    expect(ConfirmedAppEvent.deserialize(confirmedDoc({})).serialize()).to.not.have.property('contentManifest');
   });
 
   it('is outside the signed text: the message hash and signature payload are the same with and without it', () => {
-    const bare = SignedAppEvent.deserialize(doc());
+    const bare = SignedAppEvent.deserialize(doc({}));
     const carrying = SignedAppEvent.deserialize(doc({ contentManifest: manifest }));
     expect(carrying.signaturePayload).to.equal(bare.signaturePayload);
     expect(carrying.verifyHash()).to.deep.equal({ valid: true });
@@ -99,8 +109,10 @@ describe('a manifest carried by a spec update', () => {
   });
 
   it('is refused when it is not a manifest, naming the field', () => {
+    /** @type {Partial<typeof manifest>} */
     const bad = { ...manifest };
     delete bad.ownedFrom;
+    // @ts-expect-error a caller in plain JavaScript can carry a manifest missing a field
     for (const build of [() => SignedAppEvent.deserialize(doc({ contentManifest: bad })), () => ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: bad }))]) {
       let caught;
       try {
@@ -108,7 +120,7 @@ describe('a manifest carried by a spec update', () => {
       } catch (err) {
         caught = err;
       }
-      expect(caught).to.be.instanceOf(ValidationError);
+      assert.instanceOf(caught, ValidationError);
       expect(caught.errors.map((e) => [e.path.join('.'), e.code])).to.deep.include(['contentManifest.ownedFrom', CODES.MISSING_FIELD]);
     }
   });

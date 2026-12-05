@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
   Chain, CryptoProvider, FluxAppSpecV9, VIEW_MECHANISM as SPEC_VIEW_MECHANISM,
@@ -10,12 +10,20 @@ const messages = require('../../../spec/test/fixtures/production-messages.json')
 
 /** Encrypts nothing: enough to seal and open a spec. */
 class PassThroughProvider extends CryptoProvider {
+  /**
+   * @override
+   * @param {Uint8Array<ArrayBuffer>} plaintext
+   */
   async encrypt(plaintext) {
     return {
       algorithm: 'AES-256-GCM', ciphertext: Buffer.from(plaintext).toString('base64'), nonce: 'n', tag: 't',
     };
   }
 
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted
+   */
   async decrypt(encrypted) {
     return Buffer.from(encrypted.ciphertext, 'base64');
   }
@@ -42,9 +50,12 @@ const v9Spec = () => FluxAppSpecV9.fromSubmission({
   },
 });
 
-const specOf = (message) => deserializeSpec(message.appSpecifications || message.zelAppSpecifications, {
-  chain: Chain.MAIN, height: message.height,
-});
+/** @param {import('../../src/event/types.js').StoredLegacyMessage} message */
+const specOf = (message) => {
+  const doc = message.appSpecifications || message.zelAppSpecifications;
+  assert.exists(doc, 'a message carries its spec');
+  return deserializeSpec(doc, { chain: Chain.MAIN, height: message.height });
+};
 
 describe('viewMechanism: the channel a version\'s private specs travel', () => {
   it('is one constant, which spec-backend re-exports', () => {
@@ -52,7 +63,9 @@ describe('viewMechanism: the channel a version\'s private specs travel', () => {
   });
 
   it('is none for v1-v7, which cannot be private', () => {
-    for (const version of ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7']) {
+    /** @type {Array<keyof typeof messages>} */
+    const versions = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+    for (const version of versions) {
       for (const message of messages[version] ?? []) {
         expect(specOf(message).viewMechanism, `${version} ${message.hash}`).to.equal(null);
       }
@@ -61,8 +74,12 @@ describe('viewMechanism: the channel a version\'s private specs travel', () => {
   });
 
   it('is the enterprise key for v8, cleartext or sealed', () => {
-    const cleartext = specOf(messages.v8.find((m) => !m.appSpecifications.enterprise));
-    const sealed = specOf(messages.v8.find((m) => m.appSpecifications.enterprise));
+    const cleartextMessage = messages.v8.find((m) => !m.appSpecifications.enterprise);
+    const sealedMessage = messages.v8.find((m) => m.appSpecifications.enterprise);
+    assert.exists(cleartextMessage, 'the corpus holds a cleartext v8 message');
+    assert.exists(sealedMessage, 'the corpus holds a sealed v8 message');
+    const cleartext = specOf(cleartextMessage);
+    const sealed = specOf(sealedMessage);
     expect(cleartext.sealed).to.equal(false);
     expect(sealed.sealed).to.equal(true);
     expect(cleartext.viewMechanism).to.equal(VIEW_MECHANISM.ENTERPRISE_KEY);

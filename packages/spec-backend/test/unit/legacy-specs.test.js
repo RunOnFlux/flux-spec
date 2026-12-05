@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +55,7 @@ describe('every legacy version answers placement', () => {
 
     it(`v${version} builds a Placement from a real chain spec`, () => {
       const VersionClass = versionClassFor(version);
+      assert.exists(VersionClass, `no class for v${version}`);
       const spec = VersionClass.deserialize(docs[0], { chain: Chain.MAIN });
       const placement = spec.placement;
 
@@ -84,6 +85,7 @@ describe('every legacy version answers the empty feature summary', () => {
 
     it(`v${version} uses none of v9's features, though its components bind ports`, () => {
       const VersionClass = versionClassFor(version);
+      assert.exists(VersionClass, `no class for v${version}`);
       const spec = VersionClass.deserialize(docs[0], { chain: Chain.MAIN });
       const ports = Object.values(spec.components).flatMap((comp) => Object.values(comp.ports || {}));
 

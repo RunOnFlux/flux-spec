@@ -19,6 +19,10 @@ const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const MARKER = /^[ \t]*\/\/ consensus: (\S+)[ \t]*$/;
 
 function sourceFiles() {
+  /**
+   * @param {string} dir
+   * @returns {string[]}
+   */
   const walk = (dir) => readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
     return statSync(full).isDirectory() ? walk(full) : [full];
@@ -30,26 +34,31 @@ function sourceFiles() {
     .filter((file) => /\.(c|m)?js$/.test(file));
 }
 
+/** @param {string} text */
 function markersIn(text) {
   return text.split('\n').flatMap((line, index) => {
     const match = MARKER.exec(line);
-    return match ? [{ id: match[1], line: index }] : [];
+    return match?.[1] ? [{ id: match[1], line: index }] : [];
   });
 }
 
 // The line a marker sits on for a rule starting at `ruleLine`: directly above
 // it, or directly above the doc comment that ends directly above it.
+/**
+ * @param {string[]} lines
+ * @param {number} ruleLine
+ */
 function markerLineFor(lines, ruleLine) {
   const above = ruleLine - 1;
-  if (above >= 0 && lines[above].trim().endsWith('*/')) {
+  if (above >= 0 && lines[above]?.trim().endsWith('*/')) {
     let open = above;
-    while (open >= 0 && !lines[open].includes('/**')) open -= 1;
+    while (open >= 0 && !lines[open]?.includes('/**')) open -= 1;
     return open - 1;
   }
   return above;
 }
 
-const describeOutsideMutationRuns = process.env.FLUX_SPEC_MUTATION_RUN ? describe.skip : describe;
+const describeOutsideMutationRuns = process.env['FLUX_SPEC_MUTATION_RUN'] ? describe.skip : describe;
 
 describeOutsideMutationRuns('every consensus rule is marked and has a mutation entry', () => {
   const files = sourceFiles();

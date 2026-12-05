@@ -8,9 +8,18 @@ import {
 
 // A DeploymentComponent stands in as a plain shape here: these builders read
 // only the four accessors, and the real class is exercised where it is built.
+/**
+ * @typedef {import('../../src/domain/DeploymentComponent.js').DeploymentComponent} DeploymentComponent
+ * @param {object} [fields]
+ * @param {DeploymentComponent['replica']} [fields.replica]
+ * @param {{timeout: number}|null} [fields.preStop]
+ * @param {{gracefulTimeout: number}|null} [fields.shutdown]
+ * @param {DeploymentComponent['identity']} [fields.identity]
+ * @returns {Pick<DeploymentComponent, 'appName'|'name'|'identifier'|'identity'|'replica'|'preStop'|'shutdown'>}
+ */
 const component = ({
   replica = null, preStop = null, shutdown = null, identity = null,
-} = {}) => ({
+} = {}) => /** @type {Pick<DeploymentComponent, 'appName'|'name'|'identifier'|'identity'|'replica'|'preStop'|'shutdown'>} */ ({
   appName: 'shop',
   name: 'web',
   identifier: `web_${identity ?? 'shop'}`,
@@ -32,6 +41,7 @@ describe('containerLabels', () => {
     it('stamps only what holds for the container\'s whole life: the owner, which a sale changes, is on no label', () => {
       // A label is fixed at create. The owner is read from the app's record
       // through the identity, so a caller that hands one over has it ignored.
+      // @ts-expect-error a caller in plain JavaScript can hand over an owner
       const labels = identityLabels(component({ identity: 'a1b2c3d4e5f6', replica: 'a' }), { owner: '1abc', uuid: 'deadbeef' });
       expect(Object.keys(labels).sort()).to.deep.equal([
         LABEL_KEYS.APP, LABEL_KEYS.COMPONENT, LABEL_KEYS.IDENTIFIER, LABEL_KEYS.IDENTITY, LABEL_KEYS.REPLICA, LABEL_KEYS.UUID,
@@ -72,6 +82,7 @@ describe('containerLabels', () => {
     });
 
     it('coerces every value to a string, which is all the Docker Engine accepts', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a numeric replica
       const labels = identityLabels(component({ replica: 2 }), {});
       for (const value of Object.values(labels)) {
         expect(value).to.be.a('string');
@@ -136,7 +147,7 @@ describe('containerLabels', () => {
     const sources = readdirSync(packagesDir).flatMap((pkg) => {
       const src = path.join(packagesDir, pkg, 'src');
       try {
-        return readdirSync(src, { recursive: true })
+        return readdirSync(src, { recursive: true, encoding: 'utf8' })
           .filter((file) => /\.(js|mjs|cjs)$/.test(file))
           .map((file) => path.join(src, file));
       } catch {

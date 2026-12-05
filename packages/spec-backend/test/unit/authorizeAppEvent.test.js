@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9, buildSignaturePayloadV2 } from '@runonflux/flux-spec';
 import {
   SignedAppEvent, authorizeAppEvent, computeMessageHashV2, verifySignature,
@@ -25,7 +25,15 @@ const SUBMISSION = {
   },
 };
 
-/** A v9 event the way an owner's wallet produces one, signed by `signer`. */
+/**
+ * A v9 event the way an owner's wallet produces one, signed by `signer`.
+ * @param {object} args
+ * @param {string} [args.type]
+ * @param {string} args.owner
+ * @param {TestNodeKey} args.signer
+ * @param {boolean} [args.extend]
+ * @param {Record<string, unknown>} [args.overrides]
+ */
 async function signedEvent({
   type = 'fluxappupdate', owner, signer, extend = type === 'fluxappregister', overrides = {},
 }) {
@@ -98,7 +106,7 @@ describe('authorizeAppEvent', () => {
     } catch (e) {
       refusal = e;
     }
-    expect(refusal).to.be.an('error');
+    assert.instanceOf(refusal, Error);
     expect(refusal.message).to.match(/no registration to update/);
   });
 
@@ -111,7 +119,8 @@ describe('authorizeAppEvent', () => {
   });
 
   describe('a renewal signer', () => {
-    let opts;
+    /** @type {Parameters<typeof authorizeAppEvent>[1]} */
+    let opts = { verifyFn };
     before(async () => {
       const previous = await signedEvent({ owner: owner.address, signer: owner });
       const previousState = { owner: owner.address, contentHash: previous.contentHash };

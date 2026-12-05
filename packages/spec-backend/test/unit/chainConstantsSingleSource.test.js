@@ -23,6 +23,10 @@ function sourceFiles() {
     .map((pkg) => path.join(repoRoot, 'packages', pkg, 'src'))
     .filter((dir) => { try { return statSync(dir).isDirectory(); } catch { return false; } });
 
+  /**
+   * @param {string} dir
+   * @returns {string[]}
+   */
   const walk = (dir) => readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
     return statSync(full).isDirectory() ? walk(full) : [full];
