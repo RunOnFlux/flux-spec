@@ -409,6 +409,36 @@ export function specCompare(oldFile, newFile, opts, w) {
 }
 
 /**
+ * What a node builds a component's container from, read through the component's
+ * own projection: its names, image, resources, mounts, the Docker port bindings and
+ * environment, its command and its dependencies.
+ *
+ * @param {import('@runonflux/flux-spec-backend').DeploymentComponent} comp
+ */
+function containerView(comp) {
+  return {
+    identifier: comp.identifier,
+    hostname: comp.hostname,
+    networkName: comp.networkName,
+    replica: comp.replica,
+    image: comp.image,
+    cpu: comp.cpu,
+    memory: comp.memory,
+    storage: comp.storage,
+    rootFsGb: comp.rootFsGb,
+    swapGb: comp.swapGb,
+    mounts: comp.mounts,
+    portBindings: comp.toDockerPortBindings(),
+    env: comp.toDockerEnv(),
+    cmd: comp.cmd,
+    entrypoint: comp.entrypoint,
+    init: comp.init,
+    restartPolicy: comp.restartPolicy,
+    dependsOn: Object.fromEntries(comp.dependencyEntries()),
+  };
+}
+
+/**
  * Show the Docker deployment projection a node would build from a spec.
  * @param {string} [file] - JSON spec file, or stdin when absent
  * @param {{json?: boolean, appsFolder?: string}} opts
@@ -443,7 +473,7 @@ export function specDeploy(file, opts, w) {
       components: {},
     };
     for (const name of deployment.startupOrder) {
-      out.components[name] = deployment.getComponent(name);
+      out.components[name] = containerView(deployment.getComponent(name));
     }
     w.json(out);
     return;
@@ -458,9 +488,8 @@ export function specDeploy(file, opts, w) {
   }
 
   for (const name of deployment.startupOrder) {
-    const comp = deployment.getComponent(name);
     w.hr(`Component: ${name}`);
-    w.dump(comp);
+    w.dump(containerView(deployment.getComponent(name)));
   }
 }
 
