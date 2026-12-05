@@ -431,8 +431,8 @@ console.log('the published bootstrap schema loads and validates both ways');
  * lines fail the compile when a declaration has fallen back to `any`.
  */
 const TYPESCRIPT_CONSUMER = `
-import { Chain, FluxAppSpecBase, FluxAppSpecV9, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
-import { AppComponentV8, computeMessageHash, deserializeSpec, type StoredSpec } from '@runonflux/flux-spec-backend';
+import { Chain, FluxAppSpecV9, OpenedSpec, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
+import { AppComponentV8, computeMessageHash, deserializeSpec, versionClassFor, type StoredSpec } from '@runonflux/flux-spec-backend';
 import { TestNodeKey } from '@runonflux/flux-spec-backend/testing';
 import { EnterpriseSealProvider, p2pkhAddressOf } from '@runonflux/flux-spec-crypto';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
@@ -441,7 +441,8 @@ import { regionCodeFor } from '@runonflux/flux-region-map';
 
 const chain: Chain = Chain.named('main');
 const stored: StoredSpec = deserializeSpec({}, { chain });
-const versionClass: AppSpecClass | undefined = FluxAppSpecBase.getVersionClass(8);
+const versionClass: AppSpecClass | undefined = versionClassFor(8);
+const opened: OpenedSpec | undefined = versionClass?.fromPrivateSubmission({}, { chain });
 const hash: string = computeMessageHash('fluxappregister', 1, {}, 0, 'signature');
 declare const spec: AppSpec;
 declare const message: AppMessage;
