@@ -3,11 +3,13 @@ import { Port, MeshPort } from '../../src/component/Port.js';
 import { canonicalJson } from '../../src/canonicalJson.js';
 
 describe('Port', () => {
+  /** @type {import('../../src/v9Types.js').PortData} */
   const data = { containerPort: 80, hostPort: 31000, protocol: 'tcp' };
 
   it('reads its fields, and refuses a form missing one, which withDefaults supplies', () => {
     const port = Port.from(data);
     expect([port.containerPort, port.hostPort, port.protocol]).to.deep.equal([80, 31000, 'tcp']);
+    // @ts-expect-error a caller in plain JavaScript can leave out the protocol withDefaults supplies
     expect(() => Port.from({ containerPort: 80, hostPort: 31000 })).to.throw(TypeError, /protocol/);
     expect(Port.withDefaults({ containerPort: 80, hostPort: 31000 })).to.deep.equal(data);
     expect(Port.withDefaults({ containerPort: 80, hostPort: 31000, protocol: 'udp' }).protocol).to.equal('udp');
@@ -18,9 +20,15 @@ describe('Port', () => {
       expect(Port.from(data).equals(Port.from({ ...data }))).to.equal(true);
     });
 
-    for (const [field, value] of Object.entries({ containerPort: 81, hostPort: 31001, protocol: 'udp' })) {
+    /** @type {[string, import('../../src/v9Types.js').PortData][]} */
+    const changes = [
+      ['containerPort', { ...data, containerPort: 81 }],
+      ['hostPort', { ...data, hostPort: 31001 }],
+      ['protocol', { ...data, protocol: 'udp' }],
+    ];
+    for (const [field, changed] of changes) {
       it(`is false when ${field} differs`, () => {
-        expect(Port.from(data).equals(Port.from({ ...data, [field]: value }))).to.equal(false);
+        expect(Port.from(data).equals(Port.from(changed))).to.equal(false);
       });
     }
 
@@ -43,11 +51,13 @@ describe('Port', () => {
 });
 
 describe('MeshPort', () => {
+  /** @type {import('../../src/v9Types.js').MeshPortData} */
   const data = { containerPort: 2380, protocol: 'tcp' };
 
   it('reads its fields, and refuses a form missing one, which withDefaults supplies', () => {
     const port = MeshPort.from(data);
     expect([port.containerPort, port.protocol]).to.deep.equal([2380, 'tcp']);
+    // @ts-expect-error a caller in plain JavaScript can leave out the protocol withDefaults supplies
     expect(() => MeshPort.from({ containerPort: 2380 })).to.throw(TypeError, /protocol/);
     expect(MeshPort.withDefaults({ containerPort: 2380 })).to.deep.equal(data);
   });
