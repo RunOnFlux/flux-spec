@@ -10,6 +10,9 @@ import { Chain } from '@runonflux/flux-spec';
  * @typedef {typeof import('../../../src/spec/FluxAppSpecV1.js').FluxAppSpecV1
  *   | typeof import('../../../src/spec/FluxAppSpecV2.js').FluxAppSpecV2
  *   | typeof import('../../../src/spec/FluxAppSpecV3.js').FluxAppSpecV3} FlatSpecClass
+ * @typedef {import('../../../src/component/AppComponentV4.js').AppComponentV4
+ *   | import('../../../src/component/AppComponentV7.js').AppComponentV7
+ *   | import('../../../src/component/AppComponentV8.js').AppComponentV8} ComposeComponent
  */
 
 /**
@@ -34,9 +37,20 @@ import { Chain } from '@runonflux/flux-spec';
  * @returns {T}
  */
 export function firstOf(items) {
-  const [item] = items;
+  const item = items[0];
   if (item === undefined) throw new Error('expected at least one item');
   return item;
+}
+
+/**
+ * `value`, which a test requires to be neither null nor undefined.
+ * @template T
+ * @param {T} value
+ * @returns {NonNullable<T>}
+ */
+export function present(value) {
+  if (value === null || value === undefined) throw new Error('expected a value');
+  return value;
 }
 
 /**
@@ -72,6 +86,7 @@ export function testComposeBasics(SpecClass, fixtures, version) {
   it('exposes components as object keyed by name', () => {
     for (const doc of fixtures) {
       const spec = SpecClass.deserialize(doc, { chain: Chain.MAIN });
+      /** @type {Readonly<Record<string, ComposeComponent>>} */
       const components = spec.components;
       for (const blob of doc.compose) {
         expect(components).to.have.property(blob.name);
