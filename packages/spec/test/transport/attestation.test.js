@@ -249,7 +249,7 @@ describe('transport/attestation', () => {
     it('verifies under the network rule when no verifier is passed', async () => {
       const key = await verifyTransportPubkeyAttestation(args({ maxAgeMs: 24 * HOUR, now: signedAtMs + HOUR }));
       expect(key).to.be.instanceOf(AttestedTransportKey);
-      expect(key.publicKey).to.deep.equal(base.publicKey);
+      expect(key?.publicKey).to.deep.equal(base.publicKey);
       expect([key.appName, key.fluxID, key.timestamp]).to.deep.equal([base.appName, base.fluxID, base.timestamp]);
       const tampered = Uint8Array.from(signature); tampered[0] ^= 1;
       expect(await verifyTransportPubkeyAttestation(

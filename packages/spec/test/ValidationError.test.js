@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { ValidationError, renderPath } from '../src/ValidationError.js';
 import { CanonicalInvariantError } from '../src/CanonicalInvariantError.js';
 import { CODES, PHRASES, KEYWORD_CODES } from '../src/errorCodes.js';
@@ -40,13 +40,13 @@ describe('ValidationError', () => {
   describe('the entry contract', () => {
     it('materialises field from path', () => {
       const err = new ValidationError([entry({ path: ['components', 'web', 'cpu'] })]);
-      expect(err.errors[0].field).to.equal('components.web.cpu');
+      expect(err.errors[0]?.field).to.equal('components.web.cpu');
     });
 
     // One writer for the rendered form, so it cannot disagree with the segments.
     it('overwrites a field a caller supplied rather than trusting it', () => {
       const err = new ValidationError([entry({ path: ['cpu'], field: 'nonsense' })]);
-      expect(err.errors[0].field).to.equal('cpu');
+      expect(err.errors[0]?.field).to.equal('cpu');
     });
 
     it('refuses an entry with no code', () => {
@@ -77,8 +77,8 @@ describe('ValidationError', () => {
 
     it('keeps meta and value on the entry', () => {
       const err = new ValidationError([entry({ meta: { expected: 'number' }, value: 'x' })]);
-      expect(err.errors[0].meta).to.deep.equal({ expected: 'number' });
-      expect(err.errors[0].value).to.equal('x');
+      expect(err.errors[0]?.meta).to.deep.equal({ expected: 'number' });
+      expect(err.errors[0]?.value).to.equal('x');
     });
   });
 
@@ -144,8 +144,8 @@ describe('ValidationError', () => {
   describe('the error itself', () => {
     it('is an Error named ValidationError, so instanceof and .name both hold', () => {
       const err = new ValidationError([entry()]);
-      expect(err).to.be.instanceOf(Error);
-      expect(err).to.be.instanceOf(ValidationError);
+      assert.instanceOf(err, Error);
+      assert.instanceOf(err, ValidationError);
       expect(err.name).to.equal('ValidationError');
     });
 

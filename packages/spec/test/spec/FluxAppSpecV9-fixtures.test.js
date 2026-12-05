@@ -99,7 +99,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     it('has no loadBalancing', () => {
       const spec = FluxAppSpecV9.fromSubmission(fixtures.minimal);
       const comp = Object.values(spec.components)[0];
-      expect(comp.loadBalancing).to.be.null;
+      expect(comp?.loadBalancing).to.be.null;
     });
   });
 
@@ -109,12 +109,12 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
       const comp = Object.values(spec.components)[0];
       const lb = comp.loadBalancing.http;
       expect(lb).to.be.an.instanceOf(HAProxyHttpLoadBalancer);
-      expect(lb.provider).to.equal('haproxy');
-      expect(lb.mode).to.equal('http');
-      expect(lb.customDomains).to.deep.equal(['myapp.com', 'www.myapp.com']);
-      expect(lb.managedCertificates).to.equal(true);
-      expect(lb.stickySessions.cookieName).to.equal('APPSRV');
-      expect(lb.healthCheck.path).to.equal('/health');
+      expect(lb?.provider).to.equal('haproxy');
+      expect(lb?.mode).to.equal('http');
+      expect(lb?.customDomains).to.deep.equal(['myapp.com', 'www.myapp.com']);
+      expect(lb?.managedCertificates).to.equal(true);
+      expect(lb?.stickySessions?.cookieName).to.equal('APPSRV');
+      expect(lb?.healthCheck?.path).to.equal('/health');
     });
   });
 
@@ -124,8 +124,8 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
       const comp = Object.values(spec.components)[0];
       const lb = comp.loadBalancing.game;
       expect(lb).to.be.an.instanceOf(HAProxyTcpLoadBalancer);
-      expect(lb.provider).to.equal('haproxy');
-      expect(lb.mode).to.equal('tcp');
+      expect(lb?.provider).to.equal('haproxy');
+      expect(lb?.mode).to.equal('tcp');
       // tcp variant doesn't have these fields at all
       expect(lb).to.not.have.property('scheme');
       expect(lb).to.not.have.property('managedCertificates');
@@ -142,8 +142,8 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     it('has dependsOn relationships', () => {
       const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
       const api = spec.getComponent('api');
-      expect(api.dependsOn).to.be.an('object');
-      expect(api.dependsOn.db.toCanonical()).to.deep.equal({ condition: 'healthy' });
+      expect(api?.dependsOn).to.be.an('object');
+      expect(api?.dependsOn?.db?.toCanonical()).to.deep.equal({ condition: 'healthy' });
     });
 
     it('has cross-component mount', () => {
@@ -151,8 +151,8 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
       const api = spec.getComponent('api');
       const crossMounts = api.persistentStorage.crossComponentMounts;
       expect(Object.keys(crossMounts)).to.have.length(1);
-      expect(crossMounts['/db-backups'].sourceComponent).to.equal('db');
-      expect(crossMounts['/db-backups'].source).to.equal('db-backups');
+      expect(crossMounts['/db-backups']?.sourceComponent).to.equal('db');
+      expect(crossMounts['/db-backups']?.source).to.equal('db-backups');
     });
 
     it('has contacts', () => {
@@ -172,16 +172,16 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
       const leader = spec.getComponent('leader');
       const replicated = spec.getComponent('replicated');
       const bidir = spec.getComponent('bidirectional');
-      expect(leader.persistentStorage.sync.mode).to.equal('activeStandby');
-      expect(replicated.persistentStorage.sync.mode).to.equal('syncFirst');
-      expect(bidir.persistentStorage.sync.mode).to.equal('sync');
+      expect(leader?.persistentStorage.sync?.mode).to.equal('activeStandby');
+      expect(replicated?.persistentStorage.sync?.mode).to.equal('syncFirst');
+      expect(bidir?.persistentStorage.sync?.mode).to.equal('sync');
     });
 
     it('has sync exclude patterns', () => {
       const spec = FluxAppSpecV9.fromSubmission(fixtures.syncModes);
       const leader = spec.getComponent('leader');
-      expect(leader.persistentStorage.sync.exclude).to.include('logs');
-      expect(leader.persistentStorage.sync.exclude).to.include('*.tmp');
+      expect(leader?.persistentStorage.sync?.exclude).to.include('logs');
+      expect(leader?.persistentStorage.sync?.exclude).to.include('*.tmp');
     });
   });
 
@@ -266,7 +266,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
       const comp = Object.values(spec.components)[0];
       const lb = comp.loadBalancing.https;
       expect(lb).to.be.an.instanceOf(HAProxyHttpLoadBalancer);
-      expect(lb.backendTls.verify).to.equal('none');
+      expect(lb?.backendTls.verify).to.equal('none');
     });
   });
 
@@ -274,9 +274,9 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     it('materializes site to datadoghq.com (default region)', () => {
       const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryDatadogUs1, { purpose: ValidationPurpose.INSPECTION });
       expect(spec.telemetry).to.not.be.null;
-      expect(spec.telemetry.provider).to.equal('datadog');
-      expect(spec.telemetry.site).to.equal('datadoghq.com');
-      expect(spec.telemetry.apiKey).to.equal('dd-synthetic-us1-key');
+      expect(spec.telemetry?.provider).to.equal('datadog');
+      expect(spec.telemetry?.site).to.equal('datadoghq.com');
+      expect(spec.telemetry?.apiKey).to.equal('dd-synthetic-us1-key');
     });
   });
 
@@ -284,9 +284,9 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     it('preserves the explicit EU site', () => {
       const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryDatadogEu, { purpose: ValidationPurpose.INSPECTION });
       expect(spec.telemetry).to.not.be.null;
-      expect(spec.telemetry.provider).to.equal('datadog');
-      expect(spec.telemetry.site).to.equal('datadoghq.eu');
-      expect(spec.telemetry.apiKey).to.equal('dd-synthetic-eu-key');
+      expect(spec.telemetry?.provider).to.equal('datadog');
+      expect(spec.telemetry?.site).to.equal('datadoghq.eu');
+      expect(spec.telemetry?.apiKey).to.equal('dd-synthetic-eu-key');
     });
   });
 
@@ -294,9 +294,9 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     it('materializes port to 4318 and resolves the agent component', () => {
       const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryOtlpAgent);
       expect(spec.telemetry).to.not.be.null;
-      expect(spec.telemetry.provider).to.equal('otlp');
-      expect(spec.telemetry.component).to.equal('otelagent');
-      expect(spec.telemetry.port).to.equal(4318);
+      expect(spec.telemetry?.provider).to.equal('otlp');
+      expect(spec.telemetry?.component).to.equal('otelagent');
+      expect(spec.telemetry?.port).to.equal(4318);
       expect(spec.getComponent('otelagent')).to.not.be.undefined;
       expect(spec.validateSemantics({ encrypted: false })
         .filter((e) => e.path[0] === 'telemetry')).to.have.length(0);

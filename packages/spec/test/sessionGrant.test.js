@@ -55,7 +55,7 @@ describe('session grant lines', () => {
     delete fields.digest;
     const text = buildLine(TEAM_APPROVAL_LINE, fields);
     expect(text).to.not.include('digest=');
-    expect(parseLine(text).fields).to.deep.equal(fields);
+    expect(parseLine(text)?.fields).to.deep.equal(fields);
   });
 
   it('refuses another order, an unknown or repeated field, a missing field, or a value outside its form', () => {
@@ -92,7 +92,7 @@ describe('session grant lines', () => {
 
   it('an app instruction names one change, writes force only when true, forces only a stop, and removes only the whole app', () => {
     const line = (change, extra = '') => `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=a registration=${REGISTRATION} change=${change}${extra} date=5`;
-    for (const change of APP_CHANGES) expect(parseLine(line(change)).fields.change).to.equal(change);
+    for (const change of APP_CHANGES) expect(parseLine(line(change))?.fields.change).to.equal(change);
     expect(APP_CHANGES).to.deep.equal(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall', 'remove']);
     const base = { network: 'mainnet', fluxid: OWNER, app: 'a', registration: REGISTRATION, change: 'stopped', date: 5 };
     expect(buildLine(APP_INSTRUCTION_LINE, { ...base, force: false })).to.equal(line('stopped'));
@@ -116,7 +116,7 @@ describe('session grant lines', () => {
     expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'remove', component: 'web' })).to.throw(TypeError);
     expect(buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'remove' })).to.equal(line('remove'));
     for (const change of APP_CHANGES.filter((c) => c !== 'remove')) {
-      expect(parseLine(line(change).replace(` change=${change}`, ` component=web change=${change}`)).fields.component).to.equal('web');
+      expect(parseLine(line(change).replace(` change=${change}`, ` component=web change=${change}`))?.fields.component).to.equal('web');
     }
   });
 
@@ -137,7 +137,7 @@ describe('session grant lines', () => {
 
   it('names mainnet, testnet or labnet, and no other network', () => {
     for (const network of ['mainnet', 'testnet', 'labnet']) {
-      expect(parseLine(cases[0][2].replace('network=mainnet', `network=${network}`)).fields.network).to.equal(network);
+      expect(parseLine(cases[0][2].replace('network=mainnet', `network=${network}`))?.fields.network).to.equal(network);
     }
     expect(parseLine(cases[0][2].replace('network=mainnet', 'network=devnet'))).to.equal(null);
   });
@@ -157,8 +157,8 @@ describe('session keys (RFC 7638 thumbprints)', () => {
     expect(jwk).to.equal('{"crv":"Ed25519","kty":"OKP","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}');
     expect(jwkThumbprint(jwk)).to.equal(THUMB);
     const parsed = parseSessionKey(encodeSessionKey({ crv: 'Ed25519', x }));
-    expect(parsed.thumbprint).to.equal(THUMB);
-    expect(parsed.alg).to.equal('ed25519');
+    expect(parsed?.thumbprint).to.equal(THUMB);
+    expect(parsed?.alg).to.equal('ed25519');
   });
 
   it('reads a P-256 key as its uncompressed point, and refuses a point off the curve', () => {
@@ -166,7 +166,7 @@ describe('session keys (RFC 7638 thumbprints)', () => {
     const key = { crv: 'P-256', x: point.slice(1, 33), y: point.slice(33) };
     const parsed = parseSessionKey(encodeSessionKey(key));
     expect([...parsed.publicKey]).to.deep.equal([...point]);
-    expect(parsed.alg).to.equal('ecdsa-p256-sha256');
+    expect(parsed?.alg).to.equal('ecdsa-p256-sha256');
     const off = { ...key, y: Uint8Array.from(key.y, (b, i) => (i === 31 ? b ^ 1 : b)) };
     expect(parseSessionKey(encodeSessionKey(off))).to.equal(null);
   });
@@ -259,7 +259,7 @@ describe('team approval targets (RFC 9162 Merkle trees)', () => {
     const root = targetsRoot(addresses);
     const proofs = targetsProofs(addresses);
     const proof = proofs.get(addresses[123]);
-    expect(proof.path).to.have.length(9);
+    expect(proof?.path).to.have.length(9);
     expect(verifyTargetProof(addresses[123], proof, 500, root)).to.equal(true);
     expect(verifyTargetProof('10.9.9.9:16127', proof, 500, root)).to.equal(false);
     const tampered = proof.path.map((h, x) => (x === 4 ? Uint8Array.from(h, (byte, y) => (y === 0 ? byte ^ 1 : byte)) : h));
@@ -275,8 +275,8 @@ describe('team approval targets (RFC 9162 Merkle trees)', () => {
     const text = encodeTargetProof(proof);
     expect(text.startsWith('2:')).to.equal(true);
     const back = parseTargetProof(text);
-    expect(back.index).to.equal(2);
-    expect(back.path.map((h) => [...h])).to.deep.equal(proof.path.map((h) => [...h]));
+    expect(back?.index).to.equal(2);
+    expect(back?.path.map((h) => [...h])).to.deep.equal(proof.path.map((h) => [...h]));
     for (const bad of ['02:AA', '-1:', '1:AAA', '1:AA==', `1:${encodeBase64url(new Uint8Array(33))}`]) {
       expect(parseTargetProof(bad), bad).to.equal(null);
     }
@@ -340,7 +340,7 @@ describe('the session request signature (RFC 9421 profile)', () => {
     const signature = ed25519.sign(new TextEncoder().encode(requestSignatureBase(request, params)), secret);
     const fields = requestSignatureFields(params, signature);
     const parsed = parseRequestSignature(fields.signatureInput, fields.signature);
-    expect(parsed.params).to.deep.equal(params);
+    expect(parsed?.params).to.deep.equal(params);
     expect([...parsed.signature]).to.deep.equal([...signature]);
     const input = fields.signatureInput;
     for (const bad of [
@@ -376,9 +376,9 @@ describe('the session request signature (RFC 9421 profile)', () => {
     const credential = { grant: 'flux-session-grant v1 a=b', sig: 'H+/s=', key: 'eyJ', ...fields };
     const url = signedUrl(target, credential);
     const split = splitSignedUrl(url);
-    expect(split.target).to.equal(target);
-    expect(split.credential).to.deep.equal(credential);
-    expect(parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url').params).to.deep.equal(params);
+    expect(split?.target).to.equal(target);
+    expect(split?.credential).to.deep.equal(credential);
+    expect(parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url')?.params).to.deep.equal(params);
     expect(splitSignedUrl(`${url}&flux-sig=x`)).to.equal(null);
     expect(splitSignedUrl(url.replace(/&flux-key=[^&]*/, ''))).to.equal(null);
     expect(splitSignedUrl(target)).to.equal(null);
@@ -418,12 +418,12 @@ describe('vectors/sessionGrants.json: the formats every implementation reproduce
   }
 
   it('every session key in the file is the canonical JWK its thumbprint names', () => {
-    for (const key of Object.values(keys)) expect(parseSessionKey(key.key).thumbprint).to.equal(key.keyid);
+    for (const key of Object.values(keys)) expect(parseSessionKey(key.key)?.thumbprint).to.equal(key.keyid);
   });
 
   it('every revocation and socket line parses to its type', () => {
-    for (const r of VECTORS.revocations) expect(parseLine(r.line).type).to.match(/revoke$/);
-    for (const s of VECTORS.sockets) expect(parseLine(s.auth.connect).type).to.equal(SOCKET_LINE);
+    for (const r of VECTORS.revocations) expect(parseLine(r.line)?.type).to.match(/revoke$/);
+    for (const s of VECTORS.sockets) expect(parseLine(s.auth.connect)?.type).to.equal(SOCKET_LINE);
   });
 
   it('every app instruction line parses to its type, but the one malformed on purpose', () => {

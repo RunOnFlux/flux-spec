@@ -177,8 +177,8 @@ describe('a validation error never echoes a credential', () => {
       const blob = minimalValid();
       blob.components.web.cpu = -5;
       const [entry] = validateSchema(blob, submissionSchema);
-      expect(entry.value).to.equal(-5);
-      expect(entry.redacted).to.equal(undefined);
+      expect(entry?.value).to.equal(-5);
+      expect(entry?.redacted).to.equal(undefined);
     });
 
     it('a field NAMED like a secret is not one', () => {
@@ -189,9 +189,9 @@ describe('a validation error never echoes a credential', () => {
       const blob = minimalValid();
       blob.components.web.env = { telemetry: 'x'.repeat(2100) };
       const [entry] = validateSchema(blob, submissionSchema);
-      expect(entry.field).to.equal('components.web.env.telemetry');
-      expect(entry.value).to.be.a('string');
-      expect(entry.redacted).to.equal(undefined);
+      expect(entry?.field).to.equal('components.web.env.telemetry');
+      expect(entry?.value).to.be.a('string');
+      expect(entry?.redacted).to.equal(undefined);
     });
   });
 
@@ -218,8 +218,8 @@ describe('a validation error never echoes a credential', () => {
         value: CANARY,
         redacted: true,
       }]);
-      expect(err.errors[0].value).to.equal(undefined);
-      expect(err.errors[0].redacted).to.equal(true);
+      expect(err.errors[0]?.value).to.equal(undefined);
+      expect(err.errors[0]?.redacted).to.equal(true);
       expect(rendered(err.errors)).to.not.include(CANARY);
     });
 
@@ -235,7 +235,7 @@ describe('a validation error never echoes a credential', () => {
       }]);
       const twice = new ValidationError(once.errors);
       expect(twice.errors).to.deep.equal(once.errors);
-      expect(twice.errors[0].redacted).to.equal(true);
+      expect(twice.errors[0]?.redacted).to.equal(true);
       expect(rendered(twice.errors)).to.not.include(CANARY);
     });
   });

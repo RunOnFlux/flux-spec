@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import {
   canonicalContentManifest,
   validateContentManifest,
@@ -201,7 +201,7 @@ describe('validateContentManifest', () => {
     // guard must be the only thing that reports — not one finding among many.
     expect(located(validManifest({ padding: root })))
       .to.deep.equal([[[], CODES.DOCUMENT_TOO_DEEP]]);
-    expect(at(validManifest({ padding: root }), '')[0].meta)
+    expect(at(validManifest({ padding: root }), '')[0]?.meta)
       .to.deep.equal({ maxDepth: MAX_DOCUMENT_DEPTH });
   });
 
@@ -243,9 +243,9 @@ describe('validateContentManifest', () => {
     const slots = {};
     for (let i = 0; i <= MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
     const [entry] = at(validManifest({ slots }), 'slots');
-    expect(entry.code).to.equal(CODES.OUT_OF_RANGE);
+    expect(entry?.code).to.equal(CODES.OUT_OF_RANGE);
     // A consumer must never have to read the limit back out of the prose.
-    expect(entry.meta).to.deep.equal({
+    expect(entry?.meta).to.deep.equal({
       count: MAX_MANIFEST_SLOTS + 1, maximum: MAX_MANIFEST_SLOTS,
     });
   });
@@ -263,8 +263,8 @@ describe('validateContentManifest', () => {
   it('carries a dotted slot name as one path segment', () => {
     const dotted = validManifest({ slots: { 'a.b.conf': { hash: 'notahash' } } });
     const [entry] = validateContentManifest(dotted);
-    expect(entry.path).to.deep.equal(['slots', 'a.b.conf', 'hash']);
-    expect(entry.field).to.equal('slots["a.b.conf"].hash');
+    expect(entry?.path).to.deep.equal(['slots', 'a.b.conf', 'hash']);
+    expect(entry?.field).to.equal('slots["a.b.conf"].hash');
 
     // ... and the same holds for the name check itself.
     const badDotted = validManifest({ slots: { 'A.b.conf': { hash: HASH } } });
@@ -282,7 +282,7 @@ describe('validateContentManifest', () => {
   it('rejects an unknown rollout strategy', () => {
     const m = validManifest({ rollout: { strategy: 'whenever' } });
     expect(located(m)).to.deep.include([['rollout', 'strategy'], CODES.INVALID_VALUE]);
-    expect(at(m, 'rollout.strategy')[0].meta.allowed)
+    expect(at(m, 'rollout.strategy')[0]?.meta?.allowed)
       .to.deep.equal(['immediate', 'scheduled', 'staggered']);
   });
 
@@ -290,7 +290,7 @@ describe('validateContentManifest', () => {
     const withActivateAt = validManifest({ rollout: { strategy: 'immediate', activateAt: 1_700_000_100 } });
     expect(located(withActivateAt))
       .to.deep.include([['rollout', 'activateAt'], CODES.UNSUPPORTED_COMBINATION]);
-    expect(at(withActivateAt, 'rollout.activateAt')[0].meta).to.deep.equal({ strategy: 'immediate' });
+    expect(at(withActivateAt, 'rollout.activateAt')[0]?.meta).to.deep.equal({ strategy: 'immediate' });
 
     const withStagger = validManifest({ rollout: { strategy: 'immediate', staggerSeconds: 300 } });
     expect(located(withStagger))
@@ -300,14 +300,14 @@ describe('validateContentManifest', () => {
   it('enforces the activateAt lead floor and the 7-day ceiling', () => {
     const tooClose = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + (ROLLOUT_MIN_LEAD_SECONDS - 1) * 1000 } });
     expect(located(tooClose)).to.deep.include([['rollout', 'activateAt'], CODES.OUT_OF_RANGE]);
-    expect(at(tooClose, 'rollout.activateAt')[0].meta).to.deep.equal({
+    expect(at(tooClose, 'rollout.activateAt')[0]?.meta).to.deep.equal({
       leadMs: (ROLLOUT_MIN_LEAD_SECONDS - 1) * 1000,
       minimumLeadSeconds: ROLLOUT_MIN_LEAD_SECONDS,
     });
 
     const tooFar = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + (ROLLOUT_MAX_LEAD_SECONDS + 1) * 1000 } });
     expect(located(tooFar)).to.deep.include([['rollout', 'activateAt'], CODES.OUT_OF_RANGE]);
-    expect(at(tooFar, 'rollout.activateAt')[0].meta.maximumLeadSeconds)
+    expect(at(tooFar, 'rollout.activateAt')[0]?.meta?.maximumLeadSeconds)
       .to.equal(ROLLOUT_MAX_LEAD_SECONDS);
 
     const atCeiling = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + ROLLOUT_MAX_LEAD_SECONDS * 1000 } });
@@ -317,19 +317,19 @@ describe('validateContentManifest', () => {
   it('enforces the staggerSeconds floor and 24h cap', () => {
     const tooNarrow = validManifest({ rollout: { strategy: 'staggered', activateAt: 1_700_000_000_000 + 120_000, staggerSeconds: ROLLOUT_MIN_LEAD_SECONDS - 1 } });
     expect(located(tooNarrow)).to.deep.include([['rollout', 'staggerSeconds'], CODES.OUT_OF_RANGE]);
-    expect(at(tooNarrow, 'rollout.staggerSeconds')[0].meta)
+    expect(at(tooNarrow, 'rollout.staggerSeconds')[0]?.meta)
       .to.deep.equal({ minimum: ROLLOUT_MIN_LEAD_SECONDS });
 
     const tooWide = validManifest({ rollout: { strategy: 'staggered', activateAt: 1_700_000_000_000 + 120_000, staggerSeconds: ROLLOUT_MAX_STAGGER_SECONDS + 1 } });
     expect(located(tooWide)).to.deep.include([['rollout', 'staggerSeconds'], CODES.OUT_OF_RANGE]);
-    expect(at(tooWide, 'rollout.staggerSeconds')[0].meta)
+    expect(at(tooWide, 'rollout.staggerSeconds')[0]?.meta)
       .to.deep.equal({ maximum: ROLLOUT_MAX_STAGGER_SECONDS });
   });
 
   it('rejects staggerSeconds on a scheduled rollout', () => {
     const m = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + 120_000, staggerSeconds: 300 } });
     expect(located(m)).to.deep.include([['rollout', 'staggerSeconds'], CODES.UNSUPPORTED_COMBINATION]);
-    expect(at(m, 'rollout.staggerSeconds')[0].meta).to.deep.equal({ strategy: 'scheduled' });
+    expect(at(m, 'rollout.staggerSeconds')[0]?.meta).to.deep.equal({ strategy: 'scheduled' });
   });
 
   // The blanket contract: no entry may reach a consumer without a segment path
@@ -371,7 +371,7 @@ describe('assertValidContentManifest', () => {
     } catch (e) {
       thrown = e;
     }
-    expect(thrown).to.be.instanceOf(ValidationError);
+    assert.instanceOf(thrown, ValidationError);
     expect(thrown.errors.map((x) => x.field)).to.include.members(['appName', 'version']);
     expect(thrown.errors.map((x) => [x.path, x.code])).to.deep.include.members([
       [['appName'], CODES.INVALID_VALUE],
@@ -406,7 +406,7 @@ describe('the content manifest size bound', () => {
   it('refuses a manifest above it, naming the manifest', () => {
     const manifest = validManifest({ ownerSignature: 'x'.repeat(MAX_CONTENT_MANIFEST_BYTES) });
     const [error] = validateContentManifest(manifest);
-    expect(error.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
-    expect(error.meta.subject).to.equal('content manifest');
+    expect(error?.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
+    expect(error?.meta?.subject).to.equal('content manifest');
   });
 });

@@ -278,10 +278,10 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       delete blob.instances;
       const dup = errorsOf(blob).find((e) => e.code === CODES.DUPLICATE_VALUE
         && e.message.includes('duplicate replica name'));
-      expect(dup.path).to.deep.equal(['assignment', 'targetIps', '5.6.7.8']);
+      expect(dup?.path).to.deep.equal(['assignment', 'targetIps', '5.6.7.8']);
       // The node key is one whole segment even though it renders bracketed.
-      expect(dup.field).to.equal('assignment.targetIps["5.6.7.8"]');
-      expect(dup.meta.firstDeclaredAt).to.deep.equal(['assignment', 'targetIps', '1.2.3.4']);
+      expect(dup?.field).to.equal('assignment.targetIps["5.6.7.8"]');
+      expect(dup?.meta?.firstDeclaredAt).to.deep.equal(['assignment', 'targetIps', '1.2.3.4']);
     });
 
     it('schema rejects duplicate names within one entry', () => {
@@ -388,7 +388,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       delete blob.instances;
       blob.components.web.replicaOverrides = { s2: { env: { ROLE: 'standby' } } };
       const spec = FluxAppSpecV9.fromSubmission(blob);
-      expect(spec.getComponent('web').effectiveForReplica('s2').env).to.deep.equal({ ROLE: 'standby' });
+      expect(spec.getComponent('web')?.effectiveForReplica('s2').env).to.deep.equal({ ROLE: 'standby' });
     });
 
     it('rejects replicaOverrides on a candidate/untargeted app (orphaned — no named replicas)', () => {
@@ -470,14 +470,14 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       const blob = dingoSpec();
       blob.components.gameserver.replicaOverrides.s3 = { ports: { game: { hostPort: 35001 } } };
       const clash = errorsOf(blob).find((e) => e.message.includes('effective hostPort collision'));
-      expect(clash.code).to.equal(CODES.DUPLICATE_VALUE);
-      expect(clash.path).to.deep.equal(
+      expect(clash?.code).to.equal(CODES.DUPLICATE_VALUE);
+      expect(clash?.path).to.deep.equal(
         ['components', 'gameserver', 'replicaOverrides', 's3', 'ports', 'game', 'hostPort'],
       );
       // The node the two land on is the context, and stays in meta — where it
       // does not collide with the replica-name uniqueness rule's own path.
-      expect(clash.meta.nodePath).to.deep.equal(['assignment', 'targetIps', '203.0.113.7']);
-      expect(clash.meta.portKey).to.equal('35001/udp');
+      expect(clash?.meta?.nodePath).to.deep.equal(['assignment', 'targetIps', '203.0.113.7']);
+      expect(clash?.meta?.portKey).to.equal('35001/udp');
     });
 
     it('allows the same default port on different nodes', () => {
@@ -520,7 +520,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     it('merges the override port onto the component (containerPort/protocol kept)', () => {
       const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
       const eff = spec.getComponent('gameserver').effectiveForReplica('s2');
-      expect(eff.ports.game.toCanonical()).to.deep.equal({ containerPort: 35000, hostPort: 35001, protocol: 'udp' });
+      expect(eff.ports.game?.toCanonical()).to.deep.equal({ containerPort: 35000, hostPort: 35001, protocol: 'udp' });
       expect(eff.env).to.deep.equal({ LOG: 'SEND' });
       // The resolved view carries no overrides of its own — it IS the resolution.
       expect(eff.replicaOverrides).to.deep.equal({});
@@ -529,13 +529,13 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     it('a replica without an override entry rides the component defaults', () => {
       const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
       const eff = spec.getComponent('gameserver').effectiveForReplica('s1');
-      expect(eff.ports.game.hostPort).to.equal(35000);
+      expect(eff.ports.game?.hostPort).to.equal(35000);
     });
 
     it('an unnamed instance (null) is the component itself', () => {
       const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
       const eff = spec.getComponent('gameserver').effectiveForReplica(null);
-      expect(eff.ports.game.hostPort).to.equal(35000);
+      expect(eff.ports.game?.hostPort).to.equal(35000);
     });
 
     it('env merges per variable, replica wins', () => {
@@ -545,7 +545,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
         env: { LOG: 'QUIET', EXTRA: '1' },
       };
       const spec = FluxAppSpecV9.fromSubmission(blob);
-      expect(spec.getComponent('gameserver').effectiveForReplica('s2').env)
+      expect(spec.getComponent('gameserver')?.effectiveForReplica('s2').env)
         .to.deep.equal({ LOG: 'QUIET', EXTRA: '1' });
     });
 
@@ -572,7 +572,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       const overridden = comp.effectiveForReplica('s2');
 
       // s2 overrides the game hostPort; the component itself declares 35000.
-      expect(comp.hostPorts()).to.include(35000);
+      expect(comp?.hostPorts()).to.include(35000);
       expect(overridden.hostPorts()).to.include(35001);
       expect(overridden.hostPorts()).to.not.include(35000);
     });
@@ -583,7 +583,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       // loadBalancing rides a separate constructor argument rather than the
       // fields bag, so it is the field most easily dropped when the merged
       // view is rebuilt.
-      expect(comp.effectiveForReplica('s2').loadBalancing).to.deep.equal(comp.loadBalancing);
+      expect(comp?.effectiveForReplica('s2').loadBalancing).to.deep.equal(comp.loadBalancing);
     });
 
     it('resolving an already-resolved view returns it unchanged', () => {
@@ -605,7 +605,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       expect(c.placement.targetOperators).to.deep.equal([]);
       expect(c.placement.mode).to.equal('none');
       expect(c.assignment).to.be.null;
-      expect(c.components.web.replicaOverrides).to.deep.equal({});
+      expect(c.components.web?.replicaOverrides).to.deep.equal({});
     });
 
     it('pinned canonical: sorted identity set on placement, the name->node map on assignment', () => {
@@ -626,10 +626,10 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       expect(plain.components.web).to.not.have.property('replicaOverrides');
 
       const named = FluxAppSpecV9.fromSubmission(dingoSpec()).serialize();
-      expect(named.placement.targetIps).to.deep.equal(['203.0.113.7']);
-      expect(named.placement.mode).to.equal('pinned');
-      expect(named.assignment.targetIps).to.deep.equal({ '203.0.113.7': ['s1', 's2', 's3'] });
-      expect(named.components.gameserver.replicaOverrides).to.deep.equal({
+      expect(named.placement?.targetIps).to.deep.equal(['203.0.113.7']);
+      expect(named.placement?.mode).to.equal('pinned');
+      expect(named.assignment?.targetIps).to.deep.equal({ '203.0.113.7': ['s1', 's2', 's3'] });
+      expect(named.components.gameserver?.replicaOverrides).to.deep.equal({
         s2: { ports: { game: { hostPort: 35001 } } },
         s3: { ports: { game: { hostPort: 35002 } } },
       });

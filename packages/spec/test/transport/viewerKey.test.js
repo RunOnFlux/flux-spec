@@ -32,7 +32,7 @@ describe('viewer key', () => {
     const key = await authorizeViewerKey(fields(), async (...args) => { seen.push(args); return true; });
     expect(key).to.be.instanceOf(OwnerAuthorizedViewerKey);
     expect([key.appName, key.owner, key.timestamp]).to.deep.equal(['myapp', '1Owner', T]);
-    expect(key.publicKey).to.deep.equal(KEY);
+    expect(key?.publicKey).to.deep.equal(KEY);
     expect(seen).to.deep.equal([[buildViewerKeyMessage({ appName: 'myapp', publicKey: KEY, timestamp: T }), '1Owner', 'sig']]);
   });
 

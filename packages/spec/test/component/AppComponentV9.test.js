@@ -145,7 +145,7 @@ describe('AppComponentV9', () => {
     it('exposes ports', () => {
       const comp = componentOf(minimalBlob());
       expect(comp.ports).to.have.property('http');
-      expect(comp.ports.http.containerPort).to.equal(80);
+      expect(comp.ports.http?.containerPort).to.equal(80);
     });
 
     it('exposes lifecycle defaults', () => {
@@ -173,7 +173,7 @@ describe('AppComponentV9', () => {
       const comp = componentOf(minimalBlob({
         preStop: { type: 'exec', cmd: ['/bin/sh', '-c', 'flush-cache'], timeout: 30 },
       }));
-      expect(comp.preStop.toCanonical()).to.deep.equal({
+      expect(comp.preStop?.toCanonical()).to.deep.equal({
         type: 'exec',
         cmd: ['/bin/sh', '-c', 'flush-cache'],
         timeout: 30,
@@ -189,12 +189,12 @@ describe('AppComponentV9', () => {
   describe('restartPolicy', () => {
     it('defaults to always when omitted from a submission', () => {
       const spec = makeSpec();
-      expect(spec.getComponent('web').restartPolicy).to.equal('always');
+      expect(spec.getComponent('web')?.restartPolicy).to.equal('always');
     });
 
     it('preserves an explicit non-default value', () => {
       const spec = makeSpec({ restartPolicy: 'onFailure' });
-      expect(spec.getComponent('web').restartPolicy).to.equal('onFailure');
+      expect(spec.getComponent('web')?.restartPolicy).to.equal('onFailure');
     });
 
     it('is omitted from the sparse form when default', () => {
@@ -205,29 +205,29 @@ describe('AppComponentV9', () => {
     it('round-trips a non-default value through the sparse form', () => {
       const spec = makeSpec({ restartPolicy: 'never' });
       const sparse = spec.serialize();
-      expect(sparse.components.web.restartPolicy).to.equal('never');
+      expect(sparse.components.web?.restartPolicy).to.equal('never');
       const again = FluxAppSpecV9.fromSubmission(sparse);
-      expect(again.getComponent('web').restartPolicy).to.equal('never');
+      expect(again.getComponent('web')?.restartPolicy).to.equal('never');
       expect(again.contentHash()).to.equal(spec.contentHash());
     });
 
     it('appears in the canonical form even when defaulted', () => {
       const spec = makeSpec();
-      expect(spec.toCanonical().components.web.restartPolicy).to.equal('always');
+      expect(spec.toCanonical().components.web?.restartPolicy).to.equal('always');
     });
   });
 
   describe('renamedFrom', () => {
     it('defaults to null when omitted from a submission', () => {
-      expect(makeSpec().getComponent('web').renamedFrom).to.equal(null);
+      expect(makeSpec().getComponent('web')?.renamedFrom).to.equal(null);
     });
 
     it('carries the v9 name it continues', () => {
-      expect(makeSpec({ renamedFrom: 'frontend' }).getComponent('web').renamedFrom).to.equal('frontend');
+      expect(makeSpec({ renamedFrom: 'frontend' }).getComponent('web')?.renamedFrom).to.equal('frontend');
     });
 
     it('carries a legacy name, capitals and all', () => {
-      expect(makeSpec({ renamedFrom: 'LegacyApp' }).getComponent('web').renamedFrom).to.equal('LegacyApp');
+      expect(makeSpec({ renamedFrom: 'LegacyApp' }).getComponent('web')?.renamedFrom).to.equal('LegacyApp');
     });
 
     for (const [why, value] of [
@@ -249,17 +249,17 @@ describe('AppComponentV9', () => {
     it('round-trips through the sparse form', () => {
       const spec = makeSpec({ renamedFrom: 'LegacyApp' });
       const sparse = spec.serialize();
-      expect(sparse.components.web.renamedFrom).to.equal('LegacyApp');
+      expect(sparse.components.web?.renamedFrom).to.equal('LegacyApp');
       const again = FluxAppSpecV9.fromSubmission(sparse);
-      expect(again.getComponent('web').renamedFrom).to.equal('LegacyApp');
+      expect(again.getComponent('web')?.renamedFrom).to.equal('LegacyApp');
       expect(again.contentHash()).to.equal(spec.contentHash());
     });
 
     it('appears in the canonical form, null when defaulted, and round-trips through it', () => {
-      expect(makeSpec().toCanonical().components.web.renamedFrom).to.equal(null);
+      expect(makeSpec().toCanonical().components.web?.renamedFrom).to.equal(null);
       const spec = makeSpec({ renamedFrom: 'frontend' });
       const again = FluxAppSpecV9.fromCanonical(spec.toCanonical());
-      expect(again.getComponent('web').renamedFrom).to.equal('frontend');
+      expect(again.getComponent('web')?.renamedFrom).to.equal('frontend');
       expect(again.contentHash()).to.equal(spec.contentHash());
     });
 
@@ -287,12 +287,12 @@ describe('AppComponentV9', () => {
         contacts: { email: ['admin@example.com'] },
         components: { web: withoutRootFs() },
       });
-      expect(spec.getComponent('web').rootFsGb).to.equal(5);
+      expect(spec.getComponent('web')?.rootFsGb).to.equal(5);
     });
 
     it('preserves an explicit value', () => {
       const spec = makeSpec({ rootFsGb: 12 });
-      expect(spec.getComponent('web').rootFsGb).to.equal(12);
+      expect(spec.getComponent('web')?.rootFsGb).to.equal(12);
     });
 
     it('appears in the canonical form even when defaulted', () => {
@@ -316,7 +316,7 @@ describe('AppComponentV9', () => {
         components: { web: withoutRootFs() },
       });
       // 10 persistent + 5 default rootFs + 0 swap
-      expect(spec.getComponent('web').reservableHostDiskGb()).to.equal(15);
+      expect(spec.getComponent('web')?.reservableHostDiskGb()).to.equal(15);
     });
   });
 
@@ -476,7 +476,7 @@ describe('AppComponentV9', () => {
       const comp = componentOf(blob);
       const refs = comp.persistentStorage.getMountsWithContentRef();
       expect(refs).to.have.length(1);
-      expect(refs[0].source).to.equal('config.yaml');
+      expect(refs[0]?.source).to.equal('config.yaml');
     });
 
     it('getMountsWithContentRef returns empty when no contentRefs', () => {
@@ -493,7 +493,7 @@ describe('AppComponentV9', () => {
       const comp = componentOf(blob);
       const slots = comp.persistentStorage.getMountsWithContentSlot();
       expect(slots).to.have.length(1);
-      expect(slots[0].source).to.equal('app.conf');
+      expect(slots[0]?.source).to.equal('app.conf');
     });
 
     it('getMountsWithContentSlot returns empty when no contentSlots', () => {
@@ -527,8 +527,8 @@ describe('AppComponentV9', () => {
       const comp = componentOf(minimalBlob());
       const entries = comp.portEntries();
       expect(entries).to.have.lengthOf(1);
-      expect(entries[0][0]).to.equal('http');
-      expect(entries[0][1].containerPort).to.equal(80);
+      expect(entries[0]?.[0]).to.equal('http');
+      expect(entries[0]?.[1].containerPort).to.equal(80);
     });
 
     it('portCount returns number of ports', () => {
@@ -575,7 +575,7 @@ describe('AppComponentV9', () => {
       const comp = componentOf(minimalBlob({
         dependsOn: { db: { condition: 'healthy' } },
       }));
-      expect(comp.getDependency('db').toCanonical()).to.deep.equal({ condition: 'healthy' });
+      expect(comp.getDependency('db')?.toCanonical()).to.deep.equal({ condition: 'healthy' });
     });
 
     it('getDependency returns undefined when no dependencies', () => {
@@ -644,7 +644,7 @@ describe('AppComponentV9', () => {
       }));
       const entries = comp.loadBalancingEntries();
       expect(entries).to.have.lengthOf(1);
-      expect(entries[0][0]).to.equal('http');
+      expect(entries[0]?.[0]).to.equal('http');
     });
 
     it('loadBalancingEntries returns empty when null', () => {
@@ -801,7 +801,7 @@ describe('AppComponentV9', () => {
         replicaOverrides: { r1: { ports: { http: { hostPort: 31001 } }, env: { B: '2', C: '3' } } },
       }));
       const effective = comp.effectiveForReplica('r1');
-      expect(effective.ports.http.toCanonical()).to.deep.equal({ containerPort: 80, hostPort: 31001, protocol: 'tcp' });
+      expect(effective.ports.http?.toCanonical()).to.deep.equal({ containerPort: 80, hostPort: 31001, protocol: 'tcp' });
       expect(effective.env).to.deep.equal({ A: '1', B: '2', C: '3' });
       expect(effective.replicaOverrides).to.deep.equal({});
     });
@@ -859,8 +859,8 @@ describe('AppComponentV9', () => {
       const spec = makeSpec();
       const web = spec.getComponent('web');
       expect(web).to.be.instanceOf(AppComponentV9);
-      expect(web.name).to.equal('web');
-      expect(web.cpu).to.equal(0.5);
+      expect(web?.name).to.equal('web');
+      expect(web?.cpu).to.equal(0.5);
     });
 
     it('spec serialization round-trips through component classes', () => {

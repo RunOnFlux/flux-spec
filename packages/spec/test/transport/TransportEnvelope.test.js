@@ -25,7 +25,7 @@ describe('TransportEnvelope', () => {
       const env = new TransportEnvelope(makeValid());
       expect(env.algorithm).to.equal(TRANSPORT_ALGORITHM);
       expect(env.encapsulatedKey.length).to.equal(32);
-      expect(env.nonce.length).to.equal(12);
+      expect(env.nonce?.length).to.equal(12);
       expect(env.ciphertext.length).to.equal(48);
     });
 

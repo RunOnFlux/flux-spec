@@ -92,7 +92,7 @@ describe('appPaymentOutputs', () => {
 
   it('refuses a height before app payments count', () => {
     expect(() => appPaymentOutputs({ ...params, height: 693999 })).to.throw(/count from height 694000/);
-    expect(appPaymentOutputs({ ...params, height: 694000 })[0].address).to.equal('t1LUs6quf7TB2zVZmexqPQdnqmrFMGZGjV6');
+    expect(appPaymentOutputs({ ...params, height: 694000 })[0]?.address).to.equal('t1LUs6quf7TB2zVZmexqPQdnqmrFMGZGjV6');
   });
 
   it('needs a chain', () => {

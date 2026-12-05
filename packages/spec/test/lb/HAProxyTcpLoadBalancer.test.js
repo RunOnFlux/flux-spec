@@ -90,8 +90,8 @@ describe('HAProxyTcpLoadBalancer', () => {
         provider: 'haproxy', mode: 'tcp',
         stickySessions: { expire: '2h', tableSize: 50000 },
       });
-      expect(filled.stickySessions.expire).to.equal('2h');
-      expect(filled.stickySessions.tableSize).to.equal(50000);
+      expect(filled.stickySessions?.expire).to.equal('2h');
+      expect(filled.stickySessions?.tableSize).to.equal(50000);
     });
 
     it('fills tcp healthCheck sub-defaults (no http-specific fields)', () => {
@@ -116,7 +116,7 @@ describe('HAProxyTcpLoadBalancer', () => {
         provider: 'haproxy', mode: 'tcp',
         healthCheck: { probe: { send: 'PING\r\n', expect: '+PONG' } },
       });
-      expect(filled.healthCheck.probe).to.deep.equal({
+      expect(filled.healthCheck?.probe).to.deep.equal({
         send: 'PING\r\n',
         expect: '+PONG',
       });

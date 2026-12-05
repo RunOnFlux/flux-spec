@@ -48,8 +48,8 @@ describe('base58', () => {
     it('decodes a real Flux ID to a 21-byte payload', () => {
       const payload = base58CheckDecode(FLUX_ID);
       expect(payload).to.not.equal(null);
-      expect(payload.length).to.equal(21);
-      expect(payload[0]).to.equal(0x00);
+      expect(payload?.length).to.equal(21);
+      expect(payload?.[0]).to.equal(0x00);
     });
 
     it('re-encodes what it decoded', () => {

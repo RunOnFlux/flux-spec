@@ -9,15 +9,15 @@ describe('structured field values (RFC 8941)', () => {
     const text = 'a=1, b="x\\"y\\\\", c=tok/en:1, d=:AQID:, e=?0, f, g=("s" 2);p;q="r"';
     const dictionary = parseDictionary(text);
     expect([...dictionary.keys()]).to.deep.equal(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
-    expect(dictionary.get('a').value).to.equal(1);
-    expect(dictionary.get('b').value).to.equal('x"y\\');
-    expect(dictionary.get('c').value).to.be.instanceOf(Token);
-    expect(dictionary.get('c').value.name).to.equal('tok/en:1');
+    expect(dictionary?.get('a')?.value).to.equal(1);
+    expect(dictionary?.get('b')?.value).to.equal('x"y\\');
+    expect(dictionary?.get('c')?.value).to.be.instanceOf(Token);
+    expect(dictionary?.get('c')?.value.name).to.equal('tok/en:1');
     expect([...dictionary.get('d').value]).to.deep.equal([1, 2, 3]);
-    expect(dictionary.get('e').value).to.equal(false);
-    expect(dictionary.get('f').value).to.equal(true);
-    expect(dictionary.get('g').value.map((i) => i.value)).to.deep.equal(['s', 2]);
-    expect(dictionary.get('g').params).to.deep.equal(new Map([['p', true], ['q', 'r']]));
+    expect(dictionary?.get('e')?.value).to.equal(false);
+    expect(dictionary?.get('f')?.value).to.equal(true);
+    expect(dictionary?.get('g')?.value.map((i) => i.value)).to.deep.equal(['s', 2]);
+    expect(dictionary?.get('g')?.params).to.deep.equal(new Map([['p', true], ['q', 'r']]));
     expect(serializeDictionary(dictionary)).to.equal(text);
   });
 

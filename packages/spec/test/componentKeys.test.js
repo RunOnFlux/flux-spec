@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../src/ValidationError.js';
 import { componentKeysFor, formerNamesFor, isComponentKey } from '../src/componentKeys.js';
@@ -48,7 +48,7 @@ function refusal(fn) {
   try {
     fn();
   } catch (error) {
-    expect(error).to.be.instanceOf(ValidationError);
+    assert.instanceOf(error, ValidationError);
     return error;
   }
   throw new Error('expected a refusal');

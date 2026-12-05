@@ -53,8 +53,8 @@ describe('FluxAppSpecV9 — immutability after construction', () => {
           Object.getPrototypeOf(Object.getPrototypeOf(spec)), flag,
         );
         expect(proto, `${flag} must be declared on FluxAppSpecBase`).to.not.equal(undefined);
-        expect(proto.get, 'must be a getter').to.be.a('function');
-        expect(proto.set, 'and must have no setter').to.equal(undefined);
+        expect(proto?.get, 'must be a getter').to.be.a('function');
+        expect(proto?.set, 'and must have no setter').to.equal(undefined);
       });
     }
   });

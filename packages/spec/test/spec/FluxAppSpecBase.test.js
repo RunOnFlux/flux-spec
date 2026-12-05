@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecBase } from '../../src/spec/FluxAppSpecBase.js';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../../src/ValidationError.js';
@@ -280,7 +280,7 @@ describe('FluxAppSpecBase', () => {
         TestSpec.fromSubmission({ version: 99 });
         expect.fail('should have thrown');
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         expect(err.errors).to.be.an('array');
         expect(err.errors.some((e) => e.field === 'name')).to.be.true;
       }
@@ -293,7 +293,7 @@ describe('FluxAppSpecBase', () => {
         });
         expect.fail('should have thrown');
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         expect(err.errors.some((e) => e.field === 'secondary')).to.be.true;
       }
     });
@@ -320,8 +320,8 @@ describe('FluxAppSpecBase', () => {
       const [direct] = TestSpec.validateSchema(blob).errors;
       const err = catching(() => TestSpec.fromSubmission(blob));
       expect(err.errors).to.deep.equal([direct]);
-      expect(direct.code).to.equal(CODES.MISSING_FIELD);
-      expect(direct.path).to.deep.equal(['name']);
+      expect(direct?.code).to.equal(CODES.MISSING_FIELD);
+      expect(direct?.path).to.deep.equal(['name']);
     });
   });
 
@@ -354,8 +354,8 @@ describe('FluxAppSpecBase', () => {
 
     it('guards fromCanonical on the same terms', () => {
       const err = catching(() => FluxAppSpecV9.fromCanonical({ version: 9, deep: nest(MAX_DOCUMENT_DEPTH + 5) }));
-      expect(err).to.be.instanceOf(ValidationError);
-      expect(err.errors[0].code).to.equal(CODES.DOCUMENT_TOO_DEEP);
+      assert.instanceOf(err, ValidationError);
+      expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_DEEP);
     });
   });
 
@@ -365,9 +365,9 @@ describe('FluxAppSpecBase', () => {
       // prototype setter and creates no own key at all.
       const blob = JSON.parse('{"version":99,"name":"t","__proto__":{"x":1}}');
       const err = catching(() => TestSpec.fromSubmission(blob));
-      expect(err).to.be.instanceOf(ValidationError);
+      assert.instanceOf(err, ValidationError);
       expect(err.errors.map((e) => e.code)).to.deep.equal([CODES.RESERVED_PROPERTY_NAME]);
-      expect(err.errors[0].path).to.deep.equal(['__proto__']);
+      expect(err.errors[0]?.path).to.deep.equal(['__proto__']);
     });
 
     // findReservedKeys answers in segments precisely so a reserved key sitting
@@ -386,12 +386,12 @@ describe('FluxAppSpecBase', () => {
   describe('the validation-purpose check', () => {
     it('refuses an unknown purpose under UNKNOWN_VALIDATION_PURPOSE', () => {
       const err = catching(() => TestSpec.fromSubmission({ version: 99, name: 't' }, { purpose: 'debug' }));
-      expect(err).to.be.instanceOf(ValidationError);
+      assert.instanceOf(err, ValidationError);
       expect(err.errors).to.have.lengthOf(1);
-      expect(err.errors[0].code).to.equal(CODES.UNKNOWN_VALIDATION_PURPOSE);
-      expect(err.errors[0].path).to.deep.equal([]);
-      expect(err.errors[0].value).to.equal('debug');
-      expect(err.errors[0].meta).to.deep.equal({
+      expect(err.errors[0]?.code).to.equal(CODES.UNKNOWN_VALIDATION_PURPOSE);
+      expect(err.errors[0]?.path).to.deep.equal([]);
+      expect(err.errors[0]?.value).to.equal('debug');
+      expect(err.errors[0]?.meta).to.deep.equal({
         purpose: 'debug', allowed: Object.values(ValidationPurpose),
       });
     });
@@ -418,12 +418,12 @@ describe('FluxAppSpecBase', () => {
     // an entry reaching it without a path renders `undefined: ...`.
     it('raises CanonicalInvariantError carrying contract-shaped entries', () => {
       const err = catching(() => BuggyCanonicalSpec.fromSubmission({ version: 97, name: 't' }));
-      expect(err).to.be.instanceOf(CanonicalInvariantError);
+      assert.instanceOf(err, CanonicalInvariantError);
       expect(err).to.not.be.instanceOf(ValidationError);
       expect(err.errors).to.have.lengthOf(1);
-      expect(err.errors[0].path).to.deep.equal(['derived']);
-      expect(err.errors[0].field).to.equal('derived');
-      expect(err.errors[0].code).to.equal(CODES.MISSING_FIELD);
+      expect(err.errors[0]?.path).to.deep.equal(['derived']);
+      expect(err.errors[0]?.field).to.equal('derived');
+      expect(err.errors[0]?.code).to.equal(CODES.MISSING_FIELD);
       expect(err.message).to.contain('withDefaults() did not produce canonical form');
       expect(err.message).to.not.contain('undefined:');
     });
@@ -705,9 +705,9 @@ describe('the byte cap applies at both doors', () => {
   for (const door of ['fromSubmission', 'fromCanonical']) {
     it(`${door} rejects a document past the byte cap`, () => {
       const err = catching(() => FluxAppSpecV9[door](oversized()));
-      expect(err).to.be.instanceOf(ValidationError);
-      expect(err.errors[0].code).to.equal(CODES.DOCUMENT_TOO_LARGE);
-      expect(err.errors[0].meta.maxBytes).to.equal(FluxAppSpecV9.maxInputBytes);
+      assert.instanceOf(err, ValidationError);
+      expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
+      expect(err.errors[0]?.meta?.maxBytes).to.equal(FluxAppSpecV9.maxInputBytes);
     });
   }
 
@@ -717,8 +717,8 @@ describe('the byte cap applies at both doors', () => {
   it('reports depth, not size, for a document that is both deep and large', () => {
     const deepAndLarge = { version: 9, pad: 'x'.repeat(3 * 1024 * 1024), deep: nest(200000) };
     const err = catching(() => FluxAppSpecV9.fromCanonical(deepAndLarge));
-    expect(err).to.be.instanceOf(ValidationError);
-    expect(err.errors[0].code).to.equal(CODES.DOCUMENT_TOO_DEEP);
+    assert.instanceOf(err, ValidationError);
+    expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_DEEP);
   });
 
   // A version already on chain is frozen: every node re-validates historical

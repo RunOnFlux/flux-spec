@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../../src/ValidationError.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
@@ -14,19 +14,42 @@ const INSPECTED = { purpose: ValidationPurpose.INSPECTION };
 // `validateSemantics()` and `arcaneRequiredFeatures()` hand back raw entries:
 // `path` segments and a `code`, with no `field` — that is materialised by the
 // error classes on the way out. These two predicates locate an entry here.
-/** The entry is addressed at exactly these segments. */
+/** @typedef {import('../../src/types.js').ErrorEntryInput} ErrorEntryInput */
+/** @typedef {import('../../src/types.js').PathSegment} PathSegment */
+/** @typedef {import('../../src/v9Types.js').V9Submission} V9Submission */
+/** @typedef {import('../../src/v9Types.js').AppComponentV9Wire} AppComponentV9Wire */
+/** @typedef {import('../../src/v9Types.js').PersistentStorageWire} PersistentStorageWire */
+/**
+ * A submission whose `web` component and its storage are present, so a case can reach into them.
+ * @typedef {V9Submission & {components: {web: AppComponentV9Wire & {persistentStorage: PersistentStorageWire}}}} MinimalSubmission
+ */
+
+/**
+ * The entry is addressed at exactly these segments.
+ * @param {ErrorEntryInput} entry
+ * @param {...PathSegment} segments
+ */
 const at = (entry, ...segments) => entry.path.length === segments.length
   && entry.path.every((s, i) => s === segments[i]);
-/** The entry's address contains this whole segment (not a substring of one). */
+/**
+ * The entry's address contains this whole segment (not a substring of one).
+ * @param {ErrorEntryInput} entry
+ * @param {PathSegment} segment
+ */
 const touches = (entry, segment) => entry.path.includes(segment);
 
 
+/**
+ * @param {unknown} blob
+ * @param {string} [fieldPattern]
+ * @param {string} [messagePattern]
+ */
 function expectValidationError(blob, fieldPattern, messagePattern) {
   try {
     FluxAppSpecV9.fromSubmission(blob);
     expect.fail('should throw validation error');
   } catch (err) {
-    expect(err).to.be.instanceOf(ValidationError);
+    assert.instanceOf(err, ValidationError);
     expect(err.errors).to.be.an('array');
     if (fieldPattern) {
       const match = err.errors.some((e) =>
@@ -38,6 +61,7 @@ function expectValidationError(blob, fieldPattern, messagePattern) {
   }
 }
 
+/** @returns {MinimalSubmission} */
 function minimalValid() {
   return {
     version: 9,
@@ -177,11 +201,11 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         FluxAppSpecV9.fromSubmission(spec);
         expect.fail('should reject an owner whose checksum does not hold');
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         const owner = err.errors.filter((e) => at(e, 'owner'));
         expect(owner, `no entry at ["owner"] in: ${JSON.stringify(err.errors)}`).to.have.length(1);
-        expect(owner[0].code).to.equal(CODES.UNSIGNABLE_IDENTITY);
-        expect(owner[0].value).to.equal('16dNCFf7nR3nx5iwn2RQMBw6KcJXkE3JC2');
+        expect(owner[0]?.code).to.equal(CODES.UNSIGNABLE_IDENTITY);
+        expect(owner[0]?.value).to.equal('16dNCFf7nR3nx5iwn2RQMBw6KcJXkE3JC2');
       }
     });
   });
@@ -712,14 +736,14 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('defaults to 0 (no swap)', () => {
       const spec = minimalValid();
       const result = FluxAppSpecV9.fromSubmission(spec);
-      expect(result.getComponent('web').swapGb).to.equal(0);
+      expect(result.getComponent('web')?.swapGb).to.equal(0);
     });
 
     it('accepts swapGb: 0 (explicit no swap)', () => {
       const spec = minimalValid();
       spec.components.web.swapGb = 0;
       const result = FluxAppSpecV9.fromSubmission(spec);
-      expect(result.getComponent('web').swapGb).to.equal(0);
+      expect(result.getComponent('web')?.swapGb).to.equal(0);
     });
 
     it('accepts swapGb: 4', () => {
@@ -756,7 +780,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const errors = inst.validateSemantics({ encrypted: false });
       const forced = errors.filter((e) => at(e, 'components', 'web', 'imageAuth'));
       expect(forced).to.have.length(1);
-      expect(forced[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
+      expect(forced[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
     });
 
     it('validateSemantics({ encrypted: true }) accepts imageAuth', () => {
@@ -842,8 +866,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const forced = inst.validateSemantics({ encrypted: false })
         .filter((e) => at(e, 'components', 'web', 'secretEnvironment'));
       expect(forced).to.have.length(1);
-      expect(forced[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
-      expect(forced[0].message).to.match(/requires an encrypted spec/);
+      expect(forced[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
+      expect(forced[0]?.message).to.match(/requires an encrypted spec/);
     });
 
     it('validateSemantics({ encrypted: true }) accepts secretEnvironment', () => {
@@ -929,8 +953,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'components', 'web', 'shutdown'));
       expect(arcane).to.have.length(1);
-      expect(arcane[0].code).to.equal(CODES.ARCANE_REQUIRED);
-      expect(arcane[0].message).to.match(/requires an ArcaneOS node/);
+      expect(arcane[0]?.code).to.equal(CODES.ARCANE_REQUIRED);
+      expect(arcane[0]?.message).to.match(/requires an ArcaneOS node/);
     });
   });
 
@@ -950,8 +974,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'components', 'web', 'preStop'));
       expect(arcane).to.have.length(1);
-      expect(arcane[0].code).to.equal(CODES.ARCANE_REQUIRED);
-      expect(arcane[0].message).to.match(/requires an ArcaneOS node/);
+      expect(arcane[0]?.code).to.equal(CODES.ARCANE_REQUIRED);
+      expect(arcane[0]?.message).to.match(/requires an ArcaneOS node/);
     });
   });
 
@@ -980,8 +1004,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'components', 'web', 'loadBalancing', 'http', 'backendTls'));
       expect(arcane).to.have.length(1);
-      expect(arcane[0].code).to.equal(CODES.ARCANE_REQUIRED);
-      expect(arcane[0].message).to.match(/needs an ArcaneOS node/);
+      expect(arcane[0]?.code).to.equal(CODES.ARCANE_REQUIRED);
+      expect(arcane[0]?.message).to.match(/needs an ArcaneOS node/);
     });
 
     it('says nothing for verify:none — the owner brings their own certificate', () => {
@@ -1011,8 +1035,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'network', 'mesh'));
       expect(arcane).to.have.length(1);
-      expect(arcane[0].code).to.equal(CODES.ARCANE_REQUIRED);
-      expect(arcane[0].message).to.match(/requires an ArcaneOS node/);
+      expect(arcane[0]?.code).to.equal(CODES.ARCANE_REQUIRED);
+      expect(arcane[0]?.message).to.match(/requires an ArcaneOS node/);
     });
 
     it('says nothing when mesh is off', () => {
@@ -1165,8 +1189,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
       const forced = inst.validateSemantics({ encrypted: false }).filter((e) => touches(e, 'contentSlot'));
       expect(forced).to.have.length(1);
-      expect(forced[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
-      expect(forced[0].message).to.match(/requires an encrypted spec/);
+      expect(forced[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
+      expect(forced[0]?.message).to.match(/requires an encrypted spec/);
     });
 
     it('rejects an out-of-range uid (schema)', () => {
@@ -1823,7 +1847,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       try {
         FluxAppSpecV9.fromSubmission(spec);
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         return err.errors.filter((e) => e.code === CODES.KEY_VALUE_MISMATCH).map((e) => e.path.join('.'));
       }
       return expect.fail('should throw validation error');
@@ -1958,8 +1982,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const forced = inst.validateSemantics({ encrypted: false })
         .filter((e) => at(e, 'components', 'web', 'persistentStorage', 'mounts', '/etc/app/config.yaml', 'contentRef'));
       expect(forced).to.have.length(1);
-      expect(forced[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
-      expect(forced[0].message).to.match(/requires an encrypted spec/);
+      expect(forced[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
+      expect(forced[0]?.message).to.match(/requires an encrypted spec/);
     });
 
     it('validateSemantics({ encrypted: true }) accepts content', () => {
@@ -1984,7 +2008,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       };
       const instance = FluxAppSpecV9.fromSubmission(spec);
       const canonical = instance.toCanonical();
-      expect(canonical.components.web.persistentStorage.mounts['/data'].contentRef).to.be.null;
+      expect(canonical.components.web?.persistentStorage.mounts['/data']?.contentRef).to.be.null;
     });
 
     it('rejects contentRef with bad hash format', () => {
@@ -2024,7 +2048,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const instance = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
       const sparse = instance.serialize();
       const mount = sparse.components.web.persistentStorage.mounts['/etc/app/config.yaml'];
-      expect(mount.contentRef).to.deep.equal({ hash: 'sha256:' + 'b'.repeat(64) });
+      expect(mount?.contentRef).to.deep.equal({ hash: 'sha256:' + 'b'.repeat(64) });
     });
   });
 
@@ -2691,8 +2715,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const errors = built.validateSemantics({ encrypted: false });
       const telemetryErrors = errors.filter((e) => at(e, 'telemetry'));
       expect(telemetryErrors).to.have.length(1);
-      expect(telemetryErrors[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
-      expect(telemetryErrors[0].message).to.match(/encrypted spec/);
+      expect(telemetryErrors[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
+      expect(telemetryErrors[0]?.message).to.match(/encrypted spec/);
     });
 
     it('accepts validateSemantics when encrypted=false and otlp telemetry is populated (no credential)', () => {
@@ -3211,10 +3235,10 @@ describe('argv fields reject characters that would make argv lie', () => {
       expect.fail('an argv element with a control character should not validate');
       return null;
     } catch (err) {
-      expect(err).to.be.instanceOf(ValidationError);
+      assert.instanceOf(err, ValidationError);
       const entry = err.errors.find((e) => at(e, ...segments));
       expect(entry, `no entry at ${JSON.stringify(segments)} in ${JSON.stringify(err.errors.map((e) => e.field))}`).to.exist;
-      expect(entry.code).to.equal(expectedCode);
+      expect(entry?.code).to.equal(expectedCode);
       return entry;
     }
   };
@@ -3251,7 +3275,7 @@ describe('argv fields reject characters that would make argv lie', () => {
     const spec = FluxAppSpecV9.fromSubmission(
       withComponent({ cmd: ['/bin/sh', '-c', 'echo hello && exec /app'] }),
     );
-    expect(spec.components.web.cmd).to.deep.equal(['/bin/sh', '-c', 'echo hello && exec /app']);
+    expect(spec.components.web?.cmd).to.deep.equal(['/bin/sh', '-c', 'echo hello && exec /app']);
   });
 
   // A tab or a newline neither truncates an argument nor rewrites a terminal, and
@@ -3259,7 +3283,7 @@ describe('argv fields reject characters that would make argv lie', () => {
   it('accepts a multi-line script with tabs as one argument', () => {
     const script = 'set -e\nif true; then\n\techo ready\nfi';
     const spec = FluxAppSpecV9.fromSubmission(withComponent({ cmd: ['/bin/sh', '-ec', script] }));
-    expect(spec.components.web.cmd[2]).to.equal(script);
+    expect(spec.components.web?.cmd[2]).to.equal(script);
   });
 
   it('rejects a carriage return, which rewrites the line a terminal shows', () => {
@@ -3270,7 +3294,7 @@ describe('argv fields reject characters that would make argv lie', () => {
   it('accepts one argument as long as its command allows', () => {
     const script = `echo ${'x'.repeat(2500)}`;
     const spec = FluxAppSpecV9.fromSubmission(withComponent({ cmd: ['/bin/sh', '-c', script] }));
-    expect(spec.components.web.cmd[2]).to.have.length(2505);
+    expect(spec.components.web?.cmd[2]).to.have.length(2505);
   });
 
   it('rejects a liveness probe command over the command cap', () => {
@@ -3290,7 +3314,7 @@ describe('a variable name', () => {
       FluxAppSpecV9.fromSubmission(blob);
       return false;
     } catch (err) {
-      expect(err).to.be.instanceOf(ValidationError);
+      assert.instanceOf(err, ValidationError);
       return err.errors.some((e) => at(e, 'components', 'web', 'env'));
     }
   };
@@ -3315,7 +3339,7 @@ describe('a description carries no character that rewrites what prints it', () =
     try {
       FluxAppSpecV9.fromSubmission(blob);
     } catch (err) {
-      expect(err).to.be.instanceOf(ValidationError);
+      assert.instanceOf(err, ValidationError);
       return err.errors.filter((e) => at(e, 'description')).map((e) => e.code);
     }
     return [];
@@ -3351,7 +3375,7 @@ describe('a description carries no character that rewrites what prints it', () =
       try {
         FluxAppSpecV9.fromSubmission(blob);
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         return err.errors.filter((e) => at(e, 'components', 'web', 'description')).map((e) => e.code);
       }
       return [];

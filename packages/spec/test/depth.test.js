@@ -78,7 +78,7 @@ describe('document depth bound', () => {
       const errors = validateContentManifest(manifest({ padding: nest(200000) }));
       // Assert the code, not the prose — the prose is explicitly not contract.
       expect(errors.map((e) => e.code)).to.deep.equal([CODES.DOCUMENT_TOO_DEEP]);
-      expect(errors[0].meta).to.deep.equal({ maxDepth: MAX_DOCUMENT_DEPTH });
+      expect(errors[0]?.meta).to.deep.equal({ maxDepth: MAX_DOCUMENT_DEPTH });
     });
 
     it('a manifest within the bound still validates', () => {
@@ -91,7 +91,7 @@ describe('document depth bound', () => {
       const errors = validateContentManifest(manifest({ slots }));
       expect(errors.map((e) => [e.field, e.code]))
         .to.deep.include(['slots', CODES.OUT_OF_RANGE]);
-      expect(errors.find((e) => e.field === 'slots').meta)
+      expect(errors.find((e) => e.field === 'slots')?.meta)
         .to.deep.equal({ count: MAX_MANIFEST_SLOTS + 1, maximum: MAX_MANIFEST_SLOTS });
     });
 

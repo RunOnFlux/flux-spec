@@ -32,8 +32,8 @@ describe('target set proofs', () => {
       expect(hex(targetsRoot(addresses(n))), `root, ${n}`).to.equal(hex(mth(entries)));
       sorted.forEach((address, index) => {
         const proof = proofs.get(address);
-        expect(proof.index, `${address} of ${n}`).to.equal(index);
-        expect(proof.path.map(hex), `${address} of ${n}`).to.deep.equal(referencePath(index, entries).map(hex));
+        expect(proof?.index, `${address} of ${n}`).to.equal(index);
+        expect(proof?.path.map(hex), `${address} of ${n}`).to.deep.equal(referencePath(index, entries).map(hex));
       });
     }
   });

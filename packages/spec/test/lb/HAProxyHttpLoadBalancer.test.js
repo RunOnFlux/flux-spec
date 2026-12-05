@@ -70,9 +70,9 @@ describe('HAProxyHttpLoadBalancer', () => {
         provider: 'haproxy', mode: 'http',
         stickySessions: { cookieName: 'MYSESS', maxIdle: '1h' },
       });
-      expect(filled.stickySessions.cookieName).to.equal('MYSESS');
-      expect(filled.stickySessions.maxIdle).to.equal('1h');
-      expect(filled.stickySessions.maxLife).to.equal('8h'); // default
+      expect(filled.stickySessions?.cookieName).to.equal('MYSESS');
+      expect(filled.stickySessions?.maxIdle).to.equal('1h');
+      expect(filled.stickySessions?.maxLife).to.equal('8h'); // default
     });
 
     it('fills healthCheck sub-defaults when non-null', () => {
@@ -144,7 +144,7 @@ describe('HAProxyHttpLoadBalancer', () => {
         provider: 'haproxy', mode: 'http',
         backendTls: { verify: 'required', reload: { action: 'signal', signal: 'SIGUSR1' } },
       });
-      expect(filled.backendTls.reload).to.deep.equal({ action: 'signal', signal: 'SIGUSR1' });
+      expect(filled.backendTls?.reload).to.deep.equal({ action: 'signal', signal: 'SIGUSR1' });
     });
 
     it('preserves an explicit backendTls.reload: null (self-watch)', () => {
@@ -152,7 +152,7 @@ describe('HAProxyHttpLoadBalancer', () => {
         provider: 'haproxy', mode: 'http',
         backendTls: { verify: 'required', reload: null },
       });
-      expect(filled.backendTls.reload).to.equal(null);
+      expect(filled.backendTls?.reload).to.equal(null);
     });
 
     it('preserves a restart reload reaction', () => {
@@ -160,7 +160,7 @@ describe('HAProxyHttpLoadBalancer', () => {
         provider: 'haproxy', mode: 'http',
         backendTls: { verify: 'required', reload: { action: 'restart' } },
       });
-      expect(filled.backendTls.reload).to.deep.equal({ action: 'restart' });
+      expect(filled.backendTls?.reload).to.deep.equal({ action: 'restart' });
     });
 
     it('does NOT add an enabled field to toggles', () => {

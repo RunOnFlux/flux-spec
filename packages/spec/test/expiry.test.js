@@ -124,11 +124,11 @@ describe('assertExpireWithinAllowance', () => {
 
   it('names the height it judged at, and says "now" when the caller stated none', () => {
     const atTip = expireAllowanceEntry(1_056_001, at(POST_FORK));
-    expect(atTip.message).to.equal(`Invalid expire: at most 1056000 blocks may be bought at height ${POST_FORK}`);
-    expect(atTip.meta).to.deep.equal({ maximum: 1_056_000, height: POST_FORK });
+    expect(atTip?.message).to.equal(`Invalid expire: at most 1056000 blocks may be bought at height ${POST_FORK}`);
+    expect(atTip?.meta).to.deep.equal({ maximum: 1_056_000, height: POST_FORK });
     const now = expireAllowanceEntry(1_056_001, at(CURRENT_ERA_HEIGHT));
-    expect(now.message).to.equal('Invalid expire: at most 1056000 blocks may be bought now');
-    expect(now.meta).to.deep.equal({ maximum: 1_056_000 });
+    expect(now?.message).to.equal('Invalid expire: at most 1056000 blocks may be bought now');
+    expect(now?.meta).to.deep.equal({ maximum: 1_056_000 });
   });
 
   it('converts the one ceiling to the block counts the network uses either side of the fork', () => {
@@ -140,7 +140,7 @@ describe('assertExpireWithinAllowance', () => {
     // The entry form is what a version class collects; the thrower is it, thrown.
     expect(expireAllowanceEntry(1_056_000, at(POST_FORK))).to.equal(null);
     expect(expireAllowanceEntry(1_056_001, at(POST_FORK))).to.include({ code: 'OUT_OF_RANGE' });
-    expect(expireAllowanceEntry(1_056_001, at(POST_FORK)).path).to.deep.equal(['expire']);
+    expect(expireAllowanceEntry(1_056_001, at(POST_FORK))?.path).to.deep.equal(['expire']);
     // The control. Every refusal below is otherwise satisfied by a rule that
     // refuses everything.
     expect(refusal(1_056_000, at(POST_FORK)), 'post-fork ceiling').to.be.null;

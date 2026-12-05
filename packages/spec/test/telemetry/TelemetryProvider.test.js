@@ -10,7 +10,7 @@ describe('TelemetryProvider (base + factory)', () => {
         site: 'datadoghq.com',
         apiKey: 'dd-test-key',
       });
-      expect(t.provider).to.equal('datadog');
+      expect(t?.provider).to.equal('datadog');
     });
 
     it('returns null for null entry (the top-level toggle)', () => {
@@ -54,9 +54,9 @@ describe('TelemetryProvider (base + factory)', () => {
         provider: 'datadog',
         apiKey: 'dd-test-key',
       });
-      expect(filled.site).to.equal('datadoghq.com');
-      expect(filled.apiKey).to.equal('dd-test-key');
-      expect(filled.provider).to.equal('datadog');
+      expect(filled?.site).to.equal('datadoghq.com');
+      expect(filled?.apiKey).to.equal('dd-test-key');
+      expect(filled?.provider).to.equal('datadog');
     });
 
     it('leaves a non-default site untouched', () => {
@@ -65,7 +65,7 @@ describe('TelemetryProvider (base + factory)', () => {
         site: 'datadoghq.eu',
         apiKey: 'dd-test-key',
       });
-      expect(filled.site).to.equal('datadoghq.eu');
+      expect(filled?.site).to.equal('datadoghq.eu');
     });
 
   });

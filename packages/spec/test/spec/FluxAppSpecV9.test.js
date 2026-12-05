@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { FluxAppSpecBase } from '../../src/spec/FluxAppSpecBase.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
@@ -119,7 +119,7 @@ describe('FluxAppSpecV9', () => {
         ...minimalSpec(),
         marketplace: { templateId: TID, templateVersion: 2, configId: CID },
       });
-      expect(spec.marketplace.configId).to.equal(CID);
+      expect(spec.marketplace?.configId).to.equal(CID);
     });
 
     it('round-trips configId through serialize/deserialize', () => {
@@ -199,8 +199,8 @@ describe('FluxAppSpecV9', () => {
         FluxAppSpecV9.fromSubmission(oversized);
         expect.fail('should throw');
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
-        expect(err.errors[0].message).to.include('exceeds maximum size');
+        assert.instanceOf(err, ValidationError);
+        expect(err.errors[0]?.message).to.include('exceeds maximum size');
       }
     });
 
@@ -218,8 +218,8 @@ describe('FluxAppSpecV9', () => {
           FluxAppSpecV9.fromSubmission(blob);
           expect.fail('should throw');
         } catch (err) {
-          expect(err).to.be.instanceOf(ValidationError);
-          expect(err.errors[0].code).to.equal(CODES.DOCUMENT_TOO_LARGE);
+          assert.instanceOf(err, ValidationError);
+          expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
           return err.errors[0];
         }
         return null;
@@ -227,17 +227,17 @@ describe('FluxAppSpecV9', () => {
 
       it('attributes a top-level field that dominates', () => {
         const entry = tooLarge(minimalSpec({ description: 'x'.repeat(3 * 1024 * 1024) }));
-        expect(entry.meta.largest[0].path).to.deep.equal(['description']);
-        expect(entry.meta.largest[0].bytes).to.be.greaterThan(3 * 1024 * 1024);
-        expect(entry.message).to.include('description');
+        expect(entry?.meta?.largest[0].path).to.deep.equal(['description']);
+        expect(entry?.meta?.largest[0].bytes).to.be.greaterThan(3 * 1024 * 1024);
+        expect(entry?.message).to.include('description');
       });
 
       it('attributes into the component that carries the weight', () => {
         const blob = minimalSpec();
         blob.components.web.env = { BIG: 'x'.repeat(3 * 1024 * 1024) };
         const entry = tooLarge(blob);
-        expect(entry.meta.largest[0].path).to.deep.equal(['components', 'web', 'env']);
-        expect(entry.message).to.include('components.web.env');
+        expect(entry?.meta?.largest[0].path).to.deep.equal(['components', 'web', 'env']);
+        expect(entry?.message).to.include('components.web.env');
       });
 
       it('splits the weight across sibling components rather than naming one', () => {
@@ -303,7 +303,7 @@ describe('FluxAppSpecV9', () => {
         const components = minimalSpec().components;
         components.web.restartPolicy = value;
         const spec = FluxAppSpecV9.fromSubmission(minimalSpec({ components }));
-        expect(spec.getComponent('web').restartPolicy).to.equal(value);
+        expect(spec.getComponent('web')?.restartPolicy).to.equal(value);
       }
     });
   });
@@ -357,7 +357,7 @@ describe('FluxAppSpecV9', () => {
       const spec = FluxAppSpecV9.fromSubmission(minimalSpec({
         placement: { geoAllow: [{ continent: 'NA', country: 'US', region: 'US-CA' }] },
       }));
-      expect(spec.placement.geoAllow[0].region).to.equal('US-CA');
+      expect(spec.placement.geoAllow?.[0]?.region).to.equal('US-CA');
     });
 
     it('rejects a bare-suffix region code', () => {
@@ -628,7 +628,7 @@ describe('FluxAppSpecV9', () => {
           'etcd-client': { containerPort: 2379, protocol: 'tcp' },
         },
       }));
-      expect(spec.components.web.toCanonical().meshPorts).to.deep.equal({
+      expect(spec.components.web?.toCanonical().meshPorts).to.deep.equal({
         'etcd-server': { containerPort: 2380, protocol: 'tcp' },
         'etcd-client': { containerPort: 2379, protocol: 'tcp' },
       });
@@ -636,10 +636,10 @@ describe('FluxAppSpecV9', () => {
 
     it('defaults to an empty map and omits it from serialize()', () => {
       const spec = FluxAppSpecV9.fromSubmission(meshSpec());
-      expect(spec.components.web.toCanonical().meshPorts).to.deep.equal({});
+      expect(spec.components.web?.toCanonical().meshPorts).to.deep.equal({});
       expect(spec.serialize().components.web).to.not.have.property('meshPorts');
       // Canonical always carries the field
-      expect(spec.toCanonical().components.web.meshPorts).to.deep.equal({});
+      expect(spec.toCanonical().components.web?.meshPorts).to.deep.equal({});
     });
 
     it('serializes sparsely (default protocol stripped) and round-trips through canonical', () => {
@@ -650,12 +650,12 @@ describe('FluxAppSpecV9', () => {
         },
       }));
       const wire = spec.serialize();
-      expect(wire.components.web.meshPorts).to.deep.equal({
+      expect(wire.components.web?.meshPorts).to.deep.equal({
         gossip: { containerPort: 7946, protocol: 'udp' },
         raft: { containerPort: 8300 },
       });
       const spec2 = FluxAppSpecV9.deserialize(spec.toCanonical());
-      expect(spec2.components.web.meshPorts).to.deep.equal(spec.components.web.meshPorts);
+      expect(spec2.components.web?.meshPorts).to.deep.equal(spec.components.web.meshPorts);
     });
 
     it('rejects meshPorts when network.mesh is false', () => {
@@ -846,7 +846,7 @@ describe('FluxAppSpecV9', () => {
       const spec = FluxAppSpecV9.fromSubmission(minimalSpec({
         dependencies: { db: { after: true, condition: 'healthy', onRemove: 'cascade' } },
       }));
-      expect(spec.getDependency('db').condition).to.equal('healthy');
+      expect(spec.getDependency('db')?.condition).to.equal('healthy');
     });
 
     it('round-trips edges through canonical and the wire form', () => {
@@ -982,7 +982,7 @@ describe('FluxAppSpecV9', () => {
       try {
         fn();
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         return err.errors.filter((e) => e.path[0] === field);
       }
       return [];
@@ -1024,8 +1024,8 @@ describe('FluxAppSpecV9', () => {
     it('refuses content on a spec that declares no content slot', () => {
       const errors = errorsAt(() => FluxAppSpecV9.fromPrivateSubmission(minimalSpec({ content: { manifest: HASH } })), 'content');
       expect(errors).to.have.length(1);
-      expect(errors[0].code).to.equal(CODES.UNKNOWN_REFERENCE);
-      expect(errors[0].message).to.match(/no component declares a content slot/);
+      expect(errors[0]?.code).to.equal(CODES.UNKNOWN_REFERENCE);
+      expect(errors[0]?.message).to.match(/no component declares a content slot/);
       // the same spec with a slot is taken: the slot is what the rule reads
       expect(FluxAppSpecV9.fromPrivateSubmission(slotSpec({ content: { manifest: HASH } })).content).to.deep.equal({ manifest: HASH });
     });
@@ -1033,8 +1033,8 @@ describe('FluxAppSpecV9', () => {
     it('refuses content on a cleartext registration and takes it on a sealed one', () => {
       const errors = errorsAt(() => FluxAppSpecV9.fromSubmission(slotSpec({ content: { manifest: HASH } })), 'content');
       expect(errors).to.have.length(1);
-      expect(errors[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
-      expect(errors[0].meta).to.include({ feature: 'content', reason: 'mechanism', kind: 'content' });
+      expect(errors[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
+      expect(errors[0]?.meta).to.include({ feature: 'content', reason: 'mechanism', kind: 'content' });
       expect(FluxAppSpecV9.fromPrivateSubmission(slotSpec({ content: { manifest: HASH } })).content).to.deep.equal({ manifest: HASH });
       // grants hold hashes of records gossiped in the clear: no envelope needed
       expect(FluxAppSpecV9.fromSubmission(minimalSpec({ grants: { master: RECORD } })).grants).to.deep.equal({ master: RECORD });
@@ -1394,22 +1394,22 @@ describe('FluxAppSpecV9', () => {
       const blob = minimalSpec();
       blob.components.web.persistentStorage = { sizeGb: 0 };
       const spec = FluxAppSpecV9.fromSubmission(blob);
-      expect(spec.components.web.persistentStorage.sizeGb).to.equal(0);
+      expect(spec.components.web?.persistentStorage.sizeGb).to.equal(0);
     });
 
     it('defaults mounts to {} when omitted, like every other empty-map field', () => {
       const blob = minimalSpec();
       blob.components.web.persistentStorage = { sizeGb: 5 };
       const spec = FluxAppSpecV9.fromSubmission(blob);
-      expect(spec.components.web.persistentStorage.mounts).to.deep.equal({});
-      expect(spec.components.web.persistentStorage.sizeGb).to.equal(5);
+      expect(spec.components.web?.persistentStorage.mounts).to.deep.equal({});
+      expect(spec.components.web?.persistentStorage.sizeGb).to.equal(5);
     });
 
     it('canonical still carries every persistentStorage field for a stateless component', () => {
       const blob = minimalSpec();
       delete blob.components.web.persistentStorage;
       const canonical = FluxAppSpecV9.fromSubmission(blob).toCanonical();
-      expect(canonical.components.web.persistentStorage).to.have.all.keys(
+      expect(canonical.components.web?.persistentStorage).to.have.all.keys(
         'sizeGb', 'mounts', 'crossComponentMounts', 'sync',
       );
     });
@@ -1420,7 +1420,7 @@ describe('FluxAppSpecV9', () => {
       const blob = minimalSpec();
       delete blob.components.web.persistentStorage;
       const spec = FluxAppSpecV9.fromSubmission(blob);
-      expect(spec.components.web.rootFsGb).to.equal(2);
+      expect(spec.components.web?.rootFsGb).to.equal(2);
     });
   });
 
@@ -1473,9 +1473,9 @@ describe('FluxAppSpecV9', () => {
       const spec = sealed(specWithMount(
         fileMount({ contentSlot: 'app-config', onUpdate: { action: 'signal', signal: 'SIGHUP' } })));
       const m = spec.getComponent('web').persistentStorage.getMountByDestination('/etc/app.conf');
-      expect(m.contentSlot).to.equal('app-config');
-      expect(m.onUpdate).to.deep.equal({ action: 'signal', signal: 'SIGHUP' });
-      expect(m.atomic).to.be.false;
+      expect(m?.contentSlot).to.equal('app-config');
+      expect(m?.onUpdate).to.deep.equal({ action: 'signal', signal: 'SIGHUP' });
+      expect(m?.atomic).to.be.false;
     });
 
     it('accepts a self-watching atomic slot under /io.runonflux/', () => {
@@ -1483,8 +1483,8 @@ describe('FluxAppSpecV9', () => {
         { source: 'app.conf', destination: '/io.runonflux/app.conf', type: 'file',
           contentSlot: 'app-config', onUpdate: null, atomic: true }));
       const m = spec.getComponent('web').persistentStorage.getMountByDestination('/io.runonflux/app.conf');
-      expect(m.atomic).to.be.true;
-      expect(m.onUpdate).to.be.null;
+      expect(m?.atomic).to.be.true;
+      expect(m?.onUpdate).to.be.null;
     });
 
     it('accepts an atomic slot under an /io.runonflux/tls-lookalike sibling (segment-boundary safe)', () => {
@@ -1494,16 +1494,16 @@ describe('FluxAppSpecV9', () => {
         { source: 'app.conf', destination: '/io.runonflux/tlsdata/app.conf', type: 'file',
           contentSlot: 'app-config', onUpdate: null, atomic: true }));
       const m = spec.getComponent('web').persistentStorage.getMountByDestination('/io.runonflux/tlsdata/app.conf');
-      expect(m.atomic).to.be.true;
+      expect(m?.atomic).to.be.true;
     });
 
     it('accepts uid/gid/mode on a mount', () => {
       const spec = sealed(specWithMount(
         fileMount({ contentSlot: 'app-config', onUpdate: { action: 'restart' }, uid: 1000, gid: 1000, mode: '0444' })));
       const m = spec.getComponent('web').persistentStorage.getMountByDestination('/etc/app.conf');
-      expect(m.uid).to.equal(1000);
-      expect(m.gid).to.equal(1000);
-      expect(m.mode).to.equal('0444');
+      expect(m?.uid).to.equal(1000);
+      expect(m?.gid).to.equal(1000);
+      expect(m?.mode).to.equal('0444');
     });
 
     it('fills slot/permission fields to their defaults in canonical form', () => {
@@ -1526,10 +1526,10 @@ describe('FluxAppSpecV9', () => {
       const spec = read(specWithMount(
         fileMount({ contentSlot: 'app-config', onUpdate: { action: 'restart' }, atomic: false, uid: 1000, mode: '0400' })));
       const m = spec.serialize().components.web.persistentStorage.mounts['/etc/app.conf'];
-      expect(m.contentSlot).to.equal('app-config');
-      expect(m.onUpdate).to.deep.equal({ action: 'restart' });
-      expect(m.uid).to.equal(1000);
-      expect(m.mode).to.equal('0400');
+      expect(m?.contentSlot).to.equal('app-config');
+      expect(m?.onUpdate).to.deep.equal({ action: 'restart' });
+      expect(m?.uid).to.equal(1000);
+      expect(m?.mode).to.equal('0400');
       expect(m).to.not.have.property('atomic'); // false is the default → omitted
       expect(m).to.not.have.property('gid');
     });
@@ -1540,17 +1540,17 @@ describe('FluxAppSpecV9', () => {
       const round = FluxAppSpecV9.deserialize(original.toCanonical());
       const m = round.getComponent('web').persistentStorage.getMountByDestination('/etc/app.conf');
       expect(m).to.include({ contentSlot: 'app-config', uid: 1000, gid: 2000, mode: '0640' });
-      expect(m.onUpdate).to.deep.equal({ action: 'signal', signal: 'SIGUSR1' });
+      expect(m?.onUpdate).to.deep.equal({ action: 'signal', signal: 'SIGUSR1' });
     });
 
     it('accepts readOnly, emits it sparse only when true, and round-trips it', () => {
       const spec = read(specWithMount(
         fileMount({ contentSlot: 'app-config', onUpdate: { action: 'restart' }, readOnly: true })));
       const m = spec.getComponent('web').persistentStorage.getMountByDestination('/etc/app.conf');
-      expect(m.readOnly).to.equal(true);
-      expect(spec.serialize().components.web.persistentStorage.mounts['/etc/app.conf'].readOnly).to.equal(true);
+      expect(m?.readOnly).to.equal(true);
+      expect(spec.serialize().components.web?.persistentStorage?.mounts?.['/etc/app.conf']?.readOnly).to.equal(true);
       const round = FluxAppSpecV9.deserialize(spec.toCanonical());
-      expect(round.getComponent('web').persistentStorage.getMountByDestination('/etc/app.conf').readOnly).to.equal(true);
+      expect(round.getComponent('web')?.persistentStorage.getMountByDestination('/etc/app.conf')?.readOnly).to.equal(true);
     });
 
     it('accepts a cross-mounted (shared) source when its uid/gid/mode are unset', () => {
@@ -1577,7 +1577,7 @@ describe('FluxAppSpecV9', () => {
         FluxAppSpecV9.deserialize(doc);
         expect.fail('should throw');
       } catch (err) {
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         return err.errors[0].code;
       }
       return null;
@@ -1700,8 +1700,8 @@ describe('FluxAppSpecV9', () => {
         },
       }));
       expect(spec.telemetry).to.not.be.null;
-      expect(spec.telemetry.provider).to.equal('datadog');
-      expect(spec.telemetry.apiKey).to.equal('dd-test-key');
+      expect(spec.telemetry?.provider).to.equal('datadog');
+      expect(spec.telemetry?.apiKey).to.equal('dd-test-key');
     });
 
     it('materializes site to datadoghq.com via withDefaults when omitted', () => {
@@ -1711,7 +1711,7 @@ describe('FluxAppSpecV9', () => {
           apiKey: 'dd-test-key',
         },
       }));
-      expect(spec.telemetry.site).to.equal('datadoghq.com');
+      expect(spec.telemetry?.site).to.equal('datadoghq.com');
     });
 
     it('preserves a user-supplied non-default site', () => {
@@ -1722,7 +1722,7 @@ describe('FluxAppSpecV9', () => {
           apiKey: 'dd-test-key',
         },
       }));
-      expect(spec.telemetry.site).to.equal('datadoghq.eu');
+      expect(spec.telemetry?.site).to.equal('datadoghq.eu');
     });
 
     it('includes telemetry in toCanonical output (present when populated)', () => {
@@ -1814,8 +1814,8 @@ describe('FluxAppSpecV9', () => {
         const errors = spec.validateSemantics({ encrypted: false });
         const telemetryErrors = errors.filter((e) => e.path.length === 1 && e.path[0] === 'telemetry');
         expect(telemetryErrors).to.have.length(1);
-        expect(telemetryErrors[0].code).to.equal(CODES.ENCRYPTION_REQUIRED);
-        expect(telemetryErrors[0].message).to.match(/requires an encrypted spec/);
+        expect(telemetryErrors[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
+        expect(telemetryErrors[0]?.message).to.match(/requires an encrypted spec/);
       });
 
       it('refuses a non-null telemetry when the caller states nothing', () => {
@@ -1846,22 +1846,22 @@ describe('FluxAppSpecV9', () => {
           telemetry: { provider: 'otlp', component: 'web' },
         }));
         expect(spec.telemetry).to.not.be.null;
-        expect(spec.telemetry.provider).to.equal('otlp');
-        expect(spec.telemetry.component).to.equal('web');
+        expect(spec.telemetry?.provider).to.equal('otlp');
+        expect(spec.telemetry?.component).to.equal('web');
       });
 
       it('materializes port to 4318 via withDefaults when omitted', () => {
         const spec = sealed(minimalSpec({
           telemetry: { provider: 'otlp', component: 'web' },
         }));
-        expect(spec.telemetry.port).to.equal(4318);
+        expect(spec.telemetry?.port).to.equal(4318);
       });
 
       it('preserves a user-supplied non-default port', () => {
         const spec = sealed(minimalSpec({
           telemetry: { provider: 'otlp', component: 'web', port: 14318 },
         }));
-        expect(spec.telemetry.port).to.equal(14318);
+        expect(spec.telemetry?.port).to.equal(14318);
       });
 
       it('includes the fully materialized entry in toCanonical output', () => {
@@ -1918,8 +1918,8 @@ describe('FluxAppSpecV9', () => {
         const arcane = spec.arcaneRequiredFeatures()
           .filter((e) => e.path.length === 1 && e.path[0] === 'telemetry');
         expect(arcane).to.have.length(1);
-        expect(arcane[0].code).to.equal(CODES.ARCANE_REQUIRED);
-        expect(arcane[0].message).to.match(/requires an ArcaneOS node/);
+        expect(arcane[0]?.code).to.equal(CODES.ARCANE_REQUIRED);
+        expect(arcane[0]?.message).to.match(/requires an ArcaneOS node/);
       });
     });
 
@@ -1929,8 +1929,8 @@ describe('FluxAppSpecV9', () => {
           dependencies: { logstack: { network: true, onRemove: 'detach' } },
           telemetry: { provider: 'otlp', app: 'logstack', component: 'collector' },
         }));
-        expect(spec.telemetry.app).to.equal('logstack');
-        expect(spec.telemetry.component).to.equal('collector');
+        expect(spec.telemetry?.app).to.equal('logstack');
+        expect(spec.telemetry?.component).to.equal('collector');
       });
 
       it('accepts a components send set naming declared components', () => {
@@ -1941,7 +1941,7 @@ describe('FluxAppSpecV9', () => {
           components: { web: base.components.web, otelagent },
           telemetry: { provider: 'otlp', component: 'otelagent', components: ['web'] },
         }));
-        expect(spec.telemetry.components).to.deep.equal(['web']);
+        expect(spec.telemetry?.components).to.deep.equal(['web']);
       });
 
       it('canonical preserves presence and absence — no materialization of app/components', () => {

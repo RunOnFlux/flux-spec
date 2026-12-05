@@ -227,15 +227,15 @@ describe('resourceTotalsFromStored', () => {
     const restored = resourceTotalsFromStored({
       cpu: 1, memoryMb: 100, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
     });
-    expect(restored.hostDiskGb).to.equal(13);
+    expect(restored?.hostDiskGb).to.equal(13);
   });
 
   it('a stored zero survives as zero', () => {
     const restored = resourceTotalsFromStored({
       cpu: 0, memoryMb: 0, storageGb: 0, rootFsGb: 0, swapGb: 0, componentCount: 0,
     });
-    expect(restored.hostDiskGb).to.equal(0);
-    expect(restored.cpu).to.equal(0);
+    expect(restored?.hostDiskGb).to.equal(0);
+    expect(restored?.cpu).to.equal(0);
   });
 });
 
@@ -311,8 +311,8 @@ describe('resourceTotalsMismatch', () => {
   // constructor throws on either being wrong.
   it('returns entries a ValidationError accepts, with the numbers in meta', () => {
     const err = new ValidationError(resourceTotalsMismatch({ ...honest, cpu: 0.1 }, components));
-    expect(err.errors[0].field).to.equal('resources.cpu');
-    expect(err.errors[0].code).to.equal(CODES.RESOURCE_SUMMARY_MISMATCH);
-    expect(err.errors[0].meta).to.deep.equal({ declared: 0.1, actual: 0.5 });
+    expect(err.errors[0]?.field).to.equal('resources.cpu');
+    expect(err.errors[0]?.code).to.equal(CODES.RESOURCE_SUMMARY_MISMATCH);
+    expect(err.errors[0]?.meta).to.deep.equal({ declared: 0.1, actual: 0.5 });
   });
 });

@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { validateSchema } from '../../src/schema.js';
@@ -102,7 +102,7 @@ describe('v9 schema split — submission and canonical invariants', () => {
         Buggy.fromSubmission(fixtures.httpLoadBalanced);
         expect.fail('expected CanonicalInvariantError');
       } catch (e) {
-        expect(e).to.be.instanceOf(CanonicalInvariantError);
+        assert.instanceOf(e, CanonicalInvariantError);
       }
     });
   });

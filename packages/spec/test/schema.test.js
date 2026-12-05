@@ -40,9 +40,9 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { name: { type: 'string' } },
       };
       const errors = validateSchema({ name: 42 }, schema);
-      expect(errors[0].message).to.equal('Must be string');
-      expect(errors[0].field).to.equal('name');
-      expect(errors[0].value).to.equal(42);
+      expect(errors[0]?.message).to.equal('Must be string');
+      expect(errors[0]?.field).to.equal('name');
+      expect(errors[0]?.value).to.equal(42);
     });
 
     it('validates minLength', () => {
@@ -52,7 +52,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { name: { type: 'string', minLength: 3 } },
       };
       const errors = validateSchema({ name: 'ab' }, schema);
-      expect(errors[0].message).to.equal('Length must be at least 3');
+      expect(errors[0]?.message).to.equal('Length must be at least 3');
     });
 
     it('validates maxLength', () => {
@@ -62,7 +62,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { name: { type: 'string', maxLength: 5 } },
       };
       const errors = validateSchema({ name: 'abcdef' }, schema);
-      expect(errors[0].message).to.equal('Length must be at most 5');
+      expect(errors[0]?.message).to.equal('Length must be at most 5');
     });
 
     it('validates pattern', () => {
@@ -72,7 +72,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { name: { type: 'string', pattern: '^[a-z]+$' } },
       };
       const errors = validateSchema({ name: 'ABC' }, schema);
-      expect(errors[0].message).to.match(/Must match pattern/);
+      expect(errors[0]?.message).to.match(/Must match pattern/);
     });
 
     it('validates enum', () => {
@@ -82,7 +82,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { mode: { type: 'string', enum: ['http', 'tcp'] } },
       };
       const errors = validateSchema({ mode: 'udp' }, schema);
-      expect(errors[0].message).to.equal('Must be one of: http, tcp');
+      expect(errors[0]?.message).to.equal('Must be one of: http, tcp');
     });
 
     it('passes valid string', () => {
@@ -106,7 +106,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { cpu: { type: 'number' } },
       };
       const errors = validateSchema({ cpu: 'fast' }, schema);
-      expect(errors[0].message).to.equal('Must be number');
+      expect(errors[0]?.message).to.equal('Must be number');
     });
 
     it('validates minimum', () => {
@@ -116,7 +116,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { cpu: { type: 'number', minimum: 0.1 } },
       };
       const errors = validateSchema({ cpu: 0.05 }, schema);
-      expect(errors[0].message).to.equal('Must be at least 0.1');
+      expect(errors[0]?.message).to.equal('Must be at least 0.1');
     });
 
     it('validates maximum', () => {
@@ -126,7 +126,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { cpu: { type: 'number', maximum: 14 } },
       };
       const errors = validateSchema({ cpu: 15 }, schema);
-      expect(errors[0].message).to.equal('Must be at most 14');
+      expect(errors[0]?.message).to.equal('Must be at most 14');
     });
 
     it('validates multipleOf on a whole-number step', () => {
@@ -136,7 +136,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { memory: { type: 'integer', multipleOf: 100 } },
       };
       const errors = validateSchema({ memory: 250 }, schema);
-      expect(errors[0].message).to.equal('Must be a multiple of 100');
+      expect(errors[0]?.message).to.equal('Must be a multiple of 100');
     });
 
     it('passes a whole-number step', () => {
@@ -158,7 +158,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { instances: { type: 'integer' } },
       };
       const errors = validateSchema({ instances: 3.5 }, schema);
-      expect(errors[0].message).to.equal('Must be integer');
+      expect(errors[0]?.message).to.equal('Must be integer');
     });
 
     it('passes valid integer', () => {
@@ -219,7 +219,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { staticip: { type: 'boolean' } },
       };
       const errors = validateSchema({ staticip: 'yes' }, schema);
-      expect(errors[0].message).to.equal('Must be boolean');
+      expect(errors[0]?.message).to.equal('Must be boolean');
     });
 
     it('passes false', () => {
@@ -243,7 +243,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { emails: { type: 'array' } },
       };
       const errors = validateSchema({ emails: 'a@b.com' }, schema);
-      expect(errors[0].message).to.equal('Must be array');
+      expect(errors[0]?.message).to.equal('Must be array');
     });
 
     it('validates minItems', () => {
@@ -253,7 +253,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { emails: { type: 'array', minItems: 1 } },
       };
       const errors = validateSchema({ emails: [] }, schema);
-      expect(errors[0].message).to.equal('Must have at least 1 items');
+      expect(errors[0]?.message).to.equal('Must have at least 1 items');
     });
 
     it('validates maxItems', () => {
@@ -263,7 +263,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { emails: { type: 'array', maxItems: 2 } },
       };
       const errors = validateSchema({ emails: ['a', 'b', 'c'] }, schema);
-      expect(errors[0].message).to.equal('Must have at most 2 items');
+      expect(errors[0]?.message).to.equal('Must have at most 2 items');
     });
 
     it('validates items schema', () => {
@@ -279,7 +279,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
       };
       const errors = validateSchema({ emails: ['ok', 'toolongvalue'] }, schema);
       expect(errors).to.have.lengthOf(1);
-      expect(errors[0].field).to.equal('emails[1]');
+      expect(errors[0]?.field).to.equal('emails[1]');
     });
   });
 
@@ -293,7 +293,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { network: { type: 'object' } },
       };
       const errors = validateSchema({ network: 'isolated' }, schema);
-      expect(errors[0].message).to.equal('Must be object');
+      expect(errors[0]?.message).to.equal('Must be object');
     });
 
     it('validates nested properties', () => {
@@ -311,8 +311,8 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         },
       };
       const errors = validateSchema({ network: { mode: 'bridge' } }, schema);
-      expect(errors[0].field).to.equal('network.mode');
-      expect(errors[0].message).to.equal('Must be one of: isolated');
+      expect(errors[0]?.field).to.equal('network.mode');
+      expect(errors[0]?.message).to.equal('Must be one of: isolated');
     });
   });
 
@@ -340,7 +340,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
 
     it('validates minProperties', () => {
       const errors = validateSchema({ components: {} }, schema);
-      expect(errors[0].message).to.equal('Must have at least 1 entries');
+      expect(errors[0]?.message).to.equal('Must have at least 1 entries');
     });
 
     it('validates maxProperties', () => {
@@ -438,8 +438,8 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
         properties: { cpu: { type: 'number' } },
       };
       const errors = validateSchema({ cpu: 'bad' }, schema, ['components', 'web']);
-      expect(errors[0].path).to.deep.equal(['components', 'web', 'cpu']);
-      expect(errors[0].field).to.equal('components.web.cpu');
+      expect(errors[0]?.path).to.deep.equal(['components', 'web', 'cpu']);
+      expect(errors[0]?.field).to.equal('components.web.cpu');
     });
   });
 
@@ -547,9 +547,9 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
       // One error, and it is the whole truth: the 12,000 complaints underneath
       // describe components that cannot exist while this one holds.
       expect(errors).to.have.lengthOf(1);
-      expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-      expect(errors[0].field).to.equal('components');
-      expect(errors[0].meta.limit).to.equal(10);
+      expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+      expect(errors[0]?.field).to.equal('components');
+      expect(errors[0]?.meta?.limit).to.equal(10);
     });
 
     it('still collects everything for a document a person could have written', () => {
@@ -563,11 +563,11 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
 
       expect(errors).to.have.lengthOf(MAX_REPORTED_ERRORS + 1);
       const last = errors[errors.length - 1];
-      expect(last.code).to.equal(CODES.ERRORS_TRUNCATED);
-      expect(last.meta.reported).to.equal(MAX_REPORTED_ERRORS);
-      expect(last.meta.total, 'the total must be the real one, not the capped one')
+      expect(last?.code).to.equal(CODES.ERRORS_TRUNCATED);
+      expect(last?.meta?.reported).to.equal(MAX_REPORTED_ERRORS);
+      expect(last?.meta?.total, 'the total must be the real one, not the capped one')
         .to.be.greaterThan(MAX_REPORTED_ERRORS);
-      expect(last.message).to.match(/further problems are not listed/);
+      expect(last?.message).to.match(/further problems are not listed/);
     });
 
     it('adds no truncation notice when nothing was truncated', () => {

@@ -229,17 +229,17 @@ describe('featureSummaryMismatch', () => {
     const { spec, honest } = subject();
     const entries = featureSummaryMismatch({ ...honest, stdPortCount: 0 }, spec);
     expect(entries).to.have.lengthOf(1);
-    expect(entries[0].path).to.deep.equal(['features', 'stdPortCount']);
-    expect(entries[0].code).to.equal(CODES.FEATURE_SUMMARY_MISMATCH);
-    expect(entries[0].meta).to.deep.equal({ declared: 0, actual: 1 });
+    expect(entries[0]?.path).to.deep.equal(['features', 'stdPortCount']);
+    expect(entries[0]?.code).to.equal(CODES.FEATURE_SUMMARY_MISMATCH);
+    expect(entries[0]?.meta).to.deep.equal({ declared: 0, actual: 1 });
   });
 
   it('names flags that disagree', () => {
     const { spec, honest } = subject();
     const entries = featureSummaryMismatch({ ...honest, flags: ['mesh'] }, spec);
     expect(entries).to.have.lengthOf(1);
-    expect(entries[0].path).to.deep.equal(['features', 'flags']);
-    expect(entries[0].meta).to.deep.equal({ declared: ['mesh'], actual: [] });
+    expect(entries[0]?.path).to.deep.equal(['features', 'flags']);
+    expect(entries[0]?.meta).to.deep.equal({ declared: ['mesh'], actual: [] });
   });
 
   it('names every field that disagrees, not just the first', () => {

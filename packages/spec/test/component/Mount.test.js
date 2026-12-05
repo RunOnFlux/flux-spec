@@ -26,7 +26,7 @@ describe('Mount', () => {
     const data = canonical({ type: 'file', contentRef: { hash: `sha256:${'a'.repeat(64)}` } });
     const mount = Mount.from(data);
     data.contentRef.hash = 'changed';
-    expect(mount.contentRef.hash).to.equal(`sha256:${'a'.repeat(64)}`);
+    expect(mount.contentRef?.hash).to.equal(`sha256:${'a'.repeat(64)}`);
     expect(Object.isFrozen(mount.contentRef)).to.equal(true);
   });
 
