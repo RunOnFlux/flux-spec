@@ -4,7 +4,12 @@ import { PRICE_NOTICE_SECONDS, SOFT_FORK_EFFECTIVE_DEPTH } from '../../../src/co
 
 // Blocks an hour apart, and a moment an hour per block: the notice is always
 // met, so the depth alone decides. The notice has its own tests (priceMoment).
+/** @param {number} height */
 const T = (height) => height * PRICE_NOTICE_SECONDS;
+/**
+ * @param {number} height
+ * @returns {import('../../../src/chain/types.js').PriceMoment}
+ */
 const atHeight = (height) => ({ time: height * PRICE_NOTICE_SECONDS, height });
 
 const DEPTH = SOFT_FORK_EFFECTIVE_DEPTH;
@@ -13,6 +18,11 @@ const DEPTH = SOFT_FORK_EFFECTIVE_DEPTH;
  * A parsed modifier message, built directly rather than through the bytes.
  * Matches the shape PriceModifierMessage.parse produces: the recognised tags in
  * `fields`, anything else segregated into `unknown`.
+ */
+/**
+ * @param {import('../../../src/chain/types.js').ModifierFields} fields
+ * @param {Map<number, number>} [unknown]
+ * @returns {import('../../../src/chain/types.js').ParsedPriceModifierMessage}
  */
 function modifier(fields, unknown = new Map()) {
   return { fields, unknown, bytesConsumed: 0 };
@@ -132,6 +142,7 @@ describe('PriceModifierHistory', () => {
 
     it('never reports a field this version does not name, even one handed to it in fields', () => {
       const h = new PriceModifierHistory();
+      // @ts-expect-error a caller in plain JavaScript can put a name no message defines in fields
       h.add(modifier({ fiatMarkupBp: 100, laterMarkupBp: 7 }), 1000, 0, T(1000));
       expect(h.resolveAt(atHeight(1000 + DEPTH))).to.deep.equal({ fiatMarkupBp: 100 });
     });
@@ -163,6 +174,7 @@ describe('PriceModifierHistory', () => {
     it('rejects a message that is not a parsed modifier message', () => {
       const h = new PriceModifierHistory();
       for (const bad of [null, undefined, 42, 'a message', {}, { notFields: 1 }]) {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the message
         expect(() => h.add(bad, 1000, 0, T(1000)), JSON.stringify(bad) ?? 'undefined')
           .to.throw(TypeError, /ParsedPriceModifierMessage/);
       }
@@ -172,12 +184,14 @@ describe('PriceModifierHistory', () => {
     it('rejects a moment it cannot resolve at', () => {
       const h = new PriceModifierHistory();
       for (const bad of [1000, null, { time: 1.5, height: 1000 }, { time: 1000, height: -1 }, { time: '1000', height: 1000 }]) {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the moment
         expect(() => h.resolveAt(bad), JSON.stringify(bad)).to.throw(TypeError, /PriceModifierHistory\.resolveAt/);
       }
     });
 
     it('rejects a message without its block time', () => {
       const h = new PriceModifierHistory();
+      // @ts-expect-error a caller in plain JavaScript can omit the block time
       expect(() => h.add(modifier({ fiatMarkupBp: 1 }), 1000, 0)).to.throw(TypeError, /blockTime/);
       expect(h.size).to.equal(0);
     });
@@ -185,6 +199,7 @@ describe('PriceModifierHistory', () => {
     it('rejects a non-integer or negative rollback height', () => {
       const h = new PriceModifierHistory();
       for (const bad of [-1, 1.5, NaN, '1000', null]) {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the height
         expect(() => h.removeAtHeight(bad), String(bad)).to.throw(TypeError, /chainHeight/);
       }
     });

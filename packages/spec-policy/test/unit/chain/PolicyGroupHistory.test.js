@@ -1,35 +1,79 @@
 import { expect } from 'chai';
 import { PolicyGroupHistory } from '../../../src/chain/PolicyGroupHistory.js';
-import { GROUP_ACTION, DEFAULT_GROUP_ID, ADDR_TYPE } from '../../../src/chain/PolicyGroupMessage.js';
+import {
+  GROUP_ACTION, GROUP_ACTION_NAME, DEFAULT_GROUP_ID, ADDR_TYPE, ADDR_TYPE_NAME,
+} from '../../../src/chain/PolicyGroupMessage.js';
 import { SOFT_FORK_EFFECTIVE_DEPTH } from '../../../src/constants.js';
 
 const DEPTH = SOFT_FORK_EFFECTIVE_DEPTH; // 40
 
+/** @typedef {import('../../../src/chain/types.js').GroupActionName} GroupActionName */
+/** @typedef {import('../../../src/chain/types.js').ParsedMembershipFluxid} ParsedMembershipFluxid */
+
 // An action name, or a raw byte for the values no name covers — the wire carries
 // one byte and only two of its 256 values are defined, so a test has to be able to
 // state the rest.
+/** @param {GroupActionName | number} action */
 function actionByteOf(action) {
   return typeof action === 'number' ? action : GROUP_ACTION[action];
 }
 
-// Helper to create a definition message
+/**
+ * A definition message, as parse gives it.
+ * @param {number} groupId
+ * @param {number} bitmap
+ * @param {GroupActionName | number} [action]
+ * @returns {import('../../../src/chain/types.js').ParsedDefinition}
+ */
 function defMsg(groupId, bitmap, action = 'upsert') {
+  const actionByte = actionByteOf(action);
   return {
     subtype: 'definition',
     groupId,
     bitmap,
-    actionByte: actionByteOf(action),
+    actionByte,
+    action: GROUP_ACTION_NAME[actionByte] ?? null,
+    bytesConsumed: 8,
   };
 }
 
-// Helper to create a membership message with one fluxid
-function memMsg(groupId, fluxidBytes, action = 'upsert') {
+/**
+ * A fluxid as a membership message carries it.
+ * @param {number} addrType
+ * @param {Uint8Array} bytes
+ * @returns {ParsedMembershipFluxid}
+ */
+function fluxidOf(addrType, bytes) {
+  return { addrType, addrTypeName: ADDR_TYPE_NAME[addrType] ?? null, bytes };
+}
+
+/**
+ * A membership message, as parse gives it.
+ * @param {number} groupId
+ * @param {ParsedMembershipFluxid[]} fluxids
+ * @param {GroupActionName | number} [action]
+ * @returns {import('../../../src/chain/types.js').ParsedMembership}
+ */
+function membershipOf(groupId, fluxids, action = 'upsert') {
+  const actionByte = actionByteOf(action);
   return {
     subtype: 'membership',
     groupId,
-    actionByte: actionByteOf(action),
-    fluxids: [{ addrType: ADDR_TYPE.bitcoin, bytes: fluxidBytes }],
+    actionByte,
+    action: GROUP_ACTION_NAME[actionByte] ?? null,
+    fluxids,
+    bytesConsumed: 4 + fluxids.reduce((sum, { bytes }) => sum + 1 + bytes.length, 0),
   };
+}
+
+/**
+ * A membership message with one bitcoin fluxid.
+ * @param {number} groupId
+ * @param {Uint8Array} fluxidBytes
+ * @param {GroupActionName | number} [action]
+ */
+function memMsg(groupId, fluxidBytes, action = 'upsert') {
+  return membershipOf(groupId, [fluxidOf(ADDR_TYPE.bitcoin, fluxidBytes)], action);
 }
 
 const FLUXID_A = new Uint8Array(21).fill(0xaa);
@@ -167,15 +211,10 @@ describe('PolicyGroupHistory', () => {
 
     it('handles batch membership messages', () => {
       const h = new PolicyGroupHistory();
-      h.add({
-        subtype: 'membership',
-        groupId: 1,
-        actionByte: GROUP_ACTION.upsert,
-        fluxids: [
-          { addrType: ADDR_TYPE.bitcoin, bytes: FLUXID_A },
-          { addrType: ADDR_TYPE.bitcoin, bytes: FLUXID_B },
-        ],
-      }, 100, 0);
+      h.add(membershipOf(1, [
+        fluxidOf(ADDR_TYPE.bitcoin, FLUXID_A),
+        fluxidOf(ADDR_TYPE.bitcoin, FLUXID_B),
+      ], GROUP_ACTION.upsert), 100, 0);
 
       const height = 100 + DEPTH;
       expect(h.resolveFluxidGroups(FLUXID_A, height).has(1)).to.be.true;
@@ -184,12 +223,7 @@ describe('PolicyGroupHistory', () => {
 
     it('handles Ethereum fluxids', () => {
       const h = new PolicyGroupHistory();
-      h.add({
-        subtype: 'membership',
-        groupId: 1,
-        actionByte: GROUP_ACTION.upsert,
-        fluxids: [{ addrType: ADDR_TYPE.ethereum, bytes: ETH_FLUXID }],
-      }, 100, 0);
+      h.add(membershipOf(1, [fluxidOf(ADDR_TYPE.ethereum, ETH_FLUXID)], GROUP_ACTION.upsert), 100, 0);
 
       expect(h.resolveFluxidGroups(ETH_FLUXID, 100 + DEPTH).has(1)).to.be.true;
     });

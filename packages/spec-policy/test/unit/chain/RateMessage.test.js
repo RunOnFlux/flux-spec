@@ -133,6 +133,7 @@ describe('RateMessage', () => {
     });
 
     it('rejects non-Uint8Array input', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse([0x03, 0, 0, 0, 0, 0, 0, 0, 1])).to.throw(
         TypeError,
         /requires a Uint8Array/,
@@ -241,13 +242,20 @@ describe('RateMessage', () => {
   // ValidationErrors. encode and the oracle conversion helpers are handed their
   // numbers by our own code, so their failures stay bare.
   describe('error class and codes', () => {
+    /**
+     * @param {Uint8Array} bytes
+     * @returns {import('@runonflux/flux-spec').ErrorEntry}
+     */
     function entryOf(bytes) {
       try {
         parse(bytes);
       } catch (err) {
         expect(err, `expected a ValidationError, got ${err}`).to.be.instanceOf(ValidationError);
+        if (!(err instanceof ValidationError)) throw err;
         expect(err.errors).to.have.lengthOf(1);
-        return err.errors[0];
+        const [only] = err.errors;
+        if (only === undefined) throw new Error('expected one entry');
+        return only;
       }
       throw new Error('expected parse to throw, but it returned');
     }
@@ -268,6 +276,7 @@ describe('RateMessage', () => {
       expect(() => encode({ timestamp: -1, fluxUsdPriceE4: 577 })).to.not.throw(ValidationError);
       expect(() => convertUsdCentsToSats(-1, 577)).to.not.throw(ValidationError);
       expect(() => convertMicrodollarsToSats(-1, 577)).to.not.throw(ValidationError);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse([0x03])).to.not.throw(ValidationError);
     });
   });

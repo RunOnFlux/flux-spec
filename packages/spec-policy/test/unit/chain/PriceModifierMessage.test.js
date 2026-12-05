@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { entriesOf, hasOwnKey } from '@runonflux/flux-spec/internal';
 import {
   TAG_BY_NAME,
   NAME_BY_TAG,
@@ -9,6 +10,9 @@ import {
   MODIFIER_TABLES,
 } from '../../../src/chain/PriceModifierMessage.js';
 import { encodeVarint } from '../../../src/chain/varint.js';
+
+/** @typedef {import('../../../src/chain/types.js').ModifierFields} ModifierFields */
+/** @typedef {import('../../../src/chain/types.js').ModifierFieldName} ModifierFieldName */
 
 /** The launch duration table (config/bootstrap.json). */
 const DURATION = {
@@ -30,11 +34,26 @@ const INSTANCE = {
   instanceTier3SurchargeBp: 1500,
 };
 
-/** A message's bytes as written, without encode's checks: what an ingest sees. */
+/**
+ * A message's bytes as written, without encode's checks: what an ingest sees.
+ * @param {ModifierFields} fields
+ */
 function rawMessage(fields) {
-  return new Uint8Array([0x04, ...Object.entries(fields).flatMap(([name, value]) => [
-    ...encodeVarint(TAG_BY_NAME[name] << 3), ...encodeVarint(value),
-  ])]);
+  return new Uint8Array([0x04, ...Object.entries(fields).flatMap(([name, value]) => {
+    if (!hasOwnKey(TAG_BY_NAME, name)) throw new Error(`no tag is named ${name}`);
+    return [...encodeVarint(TAG_BY_NAME[name] << 3), ...encodeVarint(value)];
+  })]);
+}
+
+/**
+ * The value a table sets for `name`; every name a test reads is set.
+ * @param {ModifierFields} fields
+ * @param {ModifierFieldName} name
+ */
+function valueIn(fields, name) {
+  const value = fields[name];
+  if (value === undefined) throw new Error(`${name} is not set`);
+  return value;
 }
 
 describe('PriceModifierMessage', () => {
@@ -61,6 +80,7 @@ describe('PriceModifierMessage', () => {
     });
 
     it('leaves tag 7 (marketplaceMultiplierBase) unnamed', () => {
+      // @ts-expect-error a caller in plain JavaScript can read a name the table does not hold
       expect(TAG_BY_NAME.marketplaceMultiplierBase).to.equal(undefined);
     });
 
@@ -141,10 +161,15 @@ describe('PriceModifierMessage', () => {
   });
 
   describe('tables (set whole, thresholds at least 1 and strictly ascending — enforced on encode and parse)', () => {
+    /** @type {Record<keyof typeof MODIFIER_TABLES, ModifierFields>} */
     const TABLES = { durationBuckets: DURATION, instanceTiers: INSTANCE };
 
-    /** The verdict of both doors on one field set: encode's, and parse's on its raw bytes. */
+    /**
+     * The verdict of both doors on one field set: encode's, and parse's on its raw bytes.
+     * @param {ModifierFields} fields
+     */
     function verdicts(fields) {
+      /** @type {Array<import('@runonflux/flux-spec').ErrorEntry[] | null>} */
       const out = [];
       for (const fn of [() => encode(fields), () => parse(rawMessage(fields))]) {
         try {
@@ -152,6 +177,7 @@ describe('PriceModifierMessage', () => {
           out.push(null);
         } catch (err) {
           expect(err, `expected a ValidationError, got ${err}`).to.be.instanceOf(ValidationError);
+          if (!(err instanceof ValidationError)) throw err;
           out.push(err.errors);
         }
       }
@@ -159,6 +185,7 @@ describe('PriceModifierMessage', () => {
     }
 
     it('names the duration buckets and the instance tiers as its tables', () => {
+      /** @param {typeof MODIFIER_TABLES[keyof typeof MODIFIER_TABLES]} rows */
       const names = (rows) => rows.flatMap((r) => [r.threshold, r.value]);
       expect(names(MODIFIER_TABLES.durationBuckets)).to.deep.equal(Object.keys(DURATION));
       expect(names(MODIFIER_TABLES.instanceTiers)).to.deep.equal(Object.keys(INSTANCE));
@@ -174,34 +201,38 @@ describe('PriceModifierMessage', () => {
       expect(verdicts({ ...INSTANCE, fiatMarkupBp: 500, updateDiscountBp: 1000 })).to.deep.equal([null, null]);
     });
 
-    for (const [table, whole] of Object.entries(TABLES)) {
-      for (const name of Object.keys(whole)) {
+    for (const [table, whole] of entriesOf(TABLES)) {
+      const keys = Object.keys(whole).filter((key) => hasOwnKey(TAG_BY_NAME, key));
+      for (const name of keys) {
         it(`refuses ${table} without ${name}`, () => {
-          const { [name]: _dropped, ...partial } = whole;
+          const partial = { ...whole };
+          delete partial[name];
           for (const errors of verdicts(partial)) {
             expect(errors).to.have.lengthOf(1);
-            expect(errors[0].code).to.equal(CODES.MISSING_FIELD);
-            expect(errors[0].path).to.deep.equal(['fields', name]);
-            expect(errors[0].meta).to.deep.equal({ table });
+            expect(errors?.[0]?.code).to.equal(CODES.MISSING_FIELD);
+            expect(errors?.[0]?.path).to.deep.equal(['fields', name]);
+            expect(errors?.[0]?.meta).to.deep.equal({ table });
           }
         });
       }
 
       it(`refuses one field of ${table} alone, naming every field it lacks`, () => {
-        const [first, ...rest] = Object.keys(whole);
-        for (const errors of verdicts({ [first]: whole[first] })) {
-          expect(errors.map((e) => e.path[1])).to.deep.equal(rest);
-          expect(errors.every((e) => e.code === CODES.MISSING_FIELD)).to.equal(true);
+        const [first, ...rest] = keys;
+        if (first === undefined) throw new Error(`${table} has no fields`);
+        for (const errors of verdicts({ [first]: valueIn(whole, first) })) {
+          expect(errors?.map((e) => e.path[1])).to.deep.equal(rest);
+          expect(errors?.every((e) => e.code === CODES.MISSING_FIELD)).to.equal(true);
         }
       });
 
       const [t1, t2, t3] = MODIFIER_TABLES[table].map((row) => row.threshold);
+      if (t1 === undefined || t2 === undefined || t3 === undefined) throw new Error(`${table} has fewer than three rows`);
 
       it(`refuses a ${table} threshold of 0`, () => {
         for (const errors of verdicts({ ...whole, [t1]: 0 })) {
-          expect(errors[0]).to.deep.include({ code: CODES.OUT_OF_RANGE, value: 0 });
-          expect(errors[0].path).to.deep.equal(['fields', t1]);
-          expect(errors[0].meta).to.deep.equal({ minimum: 1, actual: 0, table });
+          expect(errors?.[0]).to.deep.include({ code: CODES.OUT_OF_RANGE, value: 0 });
+          expect(errors?.[0]?.path).to.deep.equal(['fields', t1]);
+          expect(errors?.[0]?.meta).to.deep.equal({ minimum: 1, actual: 0, table });
         }
       });
 
@@ -210,26 +241,27 @@ describe('PriceModifierMessage', () => {
       });
 
       it(`refuses ${table} thresholds that repeat`, () => {
-        for (const errors of verdicts({ ...whole, [t2]: whole[t1] })) {
-          expect(errors[0].path).to.deep.equal(['fields', t2]);
-          expect(errors[0].meta).to.deep.equal({ minimum: whole[t1] + 1, actual: whole[t1], table });
+        for (const errors of verdicts({ ...whole, [t2]: valueIn(whole, t1) })) {
+          expect(errors?.[0]?.path).to.deep.equal(['fields', t2]);
+          expect(errors?.[0]?.meta).to.deep.equal({ minimum: valueIn(whole, t1) + 1, actual: valueIn(whole, t1), table });
         }
       });
 
       it(`accepts ${table} thresholds one apart`, () => {
-        expect(verdicts({ ...whole, [t2]: whole[t1] + 1, [t3]: whole[t1] + 2 })).to.deep.equal([null, null]);
+        expect(verdicts({ ...whole, [t2]: valueIn(whole, t1) + 1, [t3]: valueIn(whole, t1) + 2 })).to.deep.equal([null, null]);
       });
 
       it(`refuses ${table} thresholds that descend`, () => {
-        for (const errors of verdicts({ ...whole, [t3]: whole[t2] - 1 })) {
-          expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-          expect(errors[0].path).to.deep.equal(['fields', t3]);
+        for (const errors of verdicts({ ...whole, [t3]: valueIn(whole, t2) - 1 })) {
+          expect(errors?.[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+          expect(errors?.[0]?.path).to.deep.equal(['fields', t3]);
         }
       });
     }
   });
 
   it('rejects unknown field names on encode', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a field name no message defines
     expect(() => encode({ bogusField: 42 })).to.throw(/unknown field/);
   });
 
@@ -238,13 +270,20 @@ describe('PriceModifierMessage', () => {
   });
 
   describe('error class, codes and paths', () => {
+    /**
+     * @param {() => unknown} fn
+     * @returns {import('@runonflux/flux-spec').ErrorEntry}
+     */
     function entryOf(fn) {
       try {
         fn();
       } catch (err) {
         expect(err, `expected a ValidationError, got ${err}`).to.be.instanceOf(ValidationError);
+        if (!(err instanceof ValidationError)) throw err;
         expect(err.errors).to.have.lengthOf(1);
-        return err.errors[0];
+        const [only] = err.errors;
+        if (only === undefined) throw new Error('expected one entry');
+        return only;
       }
       throw new Error('expected the call to throw, but it returned');
     }
@@ -281,9 +320,12 @@ describe('PriceModifierMessage', () => {
     });
 
     it('leaves the encode-only failures bare', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a field name no message defines
       expect(() => encode({ bogusField: 42 })).to.not.throw(ValidationError);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-object
       expect(() => encode(null)).to.not.throw(ValidationError);
       expect(() => encode({ fiatMarkupBp: -1 })).to.not.throw(ValidationError);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse('0x04')).to.not.throw(ValidationError);
     });
   });

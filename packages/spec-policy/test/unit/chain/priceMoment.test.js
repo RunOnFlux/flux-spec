@@ -11,6 +11,7 @@ const DEPTH = SOFT_FORK_EFFECTIVE_DEPTH;
 
 // Post-PON blocks, 30 seconds apart.
 const H = 2_000_000;
+/** @param {number} height */
 const blockTime = (height) => 1_700_000_000 + (height - H) * 30;
 
 describe('priceMoment', () => {
@@ -43,6 +44,7 @@ describe('priceMoment', () => {
 
     for (const bad of [undefined, null, 5, { time: 1 }, { height: 1 }, { time: -1, height: 1 }, { time: 1.5, height: 1 }, { time: 1, height: 1.5 }, { time: '1', height: 1 }]) {
       it(`refuses ${JSON.stringify(bad)}`, () => {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the moment
         expect(() => assertPriceMoment('who', bad)).to.throw(TypeError, /^who:/);
       });
     }
@@ -51,6 +53,7 @@ describe('priceMoment', () => {
   describe('assertBlockTime', () => {
     for (const bad of [undefined, null, -1, 1.5, '1700000000']) {
       it(`refuses ${JSON.stringify(bad)}`, () => {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the block time
         expect(() => assertBlockTime('who', bad)).to.throw(TypeError, /^who: blockTime/);
       });
     }
@@ -59,38 +62,57 @@ describe('priceMoment', () => {
   // Each history resolves by the shared rule: a message deep enough by blocks
   // but not yet an hour old is not in force.
   describe('every price history waits out the notice', () => {
-    const histories = [
-      {
-        name: 'PriceMessageHistory',
-        make: () => new PriceMessageHistory(),
-        message: parsePriceMessage(encodePriceMessage({ cpuRate: 7 })),
-        read: (resolved) => resolved.cpuRate,
-        expected: 7,
-      },
-      {
-        name: 'RateMessageHistory',
-        make: () => new RateMessageHistory(),
-        message: { timestamp: 1, fluxUsdPriceE4: 700, bytesConsumed: 9 },
-        read: (resolved) => resolved?.fluxUsdPriceE4,
-        expected: 700,
-      },
-      {
-        name: 'PriceModifierHistory',
-        make: () => new PriceModifierHistory(),
-        message: { fields: { fiatMarkupBp: 70 }, unknown: new Map() },
-        read: (resolved) => resolved.fiatMarkupBp,
-        expected: 70,
-      },
-    ];
-
-    for (const {
-      name, make, message, read, expected,
-    } of histories) {
-      it(`${name}: not in force forty blocks on, in force an hour on`, () => {
+    /**
+     * A history holding `message` mined at H, read through `read`.
+     * @template M, R
+     * @param {string} name
+     * @param {() => {
+     *   add(message: M, chainHeight: number, txIndex: number, blockTime: number): void,
+     *   resolveAt(at: import('../../../src/chain/types.js').PriceMoment): R,
+     * }} make
+     * @param {M} message
+     * @param {(resolved: R) => number | undefined} read
+     * @param {number} expected
+     */
+    const historyCase = (name, make, message, read, expected) => ({
+      name,
+      expected,
+      /** @returns {(at: import('../../../src/chain/types.js').PriceMoment) => number | undefined} */
+      holding: () => {
         const h = make();
         h.add(message, H, 0, blockTime(H));
-        expect(read(h.resolveAt({ time: blockTime(H + DEPTH), height: H + DEPTH }))).to.not.equal(expected);
-        expect(read(h.resolveAt({ time: blockTime(H) + NOTICE, height: H + 120 }))).to.equal(expected);
+        return (at) => read(h.resolveAt(at));
+      },
+    });
+    const histories = [
+      historyCase(
+        'PriceMessageHistory',
+        () => new PriceMessageHistory(),
+        parsePriceMessage(encodePriceMessage({ cpuRate: 7 })),
+        (resolved) => resolved.cpuRate,
+        7,
+      ),
+      historyCase(
+        'RateMessageHistory',
+        () => new RateMessageHistory(),
+        { timestamp: 1, fluxUsdPriceE4: 700, bytesConsumed: 9 },
+        (resolved) => resolved?.fluxUsdPriceE4,
+        700,
+      ),
+      historyCase(
+        'PriceModifierHistory',
+        () => new PriceModifierHistory(),
+        { fields: { fiatMarkupBp: 70 }, unknown: new Map(), bytesConsumed: 0 },
+        (resolved) => resolved.fiatMarkupBp,
+        70,
+      ),
+    ];
+
+    for (const { name, holding, expected } of histories) {
+      it(`${name}: not in force forty blocks on, in force an hour on`, () => {
+        const readAt = holding();
+        expect(readAt({ time: blockTime(H + DEPTH), height: H + DEPTH })).to.not.equal(expected);
+        expect(readAt({ time: blockTime(H) + NOTICE, height: H + 120 })).to.equal(expected);
       });
     }
   });
