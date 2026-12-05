@@ -1092,6 +1092,7 @@ describe('PricingEngine', () => {
       const engine = makeEngine();
       const noDuration = { height: 1000, asOf: CTX.asOf };
       let threw = false;
+      // @ts-expect-error a caller in plain JavaScript can omit the duration
       try { await engine.price(makeSpec(), noDuration); } catch (e) { threw = e instanceof TypeError; }
       expect(threw).to.equal(true);
     });
@@ -1252,6 +1253,7 @@ describe('PricingEngine', () => {
         const spec = makeSpec();
         let thrown = null;
         try {
+          // @ts-expect-error a caller in plain JavaScript can pass a non-boolean extend
           await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { extend: 'true' }));
         } catch (e) {
           thrown = e;
@@ -1428,6 +1430,7 @@ describe('PricingEngine', () => {
       const spec = makeSpec();
       let caught = null;
       try {
+        // @ts-expect-error a caller in plain JavaScript can put the update discount in the context
         await makeEngine().priceUpdate(spec, spec, { ...PRORATE_CTX, updateDiscountBp: 1000 });
       } catch (e) { caught = e; }
       expect(caught).to.be.instanceOf(TypeError);

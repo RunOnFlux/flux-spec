@@ -151,9 +151,8 @@ describe('checkFreeUpdate', () => {
     // refused before any of them is read.
     // A partial double of a v8 spec: the version is refused before anything else is read.
     const legacy = /** @type {import('../../../src/pricing/types.js').PriceableSpec} */ ({ version: 8, placement: {} });
-    const result = checkFreeUpdate({
-      oldSpec: legacy, newSpec: makeSpec(), recentEvents: [], asOf: AS_OF,
-    });
+    // @ts-expect-error a caller in plain JavaScript can omit the metered quantities, which a version change never reads
+    const result = checkFreeUpdate({ oldSpec: legacy, newSpec: makeSpec(), recentEvents: [], asOf: AS_OF });
     expect(result.free).to.equal(false);
     expect(result.refused).to.equal(undefined);
     expect(result.reason).to.match(/version changed/);
