@@ -4,6 +4,7 @@ import { Dependency } from '../../src/component/Dependency.js';
 describe('Dependency', () => {
   it('reads its condition, and refuses a form without one', () => {
     expect(Dependency.from({ condition: 'healthy' }).condition).to.equal('healthy');
+    // @ts-expect-error a caller in plain JavaScript can leave out the condition
     expect(() => Dependency.from({})).to.throw(TypeError, /condition/);
   });
 

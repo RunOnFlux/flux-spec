@@ -69,6 +69,7 @@ describe('sumResourceTotals', () => {
 
   it('null and undefined collections total zero', () => {
     expect(sumResourceTotals(null).componentCount).to.equal(0);
+    // @ts-expect-error a caller in plain JavaScript can pass no components
     expect(sumResourceTotals(undefined).componentCount).to.equal(0);
   });
 
@@ -220,6 +221,7 @@ describe('storedResourceTotals', () => {
 describe('resourceTotalsFromStored', () => {
   it('is null for an absent summary — "cannot tell", not "zero"', () => {
     expect(resourceTotalsFromStored(null)).to.equal(null);
+    // @ts-expect-error a caller in plain JavaScript can pass no stored totals
     expect(resourceTotalsFromStored(undefined)).to.equal(null);
   });
 

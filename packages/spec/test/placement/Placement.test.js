@@ -69,6 +69,7 @@ describe('Placement', () => {
             .to.throw(TypeError, new RegExp(`${field} must be an array.*assignment shape`));
         }
       }
+      // @ts-expect-error a caller in plain JavaScript can pass targets in the assignment shape
       expect(() => Placement.from({ targetIps: { '1.2.3.4': null } }), 'from() is the same door')
         .to.throw(TypeError, /targetIps must be an array/);
     });

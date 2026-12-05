@@ -29,6 +29,7 @@ describe('buildSignaturePayloadV2', () => {
     // is truthy, so it would sign as extend and assess as no extension.
     for (const bad of [undefined, null, 0, 1, '0', 'no', [], {}]) {
       expect(
+        // @ts-expect-error a caller in plain JavaScript can pass an extend that is not a boolean
         () => buildSignaturePayloadV2('fluxappupdate', 2, 'h', 1, bad),
         `extend=${JSON.stringify(bad) ?? String(bad)}`,
       ).to.throw(/must be a boolean/);
@@ -53,6 +54,7 @@ describe('buildSignaturePayloadV2', () => {
   // pair apart.
   it('refuses a type carrying the type/version boundary, and a version that is not an integer', () => {
     expect(() => buildSignaturePayloadV2('fluxappupdate:2', 1, 'h', 1, true)).to.throw(/without ":"/);
+    // @ts-expect-error a caller in plain JavaScript can pass a version that is not a number
     expect(() => buildSignaturePayloadV2('fluxappupdate', '2:1', 'h', 1, true)).to.throw(/integer/);
     expect(() => buildSignaturePayloadV2('fluxappupdate', 2.5, 'h', 1, true)).to.throw(/integer/);
     expect(buildSignaturePayloadV2('fluxappupdate', 2, 'h', 1, true))

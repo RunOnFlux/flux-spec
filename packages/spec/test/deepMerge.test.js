@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { deepMerge } from '../src/deepMerge.js';
 
 describe('deepMerge', () => {
@@ -41,7 +41,9 @@ describe('deepMerge', () => {
     const out = deepMerge(base, override);
     expect(base).to.deep.equal({ c: { x: 1 } });
     expect(override).to.deep.equal({ c: { y: 2 } });
-    out.c.x = 999;
+    const merged = typeof out === 'object' && out !== null ? Reflect.get(out, 'c') : undefined;
+    assert(typeof merged === 'object' && merged !== null, 'the merge carries c');
+    Reflect.set(merged, 'x', 999);
     expect(base.c.x).to.equal(1);
   });
 
@@ -53,7 +55,7 @@ describe('deepMerge', () => {
   it('keeps every key as data: an own __proto__ key stays an own key, never the prototype', () => {
     const merged = /** @type {Record<string, unknown>} */ (deepMerge({ memory: 1 }, JSON.parse('{"__proto__": {"cpu": 64}}')));
     expect(Object.getPrototypeOf(merged)).to.equal(Object.prototype);
-    expect(merged.cpu).to.equal(undefined);
+    expect(merged['cpu']).to.equal(undefined);
     expect(Object.keys(merged)).to.deep.equal(['memory', '__proto__']);
     expect(Object.getOwnPropertyDescriptor(merged, '__proto__')?.value).to.deep.equal({ cpu: 64 });
   });

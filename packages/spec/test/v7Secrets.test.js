@@ -91,7 +91,9 @@ describe('pgpPayloadFingerprint', () => {
 });
 
 describe('a copied PGP message with its armor rewritten', () => {
-  [['a header line', PGP_WITH_HEADER], ['no checksum line', PGP_WITHOUT_CHECKSUM]].forEach(([how, copy]) => {
+  /** @type {[string, string][]} */
+  const rewrites = [['a header line', PGP_WITH_HEADER], ['no checksum line', PGP_WITHOUT_CHECKSUM]];
+  rewrites.forEach(([how, copy]) => {
     it(`is refused as the same secrets with ${how}`, () => {
       expect(normalizePgpSecret(copy), 'its spelling differs').to.not.equal(normalizePgpSecret(PGP));
       const r = v7SecretsRefusal(

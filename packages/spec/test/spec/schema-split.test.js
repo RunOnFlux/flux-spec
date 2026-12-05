@@ -92,8 +92,10 @@ describe('v9 schema split — submission and canonical invariants', () => {
       // invariant validates toCanonical() (the full-fields view), so the
       // buggy override must target that method.
       const Buggy = class extends FluxAppSpecV9 {
+        /** @override */
         toCanonical() {
           const doc = super.toCanonical();
+          // @ts-expect-error a version in plain JavaScript can drop a required canonical field
           delete doc.contacts;
           return doc;
         }
