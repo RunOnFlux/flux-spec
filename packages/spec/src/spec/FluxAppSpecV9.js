@@ -441,7 +441,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       telemetry: rawTelemetry,
       ...scalarFields
     } = fields;
-    super({ ...scalarFields, instances: scalarFields.instances });
+    super({ ...scalarFields, instances: scalarFields.instances }, null);
 
     // Build AppComponentV9 instances from plain component objects
     /** @type {Object<string, AppComponentV9>} */

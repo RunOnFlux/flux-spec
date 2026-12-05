@@ -23,7 +23,7 @@ const stepsOf = (Spec) => ({
   },
   withDefaults: (wire) => Spec.withDefaults(wire),
   derive: (doc) => Spec.derive(doc),
-  construct: (doc) => new Spec(doc),
+  construct: (doc) => new Spec(doc, null),
 });
 
 /** The doors a real version defines, built through the shared pipeline. */

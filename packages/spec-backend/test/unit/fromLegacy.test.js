@@ -987,7 +987,7 @@ describe('fromLegacy', () => {
       instances: 3,
       contacts: [],
       geolocation: [],
-    }, [component(first), component(second)]);
+    }, [component(first), component(second)], Chain.MAIN);
 
     it('converts two names that stay distinct', () => {
       // The control, and the second pair matters: both are transformed, and a

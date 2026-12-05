@@ -70,9 +70,14 @@ describe('FluxAppSpecV7', () => {
         nodes: [],
         staticip: false,
       };
-      const serializations = new FluxAppSpecV7(fields, []).allSerializations();
+      const serializations = new FluxAppSpecV7(fields, [], Chain.MAIN).allSerializations();
       expect(serializations).to.have.length(2);
       expect(serializations[0].compose).to.deep.equal([]);
+    });
+
+    it('is refused without the chain its heights are positions on', () => {
+      const fields = FluxAppSpecV7.deserialize(fixtures[0], { chain: Chain.MAIN })._fields();
+      expect(() => new FluxAppSpecV7(fields, fixtures[0].compose)).to.throw(/FluxAppSpecV7: a chain is required/);
     });
 
     it('reads the orderings off the component class, not through a component', () => {

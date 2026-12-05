@@ -178,16 +178,16 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * @param {F} fields - what the version stores, validated
-   * @param {?import('../Chain.js').Chain} [chain] - the chain the spec was
-   *   checked against; every v1-v8 door supplies it, v9 needs none
+   * @param {C} chain - the chain the spec was checked against; every v1-v8
+   *   door supplies it, v9 states null
    */
-  constructor(fields, chain = null) {
+  constructor(fields, chain) {
     super();
-    // A version class's constructor takes the chain its C names.
-    this.#chain = /** @type {C} */ (chain === null ? null : requireChain(chain, this.constructor.name));
     if (new.target === FluxAppSpecBase) {
       throw new Error('FluxAppSpecBase is abstract — use a version class');
     }
+    if (chain !== null) requireChain(chain, this.constructor.name);
+    this.#chain = chain;
     // Deep, not shallow. A shallow freeze locks the bag and leaves everything
     // nested inside it writable — and the nested values are what the signed
     // content hash is taken over.

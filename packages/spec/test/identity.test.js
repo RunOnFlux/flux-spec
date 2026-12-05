@@ -105,7 +105,7 @@ describe('cross-copy identity', () => {
       // A real duplicate carries the mark; the mark is what travels, not the class.
       const twin = Object.create({ [sharedKey('FluxAppSpecBase')]: true });
       expect(twin instanceof FluxAppSpecBase).to.equal(true);
-      expect(new Twin() instanceof FluxAppSpecBase).to.equal(true);
+      expect(new Twin({}, null) instanceof FluxAppSpecBase).to.equal(true);
     });
 
     it('ValidationError recognises one thrown by a duplicate copy', () => {
