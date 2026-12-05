@@ -1,3 +1,4 @@
+import { asError } from '../asError.js';
 import { brandClass } from '../identity.js';
 
 /** @import { EncryptedPayload } from './types.js' */
@@ -105,7 +106,7 @@ export async function assertBindsAad(provider) {
     opened = await provider.decrypt(container, sealedUnder);
   } catch (cause) {
     throw new Error(
-      `${name} does not round-trip its own container (${/** @type {?{message?: string}} */ (cause)?.message ?? cause}) — `
+      `${name} does not round-trip its own container (${asError(cause).message}) — `
       + 'the binding probe would prove nothing against it',
       { cause },
     );

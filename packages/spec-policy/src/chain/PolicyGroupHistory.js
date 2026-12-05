@@ -93,7 +93,8 @@ export class PolicyGroupHistory {
     } else if (message.subtype === 'membership') {
       this.#addMembership(message, chainHeight, txIndex);
     } else {
-      throw new Error(`PolicyGroupHistory.add: unknown subtype "${/** @type {{subtype: string}} */ (message).subtype}"`);
+      /** @type {never} */ const unhandled = message;
+      throw new Error(`PolicyGroupHistory.add: unknown subtype "${Reflect.get(unhandled, 'subtype')}"`);
     }
   }
 

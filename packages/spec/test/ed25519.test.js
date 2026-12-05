@@ -52,6 +52,8 @@ describe('the Ed25519 rule', () => {
       expect((await refusal(() => assertEd25519Agrees(verify)))?.message, name).to.match(vector);
     }
     expect((await refusal(() => assertEd25519Agrees(() => { throw new Error('boom'); })))?.message).to.match(/threw on .*boom/);
+    expect((await refusal(() => assertEd25519Agrees(() => { throw Symbol('boom'); })))?.message)
+      .to.match(/threw on .*a value that is not an Error was thrown \(symbol\)/);
     expect((await refusal(() => assertEd25519Agrees('not a function')))?.message).to.match(/must be a function/);
   });
 

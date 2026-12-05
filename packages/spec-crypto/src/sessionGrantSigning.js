@@ -92,7 +92,8 @@ export function rawSessionSigner(crv, secretKey) {
 export function signLine(line, wallet) {
   if (wallet.kind === 'btc') return signBtcMessage(line, wallet.privateKey, { compressed: wallet.compressed ?? true });
   if (wallet.kind === 'eth') return signEthMessage(line, wallet.privateKey);
-  throw new TypeError(`a wallet is btc or eth, not ${/** @type {{kind?: unknown}} */ (wallet).kind}`);
+  /** @type {never} */ const unhandled = wallet;
+  throw new TypeError(`a wallet is btc or eth, not ${Reflect.get(unhandled, 'kind')}`);
 }
 
 /**

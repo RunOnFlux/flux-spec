@@ -1,4 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
+import { asError } from './asError.js';
 import { ED25519_VECTORS } from './ed25519Vectors.js';
 
 /**
@@ -111,7 +112,7 @@ export async function assertEd25519Agrees(verify) {
     try {
       answer = await verify(hex(vector.signature), hex(vector.message), hex(vector.publicKey));
     } catch (cause) {
-      throw new Error(`assertEd25519Agrees: the verifier threw on "${vector.name}" (${/** @type {Error | undefined} */ (cause)?.message ?? cause})`, { cause });
+      throw new Error(`assertEd25519Agrees: the verifier threw on "${vector.name}" (${asError(cause).message})`, { cause });
     }
     if (answer !== vector.valid) {
       throw new Error(`assertEd25519Agrees: the verifier answered ${answer} on "${vector.name}", the rule answers ${vector.valid}`);

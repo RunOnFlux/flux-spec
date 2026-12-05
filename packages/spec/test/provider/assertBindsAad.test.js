@@ -95,6 +95,18 @@ describe('assertBindsAad', () => {
     expect(error.message).to.match(/does not round-trip its own container — the binding probe/);
   });
 
+  it('names what a provider threw on its own container, even when it is not an Error', async () => {
+    class ThrowsSymbol extends CryptoProvider {
+      async encrypt() { return { algorithm: 'AES-256-GCM', ciphertext: 'x' }; }
+
+      async decrypt() { throw Symbol('refused'); }
+    }
+    let error;
+    try { await assertBindsAad(new ThrowsSymbol()); } catch (e) { error = e; }
+    expect(error).to.exist;
+    expect(error.message).to.match(/does not round-trip its own container \(a value that is not an Error was thrown \(symbol\)\)/);
+  });
+
   it('fails a provider that opens its container to different bytes of the same length', async () => {
     class Flips extends CryptoProvider {
       async encrypt(plaintext) { return { algorithm: 'AES-256-GCM', ciphertext: Buffer.from(plaintext).toString('base64') }; }
