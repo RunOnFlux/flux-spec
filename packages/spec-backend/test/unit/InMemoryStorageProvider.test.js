@@ -53,7 +53,7 @@ describe('InMemoryStorageProvider', () => {
   it('sorts as MongoDB does: by kind (absent or null, numbers, strings), then by value', async () => {
     const store = new InMemoryStorageProvider();
     await store.insert('mixed', [{ id: 1, k: 'b' }, { id: 2, k: 10 }, { id: 3 }, { id: 4, k: 'a' }, { id: 5, k: 9 }, { id: 6, k: null }]);
-    const ids = (await store.find('mixed', {}, { sort: { k: 1 } })).map((r) => r.id);
+    const ids = (await store.find('mixed', {}, { sort: { k: 1 } })).map((r) => r['id']);
     expect(ids.slice(0, 2).sort()).to.deep.equal([3, 6]);
     expect(ids.slice(2)).to.deep.equal([5, 2, 4, 1]);
   });

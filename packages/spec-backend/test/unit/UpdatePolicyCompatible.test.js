@@ -1,15 +1,20 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
+import { FluxAppSpecV7 } from '../../src/spec/FluxAppSpecV7.js';
 import { UpdatePolicy, FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
+import { firstOf } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
 
-const stored = (doc) => RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).spec;
+const stored = (/** @type {object} */ doc) => RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).spec;
 
 /** A v9 spec with these components: name -> renamedFrom (null for none). */
+/** @param {Record<string, ?string>} components */
 function v9With(components) {
+  /** @type {Record<string, object>} */
   const blobs = {};
   for (const [name, renamedFrom] of Object.entries(components)) {
     blobs[name] = {
@@ -29,15 +34,15 @@ function v9With(components) {
 }
 
 /** The production v7 spec with its components renamed as given, in order. */
+/** @param {...string} names */
 function v7Renamed(...names) {
-  const doc = structuredClone(specs.v7[0]);
-  doc.compose = names.map((name, i) => ({ ...doc.compose[0], name, ports: doc.compose[0].ports.map((p) => p + i) }));
-  return stored(doc);
+  const doc = structuredClone(firstOf(specs.v7));
+  return stored({ ...doc, compose: names.map((name, i) => ({ ...firstOf(doc.compose), name, ports: firstOf(doc.compose).ports.map((p) => p + i) })) });
 }
 
 describe('UpdatePolicy.assertCompatible on production specs', () => {
   // A production v7 spec whose one component carries a capital: Minecraft.
-  const v7 = () => stored(specs.v7[0]);
+  const v7 = () => stored(firstOf(specs.v7));
 
   before(function compileSchemasOnce() {
     this.timeout(30000);
@@ -46,16 +51,18 @@ describe('UpdatePolicy.assertCompatible on production specs', () => {
 
   it('holds the fixture this rests on: a v7 spec with one component named with a capital', () => {
     expect(v7().version).to.equal(7);
-    expect(v7().componentNames()).to.deep.equal(['Minecraft']);
+    const spec = v7();
+    assert(spec instanceof FluxAppSpecV7);
+    expect(spec.componentNames()).to.deep.equal(['Minecraft']);
   });
 
   it('refuses an update to an earlier version', () => {
-    expect(() => UpdatePolicy.assertCompatible(stored(specs.v8[0]), v7())).to.throw(/downgrade/);
+    expect(() => UpdatePolicy.assertCompatible(stored(firstOf(specs.v8)), v7())).to.throw(/downgrade/);
   });
 
   it('refuses a v1-v3 update that changes the image', () => {
-    const before = stored(specs.v2[0]);
-    const after = stored({ ...specs.v2[0], repotag: 'nginx:latest' });
+    const before = stored(firstOf(specs.v2));
+    const after = stored({ ...firstOf(specs.v2), repotag: 'nginx:latest' });
     expect(() => UpdatePolicy.assertCompatible(before, after)).to.throw(/Cannot change image/);
   });
 
@@ -86,6 +93,6 @@ describe('UpdatePolicy.assertCompatible on production specs', () => {
   });
 
   it('accepts any change of components from v8 on', () => {
-    expect(() => UpdatePolicy.assertCompatible(stored(specs.v8[0]), v9With({ server: null, backup: null }))).to.not.throw();
+    expect(() => UpdatePolicy.assertCompatible(stored(firstOf(specs.v8)), v9With({ server: null, backup: null }))).to.not.throw();
   });
 });

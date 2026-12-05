@@ -167,10 +167,10 @@ describe('HostedInstances', () => {
       await apps.updateRecord(updated, { componentKeys: keys, formerNames: new Map() });
 
       for (const instance of await apps.instancesOf(v7a.name)) {
-        expect([...instance.componentKeys], instance.replica ?? undefined).to.deep.equal([...keys]);
+        expect([...present(instance.componentKeys)], instance.replica ?? undefined).to.deep.equal([...keys]);
       }
       await apps.updateRecord(RegisteredSpec.deserialize(registered(v8), { chain: Chain.MAIN }), { componentKeys: keys, formerNames: new Map() });
-      expect([...present(await apps.byName(v8.name)).componentKeys], 'the loose instance of an app not yet installed').to.deep.equal([...keys]);
+      expect([...present(present(await apps.byName(v8.name)).componentKeys)], 'the loose instance of an app not yet installed').to.deep.equal([...keys]);
       /** @type {Error|undefined} */
       let caught;
       // @ts-expect-error a caller in plain JavaScript can leave the component keys out
