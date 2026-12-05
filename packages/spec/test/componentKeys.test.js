@@ -20,8 +20,12 @@ const MINTED = {
   web3: 'cyogust7evy7nrfgnooobj5o65nnjkgvc5hyemfi4aaebeiwrme4a',
 };
 
-/** A v9 spec with these components: name -> renamedFrom (null for none). */
+/**
+ * A v9 spec with these components: name -> renamedFrom (null for none).
+ * @param {Record<string, string | null>} components
+ */
 function specWith(components) {
+  /** @type {Record<string, import('../src/v9Types.js').AppComponentV9Wire>} */
   const blobs = {};
   for (const [name, renamedFrom] of Object.entries(components)) {
     blobs[name] = {
@@ -40,10 +44,16 @@ function specWith(components) {
   });
 }
 
+/**
+ * @param {FluxAppSpecV9} spec
+ * @param {Map<string, string> | null} previous
+ * @param {string} messageHash
+ */
 function keysOf(spec, previous, messageHash) {
   return Object.fromEntries(componentKeysFor(spec, { previous, appIdentity: IDENTITY, messageHash }));
 }
 
+/** @param {() => unknown} fn */
 function refusal(fn) {
   try {
     fn();
@@ -102,7 +112,7 @@ describe('componentKeysFor', () => {
       expect(removed).to.deep.equal({ db: MINTED.db1 });
       const readded = keysOf(specWith({ web: null, db: null }), new Map(Object.entries(removed)), H3);
       expect(readded).to.deep.equal({ web: MINTED.web3, db: MINTED.db1 });
-      expect(readded.web).to.not.equal(MINTED.web1);
+      expect(readded['web']).to.not.equal(MINTED.web1);
     });
 
     it('does not depend on the order the spec lists its components in', () => {
@@ -132,6 +142,7 @@ describe('componentKeysFor', () => {
     const spec = () => specWith({ web: null });
 
     it('refuses a previous map that is not a Map', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass the previous keys as a plain object
       expect(() => componentKeysFor(spec(), { previous: { web: MINTED.web1 }, appIdentity: IDENTITY, messageHash: H2 })).to.throw(TypeError, /previous must be a Map/);
     });
 
@@ -143,8 +154,8 @@ describe('componentKeysFor', () => {
     it('mints from the identity of an app registered before v9, which is its name', () => {
       const keys = keysOf(specWith({ web: null }), null, H1);
       const legacy = Object.fromEntries(componentKeysFor(specWith({ web: null }), { previous: null, appIdentity: 'MyApp', messageHash: H1 }));
-      expect(isComponentKey(legacy.web)).to.equal(true);
-      expect(legacy.web, 'the identity is part of what the key is minted from').to.not.equal(keys.web);
+      expect(isComponentKey(legacy['web'])).to.equal(true);
+      expect(legacy['web'], 'the identity is part of what the key is minted from').to.not.equal(keys['web']);
     });
 
     it('refuses a missing or malformed message hash', () => {
@@ -175,7 +186,9 @@ describe('componentKeysFor and mesh addresses', () => {
   it('mints a new component again until its mesh address is free, the same on every node', () => {
     const keys = keysOf(specWith({ [SLOT_PAIR.first]: null, [SLOT_PAIR.second]: null }), null, H1);
     expect(keys).to.deep.equal({ [SLOT_PAIR.first]: SLOT_PAIR.firstKey, [SLOT_PAIR.second]: SLOT_PAIR.secondKey });
-    expect(meshComponentSlot('my-app', keys[SLOT_PAIR.second])).to.equal(SLOT_PAIR.secondSlot);
+    const second = keys[SLOT_PAIR.second];
+    assert.exists(second);
+    expect(meshComponentSlot('my-app', second)).to.equal(SLOT_PAIR.secondSlot);
   });
 
   it('keeps minting until the address is free, however many tries that takes', () => {
@@ -187,10 +200,13 @@ describe('componentKeysFor and mesh addresses', () => {
       t344745: 'clnvnw2whxii2d7myvizubwhdslyf7rmr2q67zsvfuy6te5elf2ga',
       t3785625: 'cv6cemxqzhkwxgm6vqy6373cdowpefxjprvbcacu6e4c7fp5tkooq',
     });
+    const { t1790912: firstHolder, t344745: secondHolder } = keys;
+    assert.exists(firstHolder);
+    assert.exists(secondHolder);
     expect(meshComponentSlot('my-app', 'czxjjwjia5m4rzqjtq2wbt2bzp7pjdtvn33nh2erwetx5vtwkmpja'), 'its first key')
-      .to.equal(meshComponentSlot('my-app', keys.t1790912));
+      .to.equal(meshComponentSlot('my-app', firstHolder));
     expect(meshComponentSlot('my-app', 'cs3bymhzv2btnwceqw3cl4vbj6btf4o3dzoahffsp62fgph7qmh2a'), 'its second key')
-      .to.equal(meshComponentSlot('my-app', keys.t344745));
+      .to.equal(meshComponentSlot('my-app', secondHolder));
   });
 
   it('mints in name order, whatever order the spec lists the components in', () => {
@@ -232,7 +248,12 @@ describe('formerNamesFor', () => {
   const K2 = MINTED.db1;
   const K3 = MINTED.cache2;
 
-  /** The former names after one version: name -> key maps in, key -> names out. */
+  /**
+   * The former names after one version: name -> key maps in, key -> names out.
+   * @param {Record<string, string>} keys
+   * @param {Record<string, string> | null} previous
+   * @param {Record<string, string[]> | null} [previousFormerNames]
+   */
   function after(keys, previous, previousFormerNames = null) {
     return Object.fromEntries(formerNamesFor(new Map(Object.entries(keys)), {
       previous: previous === null ? null : new Map(Object.entries(previous)),
@@ -276,10 +297,13 @@ describe('formerNamesFor', () => {
   });
 
   it('refuses inputs that are not Maps', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass the keys as a plain object
     expect(() => formerNamesFor({ web: K1 }, { previous: null, previousFormerNames: null }))
       .to.throw(TypeError, /keys must be a Map/);
+    // @ts-expect-error a caller in plain JavaScript can pass the previous keys as a plain object
     expect(() => formerNamesFor(new Map(), { previous: {}, previousFormerNames: null }))
       .to.throw(TypeError, /previous must be a Map/);
+    // @ts-expect-error a caller in plain JavaScript can pass the former names as a plain object
     expect(() => formerNamesFor(new Map(), { previous: null, previousFormerNames: {} }))
       .to.throw(TypeError, /previousFormerNames must be a Map/);
   });
