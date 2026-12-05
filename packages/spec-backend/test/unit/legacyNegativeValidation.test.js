@@ -9,10 +9,12 @@
  * unwired, these tests go red.
  */
 
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 
-import { ValidationError, CODES, Chain } from '@runonflux/flux-spec';
+import {
+  ValidationError, CODES, Chain, FluxAppSpecBase,
+} from '@runonflux/flux-spec';
 import { LEGACY_MAX_WIRE_BYTES } from '../../src/validation/documentValidator.js';
 import { FluxAppSpecV1 } from '../../src/spec/FluxAppSpecV1.js';
 import { FluxAppSpecV2 } from '../../src/spec/FluxAppSpecV2.js';
@@ -28,6 +30,49 @@ const productionSpecs = require('../../../spec/test/fixtures/production-specs.js
 const productionMessages = require('../../../spec/test/fixtures/production-messages.json');
 
 /**
+ * A v1-v8 document as these tests take it apart: any field, of any type, with
+ * its components typed as records.
+ * @typedef {import('@runonflux/flux-spec').SpecBlob & {
+ *   compose?: Array<Record<string, unknown> & {name: string, cpu?: unknown, hdd?: unknown, tiered?: unknown, cpubamf?: unknown}>,
+ * }} LegacyDoc
+ */
+
+/**
+ * A legacy spec class, read for its two doors.
+ * @typedef {{
+ *   deserialize(doc: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): unknown,
+ *   fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): FluxAppSpecBase & {allSerializations?: () => unknown[]},
+ * }} LegacyDoors
+ */
+
+/** @type {Array<{version: number, Class: LegacyDoors}>} */
+const CASES = [
+  { version: 1, Class: FluxAppSpecV1 },
+  { version: 2, Class: FluxAppSpecV2 },
+  { version: 3, Class: FluxAppSpecV3 },
+  { version: 4, Class: FluxAppSpecV4 },
+  { version: 5, Class: FluxAppSpecV5 },
+  { version: 6, Class: FluxAppSpecV6 },
+  { version: 7, Class: FluxAppSpecV7 },
+  { version: 8, Class: FluxAppSpecV8 },
+];
+
+/** @type {Record<string, LegacyDoc[]|undefined>} */
+const specsByVersion = productionSpecs;
+/** @type {Record<string, Array<{appSpecifications?: LegacyDoc, zelAppSpecifications?: LegacyDoc}>|undefined>} */
+const messagesByVersion = productionMessages;
+
+/**
+ * The first component of a compose document.
+ * @param {LegacyDoc} doc
+ */
+function firstComponent(doc) {
+  const component = doc.compose?.[0];
+  assert.exists(component, 'the document has a component');
+  return component;
+}
+
+/**
  * The spec corpus was scraped from `/apps/globalappsspecifications`, which
  * serves only what is CURRENTLY registered — so v1 has no entry there.
  *
@@ -37,13 +82,16 @@ const productionMessages = require('../../../spec/test/fixtures/production-messa
  * Unwrap it rather than hand-writing one — a synthetic fixture in a suite
  * whose whole value is "this really happened on chain" would report coverage
  * it does not have.
+ * @param {number} version
+ * @returns {LegacyDoc[]}
  */
 function specsFor(version) {
-  const direct = productionSpecs[`v${version}`] || [];
+  const direct = specsByVersion[`v${version}`] || [];
   if (direct.length > 0) return direct;
-  return (productionMessages[`v${version}`] || [])
-    .map((m) => m.appSpecifications || m.zelAppSpecifications)
-    .filter(Boolean);
+  return (messagesByVersion[`v${version}`] || []).flatMap((m) => {
+    const spec = m.appSpecifications || m.zelAppSpecifications;
+    return spec ? [spec] : [];
+  });
 }
 
 /**
@@ -61,6 +109,7 @@ const DEPRECATED_TIERED_FIELDS = [
   'hddbasic', 'hddsuper', 'hddbamf',
 ];
 
+/** @param {LegacyDoc} dbDoc */
 function toSubmissionBlob(dbDoc) {
   const c = structuredClone(dbDoc);
   for (const k of DB_ONLY_FIELDS) delete c[k];
@@ -75,13 +124,23 @@ function toSubmissionBlob(dbDoc) {
   return c;
 }
 
+/**
+ * @template T
+ * @param {T} obj
+ * @returns {T}
+ */
 function clone(obj) {
   return structuredClone(obj);
 }
 
 // The doc with `tiered` where every v1-v7 client writes it: straight after `hdd`, at
 // the spec root for v1-v3 and on each component for v4-v7.
+/**
+ * @param {LegacyDoc} doc
+ * @param {boolean} value
+ */
 function withTiered(doc, value) {
+  /** @param {object} obj */
   const placed = (obj) => Object.fromEntries(Object.entries(obj).flatMap(
     ([k, v]) => (k === 'hdd' ? [[k, v], ['tiered', value]] : [[k, v]]),
   ));
@@ -93,11 +152,12 @@ function withTiered(doc, value) {
  * Bump a fixture's CPU to a known-too-high value. For v1-v3 flat specs
  * the field is at the spec root; for v4+ compose specs it's on the
  * first component.
+ * @param {LegacyDoc} blob
  */
 function overCpu(blob) {
   const c = clone(blob);
   if (Array.isArray(c.compose) && c.compose.length > 0) {
-    c.compose[0].cpu = 999;
+    firstComponent(c).cpu = 999;
   } else {
     c.cpu = 999;
   }
@@ -106,11 +166,12 @@ function overCpu(blob) {
 
 /**
  * Bump a fixture's hdd to a non-integer (violates step constraint).
+ * @param {LegacyDoc} blob
  */
 function nonIntegerHdd(blob) {
   const c = clone(blob);
   if (Array.isArray(c.compose) && c.compose.length > 0) {
-    c.compose[0].hdd = 10.5;
+    firstComponent(c).hdd = 10.5;
   } else {
     c.hdd = 10.5;
   }
@@ -121,18 +182,27 @@ function nonIntegerHdd(blob) {
  * Where a mutated resource field of the first component sits. v1-v3 serialize
  * their single component flat at the document root; v4+ address a component in
  * compose by its name.
+ * @param {LegacyDoc} doc
+ * @param {string} field
+ * @returns {string[]}
  */
 function componentFieldPath(doc, field) {
-  return Array.isArray(doc.compose) ? ['compose', doc.compose[0].name, field] : [field];
+  return Array.isArray(doc.compose) ? ['compose', firstComponent(doc).name, field] : [field];
 }
 
-/** The first entry addressed at exactly `path`. */
+/**
+ * The first entry addressed at exactly `path`.
+ * @param {import('@runonflux/flux-spec').ErrorEntry[]} errors
+ * @param {Array<string|number>} path
+ */
 function entryAt(errors, path) {
   return errors.find((e) => e.path.length === path.length
     && e.path.every((segment, i) => segment === path[i]));
 }
 
+/** @param {() => unknown} fn */
 function expectValidationError(fn) {
+  /** @type {unknown} */
   let caught;
   try {
     fn();
@@ -140,24 +210,14 @@ function expectValidationError(fn) {
     caught = err;
   }
   expect(caught, 'expected fromSubmission to throw').to.exist;
-  expect(caught).to.be.instanceOf(ValidationError);
+  assert.instanceOf(caught, ValidationError);
   expect(caught.errors).to.be.an('array').and.have.length.at.least(1);
   return caught;
 }
 
 describe('legacy fromSubmission — rejects over-cap resources', () => {
-  const cases = [
-    { version: 1, Class: FluxAppSpecV1 },
-    { version: 2, Class: FluxAppSpecV2 },
-    { version: 3, Class: FluxAppSpecV3 },
-    { version: 4, Class: FluxAppSpecV4 },
-    { version: 5, Class: FluxAppSpecV5 },
-    { version: 6, Class: FluxAppSpecV6 },
-    { version: 7, Class: FluxAppSpecV7 },
-    { version: 8, Class: FluxAppSpecV8 },
-  ];
 
-  for (const { version, Class } of cases) {
+  for (const { version, Class } of CASES) {
     describe(`v${version}`, () => {
       const available = specsFor(version);
       if (available.length === 0) {
@@ -180,13 +240,13 @@ describe('legacy fromSubmission — rejects over-cap resources', () => {
         const err = expectValidationError(() => Class.fromSubmission(overCpu(pickable), { chain: Chain.MAIN }));
         const path = componentFieldPath(pickable, 'cpu');
         const entry = entryAt(err.errors, path);
-        expect(entry, `no entry at ${JSON.stringify(path)}`).to.exist;
+        assert.exists(entry, `no entry at ${JSON.stringify(path)}`);
         expect(entry.code).to.equal(CODES.OUT_OF_RANGE);
         expect(entry.value).to.equal(999);
         // 999 cpu also blows the app-wide total — a different failure, at the
         // app-wide address rather than the component's.
         const total = err.errors.find((e) => e.code === CODES.RESOURCE_TOTAL_EXCEEDED);
-        expect(total, 'no app-wide total entry').to.exist;
+        assert.exists(total, 'no app-wide total entry');
         expect(total.path).to.deep.equal(['cpu']);
         expect(total.meta).to.include({ tier: 'stratus', resource: 'cpu' });
       });
@@ -195,7 +255,7 @@ describe('legacy fromSubmission — rejects over-cap resources', () => {
         const err = expectValidationError(() => Class.fromSubmission(nonIntegerHdd(pickable), { chain: Chain.MAIN }));
         const path = componentFieldPath(pickable, 'hdd');
         const entry = entryAt(err.errors, path);
-        expect(entry, `no entry at ${JSON.stringify(path)}`).to.exist;
+        assert.exists(entry, `no entry at ${JSON.stringify(path)}`);
         expect(entry.code).to.equal(CODES.OUT_OF_RANGE);
         expect(entry.value).to.equal(10.5);
       });
@@ -226,40 +286,40 @@ describe('legacy fromSubmission — rejects over-cap resources', () => {
           const doc = clone(pickable);
           if (Array.isArray(doc.compose)) {
             // v4-v7: tiered lives on the first compose component
-            doc.compose[0].tiered = true;
+            firstComponent(doc).tiered = true;
           } else {
             // v1-v3: tiered lives at spec root
             doc.tiered = true;
           }
           const err = expectValidationError(() => Class.fromSubmission(doc, { chain: Chain.MAIN }));
-          expect(err.errors[0].message).to.match(/tiered/i);
+          expect(err.errors[0]?.message).to.match(/tiered/i);
           // DEPRECATED_FIELD, not UNKNOWN_FIELD: the platform knows this key
           // and used to accept it. Only the code tells the two apart.
-          expect(err.errors[0].code).to.equal(CODES.DEPRECATED_FIELD);
-          expect(err.errors[0].meta.fields).to.include('tiered');
-          expect(err.errors[0].path).to.deep.equal(
-            Array.isArray(doc.compose) ? ['compose', doc.compose[0].name] : [],
+          expect(err.errors[0]?.code).to.equal(CODES.DEPRECATED_FIELD);
+          expect(err.errors[0]?.meta?.['fields']).to.include('tiered');
+          expect(err.errors[0]?.path).to.deep.equal(
+            Array.isArray(doc.compose) ? ['compose', firstComponent(doc).name] : [],
           );
         });
 
         it('rejects a submission that carries tier sub-fields', () => {
           const doc = clone(pickable);
           if (Array.isArray(doc.compose)) {
-            doc.compose[0].cpubamf = 2;
+            firstComponent(doc).cpubamf = 2;
           } else {
             doc.cpubamf = 2;
           }
           const err = expectValidationError(() => Class.fromSubmission(doc, { chain: Chain.MAIN }));
-          expect(err.errors[0].message).to.match(/cpubamf/i);
-          expect(err.errors[0].code).to.equal(CODES.DEPRECATED_FIELD);
-          expect(err.errors[0].meta.fields).to.include('cpubamf');
+          expect(err.errors[0]?.message).to.match(/cpubamf/i);
+          expect(err.errors[0]?.code).to.equal(CODES.DEPRECATED_FIELD);
+          expect(err.errors[0]?.meta?.['fields']).to.include('cpubamf');
         });
       } else {
         // v8's signed form never carried `tiered`: the field is refused at any value.
         it('rejects tiered:false on a v8 component', () => {
           const err = expectValidationError(() => Class.fromSubmission(withTiered(pickable, false), { chain: Chain.MAIN }));
-          expect(err.errors[0].code).to.equal(CODES.DEPRECATED_FIELD);
-          expect(err.errors[0].meta.fields).to.include('tiered');
+          expect(err.errors[0]?.code).to.equal(CODES.DEPRECATED_FIELD);
+          expect(err.errors[0]?.meta?.['fields']).to.include('tiered');
         });
       }
     });
@@ -279,16 +339,6 @@ describe('legacy fromSubmission — rejects over-cap resources', () => {
  * wrong.
  */
 describe('legacy owner identity — rejected on submission, tolerated on replay', () => {
-  const cases = [
-    { version: 1, Class: FluxAppSpecV1 },
-    { version: 2, Class: FluxAppSpecV2 },
-    { version: 3, Class: FluxAppSpecV3 },
-    { version: 4, Class: FluxAppSpecV4 },
-    { version: 5, Class: FluxAppSpecV5 },
-    { version: 6, Class: FluxAppSpecV6 },
-    { version: 7, Class: FluxAppSpecV7 },
-    { version: 8, Class: FluxAppSpecV8 },
-  ];
 
   // Two shapes of unsignable. The first is a plain word — what a pattern alone
   // would catch. The second is a real Flux ID with its last character changed,
@@ -296,7 +346,7 @@ describe('legacy owner identity — rejected on submission, tolerated on replay'
   // makes this a decode rather than a regex.
   const UNSIGNABLE = ['TrippleCore', '1Jwh4djGdRPvgLwXNGsGCoPE7uu4vihbEh'];
 
-  for (const { version, Class } of cases) {
+  for (const { version, Class } of CASES) {
     describe(`v${version}`, () => {
       const available = specsFor(version);
       if (available.length === 0) {
@@ -316,7 +366,7 @@ describe('legacy owner identity — rejected on submission, tolerated on replay'
           doc.owner = owner;
           const err = expectValidationError(() => Class.fromSubmission(doc, { chain: Chain.MAIN }));
           const entry = entryAt(err.errors, ['owner']);
-          expect(entry, 'no entry at ["owner"]').to.exist;
+          assert.exists(entry, 'no entry at ["owner"]');
           expect(entry.code).to.equal(CODES.UNSIGNABLE_IDENTITY);
           expect(entry.value).to.equal(owner);
         });
@@ -356,22 +406,18 @@ describe('legacy owner identity — rejected on submission, tolerated on replay'
  * and the wrong alarm.
  */
 describe('legacy wire bounds — a hostile document is refused, not fatal', () => {
-  const cases = [
-    { version: 1, Class: FluxAppSpecV1 },
-    { version: 2, Class: FluxAppSpecV2 },
-    { version: 3, Class: FluxAppSpecV3 },
-    { version: 4, Class: FluxAppSpecV4 },
-    { version: 5, Class: FluxAppSpecV5 },
-    { version: 6, Class: FluxAppSpecV6 },
-    { version: 7, Class: FluxAppSpecV7 },
-    { version: 8, Class: FluxAppSpecV8 },
-  ];
 
   // Past the measured overflow point (~6,250 levels) so the test fails the way
   // production would, rather than at some limit chosen to be comfortable.
-  const nest = (depth) => { let v = []; for (let i = 0; i < depth; i += 1) v = [v]; return v; };
+  /** @param {number} depth */
+  const nest = (depth) => {
+    /** @type {unknown[]} */
+    let v = [];
+    for (let i = 0; i < depth; i += 1) v = [v];
+    return v;
+  };
 
-  for (const { version, Class } of cases) {
+  for (const { version, Class } of CASES) {
     describe(`v${version}`, () => {
       const available = specsFor(version);
       if (available.length === 0) {
@@ -389,7 +435,7 @@ describe('legacy wire bounds — a hostile document is refused, not fatal', () =
         doc.contacts = nest(7000);
         const err = expectValidationError(() => Class.deserialize(doc, { chain: Chain.MAIN }));
         expect(ValidationError.isValidationError(err), 'must be a rejection, not a crash').to.be.true;
-        expect(err.errors[0].code).to.equal(CODES.DOCUMENT_TOO_DEEP);
+        expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_DEEP);
       });
 
       it('refuses a document over the wire cap', () => {
@@ -397,7 +443,7 @@ describe('legacy wire bounds — a hostile document is refused, not fatal', () =
         doc.description = 'a'.repeat(LEGACY_MAX_WIRE_BYTES);
         const err = expectValidationError(() => Class.deserialize(doc, { chain: Chain.MAIN }));
         expect(ValidationError.isValidationError(err)).to.be.true;
-        expect(err.errors[0].code).to.equal(CODES.DOCUMENT_TOO_LARGE);
+        expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
       });
     });
   }
