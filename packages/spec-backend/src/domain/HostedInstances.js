@@ -298,12 +298,12 @@ export class HostedInstances {
    * its removal owed and a stored identity the record lacks; as the loose
    * instance when the app has none.
    * @param {RegisteredSpec} record
-   * @param {Required<Pick<HostedInstanceFields, 'componentKeys'|'formerNames'>>} [opts] -
+   * @param {Required<Pick<HostedInstanceFields, 'componentKeys'|'formerNames'>>} opts -
    *   the record's component keys, stated (null keys each component by its
    *   name), and its components' former names by key, stated
    */
-  async updateRecord(record, opts = /** @type {Required<Pick<HostedInstanceFields, 'componentKeys'|'formerNames'>>} */ ({})) {
-    if (!('componentKeys' in opts)) throw new Error(`HostedInstances.updateRecord: ${record.name}: state the record's componentKeys`);
+  async updateRecord(record, opts) {
+    if (opts === undefined || !('componentKeys' in opts)) throw new Error(`HostedInstances.updateRecord: ${record.name}: state the record's componentKeys`);
     if (!('formerNames' in opts)) throw new Error(`HostedInstances.updateRecord: ${record.name}: state the record's formerNames`);
     const { componentKeys, formerNames } = opts;
     const instances = await this.instancesOf(record.name, { includeOwed: true });

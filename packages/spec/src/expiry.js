@@ -132,7 +132,9 @@ export const CURRENT_ERA_HEIGHT = Number.MAX_SAFE_INTEGER;
  * @param {import('./Chain.js').Chain} params.chain
  * @returns {?import('./types.js').ErrorEntryInput} an OUT_OF_RANGE entry at `['expire']`, or null
  */
-export function expireAllowanceEntry(expire, { height, maxSeconds, chain } = /** @type {{height: number, maxSeconds: number, chain: import('./Chain.js').Chain}} */ ({})) {
+export function expireAllowanceEntry(expire, params) {
+  if (params === undefined) throw new TypeError('expireAllowanceEntry: state the height, maxSeconds and chain');
+  const { height, maxSeconds, chain } = params;
   const judgedAt = height === CURRENT_ERA_HEIGHT ? 'now' : `at height ${height}`;
   const heightMeta = height === CURRENT_ERA_HEIGHT ? {} : { height };
   requireChain(chain, 'expireAllowanceEntry');
