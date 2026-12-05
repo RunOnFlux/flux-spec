@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { RegisteredSpec, REGISTERED_FIELDS } from '../../src/domain/RegisteredSpec.js';
@@ -7,10 +8,13 @@ import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { SealedSpecV9 } from '../../src/domain/SealedSpecV9.js';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { versionClassFor } from '../../src/index.js';
+import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
 import { subscriptionSeconds, isPastExpiry, Chain } from '@runonflux/flux-spec';
+import { firstOf, isRecord, present } from './helpers/spec-test-helpers.js';
 
 // A minimal v8 doc with a description-token network link, for the linkedAppNames
 // sealed-vantage cases. Shape mirrors the DeploymentSpec v8 networkWith fixture.
+/** @param {string} description */
 function v8LinkedDoc(description) {
   return {
     version: 8, name: 'consumer', description, owner: 'abc',
@@ -45,7 +49,9 @@ describe('RegisteredSpec', () => {
     });
 
     it('constructs from all versions', () => {
-      for (const ver of ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8']) {
+      /** @type {Array<'v2'|'v3'|'v4'|'v5'|'v6'|'v7'|'v8'>} */
+      const versions = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'];
+      for (const ver of versions) {
         for (const doc of specs[ver]) {
           const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
           expect(inst.name).to.equal(doc.name);
@@ -62,16 +68,23 @@ describe('RegisteredSpec', () => {
   describe('expiresAt', () => {
     const HEIGHT = 2_000_000;
     const REGISTERED_AT = 1_750_000_000;
+    /**
+     * @param {string} label
+     * @param {{version: number, name: string} & Record<string, unknown>} spec
+     * @returns {[string, {version: number, name: string} & Record<string, unknown>]}
+     */
+    const labelled = (label, spec) => [label, spec];
     const records = [
-      ...Object.values(specs).flat().map((spec) => [`v${spec.version}${spec.enterprise ? ' sealed' : ''} ${spec.name}`, spec]),
-      ...Object.entries(sealedV9).map(([name, spec]) => [`v9 sealed ${name}`, spec]),
-      ...Object.entries(syntheticV9).map(([name, spec]) => [`v9 ${name}`, spec]),
+      ...Object.values(specs).flat().map((spec) => labelled(`v${spec.version}${Reflect.get(spec, 'enterprise') ? ' sealed' : ''} ${spec.name}`, spec)),
+      ...Object.entries(sealedV9).map(([name, spec]) => labelled(`v9 sealed ${name}`, spec)),
+      ...Object.entries(syntheticV9).map(([name, spec]) => labelled(`v9 ${name}`, spec)),
     ];
     // A stored spec keeps the height it was registered at: how many blocks an
     // app may buy is a rule of that height. Read inside the test, so a record
     // that fails to read fails it rather than the whole run.
+    /** @param {{version: number, name: string} & Record<string, unknown>} spec */
     const recordOf = (spec) => RegisteredSpec.deserialize({
-      ...spec, hash: 'h', height: spec.height ?? HEIGHT, registeredAt: spec.version >= 9 ? REGISTERED_AT : null,
+      ...spec, hash: 'h', height: spec['height'] ?? HEIGHT, registeredAt: spec.version >= 9 ? REGISTERED_AT : null,
     }, { chain: Chain.MAIN });
 
     it('covers every kind of record', () => {
@@ -101,13 +114,17 @@ describe('RegisteredSpec', () => {
 
   describe('record fields', () => {
     function specFieldNames() {
+      /** @type {Set<string>} */
       const names = new Set([...METADATA_KEYS, ...PAYLOAD_KEYS, 'encrypted', 'resources', 'features', 'enterprise']);
       for (let version = 1; version <= 9; version += 1) {
         const VersionClass = versionClassFor(version);
         expect(VersionClass, `version ${version} registered`).to.exist;
-        (VersionClass.knownKeys ?? []).forEach((key) => names.add(key));
+        assert(VersionClass);
+        const knownKeys = Reflect.get(VersionClass, 'knownKeys');
+        (Array.isArray(knownKeys) ? knownKeys : []).forEach((key) => names.add(key));
         for (const schema of [VersionClass.canonicalSchema, VersionClass.submissionSchema]) {
-          Object.keys(schema?.properties ?? {}).forEach((key) => names.add(key));
+          const properties = schema?.['properties'];
+          Object.keys(isRecord(properties) ? properties : {}).forEach((key) => names.add(key));
         }
       }
       return names;
@@ -132,7 +149,7 @@ describe('RegisteredSpec', () => {
 
   describe('fromEvent', () => {
     it('constructs from ConfirmedAppEventLegacy projection', () => {
-      const msg = messages.v8[0];
+      const msg = firstOf(messages.v8);
       const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
       const inst = RegisteredSpec.fromEvent(event.toRegisteredSpec());
 
@@ -154,15 +171,15 @@ describe('RegisteredSpec', () => {
 
   describe('contentHash', () => {
     it('is null when the doc has no contentHash (v1-8)', () => {
-      const inst = RegisteredSpec.deserialize(specs.v8[0], { chain: Chain.MAIN });
+      const inst = RegisteredSpec.deserialize(firstOf(specs.v8), { chain: Chain.MAIN });
       expect(inst.contentHash).to.equal(null);
     });
 
     it('reads and round-trips the v9 contentHash when present', () => {
-      const doc = { ...specs.v8[0], contentHash: 'abc123def456' };
+      const doc = { ...firstOf(specs.v8), contentHash: 'abc123def456' };
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       expect(inst.contentHash).to.equal('abc123def456');
-      expect(inst.serialize().contentHash).to.equal('abc123def456');
+      expect(inst.serialize()['contentHash']).to.equal('abc123def456');
     });
   });
 
@@ -170,37 +187,37 @@ describe('RegisteredSpec', () => {
     it('are null when the doc states neither', () => {
       // What every app registered before identity was stored carries, permanently.
       // Null is the value DeploymentSpec falls back on, so it has to survive.
-      const inst = RegisteredSpec.deserialize(specs.v8[0], { chain: Chain.MAIN });
+      const inst = RegisteredSpec.deserialize(firstOf(specs.v8), { chain: Chain.MAIN });
       expect(inst.identity).to.equal(null);
       expect(inst.uuid).to.equal(null);
     });
 
     it('are absent from the serialized doc when null', () => {
       // Writing them as null would change the stored shape for every legacy app.
-      const output = RegisteredSpec.deserialize(specs.v8[0], { chain: Chain.MAIN }).serialize();
+      const output = RegisteredSpec.deserialize(firstOf(specs.v8), { chain: Chain.MAIN }).serialize();
       expect(output).to.not.have.property('identity');
       expect(output).to.not.have.property('uuid');
     });
 
     it('read and round-trip when stated', () => {
-      const doc = { ...specs.v8[0], identity: 'pg-a1b2c3d4', uuid: 'f00dcafe' };
+      const doc = { ...firstOf(specs.v8), identity: 'pg-a1b2c3d4', uuid: 'f00dcafe' };
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
 
       expect(inst.identity).to.equal('pg-a1b2c3d4');
       expect(inst.uuid).to.equal('f00dcafe');
-      expect(inst.serialize().identity).to.equal('pg-a1b2c3d4');
-      expect(inst.serialize().uuid).to.equal('f00dcafe');
+      expect(inst.serialize()['identity']).to.equal('pg-a1b2c3d4');
+      expect(inst.serialize()['uuid']).to.equal('f00dcafe');
     });
 
     it('round-trips a doc carrying them back to itself', () => {
-      const doc = { ...specs.v8[0], identity: 'pg-a1b2c3d4', uuid: 'f00dcafe' };
+      const doc = { ...firstOf(specs.v8), identity: 'pg-a1b2c3d4', uuid: 'f00dcafe' };
       expect(RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).serialize()).to.deep.equal(doc);
     });
   });
 
   describe('isEncrypted', () => {
     it('returns false for non-encrypted v8 specs', () => {
-      const doc = specs.v8[0]; // enterprise: ""
+      const doc = firstOf(specs.v8); // enterprise: ""
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       expect(inst.isEncrypted).to.be.false;
     });
@@ -236,8 +253,9 @@ describe('RegisteredSpec', () => {
 
   describe('resourceTotals (both vantages)', () => {
     it('sums the components of a readable spec', () => {
-      const inst = RegisteredSpec.deserialize(specs.v8[0], { chain: Chain.MAIN });
-      const totals = inst.resourceTotals();
+      const inst = RegisteredSpec.deserialize(firstOf(specs.v8), { chain: Chain.MAIN });
+      const totals = present(inst.resourceTotals());
+      assert(inst.spec instanceof FluxAppSpecV8);
       expect(totals.hostDiskGb).to.equal(inst.spec.reservableHostDiskGb());
       expect(totals.componentCount).to.equal(inst.spec.componentCount);
     });
@@ -264,15 +282,21 @@ describe('RegisteredSpec', () => {
       const sealedInst = new RegisteredSpec({
         spec: SealedSpecV9.deserialize(sealedV9.maximal), hash: 'h-sealed', height: 1,
       });
+      assert(sealedInst.spec instanceof SealedSpecV9);
       const opened = await sealedInst.spec.decrypt(new InsecureTestCryptoProvider());
       expect(sealedInst.featureSummary()).to.deep.equal(opened.featureSummary());
-      expect(sealedInst.featureSummary().flags).to.not.be.empty;
+      expect(present(sealedInst.featureSummary()).flags).to.not.be.empty;
     });
   });
 
   describe('requiresArcane', () => {
     const synthetic = require('../../../spec/test/fixtures/synthetic-v9-specs.json');
+    /**
+     * @param {keyof typeof synthetic} fixture
+     * @param {(doc: {components: Record<string, Record<string, unknown>>}) => void} [mutate]
+     */
     const v9Doc = (fixture, mutate) => {
+      /** @type {{components: Record<string, Record<string, unknown>>} & Record<string, unknown>} */
       const doc = JSON.parse(JSON.stringify(synthetic[fixture]));
       if (mutate) mutate(doc);
       return { ...doc, hash: 'h-v9', height: 2452599, registeredAt: 1700000000 };
@@ -304,14 +328,14 @@ describe('RegisteredSpec', () => {
 
     it('is true for a cleartext spec declaring graceful shutdown', () => {
       const doc = v9Doc('minimal', (d) => {
-        Object.values(d.components)[0].shutdown = { gracefulTimeout: 30 };
+        firstOf(Object.values(d.components))['shutdown'] = { gracefulTimeout: 30 };
       });
       expect(RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).requiresArcane()).to.be.true;
     });
 
     it('is true for a cleartext spec declaring a preStop hook', () => {
       const doc = v9Doc('minimal', (d) => {
-        Object.values(d.components)[0].preStop = { type: 'exec', cmd: ['/bin/sh', '-c', 'flush'], timeout: 20 };
+        firstOf(Object.values(d.components))['preStop'] = { type: 'exec', cmd: ['/bin/sh', '-c', 'flush'], timeout: 20 };
       });
       expect(RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).requiresArcane()).to.be.true;
     });
@@ -320,7 +344,7 @@ describe('RegisteredSpec', () => {
   describe('expiresAtHeight — PON fork logic', () => {
     it('no adjustment for apps registered after fork', () => {
       // height 2452599 > 2020000 (post-fork), expire 88000
-      const doc = specs.v8[0];
+      const doc = firstOf(specs.v8);
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       expect(inst.expiresAtHeight).to.equal(doc.height + doc.expire);
     });
@@ -332,21 +356,21 @@ describe('RegisteredSpec', () => {
       // Adjusted after fork: 1000 * 4 = 4000
       // Final: 2020000 + 4000 = 2024000
       // Three instances: the v8 floor below the single-instance height.
-      const doc = { ...specs.v8[0], height: 2019000, expire: 2000, instances: 3 };
+      const doc = { ...firstOf(specs.v8), height: 2019000, expire: 2000, instances: 3 };
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       expect(inst.expiresAtHeight).to.equal(2020000 + (1000 * 4));
     });
 
     it('no adjustment if expiration is entirely before fork', () => {
       // Registered at 2000000, expire 10000 → expires at 2010000 (before fork)
-      const doc = { ...specs.v8[0], height: 2000000, expire: 10000, instances: 3 };
+      const doc = { ...firstOf(specs.v8), height: 2000000, expire: 10000, instances: 3 };
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       expect(inst.expiresAtHeight).to.equal(2000000 + 10000);
     });
 
     it('uses default expire for apps without expire field', () => {
       // v4 has no expire — defaults to 22000 blocks (pre-fork)
-      const doc = specs.v4[0]; // no expire field, height is post-fork
+      const doc = firstOf(specs.v4); // no expire field, height is post-fork
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       // Post-fork default: 22000 * 4 = 88000
       expect(inst.expiresAtHeight).to.equal(doc.height + 88000);
@@ -356,22 +380,26 @@ describe('RegisteredSpec', () => {
   describe('termSeconds and remainingSeconds', () => {
     it('answer a legacy app from its own height and expire', () => {
       // Not the default lifetime, which a spec ignoring its expire would also give.
-      const doc = { ...specs.v8[0], expire: 5000 };
+      const doc = { ...firstOf(specs.v8), expire: 5000 };
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       const term = subscriptionSeconds({ height: doc.height, expire: doc.expire, chain: Chain.MAIN });
       expect(inst.termSeconds()).to.equal(term);
       expect(inst.remainingSeconds(0, doc.height)).to.equal(term);
-      expect(inst.remainingSeconds(0, inst.expiresAtHeight)).to.equal(0);
+      expect(inst.remainingSeconds(0, present(inst.expiresAtHeight))).to.equal(0);
     });
 
     it('delegate to the spec rather than branching on its version', () => {
-      const doc = specs.v8[0];
+      const doc = firstOf(specs.v8);
+      /** @type {unknown[][]} */
       const calls = [];
       const spec = {
+        /** @param {unknown} state */
         termSeconds(state) { calls.push(['term', state]); return 7; },
+        /** @param {unknown} state @param {unknown} clock */
         remainingSeconds(state, clock) { calls.push(['remaining', state, clock]); return 3; },
       };
-      const inst = new RegisteredSpec({ spec, hash: doc.hash, height: 99, registeredAt: 1234 });
+      // A stub spec: RegisteredSpec asks it only termSeconds and remainingSeconds.
+      const inst = new RegisteredSpec({ spec: /** @type {import('../../src/types.js').StoredSpec} */ (spec), hash: doc.hash, height: 99, registeredAt: 1234 });
       expect(inst.termSeconds()).to.equal(7);
       expect(inst.remainingSeconds(5000, 100)).to.equal(3);
       expect(calls).to.deep.equal([
@@ -383,22 +411,22 @@ describe('RegisteredSpec', () => {
 
   describe('isExpired', () => {
     it('returns true when currentHeight >= expiresAtHeight', () => {
-      const doc = specs.v8[0];
+      const doc = firstOf(specs.v8);
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
-      const expiresAt = inst.expiresAtHeight;
+      const expiresAt = present(inst.expiresAtHeight);
       expect(inst.isExpired(0, expiresAt)).to.be.true;
       expect(inst.isExpired(0, expiresAt + 1)).to.be.true;
     });
 
     it('reads the expire the spec states, not the default lifetime', () => {
-      const doc = { ...specs.v8[0], expire: 5000 };
+      const doc = { ...firstOf(specs.v8), expire: 5000 };
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       expect(inst.isExpired(0, doc.height + 4999)).to.be.false;
       expect(inst.isExpired(0, doc.height + 5000)).to.be.true;
     });
 
     it('returns false when currentHeight < expiresAtHeight', () => {
-      const doc = specs.v8[0];
+      const doc = firstOf(specs.v8);
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
       expect(inst.isExpired(0, doc.height + 1)).to.be.false;
     });
@@ -407,28 +435,32 @@ describe('RegisteredSpec', () => {
       // The caller asks a question, the version class answers.
       // A stub that is no known version still gets asked — proof there is no
       // `version >= 9` fork here deciding on the spec's behalf.
-      const doc = specs.v8[0];
+      const doc = firstOf(specs.v8);
       const inst = RegisteredSpec.deserialize(doc, { chain: Chain.MAIN });
+      /** @type {Array<{state: unknown, clock: unknown}>} */
       const calls = [];
       const stub = {
         version: 'not-a-version',
+        /** @param {unknown} state @param {unknown} clock */
         isExpired(state, clock) { calls.push({ state, clock }); return true; },
         serialize: () => ({}),
       };
+      // A stub spec of no known version: RegisteredSpec asks it only isExpired.
       const spoofed = new RegisteredSpec({
-        spec: stub, hash: 'h', height: 42, registeredAt: 7,
+        spec: /** @type {import('../../src/types.js').StoredSpec} */ (/** @type {unknown} */ (stub)), hash: 'h', height: 42, registeredAt: 7,
       });
       expect(spoofed.isExpired(1234, 99)).to.be.true;
       expect(calls).to.have.length(1);
-      expect(calls[0].state).to.deep.equal({ registeredAt: 7, height: 42 });
-      expect(calls[0].clock).to.deep.equal({ tipBlockTime: 1234, currentHeight: 99 });
+      expect(firstOf(calls).state).to.deep.equal({ registeredAt: 7, height: 42 });
+      expect(firstOf(calls).clock).to.deep.equal({ tipBlockTime: 1234, currentHeight: 99 });
       expect(inst.isExpired(0, doc.height + 1)).to.be.false; // real spec still works
     });
   });
 
   describe('immutability', () => {
     it('is frozen', () => {
-      const inst = RegisteredSpec.deserialize(specs.v8[0], { chain: Chain.MAIN });
+      const inst = RegisteredSpec.deserialize(firstOf(specs.v8), { chain: Chain.MAIN });
+      // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { inst.extra = 'nope'; }).to.throw();
     });
   });
