@@ -383,6 +383,8 @@ export async function verifySessionRequest(request, options) {
   let target;
   /** @type {string} */
   let contentDigestValue;
+  /** @type {string} */
+  let path;
   if (form === 'header') {
     // Each parser, and the target check below, refuses an absent or repeated field.
     const authorization = parseAuthorization(headers['authorization']);
@@ -395,7 +397,7 @@ export async function verifySessionRequest(request, options) {
       return refuse('malformed', 'Content-Digest is not one sha-256 member');
     }
     contentDigestValue = digestHeader;
-    request = { method: request.method, target: request.target, headers: { 'flux-target': target, 'content-digest': contentDigestValue } };
+    path = request.target;
   } else if (form === 'url') {
     const split = splitSignedUrl(request.target);
     if (!split) return refuse('malformed', 'the URL does not carry each credential parameter once');
@@ -412,12 +414,16 @@ export async function verifySessionRequest(request, options) {
     if (targets.length !== 1 || only === undefined) return refuse('malformed', 'the URL names its target once');
     target = only;
     contentDigestValue = EMPTY_CONTENT_DIGEST;
-    request = { method: request.method, target: split.target };
+    path = split.target;
   } else {
     throw new TypeError(`form is header or url, not ${form}`);
   }
   if (!signed) return refuse('malformed', 'Signature-Input and Signature are not the session profile');
   if (target !== ctx.ownTarget) return refuse('target', `the request is for ${target}, this is ${ctx.ownTarget}`);
+  // What the signature covers: the URL form's target without its credential parameters.
+  const covered = form === 'header'
+    ? { method: request.method, target: path, headers: { 'flux-target': target, 'content-digest': contentDigestValue } }
+    : { method: request.method, target: path };
   const clock = checkClock(signed.params.created, ctx.now, ctx.limits);
   if (clock) return clock;
 
@@ -428,8 +434,7 @@ export async function verifySessionRequest(request, options) {
   }
   let base;
   try {
-    // The request is rebuilt above from the fields the signature covers.
-    base = requestSignatureBase(/** @type {{method: string, target: string, headers?: Record<string, string>}} */ (request), signed.params, form);
+    base = requestSignatureBase(covered, signed.params, form);
   } catch (e) {
     return refuse('malformed', asError(e).message);
   }
@@ -444,7 +449,7 @@ export async function verifySessionRequest(request, options) {
   };
   if (ctx.requireApproval) {
     if (credential.approval === undefined) return refuse('approval-required', 'a team change needs a wallet-signed approval');
-    const a = await checkApproval(credential, ctx, g.grant, g.key, request, contentDigestValue);
+    const a = await checkApproval(credential, ctx, g.grant, g.key, covered, contentDigestValue);
     if (!a.ok) return a;
     extra.approvalKey = a.approvalKey;
   }
