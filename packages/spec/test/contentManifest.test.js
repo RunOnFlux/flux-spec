@@ -18,6 +18,13 @@ import { MAX_DOCUMENT_DEPTH } from '../src/depth.js';
 
 const HASH = `sha256:${'a'.repeat(64)}`;
 
+/** @typedef {import('../src/types.js').ContentManifest} ContentManifest */
+/** @typedef {{n?: Nest}} Nest */
+
+/**
+ * @param {Partial<ContentManifest>} [overrides]
+ * @returns {ContentManifest}
+ */
 function validManifest(overrides = {}) {
   return {
     appName: 'myapp',
@@ -32,10 +39,18 @@ function validManifest(overrides = {}) {
   };
 }
 
+/** @param {unknown} m */
 const fields = (m) => validateContentManifest(m).map((e) => e.field);
-/** Every entry reported at one rendered field, so a test can name the code too. */
+/**
+ * Every entry reported at one rendered field, so a test can name the code too.
+ * @param {unknown} m
+ * @param {string} field
+ */
 const at = (m, field) => validateContentManifest(m).filter((e) => e.field === field);
-/** The (path, code) pairs — the identity of a failure, per errorCodes.js. */
+/**
+ * The (path, code) pairs — the identity of a failure, per errorCodes.js.
+ * @param {unknown} m
+ */
 const located = (m) => validateContentManifest(m).map((e) => [e.path, e.code]);
 
 /**
@@ -101,9 +116,11 @@ describe('canonicalContentManifest', () => {
 describe('ownedFrom and the manifest hash', () => {
   it('requires ownedFrom, an integer from 0: the height the signer took the app', () => {
     const absent = validManifest();
+    // @ts-expect-error a caller in plain JavaScript can leave out a required field
     delete absent.ownedFrom;
     expect(at(absent, 'ownedFrom').map((e) => e.code)).to.deep.equal([CODES.MISSING_FIELD]);
     for (const bad of [-1, 1.5, '1', null, 2 ** 53]) {
+      // @ts-expect-error a caller in plain JavaScript can pass an ownedFrom that is not a whole height
       expect(at(validManifest({ ownedFrom: bad }), 'ownedFrom').map((e) => e.code), String(bad)).to.deep.equal([CODES.OUT_OF_RANGE]);
     }
     expect(fields(validManifest({ ownedFrom: 0 }))).to.deep.equal([]);
@@ -120,7 +137,9 @@ describe('ownedFrom and the manifest hash', () => {
     const hash = contentManifestHash(a);
     expect(hash).to.match(/^sha256:[a-f0-9]{64}$/);
     expect(contentManifestHash({ ...a, ownerSignature: 'another' })).to.equal(hash);
-    for (const [field, value] of [['version', 4], ['ownedFrom', 2], ['identity', 'other'], ['timestamp', a.timestamp + 1]]) {
+    /** @type {[keyof ContentManifest, string | number][]} */
+    const changes = [['version', 4], ['ownedFrom', 2], ['identity', 'other'], ['timestamp', a.timestamp + 1]];
+    for (const [field, value] of changes) {
       expect(contentManifestHash({ ...a, [field]: value }), field).to.not.equal(hash);
     }
     expect(contentManifestHash({ ...a, slots: { 'app-config': { hash: `sha256:${'b'.repeat(64)}` } } })).to.not.equal(hash);
@@ -129,6 +148,7 @@ describe('ownedFrom and the manifest hash', () => {
 
 describe('validateContentManifest', () => {
   it('echoes an offending scalar, and withholds an offending container', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a container where a string belongs
     const [appName] = at(validManifest({ appName: { nested: 'secret' } }), 'appName');
     expect(appName).to.include({ code: 'INVALID_VALUE', redacted: true });
     expect(appName).to.not.have.property('value');
@@ -167,8 +187,11 @@ describe('validateContentManifest', () => {
   // prose, which is exactly the ambiguity the code exists to remove.
   it('separates an absent field from a present-but-empty one', () => {
     const absent = validManifest();
+    // @ts-expect-error a caller in plain JavaScript can leave out a required field
     delete absent.appName;
+    // @ts-expect-error a caller in plain JavaScript can leave out a required field
     delete absent.identity;
+    // @ts-expect-error a caller in plain JavaScript can leave out a required field
     delete absent.ownerSignature;
     expect(located(absent)).to.deep.include.members([
       [['appName'], CODES.MISSING_FIELD],
@@ -182,6 +205,7 @@ describe('validateContentManifest', () => {
       [['identity'], CODES.INVALID_VALUE],
       [['ownerSignature'], CODES.INVALID_VALUE],
     ]);
+    // @ts-expect-error a caller in plain JavaScript can pass an identity that is not a string
     expect(at(validManifest({ identity: 12 }), 'identity').map((e) => e.code)).to.deep.equal([CODES.INVALID_VALUE]);
   });
 
@@ -189,18 +213,23 @@ describe('validateContentManifest', () => {
     expect(located(null)).to.deep.equal([[[], CODES.WRONG_TYPE]]);
     expect(located([])).to.deep.equal([[[], CODES.WRONG_TYPE]]);
     expect(located('a string')).to.deep.equal([[[], CODES.WRONG_TYPE]]);
+    // @ts-expect-error a caller in plain JavaScript can pass slots as an array
     expect(located(validManifest({ slots: [] }))).to.deep.include([['slots'], CODES.WRONG_TYPE]);
+    // @ts-expect-error a caller in plain JavaScript can pass a rollout that is not an object
     expect(located(validManifest({ rollout: 7 }))).to.deep.include([['rollout'], CODES.WRONG_TYPE]);
   });
 
   it('reports a manifest nested past the bound, and stops there', () => {
+    /** @type {Nest} */
     let deep = {};
     const root = deep;
-    for (let i = 0; i < MAX_DOCUMENT_DEPTH + 5; i += 1) { deep.n = {}; deep = deep.n; }
+    for (let i = 0; i < MAX_DOCUMENT_DEPTH + 5; i += 1) { const next = {}; deep.n = next; deep = next; }
     // Everything below the depth guard walks the manifest recursively, so the
     // guard must be the only thing that reports — not one finding among many.
+    // @ts-expect-error a caller in plain JavaScript can add an undeclared field
     expect(located(validManifest({ padding: root })))
       .to.deep.equal([[[], CODES.DOCUMENT_TOO_DEEP]]);
+    // @ts-expect-error a caller in plain JavaScript can add an undeclared field
     expect(at(validManifest({ padding: root }), '')[0]?.meta)
       .to.deep.equal({ maxDepth: MAX_DOCUMENT_DEPTH });
   });
@@ -218,6 +247,7 @@ describe('validateContentManifest', () => {
     expect(located(validManifest({ slots: { sealed: envelope, 'app-config': { hash: HASH } } })))
       .to.deep.include([['slots', 'sealed'], CODES.RESERVED_PROPERTY_NAME]);
     expect(sealedSlots({ sealed: 'ciphertext' })).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass a sealed form that is not an envelope
     expect(located(validManifest({ slots: { sealed: 'ciphertext' } })))
       .to.deep.include([['slots', 'sealed', 'hash'], CODES.INVALID_VALUE]);
     expect(sealedSlots({ sealed: ['c'] })).to.equal(false);
@@ -240,6 +270,7 @@ describe('validateContentManifest', () => {
   });
 
   it('bounds the slot count, naming the count and the ceiling in meta', () => {
+    /** @type {Record<string, {hash: string}>} */
     const slots = {};
     for (let i = 0; i <= MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
     const [entry] = at(validManifest({ slots }), 'slots');
@@ -280,18 +311,21 @@ describe('validateContentManifest', () => {
   });
 
   it('rejects an unknown rollout strategy', () => {
+    // @ts-expect-error a caller in plain JavaScript can name an unknown strategy
     const m = validManifest({ rollout: { strategy: 'whenever' } });
     expect(located(m)).to.deep.include([['rollout', 'strategy'], CODES.INVALID_VALUE]);
-    expect(at(m, 'rollout.strategy')[0]?.meta?.allowed)
+    expect(at(m, 'rollout.strategy')[0]?.meta?.['allowed'])
       .to.deep.equal(['immediate', 'scheduled', 'staggered']);
   });
 
   it('rejects activateAt/staggerSeconds on an immediate rollout', () => {
+    // @ts-expect-error a caller in plain JavaScript can give an immediate rollout an activation time
     const withActivateAt = validManifest({ rollout: { strategy: 'immediate', activateAt: 1_700_000_100 } });
     expect(located(withActivateAt))
       .to.deep.include([['rollout', 'activateAt'], CODES.UNSUPPORTED_COMBINATION]);
     expect(at(withActivateAt, 'rollout.activateAt')[0]?.meta).to.deep.equal({ strategy: 'immediate' });
 
+    // @ts-expect-error a caller in plain JavaScript can give an immediate rollout a stagger
     const withStagger = validManifest({ rollout: { strategy: 'immediate', staggerSeconds: 300 } });
     expect(located(withStagger))
       .to.deep.include([['rollout', 'staggerSeconds'], CODES.UNSUPPORTED_COMBINATION]);
@@ -307,7 +341,7 @@ describe('validateContentManifest', () => {
 
     const tooFar = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + (ROLLOUT_MAX_LEAD_SECONDS + 1) * 1000 } });
     expect(located(tooFar)).to.deep.include([['rollout', 'activateAt'], CODES.OUT_OF_RANGE]);
-    expect(at(tooFar, 'rollout.activateAt')[0]?.meta?.maximumLeadSeconds)
+    expect(at(tooFar, 'rollout.activateAt')[0]?.meta?.['maximumLeadSeconds'])
       .to.equal(ROLLOUT_MAX_LEAD_SECONDS);
 
     const atCeiling = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + ROLLOUT_MAX_LEAD_SECONDS * 1000 } });
@@ -327,6 +361,7 @@ describe('validateContentManifest', () => {
   });
 
   it('rejects staggerSeconds on a scheduled rollout', () => {
+    // @ts-expect-error a caller in plain JavaScript can give a scheduled rollout a stagger
     const m = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + 120_000, staggerSeconds: 300 } });
     expect(located(m)).to.deep.include([['rollout', 'staggerSeconds'], CODES.UNSUPPORTED_COMBINATION]);
     expect(at(m, 'rollout.staggerSeconds')[0]?.meta).to.deep.equal({ strategy: 'scheduled' });
@@ -338,9 +373,13 @@ describe('validateContentManifest', () => {
     const broken = [
       validManifest({ appName: '', version: 0, timestamp: -1, ownerSignature: '' }),
       validManifest({ slots: { 'Bad Name': { hash: 'nope' } } }),
+      // @ts-expect-error a caller in plain JavaScript can pass slots that are not an object
       validManifest({ slots: 'not an object' }),
+      // @ts-expect-error a caller in plain JavaScript can give an immediate rollout an activation time
       validManifest({ rollout: { strategy: 'immediate', activateAt: 1, staggerSeconds: 1 } }),
+      // @ts-expect-error a caller in plain JavaScript can leave out a staggered rollout's timing
       validManifest({ rollout: { strategy: 'staggered' } }),
+      // @ts-expect-error a caller in plain JavaScript can give a scheduled rollout a stagger
       validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + 1000, staggerSeconds: 5 } }),
       null,
     ];
@@ -386,9 +425,10 @@ describe('assertValidContentManifest', () => {
     } catch (e) {
       thrown = e;
     }
+    assert.instanceOf(thrown, ValidationError);
     const [entry] = thrown.errors;
-    expect(entry.path).to.deep.equal(['slots', 'a.b.conf', 'hash']);
-    expect(entry.field).to.equal('slots["a.b.conf"].hash');
+    expect(entry?.path).to.deep.equal(['slots', 'a.b.conf', 'hash']);
+    expect(entry?.field).to.equal('slots["a.b.conf"].hash');
   });
 });
 
@@ -396,6 +436,7 @@ describe('the content manifest size bound', () => {
   // The bound sits above the largest manifest its other limits allow, so it
   // refuses only what they do not already.
   it('admits the largest manifest the slot limits allow', () => {
+    /** @type {Record<string, {hash: string}>} */
     const slots = {};
     for (let i = 0; i < MAX_MANIFEST_SLOTS; i += 1) slots[`${String(i).padStart(3, '0')}${'x'.repeat(61)}`] = { hash: HASH };
     const manifest = validManifest({ slots });
@@ -407,6 +448,6 @@ describe('the content manifest size bound', () => {
     const manifest = validManifest({ ownerSignature: 'x'.repeat(MAX_CONTENT_MANIFEST_BYTES) });
     const [error] = validateContentManifest(manifest);
     expect(error?.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
-    expect(error?.meta?.subject).to.equal('content manifest');
+    expect(error?.meta?.['subject']).to.equal('content manifest');
   });
 });
