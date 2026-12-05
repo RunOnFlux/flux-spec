@@ -1,22 +1,25 @@
 import { loadBalancerFrom } from '../../src/lb/variants.js';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import { PowerDnsLoadBalancer } from '../../src/lb/PowerDnsLoadBalancer.js';
 
+/** @param {Partial<import('../../src/v9Types.js').PowerDnsWire>} [overrides] */
 function make(overrides = {}) {
-  return loadBalancerFrom(
+  const lb = loadBalancerFrom(
     PowerDnsLoadBalancer.withDefaults({
       provider: 'powerdns',
       ...overrides,
     }),
   );
+  assert.instanceOf(lb, PowerDnsLoadBalancer);
+  return lb;
 }
 
 describe('PowerDnsLoadBalancer', () => {
   it('factory constructs the correct subclass', () => {
     const lb = make();
-    expect(lb).to.be.an.instanceOf(PowerDnsLoadBalancer);
-    expect(lb).to.be.an.instanceOf(LoadBalancerProvider);
+    assert.instanceOf(lb, PowerDnsLoadBalancer);
+    assert.instanceOf(lb, LoadBalancerProvider);
   });
 
   it('exposes provider and mode discriminators', () => {

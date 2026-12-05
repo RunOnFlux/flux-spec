@@ -1,21 +1,22 @@
 import { loadBalancerFrom } from '../../src/lb/variants.js';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import { HAProxyTcpLoadBalancer } from '../../src/lb/HAProxyTcpLoadBalancer.js';
 
+/** @param {Partial<import('../../src/v9Types.js').HAProxyTcpWire>} [overrides] */
 function make(overrides = {}) {
-  return loadBalancerFrom({
-    provider: 'haproxy',
-    mode: 'tcp',
+  const lb = loadBalancerFrom({
     ...HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp', ...overrides }),
   });
+  assert.instanceOf(lb, HAProxyTcpLoadBalancer);
+  return lb;
 }
 
 describe('HAProxyTcpLoadBalancer', () => {
   it('factory constructs the correct subclass', () => {
     const lb = make();
-    expect(lb).to.be.an.instanceOf(HAProxyTcpLoadBalancer);
-    expect(lb).to.be.an.instanceOf(LoadBalancerProvider);
+    assert.instanceOf(lb, HAProxyTcpLoadBalancer);
+    assert.instanceOf(lb, LoadBalancerProvider);
   });
 
   it('exposes provider and mode discriminators', () => {

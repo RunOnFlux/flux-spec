@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { telemetryFrom, telemetryWithDefaults } from '../../src/telemetry/variants.js';
 import { TelemetryProvider } from '../../src/telemetry/TelemetryProvider.js';
 
@@ -23,11 +23,13 @@ describe('TelemetryProvider (base + factory)', () => {
 
     it('throws for unknown provider', () => {
       expect(() =>
+        // @ts-expect-error a caller in plain JavaScript can name an unknown provider
         telemetryFrom({ provider: 'newrelic', apiKey: 'x' }),
       ).to.throw('unknown variant');
     });
 
     it('throws for missing provider field on a non-null entry', () => {
+      // @ts-expect-error a caller in plain JavaScript can leave out the provider
       expect(() => telemetryFrom({ apiKey: 'x' })).to.throw(
         'missing provider',
       );
@@ -54,6 +56,7 @@ describe('TelemetryProvider (base + factory)', () => {
         provider: 'datadog',
         apiKey: 'dd-test-key',
       });
+      assert(filled?.provider === 'datadog');
       expect(filled?.site).to.equal('datadoghq.com');
       expect(filled?.apiKey).to.equal('dd-test-key');
       expect(filled?.provider).to.equal('datadog');
@@ -65,6 +68,7 @@ describe('TelemetryProvider (base + factory)', () => {
         site: 'datadoghq.eu',
         apiKey: 'dd-test-key',
       });
+      assert(filled?.provider === 'datadog');
       expect(filled?.site).to.equal('datadoghq.eu');
     });
 
