@@ -18,6 +18,10 @@ describe('the texts signed for FluxDrive writes', () => {
   });
 
   it('a manifest put names the identity, the ownership, the version, the time, the kept list and the update it is carried by', () => {
+    /**
+     * @param {{ownedFrom: number, version: number, timestamp: number, locators: string[], pendingMessageHash: string}} v
+     * @param {Partial<Parameters<typeof manifestPutDigest>[0]>} [overrides]
+     */
     const put = (v, overrides = {}) => manifestPutDigest({
       identity, ownedFrom: v.ownedFrom, version: v.version, timestamp: v.timestamp, keptLocators: v.locators, pendingMessageHash: v.pendingMessageHash, ...overrides,
     });
@@ -33,6 +37,10 @@ describe('the texts signed for FluxDrive writes', () => {
   });
 
   it('a keep list names the identity, the ownership, the time, the kept list and the update it is carried by, and may keep nothing', () => {
+    /**
+     * @param {{ownedFrom: number, timestamp: number, locators: string[], pendingMessageHash: string}} v
+     * @param {Partial<Parameters<typeof blobKeepDigest>[0]>} [overrides]
+     */
     const keep = (v, overrides = {}) => blobKeepDigest({
       identity, ownedFrom: v.ownedFrom, timestamp: v.timestamp, keptLocators: v.locators, pendingMessageHash: v.pendingMessageHash, ...overrides,
     });
@@ -50,13 +58,16 @@ describe('the texts signed for FluxDrive writes', () => {
   });
 
   it('a keep list names the update that carries it', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the update that carries it
     expect(() => blobKeepDigest({
       identity, ownedFrom: 0, timestamp: 1, keptLocators: [],
     })).to.throw(/pendingMessageHash/);
+    // @ts-expect-error a caller in plain JavaScript can leave out the ownership
     expect(() => blobKeepDigest({
       identity, timestamp: 1, keptLocators: [], pendingMessageHash: 'f'.repeat(64),
     })).to.throw(/ownedFrom/);
     expect(() => blobKeepDigest({
+      // @ts-expect-error a caller in plain JavaScript can pass the kept list as a string
       identity, ownedFrom: 0, timestamp: 1, keptLocators: 'loc-a', pendingMessageHash: 'f'.repeat(64),
     })).to.throw(/array/);
   });
@@ -71,10 +82,13 @@ describe('the texts signed for FluxDrive writes', () => {
     expect(FLUXDRIVE_ARCANE_DOMAINS).to.deep.equal(vectors.arcane);
     expect(arcaneSignedMessage('upload', 'abc')).to.equal('FLUX_BLOB_UPLOAD_v1:abc');
     expect(arcaneSignedMessage('keep', 'abc')).to.equal('FLUX_BLOB_KEEP_v1:abc');
+    // @ts-expect-error a caller in plain JavaScript can name an unknown kind
     expect(() => arcaneSignedMessage('delete', 'abc')).to.throw(/unknown write kind/);
+    // @ts-expect-error a caller in plain JavaScript can name an unknown kind
     expect(() => arcaneSignedMessage('reconcile', 'abc')).to.throw(/unknown write kind/);
     for (const kind of ['constructor', 'toString', '__proto__']) {
-      expect(() => arcaneSignedMessage(/** @type {any} */ (kind), 'abc'), kind).to.throw(/unknown write kind/);
+      // @ts-expect-error a caller in plain JavaScript can name a kind every object carries
+      expect(() => arcaneSignedMessage(kind, 'abc'), kind).to.throw(/unknown write kind/);
     }
   });
 
@@ -85,11 +99,14 @@ describe('the texts signed for FluxDrive writes', () => {
       identity, ownedFrom: 0, version: 1, timestamp: 1, keptLocators: ['loc-a'], pendingMessageHash: 'x\ny',
     })).to.throw(/pendingMessageHash/);
     expect(() => manifestPutDigest({
+      // @ts-expect-error a caller in plain JavaScript can pass the kept list as a string
       identity, ownedFrom: 0, version: 1, timestamp: 1, keptLocators: 'loc-a',
     })).to.throw(/array/);
+    // @ts-expect-error a caller in plain JavaScript can leave out the ownership
     expect(() => manifestPutDigest({
       identity, version: 1, timestamp: 1, keptLocators: ['loc-a'],
     })).to.throw(/ownedFrom/);
+    // @ts-expect-error a caller in plain JavaScript can leave out the time
     expect(() => blobUploadDigest({ locator: 'a', identity, timestamp: undefined })).to.throw(/timestamp/);
   });
 });
