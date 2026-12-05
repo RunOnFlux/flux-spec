@@ -1,7 +1,9 @@
 import { expect } from 'chai';
 import { InstanceResources, COMPONENT_RESOURCE_FIELDS, RESOURCES_DOCUMENT_FIELDS } from '../../src/domain/InstanceResources.js';
+import { present } from './helpers/spec-test-helpers.js';
 
-const WEB = Object.freeze({
+/** @type {import('../../src/domain/types.js').ComponentResourceBlock} */
+const webBlock = {
   identifier: 'web_idweb',
   image: { reference: 'nginx:latest', digest: 'sha256:abc' },
   hostPorts: [{ port: 31000, opened: ['ufw'] }],
@@ -11,7 +13,9 @@ const WEB = Object.freeze({
   aliases: ['web', 'fluxweb_consumer'],
   mesh: null,
   tls: null,
-});
+};
+/** @type {import('../../src/domain/types.js').ComponentResourceBlock} */
+const WEB = Object.freeze(webBlock);
 
 describe('InstanceResources', () => {
   it('holds the instance it belongs to, the network and a block per component', () => {
@@ -26,7 +30,7 @@ describe('InstanceResources', () => {
     expect(resources.identifiers()).to.deep.equal(['web_idweb']);
     expect(resources.blockOf('web_idweb')).to.deep.equal(WEB);
     expect(resources.blockOf('web')).to.equal(null);
-    expect(Object.keys(resources.component('web')).sort()).to.deep.equal([...COMPONENT_RESOURCE_FIELDS].sort());
+    expect(Object.keys(present(resources.component('web'))).sort()).to.deep.equal([...COMPONENT_RESOURCE_FIELDS].sort());
   });
 
   it('answers the syncthing folders it holds, and the block a folder id belongs to', () => {
@@ -34,8 +38,9 @@ describe('InstanceResources', () => {
     const resources = new InstanceResources({ name: 'consumer', components: { web: WEB, db: synced } });
     expect(resources.syncFolderIds(), 'a component that shares no folder holds none').to.deep.equal(['fluxdb_consumer']);
     expect(resources.blockOfSyncFolder('fluxdb_consumer')).to.deep.equal(synced);
-    expect(resources.blockOfSyncFolder('fluxdb_consumer').syncFolder.path).to.equal('/dat/flux-apps/db_idweb');
+    expect(present(present(resources.blockOfSyncFolder('fluxdb_consumer')).syncFolder).path).to.equal('/dat/flux-apps/db_idweb');
     expect(resources.blockOfSyncFolder('db_idweb'), 'a container identifier is not a folder id').to.equal(null);
+    // @ts-expect-error a caller in plain JavaScript can pass no folder id
     expect(resources.blockOfSyncFolder(undefined), 'no folder id names no block, not the one that shares none').to.equal(null);
   });
 
@@ -60,10 +65,10 @@ describe('InstanceResources', () => {
   it('holds when this node took the instance, null on a record not dated', () => {
     const at = new Date('2026-11-01T10:00:00Z');
     const resources = new InstanceResources({ name: 'consumer', placedAt: at });
-    expect(resources.placedAt.toISOString()).to.equal('2026-11-01T10:00:00.000Z');
+    expect(present(resources.placedAt).toISOString()).to.equal('2026-11-01T10:00:00.000Z');
     at.setTime(0);
-    resources.placedAt.setTime(0);
-    expect(resources.placedAt.toISOString(), 'its own copy, in and out').to.equal('2026-11-01T10:00:00.000Z');
+    present(resources.placedAt).setTime(0);
+    expect(present(resources.placedAt).toISOString(), 'its own copy, in and out').to.equal('2026-11-01T10:00:00.000Z');
     expect(new InstanceResources({ name: 'consumer' }).placedAt).to.equal(null);
     expect(InstanceResources.deserialize({ name: 'consumer', replica: null }).serialize().placedAt, 'a document from before the date').to.equal(null);
   });
@@ -76,11 +81,12 @@ describe('InstanceResources', () => {
     network.name = 'other';
     expect(resources.identifiers()).to.deep.equal(['web_idweb']);
     expect(resources.network).to.deep.equal({ name: 'n' });
-    expect(() => { resources.component('web').identifier = 'other'; }).to.throw();
-    expect(() => { resources.network.name = 'other'; }).to.throw();
+    expect(() => { present(resources.component('web')).identifier = 'other'; }).to.throw();
+    // @ts-expect-error a caller in plain JavaScript can write to the network it is handed
+    expect(() => { present(resources.network).name = 'other'; }).to.throw();
     const out = resources.serialize();
-    out.components.web.identifier = 'other';
-    out.network.name = 'other';
+    present(present(out.components)['web']).identifier = 'other';
+    present(out.network).name = 'other';
     expect(resources.identifiers()).to.deep.equal(['web_idweb']);
     expect(resources.network).to.deep.equal({ name: 'n' });
   });
@@ -92,6 +98,7 @@ describe('InstanceResources', () => {
 
   describe('a new block', () => {
     it('carries the names the node knows when it starts on a component, and nothing provisioned', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a folder with fields it does not keep
       const block = InstanceResources.newBlock({ identifier: 'web_idweb', image: 'nginx:latest', syncFolder: { id: 'web_idweb', path: '/dat/flux-apps/web_idweb', extra: 1 } });
       expect(block).to.deep.equal({
         identifier: 'web_idweb',
@@ -115,37 +122,50 @@ describe('InstanceResources', () => {
       aliases.push('later');
       expect(block.aliases, 'its own copy').to.deep.equal(['web', 'web.app']);
       expect(InstanceResources.newBlock({ identifier: 'web_x', image: 'nginx' }).aliases).to.deep.equal([]);
+      // @ts-expect-error a caller in plain JavaScript can pass aliases of any type
       expect(() => InstanceResources.newBlock({ identifier: 'web_x', image: 'nginx', aliases: ['web', 1] })).to.throw(/aliases/);
+      // @ts-expect-error a caller in plain JavaScript can pass aliases of any type
       expect(() => InstanceResources.newBlock({ identifier: 'web_x', image: 'nginx', aliases: 'web' })).to.throw(/aliases/);
     });
 
     it('requires the identifier and the image reference', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a block without an identifier
       expect(() => InstanceResources.newBlock({ image: 'nginx' })).to.throw(/identifier/);
+      // @ts-expect-error a caller in plain JavaScript can pass a block without an image
       expect(() => InstanceResources.newBlock({ identifier: 'web_x' })).to.throw(/image reference/);
     });
   });
 
   describe('refuses', () => {
     it('resources with no name', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass resources without a name
       expect(() => new InstanceResources({})).to.throw(/name/);
       expect(() => new InstanceResources({ name: '' })).to.throw(/name/);
     });
 
     it('a block with no identifier', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a block of any shape
       expect(() => new InstanceResources({ name: 'x', components: { web: { image: {} } } })).to.throw(/web has no identifier/);
+      // @ts-expect-error a caller in plain JavaScript can pass a block of any shape
       expect(() => new InstanceResources({ name: 'x', components: { web: null } })).to.throw(/web has no identifier/);
     });
 
     it('a placedAt that is not a date', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a placedAt of any type
       expect(() => new InstanceResources({ name: 'x', placedAt: '2026-11-01T10:00:00Z' })).to.throw(/placedAt/);
+      // @ts-expect-error a caller in plain JavaScript can pass a placedAt of any type
       expect(() => new InstanceResources({ name: 'x', placedAt: Date.now() })).to.throw(/placedAt/);
       expect(() => new InstanceResources({ name: 'x', placedAt: new Date('nonsense') })).to.throw(/placedAt/);
     });
 
     it('a network that is not a name, and components that are not blocks by name', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a network of any shape
       expect(() => new InstanceResources({ name: 'x', network: 'n' })).to.throw(/network/);
+      // @ts-expect-error a caller in plain JavaScript can pass a network of any shape
       expect(() => new InstanceResources({ name: 'x', network: {} })).to.throw(/network/);
+      // @ts-expect-error a caller in plain JavaScript can pass components of any shape
       expect(() => new InstanceResources({ name: 'x', components: [] })).to.throw(/components/);
+      // @ts-expect-error a caller in plain JavaScript can pass components of any shape
       expect(() => new InstanceResources({ name: 'x', components: null })).to.throw(/components/);
     });
   });

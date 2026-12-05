@@ -1,9 +1,11 @@
 import { expect } from 'chai';
 import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
+import { firstOf, present } from './helpers/spec-test-helpers.js';
 
 const APPS_FOLDER = '/dat/var/lib/fluxos/flux-apps';
 
+/** @param {Record<string, unknown>} mounts */
 function specWith(mounts) {
   // contentRef and contentSlot only work on the encrypted path, so the
   // encryption-forcing rules refuse them unless the envelope is stated.
@@ -50,7 +52,7 @@ describe('DeploymentComponent content-slot view', () => {
       },
       '/var/log': { source: 'logs', destination: '/var/log' },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
 
     expect(web.hasContentSlots()).to.equal(true);
     expect(web.contentSlotMounts()).to.deep.equal([
@@ -87,7 +89,7 @@ describe('DeploymentComponent content-slot view', () => {
         mode: '0640',
       },
     }), APPS_FOLDER, { replica: null });
-    const [mount] = deploy.getComponent('web').contentSlotMounts();
+    const mount = firstOf(present(deploy.getComponent('web')).contentSlotMounts());
     expect(mount.perms).to.deep.equal({ uid: 1000, gid: 1000, mode: '0640' });
   });
 
@@ -95,7 +97,7 @@ describe('DeploymentComponent content-slot view', () => {
     const deploy = DeploymentSpec.fromSpec(specWith({
       '/var/log': { source: 'logs', destination: '/var/log' },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
 
     expect(web.hasContentSlots()).to.equal(false);
     expect(web.contentSlotMounts()).to.deep.equal([]);
@@ -122,7 +124,7 @@ describe('DeploymentComponent atomic content-slot mounts', () => {
         atomic: true,
       },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
     const byTarget = Object.fromEntries(web.mounts.map((m) => [m.Target, m]));
 
     // non-atomic slot: single-file bind at the declared source, file 0644
@@ -130,7 +132,7 @@ describe('DeploymentComponent atomic content-slot mounts', () => {
       Source: `${APPS_FOLDER}/web_myapp/nginxconf`,
       sourceType: 'file',
     });
-    expect(byTarget['/etc/nginx/nginx.conf'].perms).to.deep.equal({ uid: 0, gid: 0, mode: '0644' });
+    expect(present(byTarget['/etc/nginx/nginx.conf']).perms).to.deep.equal({ uid: 0, gid: 0, mode: '0644' });
 
     // atomic slot: the destination's parent dir is mounted, not the file
     expect(byTarget['/io.runonflux/data.json']).to.equal(undefined);
@@ -138,7 +140,7 @@ describe('DeploymentComponent atomic content-slot mounts', () => {
       Source: `${APPS_FOLDER}/web_myapp/io.runonflux`,
       sourceType: 'directory',
     });
-    expect(byTarget['/io.runonflux'].perms).to.deep.equal({ uid: 0, gid: 0, mode: '0555' });
+    expect(present(byTarget['/io.runonflux']).perms).to.deep.equal({ uid: 0, gid: 0, mode: '0555' });
   });
 
   it('exposes sync-excludes (dir for atomic, file otherwise) and content-files (every file) for .stignore + orphan cleanup', () => {
@@ -158,7 +160,7 @@ describe('DeploymentComponent atomic content-slot mounts', () => {
       },
       '/var/data': { source: 'data', destination: '/var/data' },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
     const base = `${APPS_FOLDER}/web_myapp`;
 
     // Sorted on a COPY: the component's arrays are frozen.
@@ -190,11 +192,11 @@ describe('DeploymentComponent atomic content-slot mounts', () => {
         source: 'b', destination: '/io.runonflux/conf/b.conf', type: 'file', contentSlot: 'slot-b', onUpdate: null, atomic: true,
       },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
 
     const dirMounts = web.mounts.filter((m) => m.Target === '/io.runonflux/conf');
     expect(dirMounts).to.have.lengthOf(1);
-    expect(dirMounts[0]).to.include({
+    expect(firstOf(dirMounts)).to.include({
       Source: `${APPS_FOLDER}/web_myapp/io.runonflux/conf`,
       sourceType: 'directory',
     });
@@ -206,6 +208,10 @@ describe('DeploymentComponent atomic content-slot mounts', () => {
   });
 
   it('binds the shared atomic parent read-only only when EVERY sibling slot is readOnly', () => {
+    /**
+     * @param {boolean} aReadOnly
+     * @param {boolean} bReadOnly
+     */
     const siblings = (aReadOnly, bReadOnly) => specWith({
       '/io.runonflux/conf/a.conf': {
         source: 'a', destination: '/io.runonflux/conf/a.conf', type: 'file', contentSlot: 'slot-a', onUpdate: null, atomic: true, readOnly: aReadOnly,
@@ -214,8 +220,9 @@ describe('DeploymentComponent atomic content-slot mounts', () => {
         source: 'b', destination: '/io.runonflux/conf/b.conf', type: 'file', contentSlot: 'slot-b', onUpdate: null, atomic: true, readOnly: bReadOnly,
       },
     });
-    const parentOf = (spec) => DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null })
-      .getComponent('web').mounts.find((m) => m.Target === '/io.runonflux/conf');
+    /** @param {ReturnType<typeof specWith>} spec */
+    const parentOf = (spec) => present(present(DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null })
+      .getComponent('web')).mounts.find((m) => m.Target === '/io.runonflux/conf'));
 
     expect(parentOf(siblings(true, true)).ReadOnly).to.equal(true);
     // one writable sibling forces the shared dir writable — order-independent

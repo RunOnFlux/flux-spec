@@ -1,10 +1,12 @@
 import { expect } from 'chai';
 import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
+import { firstOf, present } from './helpers/spec-test-helpers.js';
 
 const APPS_FOLDER = '/dat/var/lib/fluxos/flux-apps';
 const HASH = `sha256:${'a'.repeat(64)}`;
 
+/** @param {Record<string, unknown>} mounts */
 function specWith(mounts) {
   // contentRef and contentSlot only work on the encrypted path, so the
   // encryption-forcing rules refuse them unless the envelope is stated.
@@ -41,7 +43,7 @@ describe('DeploymentComponent mount perms resolution', () => {
         source: 'www', destination: '/var/www', uid: 1000, gid: 1000, mode: '0750',
       },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
     const byTarget = Object.fromEntries(web.mounts.map((m) => [m.Target, m.perms]));
 
     expect(byTarget['/data']).to.equal(null); // data mount: role default
@@ -60,8 +62,8 @@ describe('DeploymentComponent mount perms resolution', () => {
         atomic: false,
       },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
-    expect(web.mounts[0].perms).to.deep.equal({ uid: 0, gid: 0, mode: '0644' });
+    const web = present(deploy.getComponent('web'));
+    expect(firstOf(web.mounts).perms).to.deep.equal({ uid: 0, gid: 0, mode: '0644' });
   });
 
   it('binds readOnly mounts MS_RDONLY while default mounts stay writable', () => {
@@ -71,7 +73,7 @@ describe('DeploymentComponent mount perms resolution', () => {
         source: 'seed', destination: '/etc/app/seed', type: 'file', contentRef: { hash: HASH }, readOnly: true,
       },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
     const byTarget = Object.fromEntries(web.mounts.map((m) => [m.Target, m.ReadOnly]));
 
     expect(byTarget['/data']).to.equal(false);
