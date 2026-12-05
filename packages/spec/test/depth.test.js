@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { assertMaxDepth, withinMaxDepth, MAX_DOCUMENT_DEPTH } from '../src/depth.js';
 import { assertWireBounds } from '../src/inputGuards.js';
 import { canonicalJson } from '../src/canonicalJson.js';
@@ -6,11 +6,16 @@ import { findReservedKeys } from '../src/reservedKeys.js';
 import { validateContentManifest, MAX_MANIFEST_SLOTS } from '../src/contentManifest.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { CODES } from '../src/errorCodes.js';
+import { ValidationError } from '../src/ValidationError.js';
 
+/** @typedef {{n?: Nest}} Nest */
+
+/** @param {number} depth */
 const nest = (depth) => {
+  /** @type {Nest} */
   const root = {};
   let cursor = root;
-  for (let i = 0; i < depth; i += 1) { cursor.n = {}; cursor = cursor.n; }
+  for (let i = 0; i < depth; i += 1) { const next = {}; cursor.n = next; cursor = next; }
   return root;
 };
 
@@ -39,9 +44,16 @@ describe('document depth bound', () => {
     it('handles arrays and primitives', () => {
       expect(() => assertMaxDepth(null)).to.not.throw();
       expect(() => assertMaxDepth('a string')).to.not.throw();
+      /** @typedef {Nested[]} Nested */
+      /** @type {Nested} */
       let arr = [];
       const root = arr;
-      for (let i = 0; i < 5000; i += 1) { const next = []; arr.push(next); arr = next; }
+      for (let i = 0; i < 5000; i += 1) {
+        /** @type {Nested} */
+        const next = [];
+        arr.push(next);
+        arr = next;
+      }
       expect(() => assertMaxDepth(root)).to.throw(RangeError);
     });
 
@@ -86,6 +98,7 @@ describe('document depth bound', () => {
     });
 
     it('validateContentManifest bounds the slot count', () => {
+      /** @type {Record<string, {hash: string}>} */
       const slots = {};
       for (let i = 0; i <= MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
       const errors = validateContentManifest(manifest({ slots }));
@@ -96,6 +109,7 @@ describe('document depth bound', () => {
     });
 
     it('a manifest at exactly the slot cap is accepted', () => {
+      /** @type {Record<string, {hash: string}>} */
       const slots = {};
       for (let i = 0; i < MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
       expect(validateContentManifest(manifest({ slots }))).to.deep.equal([]);
@@ -107,9 +121,10 @@ describe('document depth bound', () => {
       // Nesting costs ~5 bytes a level, so the byte cap never bounds depth.
       let err;
       try { FluxAppSpecV9.fromSubmission({ version: 9, deep: nest(200000) }); } catch (e) { err = e; }
-      expect(err, 'must throw').to.exist;
+      assert.exists(err, 'must throw');
       expect(err.constructor.name, 'a rejection, not a RangeError crash').to.equal('ValidationError');
-      expect(err.errors[0].message).to.match(/nests deeper/);
+      assert.instanceOf(err, ValidationError);
+      expect(err.errors[0]?.message).to.match(/nests deeper/);
     });
   });
 });
@@ -126,7 +141,8 @@ describe('a document the depth walk cannot read', () => {
   it('a document that is too deep is still refused as one', () => {
     let caught;
     try { assertWireBounds(nest(MAX_DOCUMENT_DEPTH + 1), 1024 * 1024, 'document'); } catch (err) { caught = err; }
-    expect(caught.errors[0].code).to.equal(CODES.DOCUMENT_TOO_DEEP);
-    expect(caught.errors[0].message).to.equal(`document nests deeper than the maximum of ${MAX_DOCUMENT_DEPTH} levels`);
+    assert.instanceOf(caught, ValidationError);
+    expect(caught.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_DEEP);
+    expect(caught.errors[0]?.message).to.equal(`document nests deeper than the maximum of ${MAX_DOCUMENT_DEPTH} levels`);
   });
 });
