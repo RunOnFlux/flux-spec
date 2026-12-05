@@ -127,6 +127,51 @@ function assertNotBelow(predecessor, network, height, predecessorHeight) {
 }
 
 /**
+ * What a suppliable schedule takes from a deployment, and its value where none
+ * is supplied.
+ * @template T
+ * @typedef {{name: string, otherwise: T, accepts: (value: unknown) => value is T, accepted: string}} Supplied
+ */
+
+/**
+ * Entries oldest first, the first from height 0, heights rising; frozen.
+ *
+ * @template U
+ * @param {string} network
+ * @param {Array<import('./types.js').ScheduleEntry<U>>} entries
+ * @returns {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<U>>>}
+ * @throws {TypeError}
+ */
+function checkHeights(network, entries) {
+  if (!Array.isArray(entries) || entries.length === 0 || entries[0]?.from !== 0) {
+    throw new TypeError(`HeightSchedule: "${network}" needs entries, oldest first, the first from height 0`);
+  }
+  let previous = 0;
+  for (const entry of entries.slice(1)) {
+    if (!Number.isSafeInteger(entry.from) || entry.from <= previous) {
+      throw new TypeError(`HeightSchedule: "${network}" entries must rise in height`);
+    }
+    previous = entry.from;
+  }
+  return Object.freeze(entries.map((entry) => Object.freeze({ ...entry })));
+}
+
+/**
+ * @template T
+ * @param {Supplied<T>} supplied
+ * @param {string} network
+ * @param {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>} entries
+ * @returns {asserts entries is ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>}
+ * @throws {TypeError} naming the first entry whose value the schedule does not accept
+ */
+function assertAccepted(supplied, network, entries) {
+  const refused = entries.find((entry) => !supplied.accepts(entry.value));
+  if (refused !== undefined) {
+    throw new TypeError(`HeightSchedule: "${network}" from ${refused.from}: ${supplied.accepted}`);
+  }
+}
+
+/**
  * A value an app rule changed at heights, on each network: per network, the
  * values with the height each took effect from. Entries are given oldest first
  * and the first starts at 0, so every height has a value.
@@ -141,26 +186,25 @@ export class HeightSchedule {
   /** @type {Readonly<Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>>>} */
   #schedules;
 
-  /** @type {?{name: string, otherwise: T}} */
+  /** @type {?Supplied<T>} */
   #supplied;
-
-  /** @type {(value: unknown) => (string|null)} */
-  #validateValue;
 
   /**
    * @param {Record<string, Array<import('./types.js').ScheduleEntry<T>>>} schedules - fluxd chain name → entries, oldest first
    * @param {object} [options]
    * @param {?string} [options.name] - a suppliable schedule's name, as `Chain.withSchedules` keys it
    * @param {boolean} [options.suppliable] - a deployment may supply values for a network not defined here
-   * @param {(value: unknown) => (string|null)} [options.validateValue] - what is wrong with a value, or null
+   * @param {(value: unknown) => value is T} [options.accepts] - whether a value is one this schedule
+   *   takes; required for a suppliable schedule, whose supplied values arrive untyped
+   * @param {string} [options.accepted] - what a value must be, for the refusal; required with `accepts`
    * @param {T} [options.otherwise] - a suppliable schedule's value on a network neither defined nor
    *   supplied; required for a suppliable schedule
    */
   constructor(schedules, {
-    name = null, suppliable = false, validateValue = () => null, otherwise,
+    name = null, suppliable = false, accepts, accepted, otherwise,
   } = {}) {
     assertNetworks('HeightSchedule', schedules);
-    /** @type {?{name: string, otherwise: T}} */
+    /** @type {?Supplied<T>} */
     let supplied = null;
     if (suppliable) {
       if (typeof name !== 'string' || name === '') {
@@ -169,14 +213,19 @@ export class HeightSchedule {
       if (otherwise === undefined) {
         throw new TypeError('HeightSchedule: a suppliable schedule has an otherwise');
       }
-      supplied = { name, otherwise };
+      if (typeof accepts !== 'function' || typeof accepted !== 'string') {
+        throw new TypeError('HeightSchedule: a suppliable schedule states the values it accepts');
+      }
+      supplied = {
+        name, otherwise, accepts, accepted,
+      };
     }
     this.#supplied = supplied;
-    this.#validateValue = validateValue;
     /** @type {Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>>} */
     const frozen = {};
     for (const [network, entries] of Object.entries(schedules)) {
-      frozen[network] = this.checkEntries(network, entries);
+      frozen[network] = checkHeights(network, entries);
+      if (supplied !== null) assertAccepted(supplied, network, frozen[network]);
     }
     this.#schedules = Object.freeze(frozen);
     Object.freeze(this);
@@ -195,30 +244,21 @@ export class HeightSchedule {
   }
 
   /**
-   * The entries for a network, checked and frozen: oldest first, the first from
-   * height 0, heights rising, each value one this schedule accepts.
+   * Entries a deployment supplies for a network, checked and frozen: oldest
+   * first, the first from height 0, heights rising, each value one this
+   * suppliable schedule accepts.
    *
    * @param {string} network
-   * @param {Array<import('./types.js').ScheduleEntry<T>>} entries
+   * @param {Array<import('./types.js').ScheduleEntry<unknown>>} entries
    * @returns {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>}
    * @throws {TypeError}
    */
   checkEntries(network, entries) {
-    if (!Array.isArray(entries) || entries.length === 0 || entries[0]?.from !== 0) {
-      throw new TypeError(`HeightSchedule: "${network}" needs entries, oldest first, the first from height 0`);
-    }
-    let previous = 0;
-    for (const entry of entries.slice(1)) {
-      if (!Number.isSafeInteger(entry.from) || entry.from <= previous) {
-        throw new TypeError(`HeightSchedule: "${network}" entries must rise in height`);
-      }
-      previous = entry.from;
-    }
-    for (const entry of entries) {
-      const problem = this.#validateValue(entry.value);
-      if (problem !== null) throw new TypeError(`HeightSchedule: "${network}" from ${entry.from}: ${problem}`);
-    }
-    return Object.freeze(entries.map((entry) => Object.freeze({ ...entry })));
+    const supplied = this.#supplied;
+    if (supplied === null) throw new TypeError(`HeightSchedule: "${network}" entries are supplied only to a suppliable schedule`);
+    const checked = checkHeights(network, entries);
+    assertAccepted(supplied, network, checked);
+    return checked;
   }
 
   /**
@@ -233,8 +273,10 @@ export class HeightSchedule {
     let entries;
     const supplied = this.#supplied;
     if (supplied !== null && !this.defines(chain.rulesNetwork)) {
-      entries = /** @type {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>> | undefined} */ (chain.suppliedEntries(supplied.name));
-      if (entries === undefined) return supplied.otherwise;
+      const carried = chain.suppliedEntries(supplied.name);
+      if (carried === undefined) return supplied.otherwise;
+      assertAccepted(supplied, chain.rulesNetwork, carried);
+      entries = carried;
     } else {
       entries = entryFor('HeightSchedule', this.#schedules, chain);
     }

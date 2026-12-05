@@ -294,6 +294,16 @@ describe('HeightSchedule', () => {
       .to.throw(TypeError, 'a suppliable schedule has an otherwise');
   });
 
+  it('refuses a suppliable schedule that does not state the values it accepts', () => {
+    for (const options of [{}, { accepts: Number.isInteger }, { accepted: 'an integer' }]) {
+      expect(() => new HeightSchedule({ main: [{ from: 0, value: 1 }] }, {
+        name: 'withoutAccepts', suppliable: true, otherwise: 0, ...options,
+      }), JSON.stringify(options)).to.throw(TypeError, 'a suppliable schedule states the values it accepts');
+    }
+    expect(() => MIN_SUBSCRIPTION_BLOCKS.checkEntries('private', [{ from: 0, value: 1 }]))
+      .to.throw(TypeError, 'supplied only to a suppliable schedule');
+  });
+
   it('holds mainnet\'s minimum-subscription floors as they were walked down', () => {
     expect(MIN_SUBSCRIPTION_BLOCKS.at(Chain.MAIN, 1_630_039)).to.equal(5_000);
     expect(MIN_SUBSCRIPTION_BLOCKS.at(Chain.MAIN, 1_630_040)).to.equal(100);

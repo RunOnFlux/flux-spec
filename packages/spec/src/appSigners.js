@@ -1,9 +1,12 @@
 import { HeightSchedule } from './Activation.js';
 import { isValidSigningIdentity } from './signingIdentity.js';
 
-const signerList = (/** @type {unknown} */ value) => (Array.isArray(value) && Object.isFrozen(value) && value.every(isValidSigningIdentity)
-  ? null
-  : 'a frozen list of Flux IDs or Ethereum addresses');
+/**
+ * @param {unknown} value
+ * @returns {value is readonly string[]}
+ */
+const isSignerList = (value) => Array.isArray(value) && Object.isFrozen(value) && value.every(isValidSigningIdentity);
+const SIGNER_LIST = 'a frozen list of Flux IDs or Ethereum addresses';
 
 /**
  * The Flux support addresses that may sign an update to any app, beside its
@@ -25,7 +28,7 @@ export const APP_SUPPORT_SIGNERS = new HeightSchedule({
     ]) },
   ],
 }, {
-  name: 'appSupportSigners', suppliable: true, validateValue: signerList, otherwise: Object.freeze([]),
+  name: 'appSupportSigners', suppliable: true, accepts: isSignerList, accepted: SIGNER_LIST, otherwise: Object.freeze([]),
 });
 
 /**
@@ -36,5 +39,5 @@ export const APP_EXTEND_SIGNERS = new HeightSchedule({
   // consensus: app-extend-signers
   main: [{ from: 0, value: Object.freeze(['1MCBJn6qsy3YRY2YasdYMYdJcdhy1ev8Rd']) }],
 }, {
-  name: 'appExtendSigners', suppliable: true, validateValue: signerList, otherwise: Object.freeze([]),
+  name: 'appExtendSigners', suppliable: true, accepts: isSignerList, accepted: SIGNER_LIST, otherwise: Object.freeze([]),
 });
