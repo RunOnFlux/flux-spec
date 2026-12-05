@@ -50,6 +50,7 @@ describe('ValidationError', () => {
     });
 
     it('refuses an entry with no code', () => {
+      // @ts-expect-error a caller in plain JavaScript can leave out the code
       expect(() => new ValidationError([{ path: ['cpu'], message: 'x' }]))
         .to.throw(/needs a code/);
     });
@@ -72,6 +73,7 @@ describe('ValidationError', () => {
 
     it('still refuses an empty or non-array errors list', () => {
       expect(() => new ValidationError([])).to.throw(/non-empty errors array/);
+      // @ts-expect-error a caller in plain JavaScript can pass no errors list
       expect(() => new ValidationError(undefined)).to.throw(/non-empty errors array/);
     });
 
@@ -99,7 +101,7 @@ describe('ValidationError', () => {
         entry({ path: ['memoryMb'], code: CODES.RESOURCE_SUMMARY_MISMATCH, message: 'declared 1, actual 10' }),
       ]);
       expect(err.message).to.equal(
-        `${PHRASES.RESOURCE_SUMMARY_MISMATCH} — cpu: declared 0.1, actual 0.5; memoryMb: declared 1, actual 10`,
+        `${PHRASES['RESOURCE_SUMMARY_MISMATCH']} — cpu: declared 0.1, actual 0.5; memoryMb: declared 1, actual 10`,
       );
     });
 
@@ -183,6 +185,7 @@ describe('recognising the class across duplicate package copies', () => {
   // A second copy is simulated here by a structurally identical class, which is
   // exactly what the duplicate would look like from the outside.
   class ValidationErrorFromAnotherCopy extends Error {
+    /** @param {unknown[]} errors */
     constructor(errors) {
       super('imagine a composed message');
       this.name = 'ValidationError';
@@ -232,9 +235,11 @@ describe('an error built from an entry that cannot be read', () => {
     it(`${ErrorClass.name} is refused with an Error naming it, whatever the entry throws`, () => {
       for (const thrown of [null, 'text', 5, { secret: 'x' }]) {
         const unreadable = { get path() { throw thrown; } };
+        // @ts-expect-error a caller in plain JavaScript can pass an entry whose path cannot be read
         expect(() => new ErrorClass([unreadable])).to.throw(Error, `${ErrorClass.name}: an entry could not be read`);
       }
       const broken = { get path() { throw new Error('getter failed'); } };
+      // @ts-expect-error a caller in plain JavaScript can pass an entry whose path cannot be read
       expect(() => new ErrorClass([broken])).to.throw(Error, `${ErrorClass.name}: getter failed`);
     });
   }

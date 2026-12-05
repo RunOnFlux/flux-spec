@@ -52,10 +52,12 @@ describe('cross-copy identity', () => {
 
     it('rejects an unrelated object, null and a primitive', () => {
       const cls = makeCopy();
+      /** @param {unknown} value */
+      const isInstance = (value) => value instanceof cls;
       expect({} instanceof cls).to.equal(false);
-      expect(null instanceof cls).to.equal(false);
-      expect(7 instanceof cls).to.equal(false);
-      expect('s' instanceof cls).to.equal(false);
+      expect(isInstance(null)).to.equal(false);
+      expect(isInstance(7)).to.equal(false);
+      expect(isInstance('s')).to.equal(false);
     });
 
     it('rejects a look-alike with the same shape but no mark', () => {
@@ -105,7 +107,9 @@ describe('cross-copy identity', () => {
       // A real duplicate carries the mark; the mark is what travels, not the class.
       const twin = Object.create({ [sharedKey('FluxAppSpecBase')]: true });
       expect(twin instanceof FluxAppSpecBase).to.equal(true);
-      expect(new Twin({}, null) instanceof FluxAppSpecBase).to.equal(true);
+      // A double holding no fields: the brand is all this reads.
+      const noFields = /** @type {import('../src/spec/types.js').FluxAppSpecBaseFields} */ ({});
+      expect(new Twin(noFields, null) instanceof FluxAppSpecBase).to.equal(true);
     });
 
     it('ValidationError recognises one thrown by a duplicate copy', () => {
@@ -121,6 +125,7 @@ describe('cross-copy identity', () => {
 
   describe('duplicate reporting', () => {
     it('warns once per process, then stays quiet', () => {
+      /** @type {unknown[]} */
       const seen = [];
       const original = console.warn;
       console.warn = (m) => seen.push(m);

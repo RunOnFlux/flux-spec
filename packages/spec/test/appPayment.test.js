@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import {
   APP_PAYMENT_ADDRESSES, APP_PAYMENTS_FROM, appPaymentAddress, appPaymentOutputs,
 } from '../src/appPayment.js';
@@ -27,6 +27,7 @@ describe('APP_PAYMENT_ADDRESSES', () => {
   });
 
   it('cannot be changed by a caller', () => {
+    // @ts-expect-error a caller in plain JavaScript can push into the frozen list
     expect(() => APP_PAYMENT_ADDRESSES.at(MAIN, 2000000).push('t1x')).to.throw(TypeError);
   });
 });
@@ -47,6 +48,7 @@ describe('appPaymentAddress', () => {
   });
 
   it('needs a chain', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the chain
     expect(() => appPaymentAddress(undefined, 2000000)).to.throw(TypeError, /a chain is required/);
   });
 });
@@ -74,28 +76,34 @@ describe('appPaymentOutputs', () => {
 
   it('refuses a hash that is not 64 lowercase hex characters', () => {
     for (const hash of ['a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), 'g'.repeat(64), 64]) {
+      // @ts-expect-error a caller in plain JavaScript can pass a hash that is not a string
       expect(() => appPaymentOutputs({ ...params, hash }), String(hash)).to.throw(TypeError, /hash must be/);
     }
   });
 
   it('refuses an amount that is not a positive whole number of satoshis', () => {
     for (const valueSat of [0, -1, 1.5, '100']) {
+      // @ts-expect-error a caller in plain JavaScript can pass an amount that is not a number
       expect(() => appPaymentOutputs({ ...params, valueSat }), String(valueSat)).to.throw(TypeError, /valueSat must be/);
     }
   });
 
   it('refuses change without an address or a positive whole amount', () => {
     for (const change of [{ valueSat: 5 }, { address: 't1owner', valueSat: 0 }, { address: 't1owner', valueSat: 0.5 }, {}]) {
+      // @ts-expect-error a caller in plain JavaScript can pass change without an address or an amount
       expect(() => appPaymentOutputs({ ...params, change }), JSON.stringify(change)).to.throw(TypeError, /change must be/);
     }
   });
 
   it('refuses a height before app payments count', () => {
     expect(() => appPaymentOutputs({ ...params, height: 693999 })).to.throw(/count from height 694000/);
-    expect(appPaymentOutputs({ ...params, height: 694000 })[0]?.address).to.equal('t1LUs6quf7TB2zVZmexqPQdnqmrFMGZGjV6');
+    const [payment] = appPaymentOutputs({ ...params, height: 694000 });
+    assert(payment && 'address' in payment, 'the first output pays an address');
+    expect(payment.address).to.equal('t1LUs6quf7TB2zVZmexqPQdnqmrFMGZGjV6');
   });
 
   it('needs a chain', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the chain
     expect(() => appPaymentOutputs({ ...params, chain: undefined })).to.throw(TypeError, /a chain is required/);
   });
 });

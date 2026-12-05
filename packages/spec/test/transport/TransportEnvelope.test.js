@@ -2,7 +2,10 @@ import { expect } from 'chai';
 import { TransportEnvelope } from '../../src/transport/TransportEnvelope.js';
 import { TRANSPORT_ALGORITHM } from '../../src/transport/constants.js';
 
+/** @typedef {ConstructorParameters<typeof TransportEnvelope>[0]} EnvelopeFields */
+
 // Export/submission leg — carries an explicit nonce.
+/** @returns {EnvelopeFields} */
 function makeValid() {
   return {
     algorithm: TRANSPORT_ALGORITHM,
@@ -43,6 +46,7 @@ describe('TransportEnvelope', () => {
 
     it('rejects a non-Uint8Array encapsulatedKey', () => {
       const v = makeValid();
+      // @ts-expect-error a caller in plain JavaScript can pass a key that is not bytes
       v.encapsulatedKey = 'not bytes';
       expect(() => new TransportEnvelope(v)).to.throw(/encapsulatedKey must be a Uint8Array/);
     });
@@ -55,6 +59,7 @@ describe('TransportEnvelope', () => {
 
     it('rejects a non-Uint8Array nonce', () => {
       const v = makeValid();
+      // @ts-expect-error a caller in plain JavaScript can pass a nonce that is not bytes
       v.nonce = 'not bytes';
       expect(() => new TransportEnvelope(v)).to.throw(/nonce must be a Uint8Array/);
     });
@@ -104,11 +109,14 @@ describe('TransportEnvelope', () => {
     });
 
     it('fromJSON rejects a non-object input', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass null
       expect(() => TransportEnvelope.fromJSON(null)).to.throw(/must be an object/);
+      // @ts-expect-error a caller in plain JavaScript can pass a string
       expect(() => TransportEnvelope.fromJSON('x')).to.throw(/must be an object/);
     });
 
     it('fromJSON rejects a missing required field', () => {
+      // @ts-expect-error a caller in plain JavaScript can leave out the ciphertext
       expect(() => TransportEnvelope.fromJSON({
         algorithm: TRANSPORT_ALGORITHM,
         encapsulatedKey: 'AAAA',
@@ -120,6 +128,7 @@ describe('TransportEnvelope', () => {
         algorithm: TRANSPORT_ALGORITHM,
         encapsulatedKey: 'AAAA',
         ciphertext: 'AAAA',
+        // @ts-expect-error a caller in plain JavaScript can pass a nonce that is not a string
         nonce: 123,
       })).to.throw(/nonce.*base64 string/);
     });
