@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import {
   Chain, CODES, FluxAppSpecV9, ValidationError, ValidationPurpose, appUuid, registrationIdentity,
 } from '@runonflux/flux-spec';
@@ -21,11 +21,18 @@ const REPOAUTH = '-----BEGIN PGP MESSAGE-----\n\nwy4ECQMI/RTPSqXweyLgwzw1M8qnrMe
 // Heights well past every block-rate change, so a v1-v8 term is `expire` blocks.
 const H = 2_000_000;
 const EXPIRE = 5000;
+/** @typedef {import('../../src/decision/types.js').DecisionEntry} DecisionEntry */
+/** @typedef {import('../../src/decision/types.js').DecisionChain} DecisionChain */
+/** @typedef {import('../../src/types.js').StoredSpec} StoredSpec */
+
 // Every block in these fixtures is stamped at ten times its height.
+/** @param {number} height */
 const stamp = (height) => height * 10;
 
+/** @param {string} label */
 const hashOf = (label) => createHash('sha256').update(label).digest('hex');
 
+/** @param {Record<string, unknown>} [extra] */
 const legacyComponent = (extra = {}) => ({
   name: 'web',
   description: 'c',
@@ -45,6 +52,7 @@ const legacyComponent = (extra = {}) => ({
   ...extra,
 });
 
+/** @param {{owner?: string, name?: string, expire?: number, instances?: number}} [options] */
 function v8Spec({
   owner = OWNER, name = NAME, expire = EXPIRE, instances = 3,
 } = {}) {
@@ -64,6 +72,7 @@ function v8Spec({
   }, { chain: Chain.MAIN });
 }
 
+/** @param {{owner?: string, component?: string, secrets?: string, repoauth?: string}} [options] */
 function v7Spec({
   owner = OWNER, component = 'web', secrets = '', repoauth = '',
 } = {}) {
@@ -82,6 +91,7 @@ function v7Spec({
   }, { chain: Chain.MAIN });
 }
 
+/** @param {Record<string, unknown> & {owner?: string, ttl?: number}} [options] */
 function v9Submission({ owner = OWNER, ttl = 2_592_000, ...rest } = {}) {
   return {
     version: 9,
@@ -107,6 +117,7 @@ function v9Submission({ owner = OWNER, ttl = 2_592_000, ...rest } = {}) {
   };
 }
 
+/** @param {Record<string, unknown> & {owner?: string, ttl?: number}} [options] */
 const v9Spec = (options) => FluxAppSpecV9.fromSubmission(v9Submission(options));
 
 // A v9 app delivering content into a slot of its component's volume.
@@ -130,12 +141,20 @@ const clearContentSpec = () => FluxAppSpecV9.deserialize(
 );
 
 class TestCrypto extends CryptoProvider {
+  /**
+   * @override
+   * @param {Uint8Array<ArrayBuffer>} plaintext
+   */
   async encrypt(plaintext) {
     return {
-      algorithm: 'AES-256-GCM', ciphertext: plaintext.toString('base64'), nonce: 'n', tag: 't',
+      algorithm: 'AES-256-GCM', ciphertext: Buffer.from(plaintext).toString('base64'), nonce: 'n', tag: 't',
     };
   }
 
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted
+   */
   async decrypt(encrypted) {
     return Buffer.from(encrypted.ciphertext, 'base64');
   }
@@ -147,11 +166,16 @@ async function sealedContentSpec() {
   return { spec: await SealedSpecV9.fromSpec(clear, new TestCrypto()), contentHash: clear.contentHash() };
 }
 
-// The event a message deserializes to, as the decider hands it over.
+/**
+ * The event a message deserializes to, as the decider hands it over.
+ * @param {StoredSpec} spec
+ * @param {{type: 'registration'|'update', hash: string, height: number, contentHash?: ?string, extend?: boolean}} message
+ */
 function eventOf(spec, {
   type, hash, height, contentHash = spec.contentHash(), extend = type !== 'update',
 }) {
   if (spec.version >= 9) {
+    if (contentHash === null) throw new TypeError('a v2 message carries the content hash its owner signed');
     return ConfirmedAppEvent.deserialize({
       type: type === 'update' ? 'fluxappupdate' : 'fluxappregister',
       version: 2,
@@ -182,9 +206,25 @@ function eventOf(spec, {
 }
 
 let nextTimestamp = 1;
+/**
+ * A stored message as the decider reads it.
+ * @param {object} fields
+ * @param {string} fields.label
+ * @param {'registration'|'update'} [fields.type]
+ * @param {number} fields.height
+ * @param {number} [fields.txIndex]
+ * @param {number} [fields.valueSat]
+ * @param {?StoredSpec} [fields.spec]
+ * @param {string[]} [fields.signers]
+ * @param {?number} [fields.blockTime]
+ * @param {number} [fields.timestamp]
+ * @param {?string} [fields.contentHash]
+ * @param {boolean} [fields.extend]
+ * @returns {DecisionEntry}
+ */
 function entry({
   label, type = 'registration', height, txIndex = 0, valueSat = 100, spec = v8Spec(),
-  signers = [OWNER], blockTime = stamp(height), timestamp = blockTime * 1000 - 60_000 + (nextTimestamp++), contentHash,
+  signers = [OWNER], blockTime = stamp(height), timestamp = (blockTime ?? 0) * 1000 - 60_000 + (nextTimestamp++), contentHash,
   extend,
 }) {
   const hash = hashOf(label);
@@ -205,12 +245,26 @@ function entry({
   };
 }
 
+/**
+ * @param {Partial<DecisionChain>} [overrides]
+ */
 function makeChain(overrides = {}) {
+  /**
+   * @type {{
+   *   blockTime: string[],
+   *   updateFee: Array<Parameters<DecisionChain['updateFee']>[2]>,
+   *   secrets: Array<Parameters<DecisionChain['historicalV7SecretsBefore']>[0]>,
+   *   pricedAt: Array<{spec: StoredSpec, at: import('../../src/decision/types.js').PriceMoment}>,
+   * }}
+   */
   const calls = {
     blockTime: [], updateFee: [], secrets: [], pricedAt: [],
   };
+  /** @type {Map<number, number>} */
+  const ACTIVATION = new Map([[7, 0], [8, 0], [9, 0]]);
+  /** @type {DecisionChain} */
   const chain = {
-    activationHeight: (version) => ({ 7: 0, 8: 0, 9: 0 })[version],
+    activationHeight: (version) => ACTIVATION.get(version),
     registrationFee: async () => 10n,
     pricedAt: async (spec, at) => {
       calls.pricedAt.push({ spec, at });
@@ -238,16 +292,26 @@ function makeChain(overrides = {}) {
   return { chain, calls };
 }
 
+/**
+ * @param {DecisionEntry[]} entries
+ * @param {DecisionChain} [chain]
+ * @param {number} [from]
+ */
 async function decide(entries, chain = makeChain().chain, from = 0) {
   return decideName({
     name: NAME, entries, from, chain,
   });
 }
 
+/** @param {import('../../src/decision/types.js').DecideNameResult} result */
 const verdicts = (result) => result.decisions.map((d) => (d.decision === 'applied' ? 'applied' : d.reason));
 
 // Where a v1-v8 term registered at H ends, as the spec measures it.
-const legacyEnd = () => v8Spec().expiresAt({ height: H }).height;
+const legacyEnd = () => {
+  const { height } = v8Spec().expiresAt({ registeredAt: null, height: H });
+  assert.isDefined(height, 'a v1-v8 term ends at a height');
+  return height;
+};
 
 // The pieces a quote reads to price an update as the rule does.
 describe('priceMoment and replacedMessage', () => {
@@ -281,6 +345,7 @@ describe('decisionRule', () => {
         const result = await decide([entry({ label: `r${spec.version}`, height: H, spec })]);
         const [d] = result.decisions;
         const uuid = appUuid(NAME, hashOf(`r${spec.version}`));
+        assert.exists(uuid);
         expect(d).to.include({
           hash: hashOf(`r${spec.version}`), name: NAME, decision: 'applied', uuid, identity: registrationIdentity(uuid), termStart: stamp(H), fee: '10', ruleVersion: RULE_VERSION,
         });
@@ -290,7 +355,10 @@ describe('decisionRule', () => {
     });
 
     it('is refused as invalid when its name has an identity\'s form', async () => {
-      const reserved = registrationIdentity(appUuid('elsewhere', hashOf('elsewhere')));
+      const elsewhere = appUuid('elsewhere', hashOf('elsewhere'));
+      assert.exists(elsewhere);
+      const reserved = registrationIdentity(elsewhere);
+      assert.exists(reserved);
       const result = await decide([entry({ label: 'r', height: H, spec: v8Spec({ name: reserved }) })]);
       expect(verdicts(result)).to.deep.equal(['invalid']);
     });
@@ -302,7 +370,7 @@ describe('decisionRule', () => {
         entry({ label: 'after', height: legacyEnd() + 100 }),
       ]);
       expect(verdicts(result)).to.deep.equal(['applied', 'name-held', 'applied']);
-      expect(result.decisions[2].uuid).to.equal(appUuid(NAME, hashOf('after')));
+      expect(result.decisions[2]?.uuid).to.equal(appUuid(NAME, hashOf('after')));
     });
 
     it('is refused when it pays less than the fee, or no fee is in force', async () => {
@@ -327,21 +395,21 @@ describe('decisionRule', () => {
     it('is refused when its payment block is stamped more than an hour after its signing; a v8 message is not', async () => {
       const paid = stamp(H) * 1000;
       const late = (await decide([entry({ label: 'r', height: H, spec: v9Spec(), timestamp: paid - 61 * 60 * 1000 })])).decisions;
-      expect(late[0].reason).to.equal('paid-late');
+      expect(late[0]?.reason).to.equal('paid-late');
       const inTime = (await decide([entry({ label: 'r', height: H, spec: v9Spec(), timestamp: paid - 60 * 60 * 1000 })])).decisions;
-      expect(inTime[0].decision).to.equal('applied');
+      expect(inTime[0]?.decision).to.equal('applied');
       const legacy = (await decide([entry({ label: 'r', height: H, timestamp: paid - 61 * 60 * 1000 })])).decisions;
-      expect(legacy[0].decision).to.equal('applied');
+      expect(legacy[0]?.decision).to.equal('applied');
     });
 
     it('is refused when it is signed more than five minutes after its payment block; a v8 message is not', async () => {
       const paid = stamp(H) * 1000;
       const ahead = (await decide([entry({ label: 'r', height: H, spec: v9Spec(), timestamp: paid + 5 * 60 * 1000 + 1 })])).decisions;
-      expect(ahead[0].reason).to.equal('dated-ahead');
+      expect(ahead[0]?.reason).to.equal('dated-ahead');
       const atLimit = (await decide([entry({ label: 'r', height: H, spec: v9Spec(), timestamp: paid + 5 * 60 * 1000 })])).decisions;
-      expect(atLimit[0].decision).to.equal('applied');
+      expect(atLimit[0]?.decision).to.equal('applied');
       const legacy = (await decide([entry({ label: 'r', height: H, timestamp: paid + 60 * 60 * 1000 })])).decisions;
-      expect(legacy[0].decision).to.equal('applied');
+      expect(legacy[0]?.decision).to.equal('applied');
     });
 
     it('is priced at its signed time and its confirming block', async () => {
@@ -360,9 +428,9 @@ describe('decisionRule', () => {
 
     it('is refused as invalid when it is readable and carries content in the clear; a sealed one carrying content is applied', async () => {
       const clear = (await decide([entry({ label: 'r', height: H, spec: clearContentSpec() })])).decisions;
-      expect(clear[0].reason).to.equal('invalid');
+      expect(clear[0]?.reason).to.equal('invalid');
       const sealed = (await decide([entry({ label: 'r', height: H, ...await sealedContentSpec() })])).decisions;
-      expect(sealed[0].decision).to.equal('applied');
+      expect(sealed[0]?.decision).to.equal('applied');
     });
   });
 
@@ -379,10 +447,16 @@ describe('decisionRule', () => {
     });
 
     it('judges the hold at the registration\'s block time when neither record carries one', async () => {
+      /**
+       * @param {string} label
+       * @param {number} height
+       * @param {{signers?: string[], spec?: StoredSpec}} [over]
+       */
       const untimed = (label, height, over = {}) => entry({
         label, height, blockTime: null, timestamp: stamp(height) * 1000 - 60_000, ...over,
       });
       const other = { signers: [OTHER], spec: v8Spec({ owner: OTHER }) };
+      /** @param {number} height */
       const at = (height) => decide([untimed('first', H), untimed('again', height, other)]);
       expect(verdicts(await at(legacyEnd() + HOLD_BLOCKS + 100))).to.deep.equal(['applied', 'applied']);
       expect(verdicts(await at(legacyEnd() + HOLD_BLOCKS - 100))).to.deep.equal(['applied', 'name-reserved']);
@@ -397,6 +471,7 @@ describe('decisionRule', () => {
       // the term ends ttl seconds after the registration's block time, stamp(H)
       const endHeight = H + 2_592_000 / 10;
       const sealed = async () => entry({ label: 'first', height: H, ...await sealedContentSpec() });
+      /** @param {number} height */
       const other = (height) => entry({ label: 'again', height, signers: [OTHER], spec: v8Spec({ owner: OTHER }) });
       expect(verdicts(await decide([await sealed(), other(endHeight + 100)]))).to.deep.equal(['applied', 'name-reserved']);
       expect(verdicts(await decide([await sealed(), other(endHeight + HOLD_BLOCKS + 100)]))).to.deep.equal(['applied', 'applied']);
@@ -404,10 +479,11 @@ describe('decisionRule', () => {
 
     it('judges nothing below the v9 height, and reads a v1-v8 term\'s end as its end height\'s block time', async () => {
       const again = () => entry({ label: 'again', height: legacyEnd() + 100, signers: [OTHER], spec: v8Spec({ owner: OTHER }) });
-      const { chain } = makeChain({ activationHeight: (version) => ({ 7: 0, 8: 0, 9: legacyEnd() + 200 })[version] });
+      const { chain } = makeChain({ activationHeight: (version) => new Map([[7, 0], [8, 0], [9, legacyEnd() + 200]]).get(version) });
       expect(verdicts(await decide([entry({ label: 'first', height: H }), again()], chain))).to.deep.equal(['applied', 'applied']);
-      const { chain: atIt } = makeChain({ activationHeight: (version) => ({ 7: 0, 8: 0, 9: legacyEnd() + 100 })[version] });
+      const { chain: atIt } = makeChain({ activationHeight: (version) => new Map([[7, 0], [8, 0], [9, legacyEnd() + 100]]).get(version) });
       expect(verdicts(await decide([entry({ label: 'first', height: H }), again()], atIt))).to.deep.equal(['applied', 'name-reserved']);
+      /** @type {number[]} */
       const heights = [];
       const { chain: reading } = makeChain({ blockTimeAtHeight: async (h) => { heights.push(h); return stamp(h); } });
       await decide([entry({ label: 'first', height: H }), again()], reading);
@@ -420,7 +496,7 @@ describe('decisionRule', () => {
       const { chain, calls } = makeChain({ historicalV7SecretsBefore: async (record) => { calls.secrets.push(record); return [{ owner: OTHER, secrets: SECRETS }]; } });
       const result = await decide([entry({ label: 'r', height: H, spec: v7Spec({ secrets: SECRETS }) })], chain);
       expect(verdicts(result)).to.deep.equal(['secrets-conflict']);
-      expect(calls.secrets[0].height).to.equal(H);
+      expect(calls.secrets[0]?.height).to.equal(H);
     });
 
     it('lets an update keep the secrets its own app carries, whoever it names as owner', async () => {
@@ -442,11 +518,12 @@ describe('decisionRule', () => {
 
   describe('component repository credentials', () => {
     it('refuses credentials another owner used in a message mined before, asking for those mined before this message', async () => {
+      /** @type {import('../../src/decision/types.js').DecisionPaymentRecord[]} */
       const asked = [];
       const { chain } = makeChain({ historicalV7RepoauthBefore: async (record) => { asked.push(record); return [{ owner: OTHER, repoauth: REPOAUTH }]; } });
       const result = await decide([entry({ label: 'r', height: H, spec: v7Spec({ repoauth: REPOAUTH }) })], chain);
       expect(verdicts(result)).to.deep.equal(['repoauth-conflict']);
-      expect(asked[0].height).to.equal(H);
+      expect(asked[0]?.height).to.equal(H);
     });
 
     it('lets the owner\'s apps share their credentials', async () => {
@@ -464,6 +541,7 @@ describe('decisionRule', () => {
       ]);
       const [, d] = result.decisions;
       const uuid = appUuid(NAME, hashOf('r'));
+      assert.exists(uuid);
       expect(d).to.include({
         decision: 'applied', uuid, identity: registrationIdentity(uuid), termStart: stamp(H + 100),
       });
@@ -581,7 +659,7 @@ describe('decisionRule', () => {
         }),
         entry({ label: 'u', type: 'update', height: H + 100, spec: v9Spec() }),
       ], chain);
-      expect(calls.updateFee[0].prevRegisteredAt).to.equal(stamp(H));
+      expect(calls.updateFee[0]?.prevRegisteredAt).to.equal(stamp(H));
     });
 
     it('asks for no renewal for a v1-v8 update, whose event carries no extend', async () => {
@@ -590,7 +668,7 @@ describe('decisionRule', () => {
         entry({ label: 'r', height: H }),
         entry({ label: 'u', type: 'update', height: H + 100 }),
       ], chain);
-      expect(calls.updateFee[0].extend).to.equal(false);
+      expect(calls.updateFee[0]?.extend).to.equal(false);
     });
 
     it('is refused as pricing-unavailable when its regime has no price at its block, though it would cost nothing', async () => {
@@ -606,8 +684,8 @@ describe('decisionRule', () => {
         entry({ label: 'later', type: 'update', height: H + 200, spec: v9Spec() }),
       ], chain);
       expect(verdicts(result)).to.deep.equal(['applied', 'pricing-unavailable', 'applied']);
-      expect(calls.pricedAt[0].spec, 'asked of the update').to.equal(unpriced);
-      expect(calls.pricedAt[0].at.height, 'at its confirming height').to.equal(H + 100);
+      expect(calls.pricedAt[0]?.spec, 'asked of the update').to.equal(unpriced);
+      expect(calls.pricedAt[0]?.at.height, 'at its confirming height').to.equal(H + 100);
     });
 
     it('is refused with nothing to update when it comes before its registration, in the same block', async () => {
@@ -638,6 +716,7 @@ describe('decisionRule', () => {
         label: 'u', type: 'update', height: H + 100, signers: [OTHER],
       });
       expect(verdicts(await decide([entry({ label: 'r', height: H }), update()]))).to.deep.equal(['applied', 'unauthorized']);
+      /** @type {number[]} */
       const heights = [];
       const { chain } = makeChain({ updateSignersAt: (event, height) => { heights.push(height); return [OTHER]; } });
       expect(verdicts(await decide([entry({ label: 'r', height: H }), update()], chain))).to.deep.equal(['applied', 'applied']);
@@ -707,9 +786,9 @@ describe('decisionRule', () => {
           label: 'u', type: 'update', height: H + 100, spec: v9Spec(), timestamp: stamp(H + 100) * 1000 - 60_000,
         }),
       ], chain);
-      expect(calls.updateFee[0].at).to.deep.equal({ time: stamp(H + 100) - 60, height: H + 100 });
-      expect(calls.updateFee[0].prevAt).to.deep.equal({ time: stamp(H) - 60, height: H });
-      expect(calls.updateFee[0].prevRegisteredAt).to.equal(stamp(H));
+      expect(calls.updateFee[0]?.at).to.deep.equal({ time: stamp(H + 100) - 60, height: H + 100 });
+      expect(calls.updateFee[0]?.prevAt).to.deep.equal({ time: stamp(H) - 60, height: H });
+      expect(calls.updateFee[0]?.prevRegisteredAt).to.equal(stamp(H));
     });
 
     it('counts only the applied updates before it for the free-update limit, at their block times', async () => {
@@ -816,12 +895,13 @@ describe('decisionRule', () => {
 
   it('decides from a position using the decisions before it, and rewrites none of them', async () => {
     const earlier = { ...entry({ label: 'r', height: H }) };
-    earlier.decision = {
+    // A decision as the rule reads an earlier one: its verdict, uuid, identity and term.
+    earlier.decision = /** @type {AppDecision} */ ({
       decision: 'applied', uuid: 'kept-uuid', identity: 'kept-identity', termStart: stamp(H),
-    };
+    });
     const result = await decide([earlier, entry({ label: 'u', type: 'update', height: H + 100 })], makeChain().chain, 1);
     expect(result.decisions.map((d) => d.hash)).to.deep.equal([hashOf('u')]);
-    expect(result.decisions[0].uuid).to.equal('kept-uuid');
+    expect(result.decisions[0]?.uuid).to.equal('kept-uuid');
   });
 
   describe('block times', () => {
@@ -843,7 +923,7 @@ describe('decisionRule', () => {
         entry({ label: 'held', height: H + 200, blockTime: null }),
       ], chain);
       expect(verdicts(result)).to.deep.equal(['applied', 'applied', 'name-held']);
-      expect(result.decisions[0].termStart).to.equal(null);
+      expect(result.decisions[0]?.termStart).to.equal(null);
       expect(calls.blockTime).to.deep.equal([]);
     });
 
