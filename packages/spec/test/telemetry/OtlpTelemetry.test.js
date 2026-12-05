@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { telemetryFrom, telemetryWithDefaults } from '../../src/telemetry/variants.js';
 import { TelemetryProvider } from '../../src/telemetry/TelemetryProvider.js';
 import { OtlpTelemetry } from '../../src/telemetry/OtlpTelemetry.js';
@@ -42,6 +42,7 @@ describe('OtlpTelemetry', () => {
     });
 
     it('does not mutate the input object', () => {
+      /** @type {import('../../src/v9Types.js').OtlpWire} */
       const input = { provider: 'otlp', component: 'otelagent' };
       OtlpTelemetry.withDefaults(input);
       expect(input).to.not.have.property('port');
@@ -55,7 +56,7 @@ describe('OtlpTelemetry', () => {
         component: 'otelagent',
         port: 4318,
       });
-      expect(t).to.be.instanceOf(OtlpTelemetry);
+      assert.instanceOf(t, OtlpTelemetry);
       expect(t?.provider).to.equal('otlp');
       expect(t?.component).to.equal('otelagent');
       expect(t?.port).to.equal(4318);
@@ -69,10 +70,12 @@ describe('OtlpTelemetry', () => {
         components: ['web', 'worker'],
         port: 4318,
       });
+      assert.instanceOf(routed, OtlpTelemetry);
       expect(routed?.app).to.equal('logstack');
       expect(routed?.components).to.deep.equal(['web', 'worker']);
 
       const plain = telemetryFrom({ provider: 'otlp', component: 'otelagent', port: 4318 });
+      assert.instanceOf(plain, OtlpTelemetry);
       expect(plain?.app).to.equal(undefined);
       expect(plain?.components).to.equal(undefined);
     });
@@ -86,7 +89,7 @@ describe('OtlpTelemetry', () => {
 
     it('datadog carries credentials (the base default)', () => {
       const t = telemetryFrom({ provider: 'datadog', site: 'datadoghq.com', apiKey: 'dd-test' });
-      expect(t).to.be.instanceOf(DatadogTelemetry);
+      assert.instanceOf(t, DatadogTelemetry);
       expect(t?.carriesCredentials).to.equal(true);
     });
   });
@@ -138,6 +141,7 @@ describe('OtlpTelemetry', () => {
         component: 'otelagent',
         port: 4318,
       });
+      assert.instanceOf(t, OtlpTelemetry);
       const s = t.serialize();
       expect(s).to.have.property('provider', 'otlp');
       expect(s).to.have.property('component', 'otelagent');
@@ -145,6 +149,7 @@ describe('OtlpTelemetry', () => {
 
     it('omits app and components when absent — absence is the meaning', () => {
       const t = telemetryFrom({ provider: 'otlp', component: 'otelagent', port: 4318 });
+      assert.instanceOf(t, OtlpTelemetry);
       const s = t.serialize();
       expect(s).to.not.have.property('app');
       expect(s).to.not.have.property('components');
@@ -158,9 +163,11 @@ describe('OtlpTelemetry', () => {
         components: ['web'],
         port: 4318,
       });
+      assert.instanceOf(t, OtlpTelemetry);
       const s = t.serialize();
       expect(s.app).to.equal('logstack');
       expect(s.components).to.deep.equal(['web']);
+      assert.exists(s.components);
       s.components.push('mutated');
       expect(t?.components).to.deep.equal(['web']);
     });
