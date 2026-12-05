@@ -22,6 +22,8 @@
  * row; a row with no live comparison that saw its `expect` tested nothing.
  */
 
+import { present } from '@runonflux/flux-spec/internal';
+
 /** @import { LegacyRuleRow } from './types.js' */
 /** @import { LegacyRuleDivergence } from './types.js' */
 /** @import { SpecDocument } from '@runonflux/flux-spec' */
@@ -29,15 +31,27 @@
 
 /** @param {SpecDocument} doc */
 const flat = (doc) => doc.version <= 3;
+/**
+ * @param {unknown} value
+ * @returns {value is SpecBlob}
+ */
+const isBlob = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 // A stored v4-v8 document's components; it has at least one.
-/** @param {SpecDocument} doc */
-const composeOf = (doc) => /** @type {SpecBlob[]} */ (doc.compose);
+/**
+ * @param {SpecDocument} doc
+ * @returns {SpecBlob[]}
+ */
+const composeOf = (doc) => {
+  const { compose } = doc;
+  if (!Array.isArray(compose) || !compose.every(isBlob)) throw new TypeError(`a v${doc.version} document's compose is a list of components`);
+  return compose;
+};
 // A row reads a component only where its version and the base hold one at `i`.
 /**
  * @param {SpecDocument} doc
  * @param {number} i
  */
-const componentAt = (doc, i) => /** @type {SpecBlob} */ (composeOf(doc)[i]);
+const componentAt = (doc, i) => present(composeOf(doc)[i], `component ${i} of a v${doc.version} document`);
 /**
  * @param {SpecDocument} doc
  * @returns {SpecBlob}
@@ -163,10 +177,16 @@ export const LEGACY_RULE_ROWS = [
   { rule: 'six host ports', expect: 'refuse', versions: from(2), mutate: (d) => withPorts(d, 6) },
   { rule: 'five host ports', expect: 'accept', versions: from(2), mutate: (d) => withPorts(d, 5) },
   { rule: 'container ports that do not pair with the host ports', expect: 'refuse', versions: from(2), mutate: (d) => {
-    comp(d).containerPorts = [.../** @type {unknown[]} */ (comp(d).containerPorts), strPorts(d) ? '81' : 81];
+    const c = comp(d);
+    if (!Array.isArray(c.containerPorts)) return false;
+    c.containerPorts = [...c.containerPorts, strPorts(d) ? '81' : 81];
+    return true;
   } },
   { rule: 'domains that do not pair with the host ports', expect: 'refuse', versions: from(2), mutate: (d) => {
-    comp(d).domains = [.../** @type {unknown[]} */ (comp(d).domains), ''];
+    const c = comp(d);
+    if (!Array.isArray(c.domains)) return false;
+    c.domains = [...c.domains, ''];
+    return true;
   } },
   { rule: 'a domain over its length', expect: 'refuse', versions: from(2), mutate: (d) => setFirstDomain(d, 'a'.repeat(254)) },
   { rule: 'a domain at its length', expect: 'accept', versions: from(2), mutate: (d) => setFirstDomain(d, 'a'.repeat(253)) },

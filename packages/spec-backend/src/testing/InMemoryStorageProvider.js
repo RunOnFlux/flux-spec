@@ -18,6 +18,12 @@ function keysOf(path) {
   return { through: keys.slice(0, -1), last: present(keys[keys.length - 1], "a dotted path's last key") };
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is StorageRecord}
+ */
+const isNode = (value) => value !== null && typeof value === 'object';
+
 // The object a dotted path's last key lives in, created along the way.
 /**
  * @param {StorageRecord} record
@@ -27,8 +33,15 @@ function parentOf(record, path) {
   const { through, last } = keysOf(path);
   let node = record;
   for (const key of through) {
-    if (node[key] === null || typeof node[key] !== 'object') node[key] = {};
-    node = /** @type {StorageRecord} */ (node[key]);
+    const next = node[key];
+    if (isNode(next)) {
+      node = next;
+    } else {
+      /** @type {StorageRecord} */
+      const created = {};
+      node[key] = created;
+      node = created;
+    }
   }
   return { node, key: last };
 }
@@ -51,8 +64,9 @@ function unsetAt(record, path) {
   const { through, last } = keysOf(path);
   let node = record;
   for (const key of through) {
-    if (node[key] === null || typeof node[key] !== 'object') return;
-    node = /** @type {StorageRecord} */ (node[key]);
+    const next = node[key];
+    if (!isNode(next)) return;
+    node = next;
   }
   delete node[last];
 }

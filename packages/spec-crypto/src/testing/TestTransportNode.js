@@ -116,8 +116,7 @@ export class TestTransportNode {
    */
   async attestedKey({ appName, fluxID }) {
     const offered = this.offer({ appName, fluxID });
-    // This node's own key, offered now: its attestation verifies.
-    return /** @type {Promise<AttestedTransportKey>} */ (verifyTransportPubkeyAttestation({
+    const key = await verifyTransportPubkeyAttestation({
       appName,
       fluxID,
       publicKey: base64ToBytes(offered.publicKey),
@@ -125,7 +124,9 @@ export class TestTransportNode {
       attestation: base64ToBytes(offered.attestation),
       chain: this.#chain,
       maxAgeMs: TRANSPORT_ATTESTATION_MAX_AGE_MS,
-    }));
+    });
+    if (key === null) throw new Error('TestTransportNode: its own key, offered now, does not verify');
+    return key;
   }
 
   /**

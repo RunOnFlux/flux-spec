@@ -6,6 +6,7 @@ import {
   approvalRequest, requestSignatureBase, parseRequestSignature, parseAuthorization, buildAuthorization,
   requestSignatureFields, splitSignedUrl, contentDigest,
 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { p2pkhAddressOf, ethAddressOf } from '../messageSigning.js';
 import { rawSessionSigner, signLine, signSessionRequest, signSessionUrl } from '../sessionGrantSigning.js';
 
@@ -38,7 +39,20 @@ import { rawSessionSigner, signLine, signSessionRequest, signSessionUrl } from '
 /** @import { Refused } from './types.js' */
 
 /** @typedef {import('../types.js').Wallet & {address: string}} AddressedWallet */
-/** @typedef {NonNullable<ReturnType<typeof parseRequestSignature>>} ParsedRequestSignature */
+
+/**
+ * A value this module built and then parsed back, which the parser answers.
+ *
+ * @template T
+ * @param {T|null} value
+ * @param {string} what
+ * @returns {T}
+ * @throws {Error} when the parser refused it
+ */
+const parsed = (value, what) => {
+  if (value === null) throw new Error(`${what} does not parse`);
+  return value;
+};
 /** @typedef {{target?: string, namespace?: string, created?: number}} SocketLineFields */
 /**
  * @typedef {{network?: SessionNetwork, fluxid?: string, app?: string, registration?: string, component?: string,
@@ -155,14 +169,22 @@ export async function buildSessionGrantVectors() {
    * @returns {string}
    */
   const withBase = (request, form = 'header') => {
-    const h = /** @type {SessionRequestHeaders} */ (request.headers);
+    const h = request.headers;
     if (form === 'header') {
-      const { params } = /** @type {ParsedRequestSignature} */ (parseRequestSignature(h['signature-input'], h.signature));
-      return requestSignatureBase({ method: request.method, target: request.target, headers: { 'flux-target': h['flux-target'], 'content-digest': h['content-digest'] } }, params);
+      const { params } = parsed(parseRequestSignature(h['signature-input'], h.signature), 'a vector\'s Signature-Input and Signature');
+      return requestSignatureBase({
+        method: request.method,
+        target: request.target,
+        headers: {
+          'flux-target': present(h['flux-target'], 'a vector\'s Flux-Target'),
+          'content-digest': present(h['content-digest'], 'a vector\'s Content-Digest'),
+        },
+      }, params);
     }
-    const split = /** @type {NonNullable<ReturnType<typeof splitSignedUrl>>} */ (splitSignedUrl(request.target));
-    const { params } = /** @type {ParsedRequestSignature} */ (
-      parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url')
+    const split = parsed(splitSignedUrl(request.target), 'a vector\'s signed URL');
+    const { params } = parsed(
+      parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url'),
+      'a vector\'s URL signature parameters',
     );
     return requestSignatureBase({ method: request.method, target: split.target }, params, 'url');
   };
@@ -215,7 +237,7 @@ export async function buildSessionGrantVectors() {
       network: NETWORK, fluxid: wallet.address, key: key ?? signer.keyid, id: nonce(id),
       request: approvalRequest(request.method, request.target), digest, targets: set.length, root: hex(targetsRoot(set)), issued, expires,
     });
-    return { approval, 'approval-sig': signLine(approval, wallet), proof: encodeTargetProof(/** @type {{index: number, path: Uint8Array[]}} */ (targetsProofs(set).get(set.includes(OWN) ? OWN : /** @type {string} */ (set[0])))) };
+    return { approval, 'approval-sig': signLine(approval, wallet), proof: encodeTargetProof(present(targetsProofs(set).get(set.includes(OWN) ? OWN : present(set[0], 'an approval\'s first target')), 'the approval target\'s proof')) };
   };
   const teamGrant = grantFor(team, ed, { issued: NOW - 600_000, expires: NOW + 600_000 });
   const a4 = vector(accept, {
@@ -290,7 +312,7 @@ export async function buildSessionGrantVectors() {
   no('a request signed 301 s after the node\'s clock', { ...getLogs, headers: await header({ ...getLogs, created: CREATED + 301, id: 'r-ahead' }) }, {}, 'clock');
 
   const twin = { ...a2.request, headers: { ...a2.request.headers } };
-  const sig = /** @type {ParsedRequestSignature} */ (parseRequestSignature(twin.headers['signature-input'], twin.headers.signature));
+  const sig = parsed(parseRequestSignature(twin.headers['signature-input'], twin.headers.signature), 'a2\'s signature');
   twin.headers.signature = requestSignatureFields(sig.params, complementaryP256(sig.signature)).signature;
   no('the complementary (high-S) form of a P-256 signature', twin, {}, 'request-signature');
 
@@ -307,7 +329,7 @@ export async function buildSessionGrantVectors() {
 
   const wrongKey = { ...getLogs, headers: await header({ ...getLogs, id: 'r-key' }) };
   wrongKey.headers.authorization = buildAuthorization({
-    .../** @type {AuthorizationParams} */ (parseAuthorization(wrongKey.headers.authorization)), key: edOther.key,
+    ...parsed(parseAuthorization(wrongKey.headers.authorization), 'a vector\'s Authorization'), key: edOther.key,
   });
   no('a key other than the one the grant names', wrongKey, {}, 'key');
 
