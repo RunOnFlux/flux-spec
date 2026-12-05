@@ -53,7 +53,7 @@ describe('FluxAppSpecV8', () => {
       let error;
       try { FluxAppSpecV8.deserialize(firstOf(v8EncryptedSpecs), { chain: Chain.MAIN }); } catch (e) { error = e; }
       expect(error, error instanceof Error ? error.message : undefined).to.be.an.instanceOf(ValidationError);
-      assert(error instanceof ValidationError);
+      assert(ValidationError.isValidationError(error));
       expect(error.errors).to.have.lengthOf(1);
       expect(firstOf(error.errors).path).to.deep.equal(['enterprise']);
       expect(firstOf(error.errors).code).to.equal(CODES.ENCRYPTED_PAYLOAD_MISROUTED);
@@ -384,7 +384,7 @@ describe('FluxAppSpecV8', () => {
         try { FluxAppSpecV8[door](doc, { chain: Chain.MAIN }); } catch (err) { caught = err; }
         expect(caught, `${door} admitted a duplicate component name`)
           .to.be.instanceOf(ValidationError);
-        assert(caught instanceof ValidationError);
+        assert(ValidationError.isValidationError(caught));
         expect(firstOf(caught.errors).code).to.equal(CODES.DUPLICATE_VALUE);
         expect(firstOf(caught.errors).path).to.deep.equal(['compose', 1, 'name']);
       }
@@ -418,7 +418,7 @@ describe('FluxAppSpecV8', () => {
       let caught;
       try { FluxAppSpecV8.fromSubmission(doc, { chain: Chain.MAIN }); } catch (err) { caught = err; }
       expect(caught).to.be.instanceOf(ValidationError);
-      assert(caught instanceof ValidationError);
+      assert(ValidationError.isValidationError(caught));
       expect(caught.errors.some((e) => e.code === CODES.RESERVED_NAME && e.path.join('.') === 'name'), JSON.stringify(caught.errors)).to.equal(true);
       expect(FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN }).validateSemantics().some((e) => e.code === CODES.RESERVED_NAME)).to.equal(true);
       const control = structuredClone(doc);

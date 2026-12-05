@@ -311,7 +311,7 @@ describe('SealedSpecV8', () => {
       expect(error, 'fromSubmission should have refused the blob').to.exist;
       assert(error instanceof Error);
       expect(error, error.message).to.be.an.instanceOf(ValidationError);
-      assert(error instanceof ValidationError);
+      assert(ValidationError.isValidationError(error));
       expect(error.errors).to.have.lengthOf(1);
       expect(firstOf(error.errors).path).to.deep.equal(path);
       expect(firstOf(error.errors).code).to.equal(code);
@@ -436,7 +436,7 @@ describe('SealedSpecV8', () => {
       for (const door of DOORS) {
         const error = refusalFrom(door, doc);
         expect(error, `${door} accepted it`).to.be.an.instanceOf(ValidationError);
-        assert(error instanceof ValidationError);
+        assert(ValidationError.isValidationError(error));
         expect(firstOf(error.errors).code, `${door} refused for the wrong reason`).to.equal(code);
       }
     };
@@ -496,7 +496,7 @@ describe('SealedSpecV8', () => {
       });
       expect(SealedSpecV8.deserialize(row, { chain: Chain.MAIN })).to.be.an.instanceOf(SealedSpecV8);
       const refusal = refusalFrom('fromSubmission', row);
-      assert(refusal instanceof ValidationError);
+      assert(ValidationError.isValidationError(refusal));
       expect(firstOf(refusal.errors).code).to.equal(CODES.UNKNOWN_FIELD);
     });
 
@@ -734,7 +734,7 @@ describe('SealedSpecV8', () => {
       let error = null;
       try { await enc.decrypt(mockCryptoProvider); } catch (e) { error = e; }
       expect(error, 'unparseable text must not be repaired into something').to.exist;
-      assert(error instanceof ValidationError);
+      assert(ValidationError.isValidationError(error));
       expect(firstOf(error.errors).code).to.equal(CODES.WRONG_TYPE);
     });
 
@@ -781,7 +781,7 @@ describe('SealedSpecV8', () => {
       let error = null;
       try { FluxAppSpecV8.fromSubmission(doc, { chain: Chain.MAIN }); } catch (e) { error = e; }
       expect(error, 'a stringified contacts must not be registrable').to.exist;
-      assert(error instanceof ValidationError);
+      assert(ValidationError.isValidationError(error));
       expect(firstOf(error.errors).code).to.equal(CODES.WRONG_TYPE);
       expect(firstOf(error.errors).path).to.deep.equal(['contacts']);
     });
@@ -1343,7 +1343,7 @@ describe('SealedSpecV9', () => {
         expect(error, 'decrypt should have refused the dishonest summary').to.exist;
         assert(error instanceof Error);
         expect(error, error.message).to.be.an.instanceOf(ValidationError);
-        assert(error instanceof ValidationError);
+        assert(ValidationError.isValidationError(error));
         expect(error.errors).to.not.be.empty;
         for (const e of error.errors) {
           expect(e.code).to.equal(CODES.RESOURCE_SUMMARY_MISMATCH);
@@ -1423,7 +1423,7 @@ describe('SealedSpecV9', () => {
           expect(error, 'decrypt should have refused the dishonest summary').to.exist;
           assert(error instanceof Error);
           expect(error, error.message).to.be.an.instanceOf(ValidationError);
-          assert(error instanceof ValidationError);
+          assert(ValidationError.isValidationError(error));
           for (const e of error.errors) expect(e.code).to.equal(CODES.FEATURE_SUMMARY_MISMATCH);
           return error;
         };
@@ -1448,7 +1448,7 @@ describe('SealedSpecV9', () => {
             await makeSealedSpecV9({ ...V9_RESOURCES, cpu: 0.1 }, { ...V9_FEATURES, stdPortCount: 1 })
               .decrypt(mockCryptoProvider);
           } catch (e) { error = e; }
-          assert(error instanceof ValidationError);
+          assert(ValidationError.isValidationError(error));
           expect(error.errors.map((e) => e.path)).to.deep.equal([
             ['resources', 'cpu'], ['features', 'stdPortCount'],
           ]);
@@ -2340,7 +2340,7 @@ describe('encrypted wire envelope byte caps', () => {
       expect.fail('should have been refused');
     } catch (err) {
       expect(err).to.be.instanceOf(ValidationError);
-      assert(err instanceof ValidationError);
+      assert(ValidationError.isValidationError(err));
       expect(firstOf(err.errors).code).to.equal(CODES.DOCUMENT_TOO_LARGE);
       return firstOf(err.errors);
     }
