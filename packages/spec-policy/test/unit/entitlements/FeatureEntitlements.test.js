@@ -1,8 +1,10 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import { FeatureEntitlements, requiredGrantsFor } from '../../../src/entitlements/FeatureEntitlements.js';
 import { PolicyGroupHistory } from '../../../src/chain/PolicyGroupHistory.js';
-import { GROUP_ACTION, DEFAULT_GROUP_ID, ADDR_TYPE } from '../../../src/chain/PolicyGroupMessage.js';
+import {
+  GROUP_ACTION, DEFAULT_GROUP_ID, ADDR_TYPE, ADDR_TYPE_NAME,
+} from '../../../src/chain/PolicyGroupMessage.js';
 import { FEATURE_BIT, FEATURE_PARENT, ancestorsOf } from '../../../src/chain/featureBits.js';
 import { SOFT_FORK_EFFECTIVE_DEPTH } from '../../../src/constants.js';
 
@@ -11,22 +13,53 @@ const DEPTH = SOFT_FORK_EFFECTIVE_DEPTH;
 const FLUXID_A = new Uint8Array(21).fill(0xaa);
 const FLUXID_B = new Uint8Array(21).fill(0xbb);
 
+/**
+ * An upsert definition message, as parse gives it.
+ * @param {number} groupId
+ * @param {number} bitmap
+ * @returns {import('../../../src/chain/types.js').ParsedDefinition}
+ */
 function defMsg(groupId, bitmap) {
-  return { subtype: 'definition', groupId, bitmap, actionByte: GROUP_ACTION.upsert };
+  return {
+    subtype: 'definition', groupId, bitmap, actionByte: GROUP_ACTION.upsert, action: 'upsert', bytesConsumed: 8,
+  };
 }
 
+/**
+ * An upsert membership message naming one bitcoin fluxid, as parse gives it.
+ * @param {number} groupId
+ * @param {Uint8Array} fluxidBytes
+ * @returns {import('../../../src/chain/types.js').ParsedMembership}
+ */
 function memMsg(groupId, fluxidBytes) {
   return {
     subtype: 'membership',
     groupId,
     actionByte: GROUP_ACTION.upsert,
-    fluxids: [{ addrType: ADDR_TYPE.bitcoin, bytes: fluxidBytes }],
+    action: 'upsert',
+    fluxids: [{
+      addrType: ADDR_TYPE.bitcoin, addrTypeName: ADDR_TYPE_NAME[ADDR_TYPE.bitcoin] ?? null, bytes: fluxidBytes,
+    }],
+    bytesConsumed: 5 + fluxidBytes.length,
   };
+}
+
+/**
+ * The bit a gated feature is granted at.
+ * @param {string} feature
+ */
+function bitOf(feature) {
+  const bit = FEATURE_BIT[feature];
+  if (bit === undefined) throw new Error(`${feature} has no feature bit`);
+  return bit;
 }
 
 /**
  * Submission-shape component factory. Returns a plain component object
  * suitable for inclusion in a submission blob passed to fromSubmission().
+ * @param {{name?: string, cpu?: number, memory?: number, swapGb?: number, rootFsGb?: number,
+ *   persistentStorage?: unknown, ports?: unknown, shutdown?: unknown, preStop?: unknown,
+ *   imageAuth?: unknown}} [overrides]
  */
 function makeComponent(overrides = {}) {
   return {
@@ -52,6 +85,7 @@ function makeComponent(overrides = {}) {
 /**
  * Build a real FluxAppSpecV9 instance via fromSubmission(). Overrides
  * are merged into the submission blob before validation+construction.
+ * @param {Record<string, unknown>} [overrides]
  */
 function makeSpec(overrides = {}) {
   const {
@@ -60,6 +94,7 @@ function makeSpec(overrides = {}) {
     ...rest
   } = overrides;
 
+  /** @type {Record<string, unknown>} */
   const submission = {
     version: 9,
     name: 'test-app',
@@ -75,7 +110,7 @@ function makeSpec(overrides = {}) {
   };
 
   if (placementOverrides) {
-    submission.placement = placementOverrides;
+    submission['placement'] = placementOverrides;
   }
 
   // Several gated features force encryption (telemetry carries an API key), and
@@ -107,6 +142,7 @@ function shutdownSpec() {
 
 // Spec with an HTTP load balancer on the web port, plus any extra HAProxy
 // options (managedCertificates / customDomains / …) merged in.
+/** @param {Record<string, unknown>} [lbOverrides] */
 function httpLbSpec(lbOverrides = {}) {
   return makeSpec({
     components: {
@@ -126,6 +162,7 @@ function httpLbSpec(lbOverrides = {}) {
  * the assertion circular. A child with no entry here fails the test rather than
  * skipping it — see the `expect` on `spec`.
  */
+/** @param {string} child */
 function specUsing(child) {
   switch (child) {
     case 'managedCerts':
@@ -153,6 +190,7 @@ function tcpCustomDomainsSpec() {
 
 describe('FeatureEntitlements (policy-group based)', () => {
   it('rejects construction without groupHistory', () => {
+    // @ts-expect-error a caller in plain JavaScript can omit the group history
     expect(() => new FeatureEntitlements({})).to.throw(TypeError);
   });
 
@@ -167,7 +205,7 @@ describe('FeatureEntitlements (policy-group based)', () => {
     it('includes default group grants for all fluxids', () => {
       const h = new PolicyGroupHistory();
       // Default group grants gracefulShutdown
-      h.add(defMsg(DEFAULT_GROUP_ID, 1 << FEATURE_BIT.gracefulShutdown), 1, 0);
+      h.add(defMsg(DEFAULT_GROUP_ID, 1 << bitOf('gracefulShutdown')), 1, 0);
       const fe = new FeatureEntitlements({ groupHistory: h });
 
       const result = fe.resolve(FLUXID_A, 1 + DEPTH);
@@ -176,8 +214,8 @@ describe('FeatureEntitlements (policy-group based)', () => {
 
     it('unions grants from multiple groups', () => {
       const h = new PolicyGroupHistory();
-      h.add(defMsg(0, 1 << FEATURE_BIT.gracefulShutdown), 1, 0);
-      h.add(defMsg(1, 1 << FEATURE_BIT.telemetry), 1, 0);
+      h.add(defMsg(0, 1 << bitOf('gracefulShutdown')), 1, 0);
+      h.add(defMsg(1, 1 << bitOf('telemetry')), 1, 0);
       h.add(memMsg(1, FLUXID_A), 1, 0);
       const fe = new FeatureEntitlements({ groupHistory: h });
 
@@ -188,7 +226,7 @@ describe('FeatureEntitlements (policy-group based)', () => {
 
     it('does not grant non-member groups', () => {
       const h = new PolicyGroupHistory();
-      h.add(defMsg(1, 1 << FEATURE_BIT.telemetry), 1, 0);
+      h.add(defMsg(1, 1 << bitOf('telemetry')), 1, 0);
       // FLUXID_A is NOT a member of group 1
       const fe = new FeatureEntitlements({ groupHistory: h });
 
@@ -200,7 +238,9 @@ describe('FeatureEntitlements (policy-group based)', () => {
   describe('check', () => {
     it('refuses a call that does not state whether the spec is encrypted', () => {
       const fe = new FeatureEntitlements({ groupHistory: new PolicyGroupHistory() });
+      // @ts-expect-error a caller in plain JavaScript can omit isEncrypted
       expect(() => fe.check(FLUXID_A, bareSpec(), 100)).to.throw(TypeError, /isEncrypted/);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-boolean isEncrypted
       expect(() => fe.check(FLUXID_A, bareSpec(), 100, 'true')).to.throw(TypeError, /isEncrypted/);
     });
 
@@ -226,13 +266,13 @@ describe('FeatureEntitlements (policy-group based)', () => {
       const h = new PolicyGroupHistory();
       const fe = new FeatureEntitlements({ groupHistory: h });
       const result = fe.check(FLUXID_A, telemetrySpec(), 100, false);
-      expect(result.allowed).to.be.false;
+      assert.isFalse(result.allowed);
       expect(result.missing).to.include('telemetry');
     });
 
     it('allows telemetry when granted via group membership', () => {
       const h = new PolicyGroupHistory();
-      h.add(defMsg(1, 1 << FEATURE_BIT.telemetry), 1, 0);
+      h.add(defMsg(1, 1 << bitOf('telemetry')), 1, 0);
       h.add(memMsg(1, FLUXID_A), 1, 0);
       const fe = new FeatureEntitlements({ groupHistory: h });
 
@@ -242,7 +282,7 @@ describe('FeatureEntitlements (policy-group based)', () => {
 
     it('allows telemetry when granted via default group', () => {
       const h = new PolicyGroupHistory();
-      h.add(defMsg(DEFAULT_GROUP_ID, 1 << FEATURE_BIT.telemetry), 1, 0);
+      h.add(defMsg(DEFAULT_GROUP_ID, 1 << bitOf('telemetry')), 1, 0);
       const fe = new FeatureEntitlements({ groupHistory: h });
 
       const result = fe.check(FLUXID_A, telemetrySpec(), 1 + DEPTH, false);
@@ -252,7 +292,7 @@ describe('FeatureEntitlements (policy-group based)', () => {
     it('denies when fluxid lacks one of multiple required features', () => {
       const h = new PolicyGroupHistory();
       // Grant only gracefulShutdown, not telemetry
-      h.add(defMsg(0, 1 << FEATURE_BIT.gracefulShutdown), 1, 0);
+      h.add(defMsg(0, 1 << bitOf('gracefulShutdown')), 1, 0);
       const fe = new FeatureEntitlements({ groupHistory: h });
 
       // Spec that uses both telemetry and gracefulShutdown
@@ -264,7 +304,7 @@ describe('FeatureEntitlements (policy-group based)', () => {
       });
 
       const result = fe.check(FLUXID_A, spec, 1 + DEPTH, false);
-      expect(result.allowed).to.be.false;
+      assert.isFalse(result.allowed);
       expect(result.missing).to.include('telemetry');
       expect(result.missing).to.not.include('gracefulShutdown');
     });
@@ -284,7 +324,7 @@ describe('FeatureEntitlements (policy-group based)', () => {
       });
 
       const result = fe.check(FLUXID_A, spec, 100, false);
-      expect(result.allowed).to.be.false;
+      assert.isFalse(result.allowed);
       expect(result.missing).to.include('telemetry');
       expect(result.missing).to.include('gracefulShutdown');
       expect(result.missing).to.include('preStop');
@@ -292,7 +332,7 @@ describe('FeatureEntitlements (policy-group based)', () => {
 
     it('isolates fluxids -- grants to A do not apply to B', () => {
       const h = new PolicyGroupHistory();
-      h.add(defMsg(1, 1 << FEATURE_BIT.telemetry), 1, 0);
+      h.add(defMsg(1, 1 << bitOf('telemetry')), 1, 0);
       h.add(memMsg(1, FLUXID_A), 1, 0);
       const fe = new FeatureEntitlements({ groupHistory: h });
 
@@ -317,10 +357,11 @@ describe('recursive feature tree gating', () => {
   const H = 1 + DEPTH;
 
   // Grant a set of features to everyone via the default group.
+  /** @param {...string} features */
   function grantAll(...features) {
     const h = new PolicyGroupHistory();
     let bitmap = 0;
-    for (const f of features) bitmap |= (1 << FEATURE_BIT[f]);
+    for (const f of features) bitmap |= (1 << bitOf(f));
     h.add(defMsg(DEFAULT_GROUP_ID, bitmap >>> 0), 1, 0);
     return new FeatureEntitlements({ groupHistory: h });
   }
@@ -373,14 +414,14 @@ describe('recursive feature tree gating', () => {
   it('denies a child when its parent (httpLb) is not granted', () => {
     const fe = grantAll('managedCerts'); // child granted, parent withheld
     const result = fe.check(FLUXID_A, httpLbSpec({ managedCertificates: true }), H, false);
-    expect(result.allowed).to.be.false;
+    assert.isFalse(result.allowed);
     expect(result.missing).to.include('httpLb');
   });
 
   it('denies the child itself when only the parent is granted', () => {
     const fe = grantAll('httpLb'); // parent only
     const result = fe.check(FLUXID_A, httpLbSpec({ managedCertificates: true }), H, false);
-    expect(result.allowed).to.be.false;
+    assert.isFalse(result.allowed);
     expect(result.missing).to.include('managedCerts');
   });
 
@@ -391,7 +432,7 @@ describe('recursive feature tree gating', () => {
       backendTls: { verify: 'required' },
       customDomains: ['a.example.com'],
     }), H, false);
-    expect(result.allowed).to.be.false;
+    assert.isFalse(result.allowed);
     expect(result.missing).to.include('httpLb');
   });
 
@@ -407,7 +448,7 @@ describe('recursive feature tree gating', () => {
     // (tcpLb) is co-detected and required, so this is denied.
     const fe = grantAll('httpLb', 'customDomains');
     const result = fe.check(FLUXID_A, tcpCustomDomainsSpec(), H, false);
-    expect(result.allowed).to.be.false;
+    assert.isFalse(result.allowed);
     expect(result.missing).to.include('tcpLb');
   });
 });
