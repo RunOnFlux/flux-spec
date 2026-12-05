@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES } from '@runonflux/flux-spec';
+import { entriesOf } from '@runonflux/flux-spec/internal';
 import {
   FEATURE_BIT,
   FEATURE_PARENT,
@@ -140,7 +141,7 @@ describe('wire identifiers are pinned (re-homing did not shift a number)', () =>
   });
 
   it('TAG_BY_NAME carries every feature fee tag', () => {
-    for (const [name, tag] of Object.entries(EXPECTED_FEATURE_FEE_TAGS)) {
+    for (const [name, tag] of entriesOf(EXPECTED_FEATURE_FEE_TAGS)) {
       expect(TAG_BY_NAME[name], `${name}`).to.equal(tag);
     }
   });
@@ -225,6 +226,7 @@ describe('a launch config can set a price for every feature', () => {
       'cpuRate', 'memoryRate', 'storageRate', 'stdPortRate', 'premPortRate',
       'staticIpRate', 'minPrice', 'minPriceFluxSats', 'standardPeriodSeconds',
     ]);
+    /** @type {Set<string>} */
     const claimed = new Set(FEATURE_REGISTRY.map((e) => e.feeTagName));
     const orphans = [...priceSlots].filter((k) => !claimed.has(k) && !COMMODITY.has(k));
     expect(orphans, 'fee slots belonging to no feature').to.deep.equal([]);
@@ -339,6 +341,7 @@ describe('encryption-forcing cross-check (registry vs flux-spec)', () => {
   });
 
   it('non-feature forcing names have no registry entry', () => {
+    /** @type {Set<string>} */
     const keys = new Set(FEATURE_REGISTRY.map((e) => e.key));
     for (const name of NON_FEATURE_FORCING) {
       expect(keys.has(name), `"${name}" should not be a registry feature`).to.equal(false);
@@ -349,11 +352,12 @@ describe('encryption-forcing cross-check (registry vs flux-spec)', () => {
     for (const [forcingName, key] of Object.entries(FORCING_NAME_TO_FEATURE)) {
       const entry = FEATURE_REGISTRY.find((e) => e.key === key);
       expect(entry, `forcing "${forcingName}" maps to missing feature "${key}"`).to.exist;
-      expect(entry.forcesEncryption, `${key} (for forcing "${forcingName}") must set forcesEncryption`).to.equal(true);
+      expect(entry?.forcesEncryption, `${key} (for forcing "${forcingName}") must set forcesEncryption`).to.equal(true);
     }
   });
 
   it('no registry feature flags forcesEncryption without a forcing-name mapping', () => {
+    /** @type {Set<import('../../src/features/types.js').FeatureKey>} */
     const mapped = new Set(Object.values(FORCING_NAME_TO_FEATURE));
     const stray = FEATURE_REGISTRY.filter((e) => e.forcesEncryption === true && !mapped.has(e.key)).map((e) => e.key);
     expect(stray, `forcesEncryption set but unmapped: ${stray.join(', ')}`).to.deep.equal([]);
@@ -379,11 +383,12 @@ describe('Arcane-requiring cross-check (registry vs flux-spec)', () => {
     for (const [arcaneName, key] of Object.entries(ARCANE_NAME_TO_FEATURE)) {
       const entry = FEATURE_REGISTRY.find((e) => e.key === key);
       expect(entry, `Arcane-requiring "${arcaneName}" maps to missing feature "${key}"`).to.exist;
-      expect(entry.requiresArcane, `${key} (for "${arcaneName}") must set requiresArcane`).to.equal(true);
+      expect(entry?.requiresArcane, `${key} (for "${arcaneName}") must set requiresArcane`).to.equal(true);
     }
   });
 
   it('no registry feature flags requiresArcane without a mapping, except envelope-level encryptedSpec', () => {
+    /** @type {Set<import('../../src/features/types.js').FeatureKey>} */
     const mapped = new Set(Object.values(ARCANE_NAME_TO_FEATURE));
     // encryptedSpec is an envelope property, not a spec field — enforced
     // intrinsically by RegisteredSpec.requiresArcane(), so it carries the
@@ -396,7 +401,7 @@ describe('Arcane-requiring cross-check (registry vs flux-spec)', () => {
 
   it('encryptedSpec itself carries requiresArcane', () => {
     const entry = FEATURE_REGISTRY.find((e) => e.key === 'encryptedSpec');
-    expect(entry.requiresArcane).to.equal(true);
+    expect(entry?.requiresArcane).to.equal(true);
   });
 });
 

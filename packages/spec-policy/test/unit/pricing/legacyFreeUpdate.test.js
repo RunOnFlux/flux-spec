@@ -1,8 +1,40 @@
 import { expect } from 'chai';
+import { Chain, Placement } from '@runonflux/flux-spec';
 import {
   checkLegacyFreeUpdate,
   FREE_UPDATE_WINDOWS,
 } from '../../../src/pricing/LegacyPricingEngine.js';
+
+/** @typedef {import('../../../src/pricing/types.js').LegacyComponent} LegacyComponent */
+
+/**
+ * A v8 spec answering what the free-update rule asks: one component, three
+ * instances, and the pinned nodes given.
+ * @param {number} expire
+ * @param {{targetIps?: string[], targetOperators?: string[]}} [targets]
+ * @returns {import('../../../src/pricing/types.js').LegacySpec}
+ */
+function legacySpecOf(expire, targets = {}) {
+  /** @type {LegacyComponent} */
+  const component = { name: 'c', cpu: 1, memory: 1000, hostPorts: () => [] };
+  return {
+    name: 'legacy-app',
+    version: 8,
+    expire,
+    instances: 3,
+    isEncrypted: false,
+    pricesFlatPerApp: false,
+    chain: Chain.MAIN,
+    placement: Placement.from({
+      staticIp: false, targetIps: [], targetOutpoints: [], targetOperators: [], ...targets,
+    }),
+    resourceTotals: () => ({
+      cpu: 1, memoryMb: 1000, storageGb: 10, rootFsGb: 0, swapGb: 0, hostDiskGb: 10, componentCount: 1,
+    }),
+    componentEntries: () => [['c', component]],
+    getComponent: () => ({ ...component }),
+  };
+}
 
 /**
  * The free-update rate limit, held to the block counts the network enforces.
@@ -20,6 +52,10 @@ describe('checkLegacyFreeUpdate — the windows the network enforces', () => {
    * filters where we loop, which is the same verdict because the windows are
    * nested; only the counts can differ, and those are the point.
    */
+  /**
+   * @param {number[]} recentEvents
+   * @param {number} height
+   */
   function releasedIsFree(recentEvents, height) {
     let inWindow = recentEvents.filter((h) => h > height - 3600);
     if (inWindow.length === 0) return true;
@@ -34,19 +70,7 @@ describe('checkLegacyFreeUpdate — the windows the network enforces', () => {
   }
 
   /** A spec pair answering what the rule asks, and nothing else. */
-  const specOf = (expire) => ({
-    version: 8,
-    expire,
-    instances: 3,
-    placement: {
-      staticIp: false, targetIps: [], targetOutpoints: [], targetOperators: [],
-    },
-    resourceTotals: () => ({ cpu: 1, memoryMb: 1000, storageGb: 10 }),
-    componentEntries: () => [['c', { name: 'c', cpu: 1, memory: 1000, hostPorts: () => [] }]],
-    getComponent: () => ({
-      name: 'c', cpu: 1, memory: 1000, hostPorts: () => [],
-    }),
-  });
+  const specOf = legacySpecOf;
 
   const HEIGHT = 2_900_000;
   const PREV_HEIGHT = HEIGHT - 10_000;
@@ -55,6 +79,10 @@ describe('checkLegacyFreeUpdate — the windows the network enforces', () => {
   const newSpec = specOf(88_000 - (HEIGHT - PREV_HEIGHT));
   const expiresAtHeight = PREV_HEIGHT + 88_000;
 
+  /**
+   * @param {number[]} recentEvents
+   * @param {number} [height]
+   */
   const ours = (recentEvents, height = HEIGHT) => checkLegacyFreeUpdate({
     oldSpec, newSpec, expiresAtHeight, recentEvents, height,
   });
@@ -115,20 +143,12 @@ describe('checkLegacyFreeUpdate — pinned nodes are one count', () => {
   const PREV_HEIGHT = HEIGHT - 10_000;
   const expiresAtHeight = PREV_HEIGHT + 88_000;
 
-  const specOf = (expire, targets) => ({
-    version: 8,
-    expire,
-    instances: 3,
-    placement: {
-      staticIp: false, targetIps: [], targetOutpoints: [], targetOperators: [], ...targets,
-    },
-    resourceTotals: () => ({ cpu: 1, memoryMb: 1000, storageGb: 10 }),
-    componentEntries: () => [['c', { name: 'c', cpu: 1, memory: 1000, hostPorts: () => [] }]],
-    getComponent: () => ({
-      name: 'c', cpu: 1, memory: 1000, hostPorts: () => [],
-    }),
-  });
+  const specOf = legacySpecOf;
 
+  /**
+   * @param {{targetIps?: string[], targetOperators?: string[]}} oldTargets
+   * @param {{targetIps?: string[], targetOperators?: string[]}} newTargets
+   */
   const verdict = (oldTargets, newTargets) => checkLegacyFreeUpdate({
     oldSpec: specOf(88_000, oldTargets),
     newSpec: specOf(88_000 - (HEIGHT - PREV_HEIGHT), newTargets),
