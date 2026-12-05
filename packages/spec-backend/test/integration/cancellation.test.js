@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +16,7 @@ import { deserializeSpec } from '../../src/index.js';
 
 const specsPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'all-specs.json');
 
-if (process.env.FLUX_SPEC_INTEGRATION !== '1') {
+if (process.env['FLUX_SPEC_INTEGRATION'] !== '1') {
   describe('cancellation() over every spec on chain (integration)', function () {
     it('gated behind FLUX_SPEC_INTEGRATION=1 — run via npm run test:full', function () {
       this.skip();
@@ -23,7 +24,9 @@ if (process.env.FLUX_SPEC_INTEGRATION !== '1') {
   });
 } else {
   const fixtureExists = fs.existsSync(specsPath);
+  /** @type {Array<{version: number, name: string, expire?: number} & Record<string, unknown>>} */
   const specs = fixtureExists ? JSON.parse(fs.readFileSync(specsPath, 'utf8')) : [];
+  /** @param {Record<string, unknown>} doc */
   const load = (doc) => deserializeSpec(doc, { chain: Chain.MAIN });
 
   describe('cancellation() over every spec on chain (integration)', () => {
@@ -39,6 +42,7 @@ if (process.env.FLUX_SPEC_INTEGRATION !== '1') {
         expect(docs).to.not.be.empty;
         for (const doc of docs) {
           const spec = load(doc);
+          assert(spec instanceof FluxAppSpecBase);
           const cancelled = spec.cancellation();
           expect(cancelled, doc.name).to.be.instanceOf(spec.constructor);
           expect(cancelled.toCanonical(), doc.name).to.deep.equal({ ...spec.toCanonical(), expire: 1 });
@@ -51,7 +55,9 @@ if (process.env.FLUX_SPEC_INTEGRATION !== '1') {
       it(`v${version}: every spec refuses, naming its version`, () => {
         const docs = specs.filter((doc) => doc.version === version);
         for (const doc of docs) {
-          expect(() => load(doc).cancellation(), doc.name).to.throw(`A v${version} spec cannot express a cancellation`);
+          const spec = load(doc);
+          assert(spec instanceof FluxAppSpecBase);
+          expect(() => spec.cancellation(), doc.name).to.throw(`A v${version} spec cannot express a cancellation`);
         }
       });
     }

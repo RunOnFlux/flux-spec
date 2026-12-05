@@ -24,6 +24,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.join(__dirname, '..', 'fixtures');
 const NODE_URL = process.argv[2] || 'https://api.runonflux.io';
 
+/**
+ * @typedef {{owner?: unknown, appSpecifications?: {owner?: unknown}}} FixtureEntry
+ * @type {Array<{endpoint: string, file: string, description: string, filter: (entry: FixtureEntry) => boolean}>}
+ */
 const FIXTURES = [
   {
     endpoint: '/apps/permanentmessages',
@@ -48,10 +52,15 @@ const FIXTURES = [
 // verification by design (not Bitcoin P2PKH or Ethereum addresses).
 // These exist on chain but cannot meaningfully validate. Filter them
 // from fixtures so they don't pollute test scans.
+/** @type {Set<unknown>} */
 const KNOWN_BROKEN_OWNERS = new Set([
   'eatme.kas', // one v8 app whose owner is a Kaspa address string
 ]);
 
+/**
+ * @param {string} url
+ * @returns {Promise<{data?: unknown}>}
+ */
 function fetchJSON(url) {
   return new Promise((resolve, reject) => {
     const client = url.startsWith('https') ? https : http;
@@ -60,6 +69,7 @@ function fetchJSON(url) {
         reject(new Error(`HTTP ${res.statusCode} from ${url}`));
         return;
       }
+      /** @type {Buffer[]} */
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
@@ -68,7 +78,7 @@ function fetchJSON(url) {
           const parsed = JSON.parse(raw);
           resolve(parsed);
         } catch (e) {
-          reject(new Error(`Failed to parse response from ${url}: ${e.message}`));
+          reject(new Error(`Failed to parse response from ${url}: ${e instanceof Error ? e.message : e}`));
         }
       });
     });
@@ -106,7 +116,7 @@ async function main() {
       const filterNote = filtered > 0 ? ` (filtered ${filtered} known-broken)` : '';
       console.log(`${data.length} items, ${sizeMB}MB → ${file}${filterNote}`);
     } catch (e) {
-      console.log(`FAILED: ${e.message}`);
+      console.log(`FAILED: ${e instanceof Error ? e.message : e}`);
       process.exitCode = 1;
     }
   }

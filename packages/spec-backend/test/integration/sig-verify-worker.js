@@ -8,16 +8,26 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { verifySignature } from '../../src/signature/verify.js';
+import { present } from '../unit/helpers/spec-test-helpers.js';
 
+/**
+ * @typedef {Parameters<typeof ConfirmedAppEventLegacy.deserialize>[0]
+ *   & {appSpecifications?: {name: string, version: number, owner: string}, zelAppSpecifications?: {name: string, version: number, owner: string}}} CorpusMessage
+ */
+
+/** @type {{items: Array<{msg: CorpusMessage, signers: string[]}>, batchSize?: number}} */
 const { items, batchSize = 50 } = workerData;
+if (parentPort === null) throw new Error('sig-verify-worker runs as a worker thread');
+const port = parentPort;
 
 let passed = 0;
 let failed = 0;
+/** @type {string[]} */
 const failures = [];
 
 async function run() {
   for (let i = 0; i < items.length; i++) {
-    const { msg, signers } = items[i];
+    const { msg, signers } = present(items[i]);
 
     try {
       const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
@@ -37,14 +47,14 @@ async function run() {
         failed++;
         const specBlob = msg.appSpecifications || msg.zelAppSpecifications;
         if (failures.length < 20) {
-          failures.push(`${specBlob.name} v${specBlob.version} h:${msg.height} owner:${specBlob.owner.slice(0, 16)}`);
+          failures.push(`${specBlob?.name} v${specBlob?.version} h:${msg.height} owner:${specBlob?.owner.slice(0, 16)}`);
         }
       }
     } catch (e) {
       failed++;
       const specBlob = msg.appSpecifications || msg.zelAppSpecifications;
       if (failures.length < 20) {
-        failures.push(`${specBlob?.name} v${specBlob?.version}: ${e.message.slice(0, 60)}`);
+        failures.push(`${specBlob?.name} v${specBlob?.version}: ${(e instanceof Error ? e.message : String(e)).slice(0, 60)}`);
       }
     }
 
@@ -54,9 +64,9 @@ async function run() {
     }
   }
 
-  parentPort.postMessage({ passed, failed, failures });
+  port.postMessage({ passed, failed, failures });
 }
 
 run().catch((e) => {
-  parentPort.postMessage({ passed, failed, failures: [e.message] });
+  port.postMessage({ passed, failed, failures: [e instanceof Error ? e.message : String(e)] });
 });

@@ -13,7 +13,9 @@ import { createRequire } from 'module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Chain, requireChain, submissionContext } from '@runonflux/flux-spec';
+import {
+  Chain, requireChain, submissionContext, ValidationError,
+} from '@runonflux/flux-spec';
 import {
   assertLegacyWireBounds, validateCommonFields, validateOwnerIdentity, validateFlatFields, validateCompose,
   validateInstances, validateContactsGeo, validateExpire, validateNodesStaticip, rejectUnknownKeys,
@@ -36,6 +38,12 @@ const CLASSES = {
   1: FluxAppSpecV1, 2: FluxAppSpecV2, 3: FluxAppSpecV3, 4: FluxAppSpecV4,
   5: FluxAppSpecV5, 6: FluxAppSpecV6, 7: FluxAppSpecV7, 8: FluxAppSpecV8,
 };
+/**
+ * Whether `version` is one the v1-v8 classes hold.
+ * @param {unknown} version
+ * @returns {version is 1|2|3|4|5|6|7|8}
+ */
+const isLegacyVersion = (version) => typeof version === 'number' && Number.isInteger(version) && version >= 1 && version <= 8;
 const TIER_FIELDS = ['cpubasic', 'cpusuper', 'cpubamf', 'rambasic', 'ramsuper', 'rambamf', 'hddbasic', 'hddsuper', 'hddbamf'];
 
 // ── The reference doors ──────────────────────────────────────────────
@@ -95,6 +103,11 @@ function v8Extras(doc, fields) {
   return fields;
 }
 
+/**
+ * @param {1|2|3|4|5|6|7|8} version
+ * @param {Record<string, unknown>} blob
+ * @param {{chain: Chain, height?: number|undefined}} context
+ */
 function referenceFromSubmission(version, blob, context) {
   const Class = CLASSES[version];
   const chain = requireChain(context.chain, 'reference');
@@ -136,6 +149,11 @@ function referenceFromSubmission(version, blob, context) {
   return assertSemanticValid(instance, context);
 }
 
+/**
+ * @param {1|2|3|4|5|6|7|8} version
+ * @param {Record<string, unknown>} doc
+ * @param {{chain: Chain, height?: number|undefined}} context
+ */
 function referenceDeserialize(version, doc, context) {
   const Class = CLASSES[version];
   const chain = requireChain(context.chain, 'reference');
@@ -172,19 +190,24 @@ function referenceDeserialize(version, doc, context) {
 
 // ── The comparison ──────────────────────────────────────────────────
 
-/** What a door made of a document: its verdict, and for a spec everything it serializes to. */
+/**
+ * What a door made of a document: its verdict, and for a spec everything it serializes to.
+ * @param {() => import('@runonflux/flux-spec').FluxAppSpecBase} build
+ */
 function outcome(build) {
   try {
     const spec = build();
-    const forms = typeof spec.allSerializations === 'function' ? spec.allSerializations() : [spec.serialize()];
+    const allSerializations = Reflect.get(spec, 'allSerializations');
+    /** @type {unknown[]} */
+    const forms = typeof allSerializations === 'function' ? allSerializations.call(spec) : [spec.serialize()];
     return `accept ${forms.map((form) => JSON.stringify(form)).join('\n')} ${spec.contentHash()}`;
   } catch (err) {
-    const first = err.errors?.[0];
-    return first ? `refuse ${first.code} ${JSON.stringify(first.path)}` : `throw ${err.message}`;
+    const first = ValidationError.isValidationError(err) ? err.errors[0] : undefined;
+    return first ? `refuse ${first.code} ${JSON.stringify(first.path)}` : `throw ${err instanceof Error ? err.message : err}`;
   }
 }
 
-if (process.env.FLUX_SPEC_INTEGRATION !== '1') {
+if (process.env['FLUX_SPEC_INTEGRATION'] !== '1') {
   describe('v1-v8 doors against the chain (integration)', function () {
     it('gated behind FLUX_SPEC_INTEGRATION=1 — run via npm run test:full', function () {
       this.skip();
@@ -197,21 +220,25 @@ if (process.env.FLUX_SPEC_INTEGRATION !== '1') {
     it('give every cleartext message the verdict and the spec its checks gave it', function () {
       if (!fs.existsSync(messagesPath)) this.skip();
       const require = createRequire(import.meta.url);
+      /** @type {Array<{hash: string, height?: number, appSpecifications?: Record<string, unknown>, zelAppSpecifications?: Record<string, unknown>}>} */
       const messages = require(messagesPath);
       const context = { chain: Chain.MAIN };
+      /** @type {Array<{hash: string, door: string, reference: string, current: string}>} */
       const differing = [];
       let compared = 0;
       for (const message of messages) {
         const spec = message.appSpecifications || message.zelAppSpecifications;
-        if (!spec || !(spec.version >= 1 && spec.version <= 8)) continue;
-        if (spec.version === 8 && typeof spec.enterprise === 'string' && spec.enterprise !== '') continue;
-        const Class = CLASSES[spec.version];
+        const version = spec?.['version'];
+        if (!spec || !isLegacyVersion(version)) continue;
+        if (version === 8 && typeof spec['enterprise'] === 'string' && spec['enterprise'] !== '') continue;
+        const Class = CLASSES[version];
         const stored = { ...spec, height: message.height };
         const submitted = { ...context, height: message.height };
+        /** @type {Array<[string, string, string]>} */
         const pairs = [
-          ['deserialize', outcome(() => referenceDeserialize(spec.version, structuredClone(stored), context)),
+          ['deserialize', outcome(() => referenceDeserialize(version, structuredClone(stored), context)),
             outcome(() => Class.deserialize(structuredClone(stored), context))],
-          ['fromSubmission', outcome(() => referenceFromSubmission(spec.version, structuredClone(spec), submitted)),
+          ['fromSubmission', outcome(() => referenceFromSubmission(version, structuredClone(spec), submitted)),
             outcome(() => Class.fromSubmission(structuredClone(spec), submitted))],
         ];
         for (const [door, reference, current] of pairs) {
