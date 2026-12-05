@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,12 @@ const productionSpecs = JSON.parse(fs.readFileSync(
   path.join(__dirname, '..', '..', '..', 'spec', 'test', 'fixtures', 'production-specs.json'),
   'utf8',
 ));
-const names = Object.keys(sourceSpecs);
+/**
+ * @param {string} key
+ * @returns {key is keyof typeof sourceSpecs}
+ */
+const isSourceName = (key) => Object.hasOwn(sourceSpecs, key);
+const names = Object.keys(sourceSpecs).filter(isSourceName);
 
 const provider = () => new InsecureTestCryptoProvider();
 
@@ -28,9 +33,14 @@ const provider = () => new InsecureTestCryptoProvider();
 // telemetry, which only a private spec may submit. Here each is read as a
 // document that already exists, for its wire form and content hash; the
 // generator validates them as private submissions.
+/** @param {import('@runonflux/flux-spec').SpecBlob} blob */
 const fromSealedSource = (blob) => FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.INSPECTION });
 
-/** The error a promise rejected with, or undefined if it resolved. */
+/**
+ * The error a promise rejected with, or undefined if it resolved.
+ * @param {Promise<unknown>} promise
+ * @returns {Promise<unknown>}
+ */
 async function rejection(promise) {
   try {
     await promise;
@@ -47,12 +57,24 @@ async function rejection(promise) {
  * rules, the ttl bound, or the resource cross-check — and all of those throw
  * ValidationError, so each case asserts the AEAD failure itself: an assertion
  * accepting any error would pass with the binding removed.
+ * @param {unknown} err
+ * @param {string} what
  */
 function expectSealBroken(err, what) {
-  expect(err, `${what}: nothing rejected it`).to.be.an('error');
+  assert.instanceOf(err, Error, `${what}: nothing rejected it`);
   expect(err, `${what}: rejected downstream, not by the AAD`)
     .to.not.be.instanceOf(ValidationError);
   expect(err.message, `${what}: not an AEAD failure`).to.match(/ghash|gcm|tag/i);
+}
+
+/**
+ * A committed sealed v9 document, read as the sealed spec it is.
+ * @param {import('@runonflux/flux-spec').SpecBlob} doc
+ */
+function readSealed(doc) {
+  const spec = deserializeSpec(doc, { chain: Chain.MAIN });
+  assert.instanceOf(spec, SealedSpecV9);
+  return spec;
 }
 
 describe('sealed v9 fixtures', () => {
@@ -172,7 +194,7 @@ describe('sealed v9 fixtures', () => {
       // null, which moves the content hash and fails the app's verification on
       // every node. Comparing canonical forms is what notices.
       it('round-trips to the source spec, field for field', async () => {
-        const decrypted = await deserializeSpec(doc(), { chain: Chain.MAIN }).decrypt(provider());
+        const decrypted = await readSealed(doc()).decrypt(provider());
         const source = fromSealedSource(sourceSpecs[name]);
         expect(decrypted.toCanonical()).to.deep.equal(source.toCanonical());
         expect(decrypted.contentHash()).to.equal(source.contentHash());
@@ -180,6 +202,7 @@ describe('sealed v9 fixtures', () => {
 
       it('leaves no top-level field outside the two key sets', () => {
         const source = fromSealedSource(sourceSpecs[name]).serialize();
+        /** @type {Set<string>} */
         const covered = new Set([...METADATA_KEYS, ...PAYLOAD_KEYS]);
         const uncovered = Object.keys(source).filter((key) => !covered.has(key));
         expect(uncovered, `${name}: neither sealed nor readable`).to.deep.equal([]);
@@ -193,7 +216,7 @@ describe('sealed v9 fixtures', () => {
         const {
           encrypted, resources, features, ...cleartext
         } = doc();
-        expect(Object.keys(cleartext).filter((key) => !METADATA_KEYS.includes(key)))
+        expect(Object.keys(cleartext).filter((key) => !METADATA_KEYS.some((name) => name === key)))
           .to.deep.equal([]);
         const wire = JSON.stringify(cleartext);
         for (const key of PAYLOAD_KEYS) {
@@ -226,11 +249,11 @@ describe('sealed v9 fixtures', () => {
     // owner-side, so its ciphertext IS the form its owner signed.
     it('a sealed v8 still has a canonical form, and still no content hash', () => {
       const sealedV8 = productionSpecs.v8
-        .find((doc) => typeof doc.enterprise === 'string' && doc.enterprise !== '');
+        .find((/** @type {{enterprise?: unknown}} */ doc) => typeof doc.enterprise === 'string' && doc.enterprise !== '');
       expect(sealedV8, 'no sealed v8 in the corpus').to.not.equal(undefined);
       const spec = deserializeSpec(sealedV8, { chain: Chain.MAIN });
       expect(spec.toCanonical()).to.be.an('object');
-      expect(spec.toCanonical().enterprise).to.equal(sealedV8.enterprise);
+      expect(spec.toCanonical()?.['enterprise']).to.equal(sealedV8.enterprise);
       expect(spec.contentHash()).to.equal(null);
     });
   });
@@ -272,7 +295,7 @@ describe('sealed v9 fixtures', () => {
         const doc = structuredClone(fixtures.maximal);
         expect(doc[field], `${field} rewrite is a no-op`).to.not.equal(value);
         doc[field] = value;
-        expectSealBroken(await rejection(deserializeSpec(doc, { chain: Chain.MAIN }).decrypt(provider())), field);
+        expectSealBroken(await rejection(readSealed(doc).decrypt(provider())), field);
       });
     }
 
@@ -280,29 +303,29 @@ describe('sealed v9 fixtures', () => {
       const doc = structuredClone(fixtures.maximal);
       doc.placement = { ...doc.placement, dataCenter: false };
       expect(fixtures.maximal.placement.dataCenter).to.equal(true);
-      expectSealBroken(await rejection(deserializeSpec(doc, { chain: Chain.MAIN }).decrypt(provider())), 'placement');
+      expectSealBroken(await rejection(readSealed(doc).decrypt(provider())), 'placement');
     });
 
     it('rejects an understated resources summary', async () => {
       const doc = structuredClone(fixtures.maximal);
       doc.resources = { ...doc.resources, cpu: 0.1 };
-      expectSealBroken(await rejection(deserializeSpec(doc, { chain: Chain.MAIN }).decrypt(provider())), 'resources');
+      expectSealBroken(await rejection(readSealed(doc).decrypt(provider())), 'resources');
     });
 
     it('rejects a dropped resources summary', async () => {
       const doc = structuredClone(fixtures.maximal);
       delete doc.resources;
-      expectSealBroken(await rejection(deserializeSpec(doc, { chain: Chain.MAIN }).decrypt(provider())), 'dropped resources');
+      expectSealBroken(await rejection(readSealed(doc).decrypt(provider())), 'dropped resources');
     });
 
     it('rejects a ciphertext lifted from another spec', async () => {
       const doc = structuredClone(fixtures.maximal);
       doc.encrypted = structuredClone(fixtures.minimal.encrypted);
-      expectSealBroken(await rejection(deserializeSpec(doc, { chain: Chain.MAIN }).decrypt(provider())), 'lifted ciphertext');
+      expectSealBroken(await rejection(readSealed(doc).decrypt(provider())), 'lifted ciphertext');
     });
 
     it('accepts the fixture untouched — the control', async () => {
-      const err = await rejection(deserializeSpec(structuredClone(fixtures.maximal), { chain: Chain.MAIN })
+      const err = await rejection(readSealed(structuredClone(fixtures.maximal))
         .decrypt(provider()));
       expect(err).to.equal(undefined);
     });
