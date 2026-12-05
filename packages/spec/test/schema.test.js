@@ -344,6 +344,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
     });
 
     it('validates maxProperties', () => {
+      /** @type {Record<string, {name: string, cpu: number}>} */
       const components = {};
       for (let i = 0; i < 11; i++) components[`c${i}`] = { name: `c${i}`, cpu: 0.5 };
       const errors = validateSchema({ components }, schema);
@@ -473,6 +474,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
   // registered keyword, so ajv strict mode refuses it. This guards the property
   // itself, which no filter change may break.
   describe('an invalid document always yields at least one error', () => {
+    /** @type {Record<string, Record<string, unknown>>} */
     const cases = {
       'a bad owner': { owner: 'not-an-address' },
       'a ttl out of range': { ttl: 5 },
@@ -505,8 +507,9 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
 
     for (const [label, patch] of Object.entries(cases)) {
       it(`reports ${label} rather than filtering it to nothing`, () => {
+        /** @type {Record<string, unknown>} */
         const blob = { ...base(), ...patch };
-        if (patch.name === undefined && 'name' in patch) delete blob.name;
+        if (patch['name'] === undefined && 'name' in patch) delete blob['name'];
         const errors = validateSchema(blob, submissionSchema);
         expect(errors, 'ajv rejects this; an empty result would read as valid').to.not.be.empty;
       });
@@ -525,7 +528,9 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
   // much work is done. The strict validator answers a 4,000-component document
   // against a schema permitting 10 without opening a component.
   describe('a document does not get to choose how much work it costs', () => {
+    /** @param {number} n */
     const dense = (n) => {
+      /** @type {Record<string, Record<string, unknown>>} */
       const components = {};
       for (let i = 0; i < n; i += 1) {
         components[`c${i}`] = {
@@ -549,7 +554,7 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
       expect(errors).to.have.lengthOf(1);
       expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
       expect(errors[0]?.field).to.equal('components');
-      expect(errors[0]?.meta?.limit).to.equal(10);
+      expect(errors[0]?.meta?.['limit']).to.equal(10);
     });
 
     it('still collects everything for a document a person could have written', () => {
@@ -564,8 +569,8 @@ describe('schema validation engine (ajv + JSON Schema 2020-12)', () => {
       expect(errors).to.have.lengthOf(MAX_REPORTED_ERRORS + 1);
       const last = errors[errors.length - 1];
       expect(last?.code).to.equal(CODES.ERRORS_TRUNCATED);
-      expect(last?.meta?.reported).to.equal(MAX_REPORTED_ERRORS);
-      expect(last?.meta?.total, 'the total must be the real one, not the capped one')
+      expect(last?.meta?.['reported']).to.equal(MAX_REPORTED_ERRORS);
+      expect(last?.meta?.['total'], 'the total must be the real one, not the capped one')
         .to.be.greaterThan(MAX_REPORTED_ERRORS);
       expect(last?.message).to.match(/further problems are not listed/);
     });
