@@ -43,12 +43,13 @@ describe('InsecureTestCryptoProvider', () => {
 describe('InsecureTestCryptoProvider on a payload without its nonce and tag', () => {
   it('refuses it by name', async () => {
     const { InsecureTestCryptoProvider } = await import('../src/testing/index.js');
+    /** @type {unknown} */
     let error;
     try {
       await new InsecureTestCryptoProvider().decrypt({ algorithm: 'AES-256-GCM', ciphertext: 'AAAA' });
     } catch (e) { error = e; }
     expect(error).to.be.an('error');
-    expect(error.message).to.match(/no nonce and tag/);
+    expect(error instanceof Error ? error.message : error).to.match(/no nonce and tag/);
   });
 });
 
@@ -70,11 +71,12 @@ describe('InsecureLegacyTestCryptoProvider', () => {
 
   it('refuses a blob too short to carry a nonce and tag', async () => {
     const { InsecureLegacyTestCryptoProvider } = await import('../src/testing/index.js');
+    /** @type {unknown} */
     let error;
     try {
       await new InsecureLegacyTestCryptoProvider().decrypt({ algorithm: 'AES-256-GCM', ciphertext: 'AAAA' });
     } catch (e) { error = e; }
     expect(error).to.be.an('error');
-    expect(error.message).to.match(/too short/);
+    expect(error instanceof Error ? error.message : error).to.match(/too short/);
   });
 });

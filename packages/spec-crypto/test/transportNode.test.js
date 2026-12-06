@@ -15,11 +15,19 @@ import {
 } from '../src/index.js';
 import { TestTransportNode } from '../src/testing/index.js';
 
-const encode = (text) => new TextEncoder().encode(text);
+const encode = (/** @type {string} */ text) => new TextEncoder().encode(text);
 const APP = { appName: 'demo', fluxID: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm' };
 
+/**
+ * The error `fn` throws or rejects with; null when it does neither.
+ * @param {() => unknown} fn
+ * @returns {Promise<Error | null>}
+ */
 async function refusal(fn) {
-  try { await fn(); } catch (e) { return e; }
+  try { await fn(); } catch (e) {
+    if (e instanceof Error) return e;
+    throw e;
+  }
   return null;
 }
 
@@ -27,6 +35,7 @@ describe('the node half of the transport channel', () => {
   const spec = encode(JSON.stringify({ version: 9, name: 'demo', components: {} }));
   const aad = buildTransportAad({ contentHash: 'ab'.repeat(32), timestamp: 1_760_000_000_000, type: 'fluxappregister' });
 
+  /** @param {TestTransportNode} node */
   async function sealedTo(node) {
     const provider = await HpkeTransportProvider.create();
     return provider.seal({
@@ -58,7 +67,9 @@ describe('the node half of the transport channel', () => {
   });
 
   it('openSubmission takes only a TransportEnvelope, and exportSubmissionKey only key bytes', async () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a plain object
     expect(() => openSubmission({ envelope: {}, aad, key: new Uint8Array(32) })).to.throw(/must be a TransportEnvelope/);
+    // @ts-expect-error a caller in plain JavaScript can pass a missing key and text
     expect((await refusal(() => exportSubmissionKey({ privateKey: null, encapsulatedKey: 'AAAA' })))?.message)
       .to.match(/encapsulatedKey must be a Uint8Array/);
   });
@@ -80,7 +91,7 @@ describe('TestTransportNode', () => {
   it('offers a key its own chain attests, as a node route answers it', async () => {
     const node = await TestTransportNode.create();
     const offered = node.offer(APP);
-    const check = (chain) => verifyTransportPubkeyAttestation({
+    const check = (/** @type {Chain} */ chain) => verifyTransportPubkeyAttestation({
       ...APP,
       publicKey: base64ToBytes(offered.publicKey),
       timestamp: offered.timestamp,

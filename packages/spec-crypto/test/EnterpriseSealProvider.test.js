@@ -4,19 +4,26 @@ import { EnterpriseSealProvider } from '../src/index.js';
 
 const { subtle } = globalThis.crypto;
 
+/** @param {number} [modulusLength] */
 async function nodeKeypair(modulusLength = 2048) {
   const pair = await subtle.generateKey(
     { name: 'RSA-OAEP', modulusLength, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true, ['encrypt', 'decrypt'],
   );
   const spki = Buffer.from(await subtle.exportKey('spki', pair.publicKey)).toString('base64');
-  return { privateKey: pair.privateKey, spki, pem: `-----BEGIN PUBLIC KEY-----\n${spki.match(/.{1,64}/g).join('\n')}\n-----END PUBLIC KEY-----\n` };
+  const lines = spki.match(/.{1,64}/g);
+  if (!lines) throw new Error('an exported SPKI key is never empty');
+  return { privateKey: pair.privateKey, spki, pem: `-----BEGIN PUBLIC KEY-----\n${lines.join('\n')}\n-----END PUBLIC KEY-----\n` };
 }
 
 /**
  * Open a blob the way FluxOS's legacy provider does: the first 256 bytes are the
  * RSA block, whose plaintext is the base64 text of the AES key; then a 12-byte
  * nonce, the ciphertext and a 16-byte tag.
+ *
+ * @param {string} ciphertext - the blob, base64
+ * @param {CryptoKey} privateKey
+ * @returns {Promise<Uint8Array>}
  */
 async function openAsANode(ciphertext, privateKey) {
   const blob = Buffer.from(ciphertext, 'base64');
@@ -25,12 +32,21 @@ async function openAsANode(ciphertext, privateKey) {
   return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: blob.subarray(256, 268) }, aesKey, blob.subarray(268)));
 }
 
+/**
+ * The error `fn` throws or rejects with; null when it does neither.
+ * @param {() => unknown} fn
+ * @returns {Promise<Error | null>}
+ */
 async function refusal(fn) {
-  try { await fn(); } catch (e) { return e; }
+  try { await fn(); } catch (e) {
+    if (e instanceof Error) return e;
+    throw e;
+  }
   return null;
 }
 
 describe('EnterpriseSealProvider', () => {
+  /** @type {Awaited<ReturnType<typeof nodeKeypair>>} */
   let node;
   before(async () => { node = await nodeKeypair(); });
 
@@ -38,7 +54,9 @@ describe('EnterpriseSealProvider', () => {
     expect(await EnterpriseSealProvider.fromPublicKey(node.spki)).to.be.instanceOf(CryptoProvider);
   });
 
-  for (const form of ['spki', 'pem']) {
+  /** @type {Array<'spki' | 'pem'>} */
+  const forms = ['spki', 'pem'];
+  for (const form of forms) {
     it(`seals what a node opens, from a key given as ${form}`, async () => {
       const provider = await EnterpriseSealProvider.fromPublicKey(node[form]);
       const plaintext = new TextEncoder().encode('{"compose":[],"contacts":["a@b.c"]}');
@@ -62,6 +80,7 @@ describe('EnterpriseSealProvider', () => {
 
   it('refuses authenticated data, which a v8 blob cannot carry', async () => {
     const provider = await EnterpriseSealProvider.fromPublicKey(node.spki);
+    // @ts-expect-error a caller in plain JavaScript can pass authenticated data
     const err = await refusal(() => provider.encrypt(new Uint8Array([1]), new Uint8Array([2])));
     expect(err?.message).to.match(/binds no authenticated data/);
   });
@@ -83,6 +102,7 @@ describe('EnterpriseSealProvider', () => {
     const hmac = await subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     expect(() => new EnterpriseSealProvider(hmac)).to.throw(/RSA-OAEP public CryptoKey/);
     const provider = await EnterpriseSealProvider.fromPublicKey(node.spki);
+    // @ts-expect-error a caller in plain JavaScript can pass a non-byte plaintext
     expect((await refusal(() => provider.encrypt('text')))?.message).to.match(/Uint8Array/);
   });
 });

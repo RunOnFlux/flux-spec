@@ -9,7 +9,7 @@ import {
 import { HpkeTransportProvider } from '../src/index.js';
 import { TestTransportNode } from '../src/testing/index.js';
 
-const encode = (text) => new TextEncoder().encode(text);
+const encode = (/** @type {string} */ text) => new TextEncoder().encode(text);
 
 /** A node and the key it offers for an app, checked as a client checks it. */
 async function attestedNode() {
@@ -18,8 +18,16 @@ async function attestedNode() {
   return { node, recipient };
 }
 
+/**
+ * The error `fn` throws or rejects with; null when it does neither.
+ * @param {() => unknown} fn
+ * @returns {Promise<Error | null>}
+ */
 async function refusal(fn) {
-  try { await fn(); } catch (e) { return e; }
+  try { await fn(); } catch (e) {
+    if (e instanceof Error) return e;
+    throw e;
+  }
   return null;
 }
 
@@ -60,6 +68,7 @@ describe('HpkeTransportProvider', () => {
   it('seals only to a key someone vouched for, never to key bytes', async () => {
     const provider = await HpkeTransportProvider.create();
     const error = await refusal(() => provider.seal({
+      // @ts-expect-error a caller in plain JavaScript can pass bare key bytes
       plaintext: spec, aad: submissionAad, recipient: new Uint8Array(32), info: TRANSPORT_INFO,
     }));
     expect(error?.message).to.match(/AttestedTransportKey or an OwnerAuthorizedViewerKey/);
@@ -100,12 +109,13 @@ describe('HpkeTransportProvider', () => {
   it('gives out a copy of its key, and each provider its own', async () => {
     const provider = await HpkeTransportProvider.create();
     const key = provider.publicKey;
-    key[0] ^= 0xff;
+    key[0] = (key[0] ?? 0) ^ 0xff;
     expect(provider.publicKey).to.not.deep.equal(key);
     expect((await HpkeTransportProvider.create()).publicKey).to.not.deep.equal(provider.publicKey);
   });
 
   it('is made only by create', () => {
+    // @ts-expect-error a caller in plain JavaScript can call the private constructor
     expect(() => new HpkeTransportProvider()).to.throw(/HpkeTransportProvider.create/);
   });
 });
