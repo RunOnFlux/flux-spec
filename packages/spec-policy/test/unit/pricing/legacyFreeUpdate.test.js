@@ -12,7 +12,7 @@ import {
  * instances, and the pinned nodes given.
  * @param {number} expire
  * @param {{targetIps?: string[], targetOperators?: string[]}} [targets]
- * @returns {import('../../../src/pricing/types.js').LegacySpec}
+ * @returns {import('../../../src/pricing/types.js').ReadableLegacySpec}
  */
 function legacySpecOf(expire, targets = {}) {
   /** @type {LegacyComponent} */
@@ -31,6 +31,7 @@ function legacySpecOf(expire, targets = {}) {
     resourceTotals: () => ({
       cpu: 1, memoryMb: 1000, storageGb: 10, rootFsGb: 0, swapGb: 0, hostDiskGb: 10, componentCount: 1,
     }),
+    hostPorts: () => component.hostPorts(),
     componentEntries: () => [['c', component]],
     getComponent: () => ({ ...component }),
   };

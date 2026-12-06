@@ -232,6 +232,15 @@ export class SealedSpecBase extends DomainObject {
   featureSummary() { return null; }
 
   /**
+   * The host ports the app binds, asked of a sealed spec: they are inside the
+   * sealed payload, so it cannot tell.
+   *
+   * @returns {null}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  hostPorts() { return null; }
+
+  /**
    * The content this spec shows in the clear: none, since a sealed spec shows
    * nothing but its metadata.
    *

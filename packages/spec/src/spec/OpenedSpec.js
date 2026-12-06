@@ -323,6 +323,7 @@ export class OpenedSpec {
   hasSyncthing() { return this.#spec.hasSyncthing(); }
   hasActiveStandbySyncthing() { return this.#spec.hasActiveStandbySyncthing(); }
   allImages() { return this.#spec.allImages(); }
+  hostPorts() { return this.#spec.hostPorts(); }
   getComponentSecrets() { return this.#spec.getComponentSecrets(); }
 
   getComponentRepoauth() { return this.#spec.getComponentRepoauth(); }

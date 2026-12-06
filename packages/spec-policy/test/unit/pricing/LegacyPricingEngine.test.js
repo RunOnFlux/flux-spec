@@ -13,7 +13,7 @@ import {
 /**
  * A v1-v8 spec as these tests build it: what legacy pricing reads, and the v8
  * fields it must leave alone.
- * @typedef {import('../../../src/pricing/types.js').LegacySpec & {staticip: boolean, hasActiveStandbySyncthing: () => boolean}} LegacyDouble
+ * @typedef {import('../../../src/pricing/types.js').ReadableLegacySpec & {staticip: boolean, hasActiveStandbySyncthing: () => boolean}} LegacyDouble
  */
 
 /**
@@ -110,6 +110,7 @@ function specOf({
     resourceTotals: () => ({
       cpu, memoryMb, storageGb, rootFsGb: 0, swapGb: 0, hostDiskGb: storageGb, componentCount: 1,
     }),
+    hostPorts: () => component.hostPorts(),
     componentEntries: () => [['c', component]],
     getComponent: (name) => (name === component.name ? component : undefined),
     hasActiveStandbySyncthing: () => syncthing,
@@ -144,19 +145,29 @@ describe('LegacyPricingEngine.monthlyPrice', () => {
   });
 
   describe('a sealed v8 spec, which states no resources', () => {
-    // The shape the network prices: its wire form lists no components, so only
-    // what the spec states in the clear is charged.
+    // What a sealed spec answers: its clear fields, and null for its resources
+    // and ports. The network prices its stored form, which lists no components,
+    // so only what it states in the clear is charged.
     /**
      * @param {SpecOptions} [options]
-     * @returns {LegacyDouble}
+     * @returns {import('../../../src/pricing/types.js').LegacySpec}
      */
-    const sealedV8 = ({ instances = 1, staticip = false, nodes = [] } = {}) => ({
-      ...specOf({
+    const sealedV8 = ({ instances = 1, staticip = false, nodes = [] } = {}) => {
+      const clear = specOf({
         instances, staticip, nodes, enterprise: 'blob',
-      }),
-      resourceTotals: () => null,
-      componentEntries: () => { throw new Error('a sealed spec has no components to read'); },
-    });
+      });
+      return {
+        name: clear.name,
+        chain: clear.chain,
+        version: clear.version,
+        instances: clear.instances,
+        isEncrypted: true,
+        pricesFlatPerApp: clear.pricesFlatPerApp,
+        placement: clear.placement,
+        resourceTotals: () => null,
+        hostPorts: () => null,
+      };
+    };
 
     it('charges the scope fee and nothing for resources or ports', () => {
       // (scope 4) / 3, ceiled to the cent.
@@ -418,7 +429,7 @@ describe('LegacyPricingEngine.quote — the dollar price ends in .49 or .99', ()
 
 describe('legacyDiscounts', () => {
   it('reads a sealed spec, which states no resources, as the empty component list the network prices', () => {
-    const sealed = { ...specOf({ enterprise: 'blob' }), resourceTotals: () => null };
+    const sealed = { ...specOf({ enterprise: 'blob' }), resourceTotals: () => null, hostPorts: () => null };
     const entries = legacyDiscounts(sealed);
     expect(entries).to.deep.equal(legacyDiscounts(specOf({ cpu: 0, memoryMb: 0, storageGb: 0 })));
     expect(() => engineWith(CHAIN_RATES).chainFloorPrice(sealed, { height: NOW })).to.not.throw();

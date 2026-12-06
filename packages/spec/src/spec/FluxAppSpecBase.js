@@ -667,6 +667,16 @@ export class FluxAppSpecBase extends DomainObject {
     );
   }
 
+  /**
+   * The host ports the app binds: each component's own, in component order.
+   * Every spec answers; a sealed one, which cannot tell, answers null.
+   *
+   * @returns {number[]|null}
+   */
+  hostPorts() {
+    return Object.values(this.components || {}).flatMap((c) => c.hostPorts());
+  }
+
   /** @returns {string[]} each component's image */
   allImages() {
     return Object.values(this.components || {}).map((c) => c.image);

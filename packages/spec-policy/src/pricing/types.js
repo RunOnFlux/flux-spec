@@ -376,7 +376,9 @@
  */
 
 /**
- * A v1-v8 spec as legacy pricing reads it, through its domain accessors.
+ * A v1-v8 spec as legacy pricing reads it, through the questions every spec
+ * answers: readable, opened or sealed. A sealed one answers null where it
+ * cannot tell.
  * @typedef {object} LegacySpec
  * @property {string} name
  * @property {number} version
@@ -387,8 +389,15 @@
  * @property {import('@runonflux/flux-spec').Chain} chain
  * @property {import('@runonflux/flux-spec').Placement} placement
  * @property {() => import('@runonflux/flux-spec').ResourceTotals | null} resourceTotals
- * @property {() => Array<[string, LegacyComponent]>} componentEntries
- * @property {(name: string) => LegacyComponent | undefined} getComponent
+ * @property {() => number[] | null} hostPorts
+ */
+
+/**
+ * A readable v1-v8 spec, whose components the free-update rule compares by name.
+ * @typedef {LegacySpec & {
+ *   componentEntries: () => Array<[string, LegacyComponent]>,
+ *   getComponent: (name: string) => LegacyComponent | undefined,
+ * }} ReadableLegacySpec
  */
 
 /**

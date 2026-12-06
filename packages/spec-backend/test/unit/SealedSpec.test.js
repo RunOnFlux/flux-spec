@@ -1133,6 +1133,25 @@ describe('SealedSpecV9', () => {
     });
   });
 
+  // The ports are inside the sealed payload of either version: the sealed
+  // vantage cannot tell, and the opened one answers what its components bind.
+  describe('hostPorts — the sealed vantage', () => {
+    it('a sealed v8 spec cannot answer', () => {
+      expect(makeSealedSpecV8().hostPorts()).to.equal(null);
+    });
+
+    it('a sealed v9 spec cannot answer', () => {
+      expect(makeSealedSpecV9().hostPorts()).to.equal(null);
+    });
+
+    it('the opened spec answers what its components bind', async () => {
+      const dec = await makeSealedSpecV8().decrypt(mockCryptoProvider);
+      const ports = dec.hostPorts();
+      expect(ports).to.deep.equal(dec.componentEntries().flatMap(([, c]) => c.hostPorts()));
+      expect(ports).to.have.length.greaterThan(0);
+    });
+  });
+
   describe('clearContentErrors', () => {
     const contentSpec = () => FluxAppSpecV9.fromSubmission({
       version: 9, name: 'content-test', description: 'An app delivering content',

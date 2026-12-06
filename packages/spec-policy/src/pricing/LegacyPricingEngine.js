@@ -31,7 +31,7 @@ import { roundUpToCharmPrice } from './charmPrice.js';
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { Placement } from '@runonflux/flux-spec' */
 /** @import { AdjustmentEntry } from './types.js' */
-/** @import { LegacySpec } from './types.js' */
+/** @import { LegacySpec, ReadableLegacySpec } from './types.js' */
 /** @import { LegacyComponent } from './types.js' */
 /** @import { LegacyRateCard } from './types.js' */
 /** @import { LegacyChainRateCard } from './types.js' */
@@ -202,8 +202,8 @@ function pinnedNodeCount(placement) {
 
 /**
  * Whether any component grew. Growth disqualifies an update from being free.
- * @param {LegacySpec} spec
- * @param {LegacySpec} prevSpec
+ * @param {ReadableLegacySpec} spec
+ * @param {ReadableLegacySpec} prevSpec
  * @returns {boolean}
  */
 function hasResourceGrowth(spec, prevSpec) {
@@ -233,8 +233,8 @@ function hasResourceGrowth(spec, prevSpec) {
  * kept even on refusal so it can be shown to an owner.
  *
  * @param {Object} opts
- * @param {LegacySpec|null} opts.oldSpec - the stored registration's spec
- * @param {LegacySpec} opts.newSpec - the submitted spec
+ * @param {ReadableLegacySpec|null} opts.oldSpec - the stored registration's spec, opened
+ * @param {ReadableLegacySpec} opts.newSpec - the submitted spec, opened
  * @param {number} opts.expiresAtHeight - where the stored subscription ends
  * @param {number[]} [opts.recentEvents] - heights of the app's prior updates
  * @param {number} opts.height - the height being priced at
@@ -346,22 +346,13 @@ export class LegacyPricingEngine {
    */
   monthlyPrice(spec, height, rates) {
     const card = rates || this.#cardAt(height);
-    // A sealed v8 spec states no resources: its components are inside the
-    // payload. The network prices the wire form it has, whose component list
-    // is empty, so the price is what the spec states in the clear — scope,
-    // static IP and instances below — with no resources and no ports, on every
-    // node alike.
-    const totals = spec.resourceTotals();
-    const { cpu, memoryMb, storageGb } = totals ?? { cpu: 0, memoryMb: 0, storageGb: 0 };
-
-    let premiumPorts = 0;
-    if (totals !== null) {
-      for (const [, component] of spec.componentEntries()) {
-        for (const port of component.hostPorts()) {
-          if (classifyPort(port) === PORT_TIER.PREMIUM) premiumPorts += 1;
-        }
-      }
-    }
+    // A spec that cannot tell its resources or ports is priced with none: the
+    // network prices a sealed v8 spec from its stored form, whose component
+    // list is empty, so it pays for what it states in the clear — scope,
+    // static IP and instances below — on every node alike.
+    const { cpu, memoryMb, storageGb } = spec.resourceTotals() ?? { cpu: 0, memoryMb: 0, storageGb: 0 };
+    const premiumPorts = (spec.hostPorts() ?? [])
+      .filter((port) => classifyPort(port) === PORT_TIER.PREMIUM).length;
 
     const commodity = (cpu * card.cpu * 10)
       + ((memoryMb * card.ram) / 100)

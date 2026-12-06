@@ -144,6 +144,13 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
       expect(Object.keys(spec.components)).to.have.length(3);
     });
 
+    it('answers the host ports each component binds, in component order', () => {
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
+      /** @type {Record<string, number>} */
+      const declared = { db: 35432, api: 33000, web: 31080 };
+      expect(spec.hostPorts()).to.deep.equal(spec.componentNames().map((name) => declared[name]));
+    });
+
     it('has dependsOn relationships', () => {
       const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
       const api = spec.getComponent('api');
