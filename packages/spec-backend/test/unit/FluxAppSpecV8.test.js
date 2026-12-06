@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { CODES, ValidationError, Chain } from '@runonflux/flux-spec';
@@ -5,6 +6,7 @@ import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { SealedSpecBase } from '../../src/domain/SealedSpecBase.js';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
+import { entryOf, firstOf, present } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const fixtures = require('../../../spec/test/fixtures/production-specs.json');
@@ -33,7 +35,7 @@ describe('FluxAppSpecV8', () => {
     });
 
     it('has correct version', () => {
-      const spec = FluxAppSpecV8.deserialize(v8CleartextSpecs[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.deserialize(firstOf(v8CleartextSpecs), { chain: Chain.MAIN });
       expect(FluxAppSpecV8.specVersion).to.equal(8);
       expect(spec.version).to.equal(8);
     });
@@ -49,22 +51,25 @@ describe('FluxAppSpecV8', () => {
     // offending input here IS the ciphertext, and this error gets logged.
     it('codes the misroute, and does not echo the ciphertext', () => {
       let error;
-      try { FluxAppSpecV8.deserialize(v8EncryptedSpecs[0], { chain: Chain.MAIN }); } catch (e) { error = e; }
-      expect(error, error && error.message).to.be.an.instanceOf(ValidationError);
+      try { FluxAppSpecV8.deserialize(firstOf(v8EncryptedSpecs), { chain: Chain.MAIN }); } catch (e) { error = e; }
+      expect(error, error instanceof Error ? error.message : undefined).to.be.an.instanceOf(ValidationError);
+      assert(ValidationError.isValidationError(error));
       expect(error.errors).to.have.lengthOf(1);
-      expect(error.errors[0].path).to.deep.equal(['enterprise']);
-      expect(error.errors[0].code).to.equal(CODES.ENCRYPTED_PAYLOAD_MISROUTED);
-      expect(error.errors[0].value).to.equal('string');
-      expect(error.message).to.not.include(v8EncryptedSpecs[0].enterprise);
+      expect(firstOf(error.errors).path).to.deep.equal(['enterprise']);
+      expect(firstOf(error.errors).code).to.equal(CODES.ENCRYPTED_PAYLOAD_MISROUTED);
+      expect(firstOf(error.errors).value).to.equal('string');
+      expect(error.message).to.not.include(firstOf(v8EncryptedSpecs).enterprise);
     });
   });
 
   describe('base interface getters', () => {
+    /** @type {FluxAppSpecV8} */
     let spec;
+    /** @type {typeof v8CleartextSpecs[number]} */
     let doc;
 
     beforeEach(() => {
-      doc = v8CleartextSpecs[0];
+      doc = firstOf(v8CleartextSpecs);
       spec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
     });
 
@@ -93,45 +98,45 @@ describe('FluxAppSpecV8', () => {
     });
 
     it('maps repotag → image', () => {
-      const comp = Object.values(spec.components)[0];
-      expect(comp.image).to.equal(doc.compose[0].repotag);
+      const comp = firstOf(Object.values(spec.components));
+      expect(comp.image).to.equal(firstOf(doc.compose).repotag);
     });
 
     it('maps ram → memory', () => {
-      const comp = Object.values(spec.components)[0];
-      expect(comp.memory).to.equal(doc.compose[0].ram);
+      const comp = firstOf(Object.values(spec.components));
+      expect(comp.memory).to.equal(firstOf(doc.compose).ram);
     });
 
     it('maps repoauth → imageAuth', () => {
-      const comp = Object.values(spec.components)[0];
-      expect(comp.imageAuth).to.equal(doc.compose[0].repoauth);
+      const comp = firstOf(Object.values(spec.components));
+      expect(comp.imageAuth).to.equal(firstOf(doc.compose).repoauth);
     });
 
     it('maps environmentParameters → env object', () => {
-      const comp = Object.values(spec.components)[0];
+      const comp = firstOf(Object.values(spec.components));
       const env = comp.env;
       expect(env).to.be.an('object');
-      for (const entry of doc.compose[0].environmentParameters) {
-        const [key, ...rest] = entry.split('=');
+      for (const entry of firstOf(doc.compose).environmentParameters) {
+        const [key = '', ...rest] = entry.split('=');
         expect(env[key]).to.equal(rest.join('='));
       }
     });
 
     it('maps ports/containerPorts → named port objects with tcp+udp', () => {
-      const comp = Object.values(spec.components)[0];
+      const comp = firstOf(Object.values(spec.components));
       const ports = comp.ports;
-      const blob = doc.compose[0];
+      const blob = firstOf(doc.compose);
       for (let i = 0; i < blob.ports.length; i++) {
         const cp = blob.containerPorts[i];
         const hp = blob.ports[i];
-        expect(ports[`tcp_${hp}`].toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'tcp' });
-        expect(ports[`udp_${hp}`].toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'udp' });
+        expect(entryOf(ports, `tcp_${hp}`).toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'tcp' });
+        expect(entryOf(ports, `udp_${hp}`).toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'udp' });
       }
     });
 
     it('maps hdd → persistentStorage.sizeGb', () => {
-      const comp = Object.values(spec.components)[0];
-      expect(comp.persistentStorage.sizeGb).to.equal(doc.compose[0].hdd);
+      const comp = firstOf(Object.values(spec.components));
+      expect(comp.persistentStorage.sizeGb).to.equal(firstOf(doc.compose).hdd);
       expect(comp.rootFsGb).to.equal(10);
     });
   });
@@ -148,8 +153,8 @@ describe('FluxAppSpecV8', () => {
         const output = spec.serialize();
 
         const expected = { ...doc };
-        delete expected.hash;
-        delete expected.height;
+        Reflect.deleteProperty(expected, 'hash');
+        Reflect.deleteProperty(expected, 'height');
 
         expect(output).to.deep.equal(expected);
       }
@@ -161,8 +166,8 @@ describe('FluxAppSpecV8', () => {
         const output = spec.toCanonical();
 
         const expected = { ...doc };
-        delete expected.hash;
-        delete expected.height;
+        Reflect.deleteProperty(expected, 'hash');
+        Reflect.deleteProperty(expected, 'height');
 
         expect(JSON.stringify(output)).to.equal(JSON.stringify(expected));
       }
@@ -171,20 +176,25 @@ describe('FluxAppSpecV8', () => {
 
   describe('getComponent', () => {
     it('returns component by name', () => {
-      const spec = FluxAppSpecV8.deserialize(v8CleartextSpecs[0], { chain: Chain.MAIN });
-      const compName = v8CleartextSpecs[0].compose[0].name;
+      const spec = FluxAppSpecV8.deserialize(firstOf(v8CleartextSpecs), { chain: Chain.MAIN });
+      const compName = firstOf(firstOf(v8CleartextSpecs).compose).name;
       const comp = spec.getComponent(compName);
       expect(comp).to.not.be.undefined;
+      assert(comp);
       expect(comp.name).to.equal(compName);
     });
 
     it('returns undefined for unknown name', () => {
-      const spec = FluxAppSpecV8.deserialize(v8CleartextSpecs[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.deserialize(firstOf(v8CleartextSpecs), { chain: Chain.MAIN });
       expect(spec.getComponent('nonexistent')).to.be.undefined;
     });
   });
 
   describe('linkedAppNames (networkWith description token)', () => {
+    /**
+     * @param {string} description
+     * @param {string} [name]
+     */
     function v8WithDescription(description, name = 'consumer') {
       return FluxAppSpecV8.deserialize({
         version: 8, name, description, owner: '1abc',
@@ -241,6 +251,7 @@ describe('FluxAppSpecV8', () => {
   });
 
   describe('activation (dependencyOnly description token)', () => {
+    /** @param {string} description */
     function v8WithDescription(description) {
       return FluxAppSpecV8.deserialize({
         version: 8, name: 'collector', description, owner: '1abc',
@@ -306,7 +317,7 @@ describe('FluxAppSpecV8', () => {
     });
 
     it('deserializeSpec routes cleartext v8 wire forms to FluxAppSpecV8', () => {
-      const result = deserializeSpec(v8CleartextSpecs[0], { chain: Chain.MAIN });
+      const result = deserializeSpec(firstOf(v8CleartextSpecs), { chain: Chain.MAIN });
       expect(result).to.be.an.instanceOf(FluxAppSpecV8);
       expect(result).to.not.be.an.instanceOf(SealedSpecBase);
     });
@@ -316,6 +327,7 @@ describe('FluxAppSpecV8', () => {
       expect(enc.name).to.equal('encrypted-app');
       expect(enc.owner).to.equal('1abc123');
       expect(enc.version).to.equal(8);
+      assert(enc instanceof SealedSpecV8);
       expect(enc.encrypted.algorithm).to.equal('AES-256-GCM');
       expect(enc.encrypted.ciphertext).to.equal(encryptedDoc.enterprise);
     });
@@ -326,6 +338,7 @@ describe('FluxAppSpecV8', () => {
     // tiered, envFluxStorage) inside their decrypted compose. The decrypt path
     // calls FluxAppSpecV8.deserialize on that cleartext, so deserialize must
     // tolerate-and-drop them; new submissions must still be rejected.
+    /** @param {{compose: Array<Record<string, unknown>>}} doc */
     function withVestigial(doc) {
       doc.compose = doc.compose.map((c, i) => (i === 0
         ? { ...c, secrets: '', tiered: false, envFluxStorage: 'something' }
@@ -334,12 +347,12 @@ describe('FluxAppSpecV8', () => {
     }
 
     it('deserialize tolerates vestigial fields and drops them from the spec', () => {
-      const doc = withVestigial(structuredClone(v8CleartextSpecs[0]));
+      const doc = withVestigial(structuredClone(firstOf(v8CleartextSpecs)));
       const spec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const out = spec.serialize();
-      expect(out.compose[0]).to.not.have.property('secrets');
-      expect(out.compose[0]).to.not.have.property('tiered');
-      expect(out.compose[0]).to.not.have.property('envFluxStorage');
+      expect(firstOf(out.compose)).to.not.have.property('secrets');
+      expect(firstOf(out.compose)).to.not.have.property('tiered');
+      expect(firstOf(out.compose)).to.not.have.property('envFluxStorage');
     });
 
     it('refuses a duplicate component name at both doors, and counts what it admits', () => {
@@ -349,12 +362,12 @@ describe('FluxAppSpecV8', () => {
       // resources where the owner declared two. The control is the same pair
       // under distinct names, refused for capacity — the answer a duplicate
       // conceals.
-      const base = structuredClone(v8CleartextSpecs.find((d) => d.compose.length >= 1));
-      delete base.hash; delete base.height; delete base._id; delete base.registeredAt;
+      const base = structuredClone(present(v8CleartextSpecs.find((d) => d.compose.length >= 1)));
+      Reflect.deleteProperty(base, 'hash'); Reflect.deleteProperty(base, 'height'); Reflect.deleteProperty(base, '_id'); Reflect.deleteProperty(base, 'registeredAt');
 
       const twice = structuredClone(base);
-      const first = structuredClone(twice.compose[0]);
-      const second = structuredClone(twice.compose[0]);
+      const first = structuredClone(firstOf(twice.compose));
+      const second = structuredClone(firstOf(twice.compose));
       first.cpu = 8;
       second.cpu = 8;
       // Distinct host ports, so the control below is refused by the capacity
@@ -362,32 +375,35 @@ describe('FluxAppSpecV8', () => {
       if (Array.isArray(second.ports)) second.ports = second.ports.map((x) => x + 100);
       twice.compose = [first, second];
 
-      for (const door of ['fromSubmission', 'deserialize']) {
+      /** @type {Array<'fromSubmission'|'deserialize'>} */
+      const doors = ['fromSubmission', 'deserialize'];
+      for (const door of doors) {
         const doc = structuredClone(twice);
         if (door === 'deserialize') { doc.hash = 'h'; doc.height = 1; }
         let caught;
         try { FluxAppSpecV8[door](doc, { chain: Chain.MAIN }); } catch (err) { caught = err; }
         expect(caught, `${door} admitted a duplicate component name`)
           .to.be.instanceOf(ValidationError);
-        expect(caught.errors[0].code).to.equal(CODES.DUPLICATE_VALUE);
-        expect(caught.errors[0].path).to.deep.equal(['compose', 1, 'name']);
+        assert(ValidationError.isValidationError(caught));
+        expect(firstOf(caught.errors).code).to.equal(CODES.DUPLICATE_VALUE);
+        expect(firstOf(caught.errors).path).to.deep.equal(['compose', 1, 'name']);
       }
 
       // Control: distinct names, same resources. Refused by the capacity rule
       // rather than this one, so the duplicate conceals a real
       // over-subscription and not merely a naming slip.
       const renamed = structuredClone(twice);
-      renamed.compose[1].name = `${renamed.compose[1].name}2`;
+      present(renamed.compose[1]).name = `${present(renamed.compose[1]).name}2`;
       let control;
       try { FluxAppSpecV8.fromSubmission(renamed, { chain: Chain.MAIN }); } catch (err) { control = err; }
       expect(control, 'the control must fail too, for a different reason').to.be.an('error');
-      expect(control.errors && control.errors[0].code).to.not.equal(CODES.DUPLICATE_VALUE);
+      expect(control instanceof ValidationError && firstOf(control.errors).code).to.not.equal(CODES.DUPLICATE_VALUE);
     });
 
     it('fromSubmission rejects vestigial fields on new submissions', () => {
-      const doc = structuredClone(v8CleartextSpecs[0]);
+      const doc = structuredClone(firstOf(v8CleartextSpecs));
       // fromSubmission rejects unknown top-level keys; strip DB-only fields.
-      delete doc.hash; delete doc.height; delete doc._id; delete doc.registeredAt;
+      Reflect.deleteProperty(doc, 'hash'); Reflect.deleteProperty(doc, 'height'); Reflect.deleteProperty(doc, '_id'); Reflect.deleteProperty(doc, 'registeredAt');
       withVestigial(doc);
       expect(() => FluxAppSpecV8.fromSubmission(doc, { chain: Chain.MAIN }))
         .to.throw(/Deprecated fields.*secrets|secrets.*tiered|envFluxStorage/);
@@ -396,12 +412,13 @@ describe('FluxAppSpecV8', () => {
 
   describe('a name in the form of an app identity', () => {
     it('is refused on submission, tolerated on deserialize so chain history replays, and a name of the same length that is not one is taken', () => {
-      const doc = structuredClone(v8CleartextSpecs[0]);
-      delete doc.hash; delete doc.height; delete doc._id; delete doc.registeredAt;
+      const doc = structuredClone(firstOf(v8CleartextSpecs));
+      Reflect.deleteProperty(doc, 'hash'); Reflect.deleteProperty(doc, 'height'); Reflect.deleteProperty(doc, '_id'); Reflect.deleteProperty(doc, 'registeredAt');
       doc.name = `b${'a'.repeat(51)}q`;
       let caught;
       try { FluxAppSpecV8.fromSubmission(doc, { chain: Chain.MAIN }); } catch (err) { caught = err; }
       expect(caught).to.be.instanceOf(ValidationError);
+      assert(ValidationError.isValidationError(caught));
       expect(caught.errors.some((e) => e.code === CODES.RESERVED_NAME && e.path.join('.') === 'name'), JSON.stringify(caught.errors)).to.equal(true);
       expect(FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN }).validateSemantics().some((e) => e.code === CODES.RESERVED_NAME)).to.equal(true);
       const control = structuredClone(doc);

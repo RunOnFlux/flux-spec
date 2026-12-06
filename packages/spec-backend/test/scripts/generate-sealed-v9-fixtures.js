@@ -60,6 +60,7 @@ const PLACEHOLDER_SIGNATURE = Buffer.concat([
  * As a private spec, through OpenedSpec: the encryption-forcing rules refuse a
  * spec carrying imageAuth or telemetry unless it is one, and it seals itself.
  */
+/** @param {import('@runonflux/flux-spec').SpecBlob} blob */
 export async function sealOne(blob) {
   const sealed = await FluxAppSpecV9.fromPrivateSubmission(blob).seal(new InsecureTestCryptoProvider());
   return sealed.serialize();
@@ -73,6 +74,10 @@ export async function sealOne(blob) {
  * spec cannot recompute it. That asymmetry is the whole point of the fixture:
  * `event hash` can still report the stored hash and must stop claiming it can
  * derive one.
+ */
+/**
+ * @param {import('@runonflux/flux-spec').SpecBlob} sealedDoc
+ * @param {import('@runonflux/flux-spec').SpecBlob} sourceBlob
  */
 export function wrapInEvent(sealedDoc, sourceBlob) {
   // Same blob, same envelope: this is the cleartext hash of a spec that is
@@ -107,6 +112,7 @@ export function wrapInEvent(sealedDoc, sourceBlob) {
 
 /** The fixture file's contents, as an object. Exported so the test can rebuild it. */
 export async function buildFixtures() {
+  /** @type {Record<string, import('@runonflux/flux-spec').SpecBlob>} */
   const out = {};
   for (const [name, blob] of Object.entries(sourceSpecs)) {
     out[name] = await sealOne(blob);
@@ -115,11 +121,15 @@ export async function buildFixtures() {
 }
 
 /** The event fixture's contents. One envelope per sealed spec. */
+/** @param {Record<string, import('@runonflux/flux-spec').SpecBlob>} [specs] */
 export async function buildEventFixtures(specs) {
   const sealed = specs ?? await buildFixtures();
+  /** @type {Record<string, ReturnType<typeof wrapInEvent>>} */
   const out = {};
   for (const [name, blob] of Object.entries(sourceSpecs)) {
-    out[name] = wrapInEvent(sealed[name], blob);
+    const sealedDoc = sealed[name];
+    if (sealedDoc === undefined) throw new Error(`no sealed spec for ${name}`);
+    out[name] = wrapInEvent(sealedDoc, blob);
   }
   return out;
 }

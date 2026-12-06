@@ -1,9 +1,11 @@
 import { expect } from 'chai';
 import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
+import { present } from './helpers/spec-test-helpers.js';
 
 const APPS_FOLDER = '/dat/var/lib/fluxos/flux-apps';
 
+/** @param {Record<string, unknown>} mounts */
 function specWith(mounts) {
   // contentRef and contentSlot only work on the encrypted path, so the
   // encryption-forcing rules refuse them unless the envelope is stated.
@@ -38,7 +40,7 @@ describe('DeploymentComponent content-blob view', () => {
       },
       '/var/log': { source: 'logs', destination: '/var/log' },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
 
     expect(web.hasContentBlobs()).to.equal(true);
     expect(web.contentBlobMounts()).to.deep.equal([
@@ -50,7 +52,7 @@ describe('DeploymentComponent content-blob view', () => {
     const deploy = DeploymentSpec.fromSpec(specWith({
       '/var/log': { source: 'logs', destination: '/var/log' },
     }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
 
     expect(web.hasContentBlobs()).to.equal(false);
     expect(web.contentBlobMounts()).to.deep.equal([]);

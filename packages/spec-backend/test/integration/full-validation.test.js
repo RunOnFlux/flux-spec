@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import fs from 'node:fs';
@@ -14,6 +15,32 @@ import { verifySignature } from '../../src/signature/verify.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
 import { fromLegacy } from '../../src/conversion/fromLegacy.js';
+import { FluxAppSpecV1 } from '../../src/spec/FluxAppSpecV1.js';
+import { FluxAppSpecV2 } from '../../src/spec/FluxAppSpecV2.js';
+import { FluxAppSpecV3 } from '../../src/spec/FluxAppSpecV3.js';
+import { FluxAppSpecV4 } from '../../src/spec/FluxAppSpecV4.js';
+import { FluxAppSpecV5 } from '../../src/spec/FluxAppSpecV5.js';
+import { FluxAppSpecV6 } from '../../src/spec/FluxAppSpecV6.js';
+import { FluxAppSpecV7 } from '../../src/spec/FluxAppSpecV7.js';
+import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
+import { present } from '../unit/helpers/spec-test-helpers.js';
+
+/**
+ * A spec as the chain corpus holds it: the fields this suite reads.
+ * @typedef {{version: number, name: string, owner: string} & Record<string, unknown>} CorpusSpecBlob
+ * @typedef {CorpusSpecBlob & {hash: string, height: number, compose?: Array<Record<string, unknown>>}} CorpusSpec
+ * @typedef {Omit<import('../../src/event/types.js').StoredLegacyMessage, 'appSpecifications'|'zelAppSpecifications'>
+ *   & {appSpecifications?: CorpusSpecBlob, zelAppSpecifications?: CorpusSpecBlob, txid: string, height: number,
+ *   valueSat: number}} CorpusMessage
+ */
+
+/**
+ * Whether `spec` is an instance of a v1-v8 class.
+ * @param {unknown} spec
+ * @returns {spec is FluxAppSpecV1|FluxAppSpecV2|FluxAppSpecV3|FluxAppSpecV4|FluxAppSpecV5|FluxAppSpecV6|FluxAppSpecV7|FluxAppSpecV8}
+ */
+const isLegacyClassInstance = (spec) => [FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4,
+  FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8].some((VersionClass) => spec instanceof VersionClass);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(__dirname, '..', 'fixtures');
@@ -26,7 +53,7 @@ const specsPath = path.join(fixturesDir, 'all-specs.json');
 // run only when asked for explicitly: `npm run test:full` sets
 // FLUX_SPEC_INTEGRATION=1. Any unmarked mocha sweep (e.g. a test/** glob)
 // registers only the pending marker below and pays nothing.
-if (process.env.FLUX_SPEC_INTEGRATION !== '1') {
+if (process.env['FLUX_SPEC_INTEGRATION'] !== '1') {
   describe('Full validation (integration)', function () {
     it('gated behind FLUX_SPEC_INTEGRATION=1 — run via npm run test:full', function () {
       this.skip();
@@ -40,7 +67,9 @@ function defineSuites() {
   const fixturesExist = fs.existsSync(messagesPath) && fs.existsSync(specsPath);
 
   const require = createRequire(import.meta.url);
+  /** @type {CorpusSpec[]} */
   const allSpecs = fixturesExist ? require(specsPath) : [];
+  /** @type {CorpusMessage[]} */
   const allMessages = fixturesExist ? require(messagesPath) : [];
 
   // FluxOS authorized signer addresses (from ZelBack/config/default.js)
@@ -80,15 +109,19 @@ function defineSuites() {
   });
 
   // Group specs by version
+  /** @type {Record<string, CorpusSpec[]>} */
   const specsByVersion = {};
   for (const spec of allSpecs) {
     const ver = `v${spec.version}`;
-    if (!specsByVersion[ver]) specsByVersion[ver] = [];
-    specsByVersion[ver].push(spec);
+    const group = specsByVersion[ver] ?? [];
+    group.push(spec);
+    specsByVersion[ver] = group;
   }
 
   /**
    * Run a worker and return its result.
+   * @param {Array<{msg: CorpusMessage, signers: string[]}>} items
+   * @returns {Promise<{passed: number, failed: number, failures: string[]}>}
    */
   function runWorker(items) {
     return new Promise((resolve, reject) => {
@@ -166,23 +199,26 @@ function defineSuites() {
   describe('Full validation: message hash verification', function () {
     this.timeout(120000);
 
+    /** @type {Record<string, CorpusMessage[]>} */
     const msgsByVersion = {};
     for (const msg of allMessages) {
       const specBlob = msg.appSpecifications || msg.zelAppSpecifications;
       if (!specBlob) continue;
       const ver = `v${specBlob.version}`;
-      if (!msgsByVersion[ver]) msgsByVersion[ver] = [];
-      msgsByVersion[ver].push(msg);
+      const group = msgsByVersion[ver] ?? [];
+      group.push(msg);
+      msgsByVersion[ver] = group;
     }
 
     for (const [ver, msgs] of Object.entries(msgsByVersion)) {
       it(`${ver}: ${msgs.length} messages — all hashes valid`, async () => {
         let passed = 0;
         let failed = 0;
+        /** @type {string[]} */
         const failures = [];
 
         for (let i = 0; i < msgs.length; i++) {
-          const msg = msgs[i];
+          const msg = present(msgs[i]);
           try {
             const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
             const result = event.verifyHash();
@@ -192,14 +228,14 @@ function defineSuites() {
               failed++;
               if (failures.length < 5) {
                 const specBlob = msg.appSpecifications || msg.zelAppSpecifications;
-                failures.push(`${specBlob.name} (hash: ${msg.hash.slice(0, 8)})`);
+                failures.push(`${specBlob?.name} (hash: ${msg.hash.slice(0, 8)})`);
               }
             }
           } catch (e) {
             failed++;
             if (failures.length < 5) {
               const specBlob = msg.appSpecifications || msg.zelAppSpecifications;
-              failures.push(`${specBlob ? specBlob.name : 'unknown'}: ${e.message}`);
+              failures.push(`${specBlob ? specBlob.name : 'unknown'}: ${e instanceof Error ? e.message : e}`);
             }
           }
 
@@ -235,7 +271,9 @@ function defineSuites() {
 
     it(`${sorted.length} messages — chain replay with ${NUM_WORKERS} workers`, async () => {
       // Phase 1: Build signer lists (sequential, no crypto)
+      /** @type {Record<string, {owner: string}>} */
       const appState = {}; // appName → { owner }
+      /** @type {Array<{msg: CorpusMessage, signers: string[]}>} */
       const workItems = [];
 
       for (const msg of sorted) {
@@ -245,10 +283,12 @@ function defineSuites() {
         const type = (msg.type || '').replace('zelapp', 'fluxapp');
         const height = msg.height || 0;
 
+        /** @type {string[]} */
         const signers = [];
 
-        if (type === 'fluxappupdate' && appState[specBlob.name]) {
-          signers.push(appState[specBlob.name].owner);
+        const priorState = appState[specBlob.name];
+        if (type === 'fluxappupdate' && priorState) {
+          signers.push(priorState.owner);
         }
 
         if (!signers.includes(specBlob.owner)) {
@@ -264,6 +304,7 @@ function defineSuites() {
 
       // Phase 2: Verify signatures in parallel across workers
       const chunkSize = Math.ceil(workItems.length / NUM_WORKERS);
+      /** @type {Array<typeof workItems>} */
       const chunks = [];
       for (let i = 0; i < workItems.length; i += chunkSize) {
         chunks.push(workItems.slice(i, i + chunkSize));
@@ -276,6 +317,7 @@ function defineSuites() {
 
       let totalPassed = 0;
       let totalFailed = 0;
+      /** @type {string[]} */
       const allFailures = [];
 
       for (const result of results) {
@@ -285,7 +327,9 @@ function defineSuites() {
       }
 
       // Separate expected failures (known unverifiable messages) from unexpected ones
+      /** @type {string[]} */
       const expectedFailures = [];
+      /** @type {string[]} */
       const unexpectedFailures = [];
       for (const failure of allFailures) {
         // Extract name and height from failure string format: "name vN h:HEIGHT owner:..."
@@ -330,8 +374,14 @@ function defineSuites() {
     'simpleXxftp8', 'simpleXxftp9', 'simpleXxftp10', 'simpleXxftp11',
     'simpleXxftp12', 'simpleXxftp13',
   ];
+  /**
+   * @param {string} name
+   * @param {string} reason
+   * @returns {[string, string]}
+   */
+  const rejection = (name, reason) => [name, reason];
   const REJECTED_CONTAINER_DATA = new Map([
-    ...SELF_REF_REJECTS.map((name) => [name, 'cannot reference component']),
+    ...SELF_REF_REJECTS.map((name) => rejection(name, 'cannot reference component')),
     ['rainloop', 'Invalid primary mount syntax'],
     ['listmonk', 'Invalid primary mount syntax'],
     ['roundcubemail', 'Unknown mount syntax'],
@@ -349,10 +399,11 @@ function defineSuites() {
 
             // Skip encrypted specs — fromLegacy only operates on cleartext
             if (spec.isEncrypted) return;
+            assert(isLegacyClassInstance(spec));
 
             // v7 with non-empty secrets should throw
             if (doc.version === 7 && doc.compose) {
-              const hasSecrets = doc.compose.some((c) => c.secrets && c.secrets !== '');
+              const hasSecrets = doc.compose.some((c) => c['secrets'] && c['secrets'] !== '');
               if (hasSecrets) {
                 expect(() => fromLegacy(spec, { confirmationHeight: doc.height })).to.throw('secrets');
                 return;
@@ -396,6 +447,7 @@ function defineSuites() {
       // owner asks the wrong question. An ownership transfer carries the
       // outgoing owner's Bitcoin signature under an incoming `0x` owner, and
       // reading that as Ethereum would report refusals that do not exist.
+      /** @type {Array<{msg: CorpusMessage, specBlob: CorpusSpecBlob}>} */
       const refused = [];
       for (const msg of allMessages) {
         const specBlob = msg.appSpecifications || msg.zelAppSpecifications;
@@ -437,7 +489,7 @@ function defineSuites() {
 
   describe('Full validation: encrypted spec detection', function () {
     it('detects encrypted v8 specs', () => {
-      const v8Specs = specsByVersion.v8 || [];
+      const v8Specs = specsByVersion['v8'] || [];
       let encrypted = 0;
       let cleartext = 0;
 

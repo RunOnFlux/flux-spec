@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import {
   FluxAppSpecV9, RESERVED_PLATFORM_TLS_PREFIX, Chain, OpenedSpec,
@@ -7,11 +8,35 @@ import { DeploymentComponent } from '../../src/domain/DeploymentComponent.js';
 import { FluxAppSpecV1 } from '../../src/spec/FluxAppSpecV1.js';
 import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
+import { isRecord, present } from './helpers/spec-test-helpers.js';
+
+/**
+ * @typedef {import('../../src/domain/types.js').DeployableSpec} DeployableSpec
+ * @typedef {import('../../src/domain/types.js').DeploymentOptions} DeploymentOptions
+ * @typedef {import('../../src/domain/types.js').DeploymentComponentFields} DeploymentComponentFields
+ */
 
 const APPS_FOLDER = '/dat/var/lib/fluxos/flux-apps';
 
 // `encrypted` is stated by the caller, not assumed: a component carrying
 // secretEnvironment is refused on a spec nobody has said is sealed.
+/**
+ * @overload
+ * @param {Record<string, unknown>} [componentOverrides]
+ * @param {{isPrivate?: false}} [options]
+ * @returns {FluxAppSpecV9}
+ */
+/**
+ * @overload
+ * @param {Record<string, unknown>} componentOverrides
+ * @param {{isPrivate: true}} options
+ * @returns {OpenedSpec}
+ */
+/**
+ * @param {Record<string, unknown>} [componentOverrides]
+ * @param {{isPrivate?: boolean}} [options]
+ * @returns {FluxAppSpecV9|OpenedSpec}
+ */
 function buildSpec(componentOverrides = {}, { isPrivate = false } = {}) {
   const defaultComponents = {
     web: {
@@ -62,47 +87,48 @@ describe('DeploymentSpec — the syncthing folder id (C6)', () => {
 
   it('is the 8.x container name for an app registered before v9, whatever spec version it runs now', () => {
     for (const registrationVersion of [4, 8]) {
-      const web = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion }).getComponent('web');
+      const web = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion }).getComponent('web'));
       expect(web.syncFolderId).to.equal('fluxweb_myapp');
       expect(web.syncFolderId).to.not.equal(web.identifier);
     }
     for (const registrationVersion of [1, 3]) {
-      const solo = DeploymentSpec.fromSpec(flat(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion }).getComponent('solo');
+      const solo = present(DeploymentSpec.fromSpec(flat(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion }).getComponent('solo'));
       expect(solo.syncFolderId).to.equal('fluxsolo');
       expect(solo.syncFolderId).to.not.equal(solo.identifier);
     }
   });
 
   it('is the container identifier for a v9 registration, replica included', () => {
-    const web = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 9 }).getComponent('web');
+    const web = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 9 }).getComponent('web'));
     expect(web.syncFolderId).to.equal(web.identifier);
     expect(web.syncFolderId).to.equal(`web_${IDENTITY}`);
-    const replica = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: 's1', identity: IDENTITY, registrationVersion: 9 }).getComponent('web');
+    const replica = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: 's1', identity: IDENTITY, registrationVersion: 9 }).getComponent('web'));
     expect(replica.syncFolderId).to.equal(`web_${IDENTITY}_s1`);
   });
 
   it('keeps the 8.x container name as an alias, on its own network and on linked ones, for an app registered before v9 only', () => {
-    const before = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 8 }).getComponent('web');
+    const before = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 8 }).getComponent('web'));
     expect(before.networkAliases).to.include('fluxweb_myapp');
     expect(before.qualifiedNetworkAliases).to.include('fluxweb_myapp');
-    const v9 = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 9 }).getComponent('web');
+    const v9 = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 9 }).getComponent('web'));
     expect(v9.networkAliases).to.not.include('fluxweb_myapp');
     expect(v9.networkAliases).to.not.include(v9.syncFolderId);
-    const unstated = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY }).getComponent('web');
+    const unstated = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY }).getComponent('web'));
     expect(unstated.networkAliases).to.deep.equal(v9.networkAliases);
   });
 
   it('does not move with an update or a transfer: the identity it is built from is the registration\'s', () => {
-    const before = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 8 }).getComponent('web');
-    const after = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 8 }).getComponent('web');
+    const before = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 8 }).getComponent('web'));
+    const after = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 8 }).getComponent('web'));
     expect(after.syncFolderId).to.equal(before.syncFolderId);
     const v9 = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, registrationVersion: 9 });
-    expect(v9.getComponent('web').syncFolderId).to.equal(`web_${IDENTITY}`);
+    expect(present(v9.getComponent('web')).syncFolderId).to.equal(`web_${IDENTITY}`);
   });
 
   it('throws when read on a view built without the registration version, and refuses a version that is not one', () => {
-    const web = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY }).getComponent('web');
+    const web = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY }).getComponent('web'));
     expect(() => web.syncFolderId).to.throw(/registration version/);
+    // @ts-expect-error a caller in plain JavaScript can pass a version as text
     expect(() => DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, registrationVersion: 'v9' })).to.throw(/registrationVersion/);
     expect(() => DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, registrationVersion: 0 })).to.throw(/registrationVersion/);
   });
@@ -111,6 +137,10 @@ describe('DeploymentSpec — the syncthing folder id (C6)', () => {
 describe('DeploymentSpec — the component key', () => {
   const IDENTITY = `b${'a'.repeat(51)}q`;
   const KEY = `c${'b'.repeat(51)}a`;
+  /**
+   * @param {string} name
+   * @param {?string} [renamedFrom]
+   */
   const component = (name, renamedFrom = null) => ({
     name,
     image: 'nginx:latest',
@@ -119,12 +149,17 @@ describe('DeploymentSpec — the component key', () => {
     persistentStorage: { sizeGb: 1, mounts: { '/data': { source: 'data', destination: '/data' } } },
     ...(renamedFrom === null ? {} : { renamedFrom }),
   });
+  /**
+   * @param {DeployableSpec} spec
+   * @param {Map<string, string>|undefined} componentKeys
+   * @param {Partial<DeploymentOptions>} [opts]
+   */
   const view = (spec, componentKeys, opts = {}) => DeploymentSpec.fromSpec(spec, APPS_FOLDER, {
-    replica: null, identity: IDENTITY, registrationVersion: 9, componentKeys, ...opts,
+    replica: null, identity: IDENTITY, registrationVersion: 9, ...(componentKeys === undefined ? {} : { componentKeys }), ...opts,
   });
 
   it('names the container, its data and its folder by the key, and addresses it by the name', () => {
-    const web = view(buildSpec({ web: component('web') }), new Map([['web', KEY]])).getComponent('web');
+    const web = present(view(buildSpec({ web: component('web') }), new Map([['web', KEY]])).getComponent('web'));
     expect(web.componentKey).to.equal(KEY);
     expect(web.identifier).to.equal(`${KEY}_${IDENTITY}`);
     expect(web.dir).to.equal(`${APPS_FOLDER}/${KEY}_${IDENTITY}`);
@@ -135,18 +170,18 @@ describe('DeploymentSpec — the component key', () => {
   });
 
   it('qualifies a replica\'s identifier after the key', () => {
-    const web = view(buildSpec({ web: component('web') }), new Map([['web', KEY]]), { replica: 's1' }).getComponent('web');
+    const web = present(view(buildSpec({ web: component('web') }), new Map([['web', KEY]]), { replica: 's1' }).getComponent('web'));
     expect(web.identifier).to.equal(`${KEY}_${IDENTITY}_s1`);
   });
 
   it('names the folder of a component added in v9 to an app registered before it by the key, as 8.x names one', () => {
-    const web = view(buildSpec({ web: component('web') }), new Map([['web', KEY]]), { registrationVersion: 8 }).getComponent('web');
+    const web = present(view(buildSpec({ web: component('web') }), new Map([['web', KEY]]), { registrationVersion: 8 }).getComponent('web'));
     expect(web.syncFolderId).to.equal(`flux${KEY}_myapp`);
   });
 
   it('keeps a renamed component\'s container, data and folder, and moves its addressing to the new name', () => {
-    const before = view(buildSpec({ web: component('web') }), new Map([['web', KEY]])).getComponent('web');
-    const after = view(buildSpec({ frontend: component('frontend', 'web') }), new Map([['frontend', KEY]])).getComponent('frontend');
+    const before = present(view(buildSpec({ web: component('web') }), new Map([['web', KEY]])).getComponent('web'));
+    const after = present(view(buildSpec({ frontend: component('frontend', 'web') }), new Map([['frontend', KEY]])).getComponent('frontend'));
     expect(after.identifier).to.equal(before.identifier);
     expect(after.dir).to.equal(before.dir);
     expect(after.syncFolderId).to.equal(before.syncFolderId);
@@ -156,13 +191,14 @@ describe('DeploymentSpec — the component key', () => {
   });
 
   it('names each component by its name when no keys are stated', () => {
-    const web = view(buildSpec({ web: component('web') }), undefined).getComponent('web');
+    const web = present(view(buildSpec({ web: component('web') }), undefined).getComponent('web'));
     expect(web.componentKey).to.equal('web');
     expect(web.identifier).to.equal(`web_${IDENTITY}`);
   });
 
   it('refuses keys that are not one non-empty string for each component of the spec', () => {
     const spec = () => buildSpec({ web: component('web'), db: component('db') });
+    // @ts-expect-error a caller in plain JavaScript can pass the keys as an object
     expect(() => view(spec(), { web: KEY, db: KEY })).to.throw(/componentKeys is a Map/);
     expect(() => view(spec(), new Map([['web', KEY]]))).to.throw(/componentKeys.*db/);
     expect(() => view(spec(), new Map([['web', KEY], ['db', KEY], ['cache', KEY]]))).to.throw(/componentKeys.*cache/);
@@ -172,53 +208,54 @@ describe('DeploymentSpec — the component key', () => {
 
 describe('DeploymentSpec — the names recorded for a component the node has started on', () => {
   const IDENTITY = `b${'a'.repeat(51)}q`;
+  /** @param {Partial<DeploymentOptions>} opts */
   const view = (opts) => DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null, identity: IDENTITY, ...opts });
 
   it('takes the recorded folder id and aliases as they are, whatever the registration says', () => {
     // A container created under fewer aliases than the spec derives today
     // keeps the names it was created with.
-    const derived = view({ registrationVersion: 9 }).getComponent('web').networkAliases;
+    const derived = present(view({ registrationVersion: 9 }).getComponent('web')).networkAliases;
     expect(derived.length, 'the derivation names more than the bare component').to.be.greaterThan(1);
     const recorded = { web: { syncFolderId: 'fluxweb_myapp', aliases: ['web', 'fluxweb_myapp'] } };
-    const web = view({ registrationVersion: 9, names: recorded }).getComponent('web');
+    const web = present(view({ registrationVersion: 9, names: recorded }).getComponent('web'));
     expect(web.syncFolderId).to.equal('fluxweb_myapp');
     expect(web.networkAliases).to.deep.equal(['web', 'fluxweb_myapp']);
     expect(web.qualifiedNetworkAliases).to.include('fluxweb_myapp');
-    const unversioned = view({ names: recorded }).getComponent('web');
+    const unversioned = present(view({ names: recorded }).getComponent('web'));
     expect(unversioned.syncFolderId).to.equal('fluxweb_myapp');
     expect(unversioned.networkAliases).to.deep.equal(['web', 'fluxweb_myapp']);
   });
 
   it('keeps the folder id on linked networks only where the recorded aliases hold it', () => {
-    const v9 = view({ names: { web: { syncFolderId: `web_${IDENTITY}`, aliases: ['web', 'web.myapp'] } } }).getComponent('web');
+    const v9 = present(view({ names: { web: { syncFolderId: `web_${IDENTITY}`, aliases: ['web', 'web.myapp'] } } }).getComponent('web'));
     expect(v9.qualifiedNetworkAliases).to.not.include(`web_${IDENTITY}`);
   });
 
   it('is the view the registration builds, when the recorded names are the registration\'s', () => {
-    const before = view({ registrationVersion: 8 }).getComponent('web');
-    const recorded = view({
+    const before = present(view({ registrationVersion: 8 }).getComponent('web'));
+    const recorded = present(view({
       registrationVersion: 9, names: { web: { syncFolderId: before.syncFolderId, aliases: [...before.networkAliases] } },
-    }).getComponent('web');
+    }).getComponent('web'));
     expect(recorded.equals(before)).to.equal(true);
     expect(recorded.syncFolderId).to.equal('fluxweb_myapp');
   });
 
   it('names a component the record does not hold by the registration', () => {
-    const web = view({ registrationVersion: 8, names: { other: { syncFolderId: 'x', aliases: [] } } }).getComponent('web');
+    const web = present(view({ registrationVersion: 8, names: { other: { syncFolderId: 'x', aliases: [] } } }).getComponent('web'));
     expect(web.syncFolderId).to.equal('fluxweb_myapp');
     expect(web.networkAliases).to.include('fluxweb_myapp');
   });
 
   it('holds no folder id for a component the record does not hold when the view states names and no version', () => {
-    const web = view({ names: { other: { syncFolderId: 'x', aliases: [] } } }).getComponent('web');
+    const web = present(view({ names: { other: { syncFolderId: 'x', aliases: [] } } }).getComponent('web'));
     expect(web.syncFolderId).to.equal(null);
     expect(web.networkAliases).to.not.include('fluxweb_myapp');
-    const unbuilt = view({}).getComponent('web');
+    const unbuilt = present(view({}).getComponent('web'));
     expect(() => unbuilt.syncFolderId, 'a view with neither still cannot name it').to.throw(/registration version/);
   });
 
   it('reads a recorded component that shares no folder as null, not as unbuilt', () => {
-    const web = view({ registrationVersion: 9, names: { web: { syncFolderId: null, aliases: ['web'] } } }).getComponent('web');
+    const web = present(view({ registrationVersion: 9, names: { web: { syncFolderId: null, aliases: ['web'] } } }).getComponent('web'));
     expect(web.syncFolderId).to.equal(null);
     expect(web.qualifiedNetworkAliases).to.not.include(null);
   });
@@ -226,23 +263,28 @@ describe('DeploymentSpec — the names recorded for a component the node has sta
   it('finds a component\'s recorded names by its key, which outlives its name', () => {
     const KEY = `c${'b'.repeat(51)}a`;
     const recorded = { syncFolderId: `${KEY}_${IDENTITY}`, aliases: ['web', 'web.myapp'] };
-    const byKey = view({ registrationVersion: 9, componentKeys: new Map([['web', KEY]]), names: { [KEY]: recorded } }).getComponent('web');
+    const byKey = present(view({ registrationVersion: 9, componentKeys: new Map([['web', KEY]]), names: { [KEY]: recorded } }).getComponent('web'));
     expect(byKey.syncFolderId).to.equal(`${KEY}_${IDENTITY}`);
     expect(byKey.networkAliases).to.deep.equal(['web', 'web.myapp']);
-    const byName = view({ componentKeys: new Map([['web', KEY]]), names: { web: recorded } }).getComponent('web');
+    const byName = present(view({ componentKeys: new Map([['web', KEY]]), names: { web: recorded } }).getComponent('web'));
     expect(byName.syncFolderId, 'a record under the name holds nothing for a keyed component').to.equal(null);
   });
 
   it('refuses names that are not a record per component', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass names of any shape
     expect(() => view({ names: [] })).to.throw(/names is a record/);
+    // @ts-expect-error a caller in plain JavaScript can pass names of any shape
     expect(() => view({ names: { web: { syncFolderId: 'x' } } })).to.throw(/names\.web/);
     expect(() => view({ names: { web: { syncFolderId: '', aliases: [] } } })).to.throw(/names\.web/);
+    // @ts-expect-error a caller in plain JavaScript can pass names of any shape
     expect(() => view({ names: { web: { syncFolderId: null, aliases: [1] } } })).to.throw(/names\.web/);
+    // @ts-expect-error a caller in plain JavaScript can pass names of any shape
     expect(() => view({ names: { web: null } })).to.throw(/names\.web/);
   });
 });
 
 describe('DeploymentSpec — backend TLS materialization', () => {
+  /** @param {Record<string, unknown>} bt */
   const backendTlsSpec = (bt) => buildSpec({
     web: {
       name: 'web', description: 'x', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2,
@@ -253,14 +295,15 @@ describe('DeploymentSpec — backend TLS materialization', () => {
 
   it('materializes the reserved cert mount + FLUX_TLS_*_PATH env for verify:required', () => {
     const deploy = DeploymentSpec.fromSpec(backendTlsSpec({}), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
     const mount = web.mounts.find((m) => m.Target === '/io.runonflux/tls');
     expect(mount, 'cert mount present').to.exist;
+    assert(mount);
     expect(mount.Source).to.equal(`${APPS_FOLDER}/web_myapp/io.runonflux/tls`);
     expect(mount.ReadOnly).to.equal(true);
     expect(mount.perms).to.deep.equal({ uid: 0, gid: 0, mode: '0555' });
-    expect(web.platformEnv().FLUX_TLS_CERT_PATH).to.equal('/io.runonflux/tls/cert.pem');
-    expect(web.platformEnv().FLUX_TLS_KEY_PATH).to.equal('/io.runonflux/tls/key.pem');
+    expect(web.platformEnv()['FLUX_TLS_CERT_PATH']).to.equal('/io.runonflux/tls/cert.pem');
+    expect(web.platformEnv()['FLUX_TLS_KEY_PATH']).to.equal('/io.runonflux/tls/key.pem');
     expect(web.requiresBackendTls()).to.equal(true);
   });
 
@@ -270,32 +313,33 @@ describe('DeploymentSpec — backend TLS materialization', () => {
     // under that same prefix. Independently-typed copies could drift, putting the
     // cert where validation no longer protects it — so pin them to the constant.
     const deploy = DeploymentSpec.fromSpec(backendTlsSpec({}), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
     const mount = web.mounts.find((m) => m.Target === RESERVED_PLATFORM_TLS_PREFIX);
 
     expect(mount, 'the mount Target IS the reserved prefix').to.exist;
+    assert(mount);
     expect(mount.Source).to.equal(`${APPS_FOLDER}/web_myapp${RESERVED_PLATFORM_TLS_PREFIX}`);
-    expect(web.platformEnv().FLUX_TLS_CERT_PATH).to.have.string(`${RESERVED_PLATFORM_TLS_PREFIX}/`);
-    expect(web.platformEnv().FLUX_TLS_KEY_PATH).to.have.string(`${RESERVED_PLATFORM_TLS_PREFIX}/`);
+    expect(web.platformEnv()['FLUX_TLS_CERT_PATH']).to.have.string(`${RESERVED_PLATFORM_TLS_PREFIX}/`);
+    expect(web.platformEnv()['FLUX_TLS_KEY_PATH']).to.have.string(`${RESERVED_PLATFORM_TLS_PREFIX}/`);
   });
 
   it('reports the host paths the node writes the cert to, all under the mount Source', () => {
     const deploy = DeploymentSpec.fromSpec(backendTlsSpec({}), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
-    const mount = web.mounts.find((m) => m.Target === RESERVED_PLATFORM_TLS_PREFIX);
-    const paths = web.backendTlsPaths();
+    const web = present(deploy.getComponent('web'));
+    const mount = present(web.mounts.find((m) => m.Target === RESERVED_PLATFORM_TLS_PREFIX));
+    const paths = present(web.backendTlsPaths());
 
     expect(paths.dir).to.equal(mount.Source);
     expect(paths.certPath).to.equal(`${mount.Source}/cert.pem`);
     expect(paths.keyPath).to.equal(`${mount.Source}/key.pem`);
     // the host files and the in-container env vars name the same two files
-    expect(paths.certPath.endsWith(web.platformEnv().FLUX_TLS_CERT_PATH)).to.equal(true);
-    expect(paths.keyPath.endsWith(web.platformEnv().FLUX_TLS_KEY_PATH)).to.equal(true);
+    expect(paths.certPath.endsWith(present(web.platformEnv()['FLUX_TLS_CERT_PATH']))).to.equal(true);
+    expect(paths.keyPath.endsWith(present(web.platformEnv()['FLUX_TLS_KEY_PATH']))).to.equal(true);
   });
 
   it('materializes nothing for verify:none (owner brings their own cert)', () => {
     const deploy = DeploymentSpec.fromSpec(backendTlsSpec({ verify: 'none' }), APPS_FOLDER, { replica: null });
-    const web = deploy.getComponent('web');
+    const web = present(deploy.getComponent('web'));
     expect(web.mounts.find((m) => m.Target === '/io.runonflux/tls')).to.equal(undefined);
     expect(web.platformEnv()).to.not.have.property('FLUX_TLS_CERT_PATH');
     expect(web.requiresBackendTls()).to.equal(false);
@@ -311,7 +355,7 @@ describe('DeploymentSpec', () => {
     // still passes.
     it('carries the addressing and the network name onto the built component', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
       expect(web.networkAliases).to.deep.equal(['web', 'web.myapp']);
       expect(web.qualifiedNetworkAliases).to.deep.equal(['web.myapp']);
@@ -324,7 +368,7 @@ describe('DeploymentSpec', () => {
       const deploy = DeploymentSpec.fromSpec(
         buildSpec(), APPS_FOLDER, { replica: 's1', identity: 'a1b2c3d4e5f6' },
       );
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
       // the container is named from the identity; what it ANSWERS to is named from the
       // app, because a DNS alias is re-set at every attach and stored nowhere
@@ -337,14 +381,14 @@ describe('DeploymentSpec', () => {
     it('resolves mount host paths', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
-      expect(web.mounts[0].Source).to.equal(`${APPS_FOLDER}/web_myapp/html`);
-      expect(web.mounts[0].Target).to.equal('/usr/share/nginx/html');
-      expect(web.mounts[0].Type).to.equal('bind');
+      expect(present(web.mounts[0]).Source).to.equal(`${APPS_FOLDER}/web_myapp/html`);
+      expect(present(web.mounts[0]).Target).to.equal('/usr/share/nginx/html');
+      expect(present(web.mounts[0]).Type).to.equal('bind');
 
-      expect(web.mounts[1].Source).to.equal(`${APPS_FOLDER}/web_myapp/logs`);
-      expect(web.mounts[1].Target).to.equal('/var/log');
+      expect(present(web.mounts[1]).Source).to.equal(`${APPS_FOLDER}/web_myapp/logs`);
+      expect(present(web.mounts[1]).Target).to.equal('/var/log');
     });
 
     it('resolves cross-component mounts', () => {
@@ -379,22 +423,25 @@ describe('DeploymentSpec', () => {
       });
 
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
       const xMount = web.mounts.find((m) => m.Target === '/dbdata');
       expect(xMount).to.not.be.undefined;
+      assert(xMount);
       expect(xMount.Source).to.equal(`${APPS_FOLDER}/db_myapp/data`);
     });
 
     it('merges loadBalancing with hostPort from ports', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
-      expect(web.loadBalancing.tcp_80.hostPort).to.equal(31000);
-      expect(web.loadBalancing.tcp_80.provider).to.equal('haproxy');
-      expect(web.loadBalancing.tcp_80.mode).to.equal('http');
-      expect(web.loadBalancing.tcp_80.customDomains).to.deep.equal(['myapp.com']);
+      const entry = present(present(web.loadBalancing)['tcp_80']);
+      expect(entry.hostPort).to.equal(31000);
+      expect(entry.provider).to.equal('haproxy');
+      expect(entry.mode).to.equal('http');
+      assert(entry.provider === 'haproxy' && entry.mode === 'http');
+      expect(entry.customDomains).to.deep.equal(['myapp.com']);
     });
 
     it('routes() flattens loadBalancing across components, tagged with component + port', () => {
@@ -412,8 +459,10 @@ describe('DeploymentSpec', () => {
 
       const web = routes.find((r) => r.componentName === 'web' && r.portKey === 'tcp_80');
       expect(web).to.exist;
+      assert(web);
       expect(web.hostPort).to.equal(31000);
       expect(web.provider).to.equal('haproxy');
+      assert(web.provider === 'haproxy' && web.mode === 'http');
       expect(web.customDomains).to.deep.equal(['myapp.com']);
     });
 
@@ -440,13 +489,14 @@ describe('DeploymentSpec', () => {
 
       // Required rather than defaulted: omitting it is how a service ends up
       // rendering routes it does not own, and that failure is silent.
+      // @ts-expect-error a caller in plain JavaScript can leave the provider out
       expect(() => deploy.routes()).to.throw(TypeError, /requires the provider/);
     });
 
     it('preserves component fields', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
       expect(web.image).to.equal('nginx:latest');
       expect(web.cpu).to.equal(0.5);
@@ -474,13 +524,13 @@ describe('DeploymentSpec', () => {
         },
       };
       const deploy = DeploymentSpec.fromSpec(buildSpec(components), APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('worker').restartPolicy).to.equal('onFailure');
+      expect(present(deploy.getComponent('worker')).restartPolicy).to.equal('onFailure');
     });
 
     it('identifier is compName_appName for multi-component apps', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.identifier).to.equal('web_myapp');
       expect(web.appName).to.equal('myapp');
     });
@@ -493,7 +543,7 @@ describe('DeploymentSpec', () => {
         containerData: '/data', instances: 3, contacts: [], tiered: false, expire: 88000,
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v1, APPS_FOLDER, { replica: null });
-      const comp = deploy.getComponent('solo');
+      const comp = present(deploy.getComponent('solo'));
       expect(comp.identifier).to.equal('solo');
       expect(comp.restartPolicy).to.equal('always');
       // Legacy v1-v3 data dirs are flux + bare app name, never name_name
@@ -518,7 +568,7 @@ describe('DeploymentSpec', () => {
         }],
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null });
-      const comp = deploy.getComponent('solo');
+      const comp = present(deploy.getComponent('solo'));
       expect(comp.identifier).to.equal('solo_solo');
       expect(comp.dir).to.equal(`${APPS_FOLDER}/solo_solo`);
       for (const mount of comp.mounts) {
@@ -536,7 +586,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const comp = deploy.getComponent('myapp');
+      const comp = present(deploy.getComponent('myapp'));
       expect(comp.identifier).to.equal('myapp_myapp');
       expect(comp.dir).to.equal(`${APPS_FOLDER}/myapp_myapp`);
     });
@@ -544,7 +594,7 @@ describe('DeploymentSpec', () => {
     it('builds identifiers from a stated identity, leaving the name alone', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null, identity: 'pg-a1b2c3d4' });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
       expect(web.identifier).to.equal('web_pg-a1b2c3d4');
       // The name is the lease and answers "which app is this" - cert
@@ -568,7 +618,7 @@ describe('DeploymentSpec', () => {
     it('carries the identity into host dirs and every mount source', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null, identity: 'pg-a1b2c3d4' });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
 
       // The whole point: state that outlives the app cannot sit on a path built
       // from a name another owner may hold next.
@@ -581,7 +631,7 @@ describe('DeploymentSpec', () => {
     it('a replica still qualifies an identity-built identifier', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: 'r1', identity: 'pg-a1b2c3d4' });
-      expect(deploy.getComponent('web').identifier).to.equal('web_pg-a1b2c3d4_r1');
+      expect(present(deploy.getComponent('web')).identifier).to.equal('web_pg-a1b2c3d4_r1');
     });
 
     it('a v1-3 flat spec takes the identity in place of its bare app name', () => {
@@ -594,7 +644,7 @@ describe('DeploymentSpec', () => {
         containerData: '/data', instances: 3, contacts: [], tiered: false, expire: 88000,
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v1, APPS_FOLDER, { replica: null, identity: 'pg-a1b2c3d4' });
-      const comp = deploy.getComponent('solo');
+      const comp = present(deploy.getComponent('solo'));
 
       expect(comp.identifier).to.equal('pg-a1b2c3d4');
       expect(comp.dir).to.equal(`${APPS_FOLDER}/pg-a1b2c3d4`);
@@ -606,8 +656,8 @@ describe('DeploymentSpec', () => {
       const named = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
       const explicitlyAbsent = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null, identity: undefined });
 
-      expect(named.getComponent('web').identifier).to.equal('web_myapp');
-      expect(explicitlyAbsent.getComponent('web').identifier).to.equal('web_myapp');
+      expect(present(named.getComponent('web')).identifier).to.equal('web_myapp');
+      expect(present(explicitlyAbsent.getComponent('web')).identifier).to.equal('web_myapp');
     });
 
     it('resolves an identity-built component by its identifier', () => {
@@ -624,11 +674,13 @@ describe('DeploymentSpec', () => {
         },
         encrypted: { algorithm: 'AES-256-GCM', ciphertext: 'deadbeef' },
       });
+      // @ts-expect-error a caller in plain JavaScript can pass a sealed spec
       expect(() => DeploymentSpec.fromSpec(enc, APPS_FOLDER, { replica: null })).to.throw(/requires a decrypted spec/);
     });
 
     it('rejects a component-less spec with a distinct (non-decrypt) error', () => {
       const malformed = { name: 'x', version: 8 }; // not encrypted, no components
+      // @ts-expect-error a caller in plain JavaScript can pass any object
       expect(() => DeploymentSpec.fromSpec(malformed, APPS_FOLDER, { replica: null })).to.throw(/has no components/);
     });
 
@@ -649,7 +701,7 @@ describe('DeploymentSpec', () => {
 
       const deploy = DeploymentSpec.fromSpec(view, APPS_FOLDER, { replica: null });
       expect(deploy.getComponent('web')).to.exist;
-      expect(deploy.getComponent('web').identifier).to.equal(spec.getComponent('web').containerIdentifier(spec.name));
+      expect(present(deploy.getComponent('web')).identifier).to.equal(present(spec.getComponent('web')).containerIdentifier(spec.name));
     });
   });
 
@@ -805,13 +857,13 @@ describe('DeploymentSpec', () => {
           cpu: 1, ram: 1000, hdd: 20, repoauth: '',
         }],
       }, { chain: Chain.MAIN });
-      const web = DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null }).getComponent('web');
+      const web = present(DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null }).getComponent('web'));
       expect(Object.keys(web.ports)).to.deep.equal(['tcp_31000', 'udp_31000']);
       expect(web.platformEnv()).to.deep.equal({ FLUX_APP_NAME: 'legacy' });
     });
 
     it('a v9 component gets one port variable per port the owner named', () => {
-      const web = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null }).getComponent('web');
+      const web = present(DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null }).getComponent('web'));
       expect(Object.keys(web.ports).length).to.be.greaterThan(0);
       for (const [name, port] of Object.entries(web.ports)) {
         expect(web.platformEnv()[`FLUX_PORT_${name}`]).to.equal(String(port.hostPort));
@@ -836,9 +888,10 @@ describe('DeploymentSpec', () => {
         }],
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       const xMount = web.mounts.find((m) => m.Target === '/shared');
       expect(xMount).to.not.be.undefined;
+      assert(xMount);
       expect(xMount.Source).to.equal(`${APPS_FOLDER}/db_legacy/appdata`);
       expect(deploy.startupOrder.indexOf('db')).to.be.lessThan(
         deploy.startupOrder.indexOf('web'),
@@ -849,7 +902,13 @@ describe('DeploymentSpec', () => {
     // component that is not there, and cycles, so no spec built through the
     // factories carries one. These arrive through a view that never went
     // through validation, which is the only route any of them takes here.
+    /**
+     * @param {FluxAppSpecV9} spec
+     * @param {Record<string, unknown>} overrides
+     * @returns {DeployableSpec}
+     */
     const withDependsOn = (spec, overrides) => {
+      /** @type {Record<string, import('@runonflux/flux-spec').AppComponent>} */
       const components = {};
       for (const [name, comp] of Object.entries(spec.components)) {
         // Reads forward to the real component with itself as receiver, because
@@ -929,10 +988,10 @@ describe('DeploymentSpec', () => {
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
       const entries = deploy.componentEntries();
       expect(entries).to.have.lengthOf(2);
-      expect(entries[0][0]).to.equal('db');
-      expect(entries[1][0]).to.equal('web');
-      expect(entries[0][1].identifier).to.equal(`db_${spec.name}`);
-      expect(entries[1][1].identifier).to.equal(`web_${spec.name}`);
+      expect(present(entries[0])[0]).to.equal('db');
+      expect(present(entries[1])[0]).to.equal('web');
+      expect(present(entries[0])[1].identifier).to.equal(`db_${spec.name}`);
+      expect(present(entries[1])[1].identifier).to.equal(`web_${spec.name}`);
     });
 
     it('returns entries in reverse shutdown order', () => {
@@ -950,8 +1009,8 @@ describe('DeploymentSpec', () => {
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
       const entries = deploy.componentEntries({ reverse: true });
-      expect(entries[0][0]).to.equal('web');
-      expect(entries[1][0]).to.equal('db');
+      expect(present(entries[0])[0]).to.equal('web');
+      expect(present(entries[1])[0]).to.equal('db');
     });
 
     it('single-component app returns one entry with correct identifier', () => {
@@ -959,19 +1018,21 @@ describe('DeploymentSpec', () => {
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
       const entries = deploy.componentEntries();
       expect(entries).to.have.lengthOf(1);
-      expect(entries[0][0]).to.equal('web');
-      expect(entries[0][1].identifier).to.equal(`web_${spec.name}`);
+      expect(present(entries[0])[0]).to.equal('web');
+      expect(present(entries[0])[1].identifier).to.equal(`web_${spec.name}`);
     });
   });
 
   describe('immutability', () => {
     it('is frozen', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
+      // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { deploy.extra = 'nope'; }).to.throw();
     });
   });
 
   describe('linkedApps', () => {
+    /** @param {string[]} linkedNames */
     function buildLinkedSpec(linkedNames) {
       return FluxAppSpecV9.fromSubmission({
         version: 9,
@@ -1023,7 +1084,7 @@ describe('DeploymentSpec', () => {
         }],
       ]);
       expect(Object.isFrozen(deploy.appDependencies)).to.equal(true);
-      expect(Object.isFrozen(deploy.appDependencies[0][1])).to.equal(true);
+      expect(Object.isFrozen(present(deploy.appDependencies[0])[1])).to.equal(true);
     });
 
     it('projects v8 networkWith description-token links onto the deployment view', () => {
@@ -1054,6 +1115,7 @@ describe('DeploymentSpec', () => {
   });
 
   describe('meshEnabled', () => {
+    /** @param {boolean} mesh */
     function buildMeshSpec(mesh) {
       return FluxAppSpecV9.fromSubmission({
         version: 9,
@@ -1095,6 +1157,7 @@ describe('DeploymentSpec', () => {
   });
 
   describe('meshPorts', () => {
+    /** @param {Record<string, {containerPort: number, protocol?: string}>} [meshPorts] */
     function buildMeshPortsSpec(meshPorts = {
       'etcd-server': { containerPort: 2380 },
       'etcd-client': { containerPort: 2379 },
@@ -1125,7 +1188,7 @@ describe('DeploymentSpec', () => {
 
     it('rides the deployment view materialized, beside ports', () => {
       const deploy = DeploymentSpec.fromSpec(buildMeshPortsSpec(), APPS_FOLDER, { replica: null });
-      const comp = deploy.components.etcd;
+      const comp = present(deploy.components['etcd']);
       expect(Object.fromEntries(Object.entries(comp.meshPorts).map(([name, port]) => [name, port.toCanonical()]))).to.deep.equal({
         'etcd-server': { containerPort: 2380, protocol: 'tcp' },
         'etcd-client': { containerPort: 2379, protocol: 'tcp' },
@@ -1136,7 +1199,8 @@ describe('DeploymentSpec', () => {
     });
 
     it('a component differs when a mesh port does, though it binds nothing', () => {
-      const etcd = (meshPorts) => DeploymentSpec.fromSpec(buildMeshPortsSpec(meshPorts), APPS_FOLDER, { replica: null }).components.etcd;
+      /** @param {Record<string, {containerPort: number, protocol?: string}>} [meshPorts] */
+      const etcd = (meshPorts) => present(DeploymentSpec.fromSpec(buildMeshPortsSpec(meshPorts), APPS_FOLDER, { replica: null }).components['etcd']);
       expect(etcd().equals(etcd())).to.be.true;
       expect(etcd().equals(etcd({ 'etcd-server': { containerPort: 2380 }, 'etcd-client': { containerPort: 2379, protocol: 'udp' } }))).to.be.false;
       expect(etcd().equals(etcd({ 'etcd-server': { containerPort: 2380 } }))).to.be.false;
@@ -1144,14 +1208,14 @@ describe('DeploymentSpec', () => {
 
     it('is an empty map for a component with none and for legacy specs', () => {
       const v9 = DeploymentSpec.fromSpec(buildMeshPortsSpec(), APPS_FOLDER, { replica: null });
-      expect(v9.components.etcd.meshPorts).to.not.equal(undefined);
+      expect(present(v9.components['etcd']).meshPorts).to.not.equal(undefined);
       const v1 = FluxAppSpecV1.deserialize({
         version: 1, name: 'legacyapp', description: 'x', owner: 'abc',
         repotag: 'nginx:latest', port: 31000, containerPort: 80, enviromentParameters: [],
         commands: [], containerData: '/data', cpu: 0.5, ram: 300, hdd: 5,
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v1, APPS_FOLDER, { replica: null });
-      expect(deploy.components.legacyapp.meshPorts).to.deep.equal({});
+      expect(present(deploy.components['legacyapp']).meshPorts).to.deep.equal({});
     });
   });
 
@@ -1172,7 +1236,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.portBindings).to.have.length(2);
       expect(web.portBindings).to.deep.include({ hostPort: 31000, containerPort: 80, protocol: 'tcp' });
       expect(web.portBindings).to.deep.include({ hostPort: 31001, containerPort: 53, protocol: 'udp' });
@@ -1194,7 +1258,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.hostPortBindings).to.deep.include({ hostPort: 31000, protocol: 'tcp' });
       expect(web.hostPortBindings).to.deep.include({ hostPort: 31001, protocol: 'udp' });
       for (const b of web.hostPortBindings) {
@@ -1220,7 +1284,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.hostPorts).to.deep.equal([31002, 31005]);
     });
   });
@@ -1304,7 +1368,7 @@ describe('DeploymentSpec', () => {
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
       // 10 + 2 + 1
-      expect(deploy.getComponent('a').reservableHostDiskGb()).to.equal(13);
+      expect(present(deploy.getComponent('a')).reservableHostDiskGb()).to.equal(13);
     });
 
     it('sums the host allocation across every component', () => {
@@ -1347,12 +1411,12 @@ describe('DeploymentSpec', () => {
     it('is rootFsGb + swapGb', () => {
       const deploy = DeploymentSpec.fromSpec(oneComponent(), APPS_FOLDER, { replica: null });
       // 2 + 1 — the persistent volume is not part of it
-      expect(deploy.getComponent('a').containerDiskGb()).to.equal(3);
+      expect(present(deploy.getComponent('a')).containerDiskGb()).to.equal(3);
     });
 
     it('excludes the persistent volume that reservableHostDiskGb includes', () => {
       const deploy = DeploymentSpec.fromSpec(oneComponent(), APPS_FOLDER, { replica: null });
-      const comp = deploy.getComponent('a');
+      const comp = present(deploy.getComponent('a'));
       expect(comp.reservableHostDiskGb() - comp.containerDiskGb()).to.equal(comp.storage);
     });
   });
@@ -1365,7 +1429,7 @@ describe('DeploymentSpec', () => {
           rootFsGb: 10, persistentStorage: { sizeGb: 10, mounts: {} }, swapGb: 1, ports: {},
         },
       });
-      const comp = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('a');
+      const comp = present(DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('a'));
       expect(comp.rootFsIncludesImage).to.equal(true);
       expect(comp.writableLayerCapGb(3e9)).to.equal(7); // 10 - 3
       expect(comp.writableLayerCapGb(0)).to.equal(10);
@@ -1378,12 +1442,13 @@ describe('DeploymentSpec', () => {
           rootFsGb: 10, persistentStorage: { sizeGb: 10, mounts: {} }, swapGb: 1, ports: {},
         },
       });
-      const comp = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('a');
+      const comp = present(DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('a'));
       expect(comp.writableLayerCapGb(12e9)).to.equal(0);
     });
 
     it('uses a flat rootFsGb (ignores the image) for a legacy component', () => {
-      const legacy = new DeploymentComponent({ rootFsGb: 10, rootFsIncludesImage: false, storage: 0, swapGb: 0 });
+      // The fields writableLayerCapGb reads; it consults no other.
+      const legacy = new DeploymentComponent(/** @type {DeploymentComponentFields} */ ({ rootFsGb: 10, rootFsIncludesImage: false, storage: 0, swapGb: 0 }));
       expect(legacy.writableLayerCapGb(3e9)).to.equal(10);
     });
   });
@@ -1396,14 +1461,15 @@ describe('DeploymentSpec', () => {
           rootFsGb: 10, persistentStorage: { sizeGb: 10, mounts: {} }, swapGb: 1, ports: {},
         },
       });
-      const comp = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('a');
+      const comp = present(DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('a'));
       expect(comp.imageFitsRootFs(3e9)).to.equal(true);
       expect(comp.imageFitsRootFs(10e9)).to.equal(true); // exactly fills the budget
       expect(comp.imageFitsRootFs(11e9)).to.equal(false);
     });
 
     it('always fits for a legacy component (image excluded from the flat floor)', () => {
-      const legacy = new DeploymentComponent({ rootFsGb: 10, rootFsIncludesImage: false, storage: 0, swapGb: 0 });
+      // The fields writableLayerCapGb reads; it consults no other.
+      const legacy = new DeploymentComponent(/** @type {DeploymentComponentFields} */ ({ rootFsGb: 10, rootFsIncludesImage: false, storage: 0, swapGb: 0 }));
       expect(legacy.imageFitsRootFs(50e9)).to.equal(true);
     });
   });
@@ -1430,14 +1496,14 @@ describe('DeploymentSpec', () => {
 
     it('exposes forward dependency edges as [name, condition] pairs', () => {
       const deploy = DeploymentSpec.fromSpec(buildWithDeps(), APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.hasDependencies()).to.equal(true);
       expect(web.dependencyEntries()).to.deep.equal([['db', 'started']]);
     });
 
     it('reports no dependencies for a component without dependsOn', () => {
       const deploy = DeploymentSpec.fromSpec(buildWithDeps(), APPS_FOLDER, { replica: null });
-      const db = deploy.getComponent('db');
+      const db = present(deploy.getComponent('db'));
       expect(db.hasDependencies()).to.equal(false);
       expect(db.dependencyEntries()).to.deep.equal([]);
     });
@@ -1503,7 +1569,7 @@ describe('DeploymentSpec', () => {
   describe('resolved components are DeploymentComponent instances', () => {
     it('getComponent returns a DeploymentComponent', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web).to.be.instanceOf(DeploymentComponent);
     });
   });
@@ -1512,7 +1578,7 @@ describe('DeploymentSpec', () => {
     it('returns true for identical components from the same spec', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
       const deploy2 = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').equals(deploy2.getComponent('web'))).to.be.true;
+      expect(present(deploy.getComponent('web')).equals(deploy2.getComponent('web'))).to.be.true;
     });
 
     it('returns false when image differs', () => {
@@ -1533,7 +1599,7 @@ describe('DeploymentSpec', () => {
           env: { NODE_ENV: 'production' },
         },
       }), APPS_FOLDER, { replica: null });
-      expect(a.getComponent('web').equals(b.getComponent('web'))).to.be.false;
+      expect(present(a.getComponent('web')).equals(b.getComponent('web'))).to.be.false;
     });
 
     it('returns false when storage size differs', () => {
@@ -1554,7 +1620,7 @@ describe('DeploymentSpec', () => {
           env: { NODE_ENV: 'production' },
         },
       }), APPS_FOLDER, { replica: null });
-      expect(a.getComponent('web').equals(b.getComponent('web'))).to.be.false;
+      expect(present(a.getComponent('web')).equals(b.getComponent('web'))).to.be.false;
     });
 
     it('returns false when env differs', () => {
@@ -1575,17 +1641,18 @@ describe('DeploymentSpec', () => {
           env: { NODE_ENV: 'staging' },
         },
       }), APPS_FOLDER, { replica: null });
-      expect(a.getComponent('web').equals(b.getComponent('web'))).to.be.false;
+      expect(present(a.getComponent('web')).equals(b.getComponent('web'))).to.be.false;
     });
 
     it('returns false for non-DeploymentComponent argument', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').equals({})).to.be.false;
-      expect(deploy.getComponent('web').equals(null)).to.be.false;
+      expect(present(deploy.getComponent('web')).equals({})).to.be.false;
+      expect(present(deploy.getComponent('web')).equals(null)).to.be.false;
     });
 
     describe('a synced component', () => {
-      const v8Web = (containerData) => DeploymentSpec.fromSpec(FluxAppSpecV8.deserialize({
+      /** @param {string} containerData */
+      const v8Web = (containerData) => present(DeploymentSpec.fromSpec(FluxAppSpecV8.deserialize({
         version: 8, name: 'legacy', description: 'l', owner: 'abc',
         instances: 3, contacts: [], geolocation: [], expire: 88000,
         nodes: [], staticip: false,
@@ -1595,9 +1662,10 @@ describe('DeploymentSpec', () => {
           commands: [], containerPorts: ['80'], containerData,
           cpu: 0.5, ram: 300, hdd: 5, repoauth: '',
         }],
-      }, { chain: Chain.MAIN }), APPS_FOLDER, { replica: null }).getComponent('web');
+      }, { chain: Chain.MAIN }), APPS_FOLDER, { replica: null }).getComponent('web'));
 
-      const v9Web = (sync) => DeploymentSpec.fromSpec(buildSpec({
+      /** @param {?Record<string, unknown>} sync */
+      const v9Web = (sync) => present(DeploymentSpec.fromSpec(buildSpec({
         web: {
           name: 'web', description: 'Web frontend', image: 'nginx:latest',
           cpu: 0.5, memory: 300, rootFsGb: 2,
@@ -1607,7 +1675,7 @@ describe('DeploymentSpec', () => {
             sync,
           },
         },
-      }), APPS_FOLDER, { replica: null }).getComponent('web');
+      }), APPS_FOLDER, { replica: null }).getComponent('web'));
 
       it('a v8 activeStandby component equals itself', () => {
         expect(v8Web('g:/data').equals(v8Web('g:/data'))).to.be.true;
@@ -1629,19 +1697,21 @@ describe('DeploymentSpec', () => {
       });
 
       it('a component differs when a port is renamed, though its numbers stay the same', () => {
-        const named = (portName) => DeploymentSpec.fromSpec(buildSpec({
+        /** @param {string} portName */
+        const named = (portName) => present(DeploymentSpec.fromSpec(buildSpec({
           web: {
             name: 'web', description: 'Web frontend', image: 'nginx:latest',
             cpu: 0.5, memory: 300, rootFsGb: 2,
             ports: { [portName]: { containerPort: 80, hostPort: 31000 } },
           },
-        }), APPS_FOLDER, { replica: null }).getComponent('web');
+        }), APPS_FOLDER, { replica: null }).getComponent('web'));
         expect(named('http').equals(named('http'))).to.be.true;
         expect(named('http').equals(named('web'))).to.be.false;
       });
 
       it('a component compares its shutdown, pre-stop hook and liveness probe by their own equals', () => {
-        const lifecycle = (fields) => DeploymentSpec.fromSpec(buildSpec({
+        /** @param {Record<string, unknown>} fields */
+        const lifecycle = (fields) => present(DeploymentSpec.fromSpec(buildSpec({
           web: {
             name: 'web', description: 'Web frontend', image: 'nginx:latest',
             cpu: 0.5, memory: 300, rootFsGb: 2,
@@ -1650,7 +1720,7 @@ describe('DeploymentSpec', () => {
             livenessProbe: { cmd: ['/bin/true'] },
             ...fields,
           },
-        }), APPS_FOLDER, { replica: null }).getComponent('web');
+        }), APPS_FOLDER, { replica: null }).getComponent('web'));
         expect(lifecycle({}).equals(lifecycle({}))).to.be.true;
         expect(lifecycle({}).equals(lifecycle({ shutdown: { gracefulTimeout: 31 } }))).to.be.false;
         expect(lifecycle({}).equals(lifecycle({ shutdown: null }))).to.be.false;
@@ -1660,7 +1730,8 @@ describe('DeploymentSpec', () => {
       });
 
       it('a v8 component with a graceful shutdown equals itself, and differs from one with another', () => {
-        const withShutdown = (seconds) => DeploymentSpec.fromSpec(FluxAppSpecV8.deserialize({
+        /** @param {number} seconds */
+        const withShutdown = (seconds) => present(DeploymentSpec.fromSpec(FluxAppSpecV8.deserialize({
           version: 8, name: 'legacy', description: 'l', owner: 'abc',
           instances: 3, contacts: [], geolocation: [], expire: 88000,
           nodes: [], staticip: false,
@@ -1670,21 +1741,22 @@ describe('DeploymentSpec', () => {
             commands: [], containerPorts: ['80'], containerData: '/data',
             cpu: 0.5, ram: 300, hdd: 5, repoauth: '',
           }],
-        }, { chain: Chain.MAIN }), APPS_FOLDER, { replica: null }).getComponent('web');
-        expect(withShutdown(20).shutdown.gracefulTimeout).to.equal(20);
+        }, { chain: Chain.MAIN }), APPS_FOLDER, { replica: null }).getComponent('web'));
+        expect(present(withShutdown(20).shutdown).gracefulTimeout).to.equal(20);
         expect(withShutdown(20).equals(withShutdown(20))).to.be.true;
         expect(withShutdown(20).equals(withShutdown(30))).to.be.false;
       });
 
       it('a component compares its dependencies by their own equals', () => {
-        const web = (dependsOn) => DeploymentSpec.fromSpec(buildSpec({
+        /** @param {Record<string, unknown>|undefined} dependsOn */
+        const web = (dependsOn) => present(DeploymentSpec.fromSpec(buildSpec({
           web: {
             name: 'web', image: 'nginx', cpu: 0.5, memory: 300, rootFsGb: 2, dependsOn,
           },
           db: {
             name: 'db', image: 'postgres', cpu: 1, memory: 1000, rootFsGb: 5, livenessProbe: { cmd: ['pg_isready'] },
           },
-        }), APPS_FOLDER, { replica: null }).getComponent('web');
+        }), APPS_FOLDER, { replica: null }).getComponent('web'));
         expect(web({ db: { condition: 'started' } }).equals(web({ db: { condition: 'started' } }))).to.be.true;
         expect(web({ db: { condition: 'started' } }).equals(web({ db: { condition: 'healthy' } }))).to.be.false;
         expect(web({ db: { condition: 'started' } }).equals(web(undefined))).to.be.false;
@@ -1722,7 +1794,7 @@ describe('DeploymentSpec', () => {
     it('toDockerEnv converts env object to KEY=val array', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.toDockerEnv()).to.deep.equal(['NODE_ENV=production']);
     });
 
@@ -1736,7 +1808,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').toDockerEnv()).to.deep.equal([]);
+      expect(present(deploy.getComponent('web')).toDockerEnv()).to.deep.equal([]);
     });
 
     it('toDockerEnv merges env and secretEnvironment into one list', () => {
@@ -1751,7 +1823,7 @@ describe('DeploymentSpec', () => {
         },
       }, { isPrivate: true });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').toDockerEnv().sort()).to.deep.equal([
+      expect(present(deploy.getComponent('web')).toDockerEnv().sort()).to.deep.equal([
         'DB_PASSWORD=s3cret',
         'NODE_ENV=production',
       ]);
@@ -1768,7 +1840,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').toDockerEnv()).to.deep.equal([
+      expect(present(deploy.getComponent('web')).toDockerEnv()).to.deep.equal([
         'CONNECTION=host=db;port=5432',
       ]);
     });
@@ -1786,7 +1858,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').toDockerPortBindings()).to.deep.equal({
+      expect(present(deploy.getComponent('web')).toDockerPortBindings()).to.deep.equal({
         '80/tcp': [{ HostPort: '31000' }],
         '53/udp': [{ HostPort: '31001' }],
       });
@@ -1804,7 +1876,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const exposed = deploy.getComponent('web').toDockerExposedPorts();
+      const exposed = present(deploy.getComponent('web')).toDockerExposedPorts();
       expect(exposed).to.have.property('80/tcp');
       expect(exposed).to.have.property('31000/tcp');
       expect(exposed['80/tcp']).to.deep.equal({});
@@ -1813,13 +1885,13 @@ describe('DeploymentSpec', () => {
     it('toDockerNanoCpus converts cpu to nanoCPU integer', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').toDockerNanoCpus()).to.equal(500000000);
+      expect(present(deploy.getComponent('web')).toDockerNanoCpus()).to.equal(500000000);
     });
 
     it('toDockerMemoryBytes converts memory MB to bytes', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      expect(deploy.getComponent('web').toDockerMemoryBytes()).to.equal(300 * 1024 * 1024);
+      expect(present(deploy.getComponent('web')).toDockerMemoryBytes()).to.equal(300 * 1024 * 1024);
     });
 
     it('toDockerMemorySwapBytes sums memory and swap in bytes', () => {
@@ -1832,7 +1904,7 @@ describe('DeploymentSpec', () => {
         },
       });
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       const expected = Math.round(300 * 1024 * 1024 + 2 * 1024 * 1024 * 1024);
       expect(web.toDockerMemorySwapBytes()).to.equal(expected);
     });
@@ -1840,18 +1912,19 @@ describe('DeploymentSpec', () => {
     it('toDockerMemorySwapBytes defaults to memory-only when swapGb is 0', () => {
       const spec = buildSpec();
       const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.toDockerMemorySwapBytes()).to.equal(300 * 1024 * 1024);
     });
 
     it('answers restarts through restartPolicy alone: docker holds no policy, the node decides', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
-      const comp = deploy.getComponent('web');
+      const comp = present(deploy.getComponent('web'));
       expect(comp.restartPolicy).to.equal('always');
-      expect(comp.restartPolicyName).to.equal(undefined);
+      expect(Reflect.get(comp, 'restartPolicyName')).to.equal(undefined);
     });
 
     it('requiresSyncBeforeStart is true only for syncFirst sync', () => {
+      /** @param {?Record<string, unknown>} sync */
       const withSync = (sync) => {
         const spec = buildSpec({
           web: {
@@ -1866,7 +1939,7 @@ describe('DeploymentSpec', () => {
           },
         });
         const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
-        return deploy.getComponent('web');
+        return present(deploy.getComponent('web'));
       };
       expect(withSync({ mode: 'syncFirst' }).requiresSyncBeforeStart()).to.be.true;
       expect(withSync({ mode: 'activeStandby' }).requiresSyncBeforeStart()).to.be.false;
@@ -1880,7 +1953,9 @@ describe('DeploymentSpec', () => {
     // second reading of the spec looks like, and where the version and mode
     // knowledge would have to be duplicated.
     describe('the app-level answer, over any number of components', () => {
+      /** @param {Record<string, ?Record<string, unknown>>} syncByComponent */
       const app = (syncByComponent) => {
+        /** @type {Record<string, unknown>} */
         const components = {};
         for (const [name, sync] of Object.entries(syncByComponent)) {
           components[name] = {
@@ -1943,7 +2018,7 @@ describe('DeploymentSpec', () => {
         }],
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       expect(web.toDockerEnv()).to.deep.equal(['DB_HOST=localhost', 'DB_PORT=5432']);
     });
 
@@ -1960,7 +2035,7 @@ describe('DeploymentSpec', () => {
         }],
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
+      const web = present(deploy.getComponent('web'));
       const bindings = web.toDockerPortBindings();
       expect(bindings['80/tcp']).to.deep.equal([{ HostPort: '31000' }]);
       expect(bindings['80/udp']).to.deep.equal([{ HostPort: '31000' }]);
@@ -1982,7 +2057,7 @@ describe('DeploymentSpec', () => {
           cpu: 0.5, ram: 300, hdd: 5, repoauth: '',
         }],
       }, { chain: Chain.MAIN });
-      const web = DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null }).getComponent('web');
+      const web = present(DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null }).getComponent('web'));
       const bindings = web.toDockerPortBindings();
       expect(bindings['587/tcp']).to.deep.equal([{ HostPort: '35002' }, { HostPort: '37060' }]);
       // The control: a container port published once still gets a one-entry
@@ -2023,23 +2098,23 @@ describe('DeploymentSpec', () => {
 
     it('a replica with an override deploys its effective ports and env', () => {
       const deploy = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: 's2' });
-      const web = deploy.getComponent('web');
-      expect(web.ports.game.toCanonical()).to.deep.equal({ containerPort: 35000, hostPort: 35001, protocol: 'udp' });
+      const web = present(deploy.getComponent('web'));
+      expect(present(web.ports['game']).toCanonical()).to.deep.equal({ containerPort: 35000, hostPort: 35001, protocol: 'udp' });
       expect(web.env).to.deep.equal({ LOG: 'QUIET' });
       expect(web.toDockerPortBindings()['35000/udp']).to.deep.equal([{ HostPort: '35001' }]);
     });
 
     it('a replica without an override deploys the component as declared', () => {
       const deploy = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: 's1' });
-      const web = deploy.getComponent('web');
-      expect(web.ports.game.hostPort).to.equal(35000);
+      const web = present(deploy.getComponent('web'));
+      expect(present(web.ports['game']).hostPort).to.equal(35000);
       expect(web.env).to.deep.equal({ LOG: 'SEND' });
     });
 
     it('no replica option deploys the component as declared', () => {
       const deploy = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: null });
-      const web = deploy.getComponent('web');
-      expect(web.ports.game.hostPort).to.equal(35000);
+      const web = present(deploy.getComponent('web'));
+      expect(present(web.ports['game']).hostPort).to.equal(35000);
       expect(web.env).to.deep.equal({ LOG: 'SEND' });
     });
 
@@ -2047,32 +2122,32 @@ describe('DeploymentSpec', () => {
       // Named => qualified even when alone on its node: qualify-on-co-location
       // would change the existing replica's identity on every scale-up.
       const qualified = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: 's2' });
-      expect(qualified.getComponent('web').identifier).to.equal('web_myapp_s2');
+      expect(present(qualified.getComponent('web')).identifier).to.equal('web_myapp_s2');
       expect(qualified.componentForIdentifier('web_myapp_s2')).to.equal(qualified.getComponent('web'));
       const loose = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: null });
-      expect(loose.getComponent('web').identifier).to.equal('web_myapp');
+      expect(present(loose.getComponent('web')).identifier).to.equal('web_myapp');
     });
 
     it('carries the replica name on the deployment and each component', () => {
       const deploy = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: 's2' });
       expect(deploy.replica).to.equal('s2');
-      expect(deploy.getComponent('web').replica).to.equal('s2');
+      expect(present(deploy.getComponent('web')).replica).to.equal('s2');
 
       const loose = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: null });
       expect(loose.replica).to.equal(null);
-      expect(loose.getComponent('web').replica).to.equal(null);
+      expect(present(loose.getComponent('web')).replica).to.equal(null);
     });
 
     it('platformEnv carries the app name, replica, and effective ports', () => {
       const deploy = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: 's2' });
-      expect(deploy.getComponent('web').platformEnv()).to.deep.equal({
+      expect(present(deploy.getComponent('web')).platformEnv()).to.deep.equal({
         FLUX_APP_NAME: 'myapp',
         FLUX_REPLICA: 's2',
         FLUX_PORT_game: '35001',
       });
 
       const loose = DeploymentSpec.fromSpec(replicaSpec(), APPS_FOLDER, { replica: null });
-      expect(loose.getComponent('web').platformEnv()).to.deep.equal({
+      expect(present(loose.getComponent('web')).platformEnv()).to.deep.equal({
         FLUX_APP_NAME: 'myapp',
         FLUX_PORT_game: '35000',
       });
@@ -2091,11 +2166,12 @@ describe('DeploymentSpec', () => {
         }],
       }, { chain: Chain.MAIN });
       const deploy = DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: 's1' });
-      expect(deploy.getComponent('web').toDockerPortBindings()['80/tcp']).to.deep.equal([{ HostPort: '31000' }]);
+      expect(present(deploy.getComponent('web')).toDockerPortBindings()['80/tcp']).to.deep.equal([{ HostPort: '31000' }]);
     });
   });
 
   describe('DeploymentComponent — the graceful-shutdown contract', () => {
+    /** @param {Record<string, unknown>} compOverrides */
     const shutdownSpec = (compOverrides) => buildSpec({
       web: {
         name: 'web', description: 'x', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2,
@@ -2103,7 +2179,8 @@ describe('DeploymentSpec', () => {
         ...compOverrides,
       },
     });
-    const componentOf = (spec) => DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('web');
+    /** @param {FluxAppSpecV9} spec */
+    const componentOf = (spec) => present(DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('web'));
 
     it('a component declaring nothing has no daemon contract and budgets the docker stop window', () => {
       const comp = componentOf(shutdownSpec({}));
@@ -2162,6 +2239,7 @@ describe('resourceTotals agrees with the spec it was built from', () => {
   // per-replica override gains a resource-bearing field; the allowlist admits
   // ports.*.hostPort and env.* only.
 
+  /** @param {FluxAppSpecV9} spec */
   function totalsBothWays(spec) {
     return {
       fromSpecClass: spec.resourceTotals(),
@@ -2188,8 +2266,8 @@ describe('resourceTotals agrees with the spec it was built from', () => {
     const { fromSpecClass, fromDeployment } = totalsBothWays(spec);
     expect(fromDeployment).to.deep.equal(fromSpecClass);
     // Guard against both routes returning something empty and "agreeing".
-    expect(fromSpecClass.cpu).to.be.greaterThan(0);
-    expect(fromSpecClass.memoryMb).to.be.greaterThan(0);
+    expect(present(fromSpecClass).cpu).to.be.greaterThan(0);
+    expect(present(fromSpecClass).memoryMb).to.be.greaterThan(0);
   });
 
   it('agrees when a replica override is present, for the declared view', () => {
@@ -2197,15 +2275,21 @@ describe('resourceTotals agrees with the spec it was built from', () => {
     // are unmoved. If the allowlist ever admits a resource field, this is the
     // test that should stop being true.
     const base = buildSpec().toCanonical();
+    /** @param {Record<string, unknown>} canonical */
+    const webOf = ({ components }) => {
+      const web = isRecord(components) ? components['web'] : undefined;
+      assert(isRecord(web));
+      return web;
+    };
     // placement is dropped so it derives from the assignment; the canonical
     // form carries a materialised mode:'none' that would contradict it.
-    delete base.placement;
+    Reflect.deleteProperty(base, 'placement');
     const spec = FluxAppSpecV9.fromSubmission({
       ...base,
       instances: 1,
       assignment: { targetIps: { '1.2.3.4:16127': ['alpha'] } },
       components: {
-        web: { ...base.components.web, replicaOverrides: { alpha: { env: { TIER: 'a' } } } },
+        web: { ...webOf(base), replicaOverrides: { alpha: { env: { TIER: 'a' } } } },
       },
     });
     const { fromSpecClass, fromDeployment } = totalsBothWays(spec);

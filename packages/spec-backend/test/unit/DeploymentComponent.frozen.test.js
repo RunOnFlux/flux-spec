@@ -8,6 +8,7 @@
 import { expect } from 'chai';
 import { FluxAppSpecV9 } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
+import { firstOf, present } from './helpers/spec-test-helpers.js';
 
 const APPS_FOLDER = '/dat/var/lib/fluxos/flux-apps';
 
@@ -38,18 +39,20 @@ function component() {
       },
     },
   });
-  return DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('web');
+  return present(DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('web'));
 }
 
 /** Every getter that answers with an object of some kind, found by asking. */
+/** @param {import('../../src/domain/DeploymentComponent.js').DeploymentComponent} comp */
 function objectMembers(comp) {
   const proto = Object.getPrototypeOf(comp);
+  /** @type {Array<{name: string, value: object}>} */
   const found = [];
   for (const name of Object.getOwnPropertyNames(proto)) {
     const descriptor = Object.getOwnPropertyDescriptor(proto, name);
     if (!descriptor || typeof descriptor.get !== 'function') continue;
     let value;
-    try { value = comp[name]; } catch { continue; }
+    try { value = Reflect.get(comp, name); } catch { continue; }
     if (value !== null && typeof value === 'object') found.push({ name, value });
   }
   return found;
@@ -92,16 +95,20 @@ describe('a resolved component is frozen through, not only at the shell', () => 
     // Stated as the three shapes a caller actually reaches for, and asserted as
     // throws: these tests run as ES modules, which are strict. In sloppy mode
     // every one of these is a silent no-op.
+    // @ts-expect-error a caller in plain JavaScript can push any element
     expect(() => comp.mounts.push({ smuggled: true })).to.throw(TypeError);
+    // @ts-expect-error a caller in plain JavaScript can write any element
     expect(() => { comp.mounts[0] = { smuggled: true }; }).to.throw(TypeError);
-    expect(() => { comp.mounts[0].Source = '/elsewhere'; }).to.throw(TypeError);
+    expect(() => { firstOf(comp.mounts).Source = '/elsewhere'; }).to.throw(TypeError);
   });
 
   it('the method-shaped content members are frozen as well', () => {
     // contentBlobMounts and friends are methods rather than getters, so the
     // sweep above does not reach them. They return the stored field when there
     // is one, so they need the same guarantee.
-    for (const name of ['contentBlobMounts', 'contentSlotMounts', 'injectedSyncExcludes', 'injectedContentFiles']) {
+    /** @type {Array<'contentBlobMounts'|'contentSlotMounts'|'injectedSyncExcludes'|'injectedContentFiles'>} */
+    const methods = ['contentBlobMounts', 'contentSlotMounts', 'injectedSyncExcludes', 'injectedContentFiles'];
+    for (const name of methods) {
       expect(typeof comp[name], `${name} is not a method any more`).to.equal('function');
       expect(Object.isFrozen(comp[name]()), `${name}() is mutable`).to.equal(true);
     }
