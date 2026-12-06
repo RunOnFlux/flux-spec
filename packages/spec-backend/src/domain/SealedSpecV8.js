@@ -2,7 +2,6 @@ import {
   CODES,
   Placement,
   ValidationError,
-  PricingModel,
   requireChain,
 } from '@runonflux/flux-spec';
 import { SealedSpecBase, VIEW_MECHANISM } from './SealedSpecBase.js';
@@ -211,12 +210,6 @@ export class SealedSpecV8 extends SealedSpecBase {
   /** @override */
   get encrypted() { return this.#encrypted; }
 
-  /**
-   * The owner sealed this under the app's enterprise key; a viewer presents that key.
-   * @override
-   */
-  get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
-
   /** The subscription length in blocks, cleartext on v8 so a node can price and expire the app. */
   get expire() { return this.metadata.expire; }
 
@@ -225,13 +218,6 @@ export class SealedSpecV8 extends SealedSpecBase {
    * @returns {undefined}
    */
   get ttl() { return undefined; }
-
-  /** Priced under the model its cleartext form states: the chain floor. */
-  // eslint-disable-next-line class-methods-use-this
-  get pricingModel() { return PricingModel.CHAIN_FLOOR; }
-
-  // eslint-disable-next-line class-methods-use-this
-  get pricesFlatPerApp() { return false; }
 
   /**
    * Derive Placement from raw v8 fields — same as FluxAppSpecV8.placement

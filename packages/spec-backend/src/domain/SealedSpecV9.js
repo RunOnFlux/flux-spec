@@ -9,7 +9,6 @@ import {
   STORED_RESOURCE_KEYS,
   featureSummaryMismatch,
   featureSummaryShapeError,
-  PricingModel,
   isExpiredByTtl,
   expiryByTtl,
   remainingSecondsByTtl,
@@ -460,11 +459,6 @@ export class SealedSpecV9 extends SealedSpecBase {
   /** @override */
   get encrypted() { return this.#encrypted; }
 
-  /** The node sealed this and the storage key never leaves it; a viewer presents
-   * @override
-   * a transport public key and receives the cleartext re-sealed toward it. */
-  get viewMechanism() { return VIEW_MECHANISM.HPKE_VIEW; }
-
   /**
    * v9 expiry is time-based, and `ttl` is cleartext metadata precisely so this
    * question can be answered without the key. Overrides the base's block rule.
@@ -549,10 +543,6 @@ export class SealedSpecV9 extends SealedSpecBase {
 
   /** @returns {?FrozenFeatureSummary} the cleartext feature summary */
   get features() { return this.#features; }
-
-  /** Priced under the model its cleartext form states: one unified figure. */
-  // eslint-disable-next-line class-methods-use-this
-  get pricingModel() { return PricingModel.UNIFIED; }
 
   /**
    * What this app uses beyond its resources, read from the cleartext summary.

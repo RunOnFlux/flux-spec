@@ -77,6 +77,12 @@ class DoorSpec extends FluxAppSpecBase {
    * @param {ValidationContext} [context]
    */
   static fromCanonical(blob, context = {}) { return buildFromCanonical(blob, context, stepsOf(this)); }
+
+  /**
+   * @param {SpecBlob} doc
+   * @param {ValidationContext} [context]
+   */
+  static deserialize(doc, context = {}) { return this.fromSubmission(doc, context); }
 }
 
 /**
@@ -99,6 +105,10 @@ function catching(fn) {
 class TestSpec extends DoorSpec {
   /** @override */
   static get specVersion() { return 99; }
+
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return TestSpec; }
 
   /** @override */
   get components() { return {}; }

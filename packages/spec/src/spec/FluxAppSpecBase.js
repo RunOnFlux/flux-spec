@@ -263,7 +263,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @throws {Error} for a version with no private form
    */
   static fromPrivateSubmission(blob, context = {}) {
-    if (this.prototype.viewMechanism === null) {
+    if (this.viewMechanism === null) {
       throw new Error(`fromPrivateSubmission: a version ${this.specVersion} spec has no private form`);
     }
     return new OpenedSpec({ spec: this.fromSubmission(blob, { ...context, [PRIVATE_SUBMISSION]: true }), sealedSpec: null });
@@ -727,13 +727,18 @@ export class FluxAppSpecBase extends DomainObject {
    * The economics this spec is priced under. CHAIN_FLOOR here, the v1-v8
    * answer; v9 declares UNIFIED. See PricingModel.
    *
-   * A spec keeps the model it was born into for life, so this is the spec's
-   * fact to state and nobody else's to derive.
+   * A spec keeps the model it was born into for life, so this is the
+   * version's fact to state and nobody else's to derive.
    *
    * @returns {string} a PricingModel value
    */
-  get pricingModel() {
+  static get pricingModel() {
     return PricingModel.CHAIN_FLOOR;
+  }
+
+  /** @returns {string} the PricingModel of this spec's version */
+  get pricingModel() {
+    return this._versionClass().pricingModel;
   }
 
   /**
@@ -743,8 +748,13 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * @returns {?string}
    */
-  get viewMechanism() {
+  static get viewMechanism() {
     return null;
+  }
+
+  /** @returns {?string} the VIEW_MECHANISM of this spec's version */
+  get viewMechanism() {
+    return this._versionClass().viewMechanism;
   }
 
   /**
@@ -762,8 +772,13 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * @returns {boolean}
    */
-  get pricesFlatPerApp() {
+  static get pricesFlatPerApp() {
     return false;
+  }
+
+  /** @returns {boolean} whether this spec's version is priced as one flat figure */
+  get pricesFlatPerApp() {
+    return this._versionClass().pricesFlatPerApp;
   }
 
   // ── Validation ──────────────────────────────────────────────────────────

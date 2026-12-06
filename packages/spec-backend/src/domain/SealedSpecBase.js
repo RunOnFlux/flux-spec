@@ -9,7 +9,6 @@ export { VIEW_MECHANISM };
 /** @import { CryptoProvider } from '@runonflux/flux-spec' */
 /** @import { SealedMetadata } from './types.js' */
 /** @import { CryptoProviderFactory } from './types.js' */
-/** @import { ViewMechanism } from './types.js' */
 /** @import { ChainClock, ExpiryClock, TermEndClock } from '@runonflux/flux-spec' */
 
 /**
@@ -296,17 +295,16 @@ export class SealedSpecBase extends DomainObject {
     throw new Error('Not implemented: encrypted');
   }
 
-  /**
-   * How a viewer obtains this container's cleartext from a node that holds
-   * the key. A property of how each version was sealed, so each class states
-   * its own; a consumer deciding this by version arithmetic was carrying
-   * knowledge that belongs here.
-   *
-   * @returns {ViewMechanism}
-   */
-  get viewMechanism() {
-    throw new Error('Not implemented: viewMechanism');
-  }
+  // ── Version facts, answered by the version this spec seals ─────────
+
+  /** @returns {?string} how a private spec of this version is sealed and read; see VIEW_MECHANISM */
+  get viewMechanism() { return this._versionClass().viewMechanism; }
+
+  /** @returns {string} the PricingModel of this spec's version */
+  get pricingModel() { return this._versionClass().pricingModel; }
+
+  /** @returns {boolean} whether this spec's version is priced as one flat figure */
+  get pricesFlatPerApp() { return this._versionClass().pricesFlatPerApp; }
 
   /**
    * The wire/storage form: the cleartext metadata and the sealed payload.

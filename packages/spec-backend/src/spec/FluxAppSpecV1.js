@@ -41,8 +41,7 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
    * instance multiple to apply to.
    * @override
    */
-  // eslint-disable-next-line class-methods-use-this
-  get pricesFlatPerApp() {
+  static get pricesFlatPerApp() {
     return true;
   }
   /** @override */

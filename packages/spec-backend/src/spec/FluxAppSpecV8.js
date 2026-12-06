@@ -266,7 +266,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * @returns {string}
    * @override
    */
-  get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
+  static get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
   /**
    * @returns {number}
    * @override

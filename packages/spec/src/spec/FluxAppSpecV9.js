@@ -780,7 +780,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @returns {string} a PricingModel value
    * @override
    */
-  get pricingModel() {
+  static get pricingModel() {
     return PricingModel.UNIFIED;
   }
 
@@ -790,7 +790,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @returns {string}
    * @override
    */
-  get viewMechanism() {
+  static get viewMechanism() {
     return VIEW_MECHANISM.HPKE_VIEW;
   }
 

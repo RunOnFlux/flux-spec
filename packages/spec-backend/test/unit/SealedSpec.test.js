@@ -2478,11 +2478,13 @@ describe('viewMechanism', () => {
 
   // The base is abstract, so the refusal is reached through a subclass that
   // forgot to answer — which is the case the refusal exists for.
-  it('a version that does not say how it is opened is refused, not guessed', () => {
+  it('a sealed spec that does not name its version answers no version fact, rather than guessing one', () => {
     class Unanswered extends SealedSpecBase {}
     // @ts-expect-error a caller in plain JavaScript can construct with partial metadata
-    expect(() => new Unanswered({ name: 'x', version: 9, owner: 'o' }, Chain.MAIN).viewMechanism)
-      .to.throw(/Not implemented: viewMechanism/);
+    const spec = new Unanswered({ name: 'x', version: 9, owner: 'o' }, Chain.MAIN);
+    for (const fact of ['viewMechanism', 'pricingModel', 'pricesFlatPerApp']) {
+      expect(() => Reflect.get(spec, fact), fact).to.throw(/Not implemented: _versionClass/);
+    }
   });
 });
 

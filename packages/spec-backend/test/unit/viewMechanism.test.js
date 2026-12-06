@@ -1,9 +1,11 @@
 import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
-  Chain, CryptoProvider, FluxAppSpecV9, VIEW_MECHANISM as SPEC_VIEW_MECHANISM,
+  Chain, CryptoProvider, FluxAppSpecV9, PricingModel, VIEW_MECHANISM as SPEC_VIEW_MECHANISM,
 } from '@runonflux/flux-spec';
-import { SealedSpecV9, VIEW_MECHANISM, deserializeSpec } from '../../src/index.js';
+import {
+  SealedSpecV9, VIEW_MECHANISM, deserializeSpec, versionClassFor,
+} from '../../src/index.js';
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');
@@ -92,6 +94,51 @@ describe('viewMechanism: the channel a version\'s private specs travel', () => {
     const opened = await sealed.decrypt(new PassThroughProvider());
     for (const spec of [cleartext, sealed, opened]) {
       expect(spec.viewMechanism, spec.constructor.name).to.equal(VIEW_MECHANISM.HPKE_VIEW);
+    }
+  });
+});
+
+// A version's facts are stated once, on its class; every spec of the version,
+// readable, sealed or opened, answers them through the class it names.
+describe('the facts of a version', () => {
+  it('are stated by each version class', () => {
+    /** @type {Array<[number, {pricingModel: string, pricesFlatPerApp: boolean, viewMechanism: ?string}]>} */
+    const stated = [
+      [1, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: true, viewMechanism: null }],
+      [3, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: true, viewMechanism: null }],
+      [4, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: false, viewMechanism: null }],
+      [8, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: false, viewMechanism: VIEW_MECHANISM.ENTERPRISE_KEY }],
+      [9, { pricingModel: PricingModel.UNIFIED, pricesFlatPerApp: false, viewMechanism: VIEW_MECHANISM.HPKE_VIEW }],
+    ];
+    for (const [version, facts] of stated) {
+      const VersionClass = versionClassFor(version);
+      assert.exists(VersionClass, `v${version}`);
+      const { pricingModel, pricesFlatPerApp, viewMechanism } = VersionClass;
+      expect({ pricingModel, pricesFlatPerApp, viewMechanism }, `v${version}`).to.deep.equal(facts);
+    }
+  });
+
+  it('are answered alike by a v8 spec, cleartext or sealed', () => {
+    const cleartextMessage = messages.v8.find((m) => !m.appSpecifications.enterprise);
+    const sealedMessage = messages.v8.find((m) => m.appSpecifications.enterprise);
+    assert.exists(cleartextMessage, 'the corpus holds a cleartext v8 message');
+    assert.exists(sealedMessage, 'the corpus holds a sealed v8 message');
+    for (const spec of [specOf(cleartextMessage), specOf(sealedMessage)]) {
+      const VersionClass = spec._versionClass();
+      expect(spec.pricingModel, spec.constructor.name).to.equal(VersionClass.pricingModel);
+      expect(spec.pricesFlatPerApp, spec.constructor.name).to.equal(VersionClass.pricesFlatPerApp);
+      expect(spec.viewMechanism, spec.constructor.name).to.equal(VersionClass.viewMechanism);
+    }
+  });
+
+  it('are answered alike by a v9 spec, cleartext, sealed or opened', async () => {
+    const cleartext = v9Spec();
+    const sealed = await SealedSpecV9.fromSpec(cleartext, new PassThroughProvider());
+    const opened = await sealed.decrypt(new PassThroughProvider());
+    for (const spec of [cleartext, sealed, opened]) {
+      expect(spec.pricingModel, spec.constructor.name).to.equal(FluxAppSpecV9.pricingModel);
+      expect(spec.pricesFlatPerApp, spec.constructor.name).to.equal(FluxAppSpecV9.pricesFlatPerApp);
+      expect(spec.viewMechanism, spec.constructor.name).to.equal(FluxAppSpecV9.viewMechanism);
     }
   });
 });
