@@ -18,6 +18,11 @@ describe('a tag past the protobuf field-number ceiling', () => {
   const ALIASING_TAG = 2 ** 32 + 8; // field 1, wire type 0, once truncated
   const LEGAL_UNKNOWN_TAG = 8000; // field 1000, wire type 0
 
+  /**
+   * @param {number} version
+   * @param {number} tag
+   * @param {number} value
+   */
   const message = (version, tag, value) => Uint8Array.from([
     version, ...encodeVarint(tag), ...encodeVarint(value),
   ]);
@@ -47,6 +52,11 @@ describe('a tag past the protobuf field-number ceiling', () => {
 // Field number 0 is reserved by protobuf, so a parser refuses it rather than
 // filing it under unknown.
 describe('field number 0 is reserved', () => {
+  /**
+   * @param {number} version
+   * @param {number} tag
+   * @param {number} value
+   */
   const message = (version, tag, value) => Uint8Array.from([
     version, ...encodeVarint(tag), ...encodeVarint(value),
   ]);

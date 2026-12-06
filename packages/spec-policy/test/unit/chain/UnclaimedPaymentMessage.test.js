@@ -55,7 +55,9 @@ describe('UnclaimedPaymentMessage', () => {
     });
 
     it('rejects a hash that is neither bytes nor hex', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a hash that is neither bytes nor hex
       expect(() => encode({ hash: 42 })).to.throw(TypeError);
+      // @ts-expect-error a caller in plain JavaScript can omit the hash
       expect(() => encode({})).to.throw(TypeError);
     });
   });
@@ -87,12 +89,25 @@ describe('UnclaimedPaymentMessage', () => {
     });
 
     it('rejects non-Uint8Array input', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse([0x06])).to.throw(TypeError);
     });
 
     it('codes a wrong length as PAYLOAD_LENGTH_MISMATCH and a wrong version as VERSION_MISMATCH', () => {
+      /**
+       * @param {() => unknown} fn
+       * @returns {import('@runonflux/flux-spec').ErrorEntry}
+       */
       const entry = (fn) => {
-        try { fn(); } catch (err) { expect(err).to.be.instanceOf(ValidationError); return err.errors[0]; }
+        try {
+          fn();
+        } catch (err) {
+          expect(err).to.be.instanceOf(ValidationError);
+          if (!(err instanceof ValidationError)) throw err;
+          const [only] = err.errors;
+          if (only === undefined) throw new Error('expected one entry');
+          return only;
+        }
         throw new Error('expected a ValidationError');
       };
       expect(entry(() => parse(new Uint8Array(3).fill(0x06))).code).to.equal(CODES.PAYLOAD_LENGTH_MISMATCH);

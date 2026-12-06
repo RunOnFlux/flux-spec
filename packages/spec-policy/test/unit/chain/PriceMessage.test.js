@@ -9,14 +9,21 @@ import {
   NAME_BY_TAG,
 } from '../../../src/chain/PriceMessage.js';
 
-/** The single entry a one-verdict ValidationError carries. */
+/**
+ * The single entry a one-verdict ValidationError carries.
+ * @param {() => unknown} fn
+ * @returns {import('@runonflux/flux-spec').ErrorEntry}
+ */
 function entryOf(fn) {
   try {
     fn();
   } catch (err) {
     expect(err, `expected a ValidationError, got ${err}`).to.be.instanceOf(ValidationError);
+    if (!(err instanceof ValidationError)) throw err;
     expect(err.errors).to.have.lengthOf(1);
-    return err.errors[0];
+    const [only] = err.errors;
+    if (only === undefined) throw new Error('expected one entry');
+    return only;
   }
   throw new Error('expected the call to throw, but it returned');
 }
@@ -147,6 +154,7 @@ describe('PriceMessage', () => {
       // Protects against typos and against silent tag allocation.
       // A caller passing a made-up name should get a hard error, not
       // have the field silently dropped.
+      // @ts-expect-error a caller in plain JavaScript can pass a field name no message defines
       expect(() => encode({ notARealField: 5 })).to.throw(
         Error,
         /unknown field name "notARealField"/,
@@ -166,8 +174,11 @@ describe('PriceMessage', () => {
     });
 
     it('rejects non-object input', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-object
       expect(() => encode(null)).to.throw(TypeError, /object/);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-object
       expect(() => encode(undefined)).to.throw(TypeError, /object/);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-object
       expect(() => encode('cpuRate=3')).to.throw(TypeError, /object/);
     });
 
@@ -175,10 +186,12 @@ describe('PriceMessage', () => {
       // Nothing on this side judges chain bytes: a bad field name or value came
       // from our own tooling. A chain walker that treats ValidationError as
       // "reject the message and carry on" must never be handed one of these.
+      // @ts-expect-error a caller in plain JavaScript can pass a field name no message defines
       expect(() => encode({ notARealField: 5 })).to.not.throw(ValidationError);
       expect(() => encode({ cpuRate: -1 })).to.not.throw(ValidationError);
       expect(() => encode({ memoryRate: 1.5 })).to.not.throw(ValidationError);
       expect(() => encode({ standardPeriodSeconds: 0 })).to.not.throw(ValidationError);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-object
       expect(() => encode(null)).to.not.throw(ValidationError);
     });
   });
@@ -315,7 +328,7 @@ describe('PriceMessage', () => {
       );
       const entry = entryOf(() => parse(new Uint8Array([0x02, 0x08])));
       expect(entry.code).to.equal(CODES.PAYLOAD_LENGTH_MISMATCH);
-      expect(entry.meta.fieldNumber).to.equal(1); // tag 0x08 = field 1, wire 0
+      expect(entry.meta?.['fieldNumber']).to.equal(1); // tag 0x08 = field 1, wire 0
     });
 
     it('rejects a message with a truncated value varint', () => {
@@ -339,8 +352,11 @@ describe('PriceMessage', () => {
     });
 
     it('rejects non-Uint8Array input as a caller bug, not a wire verdict', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse([0x02])).to.throw(TypeError, /Uint8Array/);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse('0x02')).to.throw(TypeError, /Uint8Array/);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse([0x02])).to.not.throw(ValidationError);
     });
   });

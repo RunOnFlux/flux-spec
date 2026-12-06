@@ -7,14 +7,21 @@ import {
   VARINT_MAX_SAFE,
 } from '../../../src/chain/varint.js';
 
-/** The single entry a one-verdict ValidationError carries. */
+/**
+ * The single entry a one-verdict ValidationError carries.
+ * @param {() => unknown} fn
+ * @returns {import('@runonflux/flux-spec').ErrorEntry}
+ */
 function onlyEntry(fn) {
   try {
     fn();
   } catch (err) {
     expect(err, `expected a ValidationError, got ${err}`).to.be.instanceOf(ValidationError);
+    if (!(err instanceof ValidationError)) throw err;
     expect(err.errors).to.have.lengthOf(1);
-    return err.errors[0];
+    const [only] = err.errors;
+    if (only === undefined) throw new Error('expected one entry');
+    return only;
   }
   throw new Error('expected the call to throw, but it returned');
 }
@@ -149,7 +156,7 @@ describe('varint codec', () => {
       expect(() => decodeVarint(evil)).to.throw(ValidationError);
       const entry = onlyEntry(() => decodeVarint(evil));
       expect(entry.code).to.equal(CODES.OUT_OF_RANGE);
-      expect(entry.meta.maximum).to.equal(VARINT_MAX_SAFE);
+      expect(entry.meta?.['maximum']).to.equal(VARINT_MAX_SAFE);
     });
 
     it('rejects a sequence that never terminates inside the 9-byte ceiling', () => {
@@ -166,8 +173,11 @@ describe('varint codec', () => {
       // The class is the discriminator: a chain walker catching ValidationError
       // must NOT swallow this one, because it means our own code passed the
       // wrong kind of thing.
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => decodeVarint([0x01, 0x02])).to.throw(TypeError, /Uint8Array/);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => decodeVarint('01')).to.throw(TypeError, /Uint8Array/);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => decodeVarint([0x01, 0x02])).to.not.throw(ValidationError);
     });
   });

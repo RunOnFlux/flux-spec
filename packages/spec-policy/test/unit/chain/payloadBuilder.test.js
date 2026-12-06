@@ -16,14 +16,21 @@ import {
   encodePriceBatched,
 } from '../../../src/chain/payloadBuilder.js';
 
-/** The single entry unwrapOpReturnScript's ValidationError carries. */
+/**
+ * The single entry unwrapOpReturnScript's ValidationError carries.
+ * @param {Uint8Array} bytes
+ * @returns {import('@runonflux/flux-spec').ErrorEntry}
+ */
 function scriptEntry(bytes) {
   try {
     unwrapOpReturnScript(bytes);
   } catch (err) {
     expect(err, `expected a ValidationError, got ${err}`).to.be.instanceOf(ValidationError);
+    if (!(err instanceof ValidationError)) throw err;
     expect(err.errors).to.have.lengthOf(1);
-    return err.errors[0];
+    const [only] = err.errors;
+    if (only === undefined) throw new Error('expected one entry');
+    return only;
   }
   throw new Error('expected unwrapOpReturnScript to throw, but it returned');
 }
@@ -74,9 +81,10 @@ describe('payloadBuilder', () => {
       // different error classes, so they are two functions; the string path
       // is verifyPayload's.
       const built = buildPriceMessage({ cpuRate: 143000 });
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => unwrapOpReturnScript(built.scriptHex)).to.throw(TypeError, /Uint8Array/);
       const viaVerify = verifyPayload(built.scriptHex);
-      expect(viaVerify.fields.cpuRate).to.equal(143000);
+      expect(viaVerify.fields?.cpuRate).to.equal(143000);
       expect(viaVerify.byteLength).to.equal(built.bytes.length);
     });
 
@@ -126,12 +134,12 @@ describe('payloadBuilder', () => {
 
     it('annotates microdollar values as USD', () => {
       const result = buildPriceMessage({ cpuRate: 143000 });
-      expect(result.summary.annotations.cpuRate).to.include('$0.143000');
+      expect(result.summary.annotations['cpuRate']).to.include('$0.143000');
     });
 
     it('annotates minPriceFluxSats as satoshi', () => {
       const result = buildPriceMessage({ minPriceFluxSats: 1000000 });
-      expect(result.summary.annotations.minPriceFluxSats).to.include('satoshi');
+      expect(result.summary.annotations['minPriceFluxSats']).to.include('satoshi');
     });
 
     it('warns when payload exceeds 80 bytes', () => {
@@ -162,7 +170,7 @@ describe('payloadBuilder', () => {
     it('returns a single message when the fields already fit', () => {
       const batches = encodePriceBatched({ cpuRate: 142857, memoryRate: 47619 });
       expect(batches).to.have.lengthOf(1);
-      expect(batches[0].byteLength).to.be.at.most(80);
+      expect(batches[0]?.byteLength).to.be.at.most(80);
     });
 
     it('splits a too-large fee schedule into multiple <=80-byte messages', () => {
@@ -173,6 +181,7 @@ describe('payloadBuilder', () => {
     });
 
     it('preserves every tag exactly once across the batches', () => {
+      /** @type {Record<string, number>} */
       const seen = {};
       for (const b of encodePriceBatched(FULL_FEES)) {
         for (const [k, v] of Object.entries(b.summary.fields)) {
@@ -191,6 +200,7 @@ describe('payloadBuilder', () => {
 
     it('rejects an empty field set and an unknown field', () => {
       expect(() => encodePriceBatched({})).to.throw(/at least one/);
+      // @ts-expect-error a caller in plain JavaScript can pass a field name no message defines
       expect(() => encodePriceBatched({ bogusFee: 1 })).to.throw(/unknown price field/);
     });
   });
@@ -207,9 +217,9 @@ describe('payloadBuilder', () => {
         fiatMarkupBp: 500,
       });
       expect(result.summary.type).to.equal('PriceModifierMessage');
-      expect(result.summary.annotations.durationBucket1MinSeconds).to.include('90 days');
-      expect(result.summary.annotations.durationBucket1DiscountBp).to.equal('3%');
-      expect(result.summary.annotations.fiatMarkupBp).to.equal('5%');
+      expect(result.summary.annotations['durationBucket1MinSeconds']).to.include('90 days');
+      expect(result.summary.annotations['durationBucket1DiscountBp']).to.equal('3%');
+      expect(result.summary.annotations['fiatMarkupBp']).to.equal('5%');
     });
 
     it('annotates instance tier breakpoints and surcharges', () => {
@@ -221,13 +231,13 @@ describe('payloadBuilder', () => {
         instanceTier3Breakpoint: 50,
         instanceTier3SurchargeBp: 1500,
       });
-      expect(result.summary.annotations.instanceTier1Breakpoint).to.include('instances');
-      expect(result.summary.annotations.instanceTier1SurchargeBp).to.include('surcharge');
+      expect(result.summary.annotations['instanceTier1Breakpoint']).to.include('instances');
+      expect(result.summary.annotations['instanceTier1SurchargeBp']).to.include('surcharge');
     });
 
     it('renders a fractional-percent basis-points value (530 -> 5.3%)', () => {
       const result = buildModifierMessage({ updateDiscountBp: 530 });
-      expect(result.summary.annotations.updateDiscountBp).to.equal('5.3%');
+      expect(result.summary.annotations['updateDiscountBp']).to.equal('5.3%');
     });
   });
 
@@ -278,6 +288,7 @@ describe('payloadBuilder', () => {
     });
 
     it('needs a role', () => {
+      // @ts-expect-error a caller in plain JavaScript can omit the role
       expect(() => buildOracleKeyMessage({ pubkey: FIXTURE_PUBKEY })).to.throw(/role must be a value of ROLE/);
       expect(() => buildOracleKeyMessage({ pubkey: FIXTURE_PUBKEY, role: 'monitor' })).to.throw(TypeError, /no role is named/);
     });
@@ -368,17 +379,17 @@ describe('payloadBuilder', () => {
       const built = buildPriceMessage({ cpuRate: 143000, storageRate: 19000 });
       const verified = verifyPayload(built.bytes);
       expect(verified.kind).to.equal('price');
-      expect(verified.fields.cpuRate).to.equal(143000);
-      expect(verified.fields.storageRate).to.equal(19000);
-      expect(verified.annotations.cpuRate).to.include('$0.143000');
+      expect(verified.fields?.cpuRate).to.equal(143000);
+      expect(verified.fields?.storageRate).to.equal(19000);
+      expect(verified.annotations?.['cpuRate']).to.include('$0.143000');
     });
 
     it('round-trips a PriceModifierMessage', () => {
       const built = buildModifierMessage({ fiatMarkupBp: 500 });
       const verified = verifyPayload(built.bytes);
       expect(verified.kind).to.equal('price-modifier');
-      expect(verified.fields.fiatMarkupBp).to.equal(500);
-      expect(verified.annotations.fiatMarkupBp).to.equal('5%');
+      expect(verified.fields?.fiatMarkupBp).to.equal(500);
+      expect(verified.annotations?.['fiatMarkupBp']).to.equal('5%');
     });
 
     it('round-trips a RateMessage', () => {
@@ -495,22 +506,22 @@ describe('payloadBuilder', () => {
     it('spells out the decoded contents of each payload', () => {
       const plan = buildBroadcastPlan(config);
       const byId = Object.fromEntries(plan.steps.map((s) => [s.id, s]));
-      expect(byId.price.contents.fields.cpuRate).to.equal(143000);
-      expect(byId.price.contents.annotations.cpuRate).to.include('$0.143000');
-      expect(byId.oracleKey.contents.pubkeyHex).to.have.lengthOf(66);
-      expect(byId.oracleKey.contents.role, 'the config\'s oracleKey is the oracle\'s').to.equal('oracle');
-      expect(byId['group-1-definition'].contents.features).to.include('mesh');
-      expect(byId['group-1-membership'].contents.fluxidCount).to.equal(1);
+      expect(byId['price']?.contents.fields.cpuRate).to.equal(143000);
+      expect(byId['price']?.contents.annotations.cpuRate).to.include('$0.143000');
+      expect(byId['oracleKey']?.contents.pubkeyHex).to.have.lengthOf(66);
+      expect(byId['oracleKey']?.contents.role, 'the config\'s oracleKey is the oracle\'s').to.equal('oracle');
+      expect(byId['group-1-definition']?.contents.features).to.include('mesh');
+      expect(byId['group-1-membership']?.contents.fluxidCount).to.equal(1);
       // the redundant step-level keys are not duplicated inside contents
-      expect(byId.price.contents).to.not.have.any.keys('type', 'versionByte', 'warnings');
+      expect(byId['price']?.contents).to.not.have.any.keys('type', 'versionByte', 'warnings');
     });
 
     it('records the real dependency edges', () => {
       const plan = buildBroadcastPlan(config);
       const byId = Object.fromEntries(plan.steps.map((s) => [s.id, s]));
-      expect(byId.price.dependsOn).to.deep.equal([]);
-      expect(byId.modifier.dependsOn).to.deep.equal(['price']);
-      expect(byId['group-1-membership'].dependsOn).to.deep.equal(['group-1-definition']);
+      expect(byId['price']?.dependsOn).to.deep.equal([]);
+      expect(byId['modifier']?.dependsOn).to.deep.equal(['price']);
+      expect(byId['group-1-membership']?.dependsOn).to.deep.equal(['group-1-definition']);
     });
 
     it('splits an over-80-byte price block across price/price-2 steps', () => {
@@ -524,8 +535,8 @@ describe('payloadBuilder', () => {
       const plan = buildBroadcastPlan({ price: fullFees });
       const priceSteps = plan.steps.filter((s) => s.message === 'PriceMessage');
       expect(priceSteps.length).to.be.above(1);
-      expect(priceSteps[0].id).to.equal('price');
-      expect(priceSteps[1].id).to.equal('price-2');
+      expect(priceSteps[0]?.id).to.equal('price');
+      expect(priceSteps[1]?.id).to.equal('price-2');
       for (const s of priceSteps) expect(s.byteLength).to.be.at.most(80);
     });
 
@@ -548,8 +559,9 @@ describe('hex decoding of an operator-supplied argument', () => {
       expect.fail('an odd-length hex string should not decode');
     } catch (err) {
       expect(err).to.be.instanceOf(ValidationError);
-      expect(err.errors[0].code).to.equal(CODES.MALFORMED_ENCODING);
-      expect(err.errors[0].meta).to.deep.equal({ length: 5 });
+      if (!(err instanceof ValidationError)) throw err;
+      expect(err.errors[0]?.code).to.equal(CODES.MALFORMED_ENCODING);
+      expect(err.errors[0]?.meta).to.deep.equal({ length: 5 });
     }
   });
 
@@ -559,8 +571,9 @@ describe('hex decoding of an operator-supplied argument', () => {
       expect.fail('a non-hex character should not decode');
     } catch (err) {
       expect(err).to.be.instanceOf(ValidationError);
-      expect(err.errors[0].code).to.equal(CODES.MALFORMED_ENCODING);
-      expect(err.errors[0].meta).to.deep.equal({ character: 'z', index: 2 });
+      if (!(err instanceof ValidationError)) throw err;
+      expect(err.errors[0]?.code).to.equal(CODES.MALFORMED_ENCODING);
+      expect(err.errors[0]?.meta).to.deep.equal({ character: 'z', index: 2 });
     }
   });
 
@@ -568,6 +581,7 @@ describe('hex decoding of an operator-supplied argument', () => {
   // our bug, not the operator's, and must not read as a validation failure.
   it('leaves a non-string argument as a bare TypeError', () => {
     try {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-string, non-Uint8Array argument
       verifyPayload(12345);
       expect.fail('a number is not a payload');
     } catch (err) {

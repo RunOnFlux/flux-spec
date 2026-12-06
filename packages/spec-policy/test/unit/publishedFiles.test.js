@@ -14,6 +14,10 @@ import path from 'node:path';
 const pkgRoot = fileURLToPath(new URL('../../', import.meta.url));
 const pkg = JSON.parse(readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));
 
+/**
+ * @param {string} dir
+ * @returns {string[]}
+ */
 function walk(dir) {
   return readdirSync(dir).flatMap((entry) => {
     const full = path.join(dir, entry);
@@ -23,6 +27,7 @@ function walk(dir) {
 
 describe('published package contents', () => {
   // Every `config/<file>` the source actually opens.
+  /** @type {Set<string>} */
   const referenced = new Set();
   for (const file of walk(path.join(pkgRoot, 'src'))) {
     const text = readFileSync(file, 'utf8');

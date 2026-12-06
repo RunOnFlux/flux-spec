@@ -11,6 +11,9 @@ const HOUR = 3600000;
 /**
  * Submission-shape component factory. Returns a plain component object
  * suitable for inclusion in a submission blob passed to fromSubmission().
+ * @param {{name?: string, cpu?: number, memory?: number, swapGb?: number, rootFsGb?: number,
+ *   persistentStorage?: unknown, ports?: unknown, loadBalancing?: unknown, shutdown?: unknown,
+ *   preStop?: unknown, imageAuth?: unknown, replicaOverrides?: unknown}} [overrides]
  */
 function makeComponent(overrides = {}) {
   return {
@@ -38,6 +41,7 @@ function makeComponent(overrides = {}) {
 /**
  * Build a real FluxAppSpecV9 instance via fromSubmission(). Overrides
  * are merged into the submission blob before validation+construction.
+ * @param {Record<string, unknown>} [overrides]
  */
 function makeSubmission(overrides = {}) {
   const {
@@ -46,6 +50,7 @@ function makeSubmission(overrides = {}) {
     ...rest
   } = overrides;
 
+  /** @type {Record<string, unknown>} */
   const submission = {
     version: 9,
     name: 'test-app',
@@ -61,7 +66,7 @@ function makeSubmission(overrides = {}) {
   };
 
   if (placementOverrides) {
-    submission.placement = placementOverrides;
+    submission['placement'] = placementOverrides;
   }
 
   return submission;
@@ -70,11 +75,20 @@ function makeSubmission(overrides = {}) {
 // imageAuth, telemetry and contentRef all force encryption. Pricing and the
 // free-update rules are separate questions from confidentiality, so the specs
 // they price are private ones, through the private door.
+/** @param {Record<string, unknown>} [overrides] */
 const makeSpec = (overrides) => FluxAppSpecV9.fromPrivateSubmission(makeSubmission(overrides));
-/** A spec's wire form: what a caller that skipped construction would pass. */
+/**
+ * A spec's wire form: what a caller that skipped construction would pass.
+ * @param {Record<string, unknown>} [overrides]
+ */
 const wireOf = (overrides) => FluxAppSpecV9.fromSubmission(makeSubmission(overrides), { purpose: ValidationPurpose.INSPECTION }).serialize();
 
+/**
+ * @param {number} count
+ * @param {number} hoursAgo
+ */
 function makeEvents(count, hoursAgo) {
+  /** @type {import('../../../src/pricing/types.js').AppEvent[]} */
   const events = [];
   for (let i = 0; i < count; i += 1) {
     events.push({
@@ -102,12 +116,23 @@ const ENGINE = new PricingEngine({
   commodityRates: ALL_RATES_ONE, featureFees: ALL_FEES_ONE, fluxUsdPriceE4: 10000, modifiers: {},
 });
 
+/**
+ * @param {import('../../../src/pricing/types.js').PriceableSpec} spec
+ * @param {boolean} [isEncrypted]
+ */
 async function meteredOf(spec, isEncrypted = false) {
   return meteredQuantities(await ENGINE.price(spec, {
     height: 0, duration: spec.ttl || 2592000, isEncrypted,
   }));
 }
 
+/**
+ * @param {import('../../../src/pricing/types.js').PriceableSpec} oldSpec
+ * @param {import('../../../src/pricing/types.js').PriceableSpec} newSpec
+ * @param {import('../../../src/pricing/types.js').AppEvent[]} [events]
+ * @param {number} [asOf]
+ * @param {{oldEncrypted?: boolean, newEncrypted?: boolean}} [encryption]
+ */
 async function run(oldSpec, newSpec, events = [], asOf = AS_OF, encryption = {}) {
   const { oldEncrypted = false, newEncrypted = false } = encryption;
   return checkFreeUpdate({
@@ -124,10 +149,10 @@ describe('checkFreeUpdate', () => {
   it('is never free across a version change, whatever the old spec carries', () => {
     // A v1-v8 spec has no ttl, no Placement and nothing metered; the version is
     // refused before any of them is read.
-    const legacy = { version: 8, placement: {} };
-    const result = checkFreeUpdate({
-      oldSpec: legacy, newSpec: makeSpec(), recentEvents: [], asOf: AS_OF,
-    });
+    // A partial double of a v8 spec: the version is refused before anything else is read.
+    const legacy = /** @type {import('../../../src/pricing/types.js').PriceableSpec} */ ({ version: 8, placement: {} });
+    // @ts-expect-error a caller in plain JavaScript can omit the metered quantities, which a version change never reads
+    const result = checkFreeUpdate({ oldSpec: legacy, newSpec: makeSpec(), recentEvents: [], asOf: AS_OF });
     expect(result.free).to.equal(false);
     expect(result.refused).to.equal(undefined);
     expect(result.reason).to.match(/version changed/);
@@ -135,27 +160,32 @@ describe('checkFreeUpdate', () => {
 
   describe('input validation', () => {
     it('rejects non-object oldSpec', async () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-object spec
       expect(() => checkFreeUpdate({ oldSpec: null, newSpec: makeSpec(), recentEvents: [], asOf: AS_OF }))
         .to.throw(TypeError);
     });
 
     it('rejects non-object newSpec', async () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-object spec
       expect(() => checkFreeUpdate({ oldSpec: makeSpec(), newSpec: 'foo', recentEvents: [], asOf: AS_OF }))
         .to.throw(TypeError);
     });
 
     it('rejects metered inputs that are not Maps', async () => {
       expect(() => checkFreeUpdate({
+        // @ts-expect-error a caller in plain JavaScript can pass metered quantities that are not a Map
         oldSpec: makeSpec(), newSpec: makeSpec(), oldMetered: [], newMetered: new Map(), recentEvents: [], asOf: AS_OF,
       })).to.throw(TypeError, /must be Maps/);
       expect(() => checkFreeUpdate({
         // A Set is refused plainly rather than iterated into nonsense.
+        // @ts-expect-error a caller in plain JavaScript can pass metered quantities that are not a Map
         oldSpec: makeSpec(), newSpec: makeSpec(), oldMetered: new Map(), newMetered: new Set(['httpLb']), recentEvents: [], asOf: AS_OF,
       })).to.throw(TypeError, /must be Maps/);
     });
 
     it('rejects non-array recentEvents', async () => {
       expect(() => checkFreeUpdate({
+        // @ts-expect-error a caller in plain JavaScript can pass non-array events
         oldSpec: makeSpec(), newSpec: makeSpec(), oldMetered: new Map(), newMetered: new Map(), recentEvents: null, asOf: AS_OF,
       })).to.throw(TypeError);
     });
@@ -169,7 +199,12 @@ describe('checkFreeUpdate', () => {
     // A serialized spec has no `placement` — it is a defaulted field that only
     // materialises on the instance — so the rules cannot run on one.
     describe('a serialized spec is refused at the door', () => {
+      /**
+       * @param {unknown} oldSpec
+       * @param {unknown} newSpec
+       */
       const call = (oldSpec, newSpec) => () => checkFreeUpdate({
+        // @ts-expect-error a caller in plain JavaScript can pass a serialized spec
         oldSpec, newSpec, oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
       });
 
@@ -393,6 +428,7 @@ describe('checkFreeUpdate', () => {
     // port the pricer counts: moving replicas onto premium ports adds premium
     // ports, whatever the component declares.
     it('refuses a replica moved onto a premium port by its override', async () => {
+      /** @param {Record<string, unknown>} replicaOverrides */
       function pinned(replicaOverrides) {
         return makeSpec({
           assignment: { targetIps: { '203.0.113.7': ['s1', 's2', 's3'] } },
@@ -636,9 +672,9 @@ describe('checkFreeUpdate', () => {
 
       const spec = makeSpec();
       const refused = [];
-      for (const quantity of baseline.keys()) {
+      for (const [quantity, count] of baseline) {
         const raised = new Map(baseline);
-        raised.set(quantity, baseline.get(quantity) + 1);
+        raised.set(quantity, count + 1);
         // eslint-disable-next-line no-await-in-loop
         const result = checkFreeUpdate({
           oldSpec: spec,
@@ -658,9 +694,9 @@ describe('checkFreeUpdate', () => {
     it('allows a decrease in any of them', async () => {
       const baseline = await meteredOf(makeSpec());
       const spec = makeSpec();
-      for (const quantity of baseline.keys()) {
+      for (const [quantity, count] of baseline) {
         const lowered = new Map(baseline);
-        lowered.set(quantity, Math.max(0, baseline.get(quantity) - 1));
+        lowered.set(quantity, Math.max(0, count - 1));
         const result = checkFreeUpdate({
           oldSpec: spec,
           newSpec: spec,
@@ -712,6 +748,7 @@ describe('checkFreeUpdate', () => {
     it('refuses more units of a feature already switched on', async () => {
       // The feature name is on both sides; the count is what increases. One
       // custom domain becoming three is three times the fee.
+      /** @param {string[]} domains */
       const withDomains = (domains) => makeSpec({
         components: {
           web: makeComponent({
@@ -776,7 +813,9 @@ describe('checkFreeUpdate', () => {
     });
 
     it('never marks a shape rejection as refused - that update is simply priced', async () => {
-      const grown = makeSpec({ ttl: makeSpec().ttl + 3600 });
+      const { ttl } = makeSpec();
+      if (ttl === undefined) throw new Error('the fixture spec states a ttl');
+      const grown = makeSpec({ ttl: ttl + 3600 });
       const result = await run(makeSpec(), grown, makeEvents(5, 20));
       expect(result.free).to.equal(false);
       expect(result.refused).to.equal(undefined);

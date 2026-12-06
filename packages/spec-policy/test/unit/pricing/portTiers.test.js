@@ -54,7 +54,9 @@ describe('classifyPort', () => {
 
   it('rejects non-integer hostPort input', () => {
     expect(() => classifyPort(1.5)).to.throw(TypeError, /integer/);
+    // @ts-expect-error a caller in plain JavaScript can pass a non-number
     expect(() => classifyPort('8080')).to.throw(TypeError, /integer/);
+    // @ts-expect-error a caller in plain JavaScript can pass a non-number
     expect(() => classifyPort(null)).to.throw(TypeError, /integer/);
   });
 });

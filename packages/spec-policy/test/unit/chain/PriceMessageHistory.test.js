@@ -5,10 +5,18 @@ import { PRICE_NOTICE_SECONDS, SOFT_FORK_EFFECTIVE_DEPTH } from '../../../src/co
 
 // Blocks an hour apart, and a moment an hour per block: the notice is always
 // met, so the depth alone decides. The notice has its own tests (priceMoment).
+/** @param {number} height */
 const T = (height) => height * PRICE_NOTICE_SECONDS;
+/**
+ * @param {number} height
+ * @returns {import('../../../src/chain/types.js').PriceMoment}
+ */
 const atHeight = (height) => ({ time: height * PRICE_NOTICE_SECONDS, height });
 
-// Build a parsed price message from named fields for test setup.
+/**
+ * A parsed price message from named fields, for test setup.
+ * @param {import('../../../src/chain/types.js').PriceFields} fields
+ */
 function msg(fields) {
   return parsePriceMessage(encodePriceMessage(fields));
 }
@@ -22,7 +30,9 @@ describe('two messages in one block resolve by position, not by arrival', () => 
   // The same two messages, applied in either order, must resolve to one answer:
   // a block walk, an address index grouped by address and a sort on height alone
   // each deliver them in a different order.
+  /** @type {import('../../../src/chain/types.js').ParsedPriceMessage} */
   const EARLIER = { fields: { cpuRate: 300000 }, unknown: new Map(), bytesConsumed: 5 };
+  /** @type {import('../../../src/chain/types.js').ParsedPriceMessage} */
   const LATER = { fields: { cpuRate: 33333 }, unknown: new Map(), bytesConsumed: 5 };
   const H = 100;
   const Q = H + SOFT_FORK_EFFECTIVE_DEPTH;
@@ -42,6 +52,7 @@ describe('two messages in one block resolve by position, not by arrival', () => 
 
   it('refuses a message that does not say where in the block it sat', () => {
     const h = new PriceMessageHistory();
+    // @ts-expect-error a caller in plain JavaScript can omit arguments
     expect(() => h.add(EARLIER, H)).to.throw(TypeError, /txIndex/);
     expect(() => h.add(EARLIER, H, -1, T(H))).to.throw(TypeError, /txIndex/);
     expect(() => h.add(EARLIER, H, 1.5, T(H))).to.throw(TypeError, /txIndex/);
@@ -70,10 +81,12 @@ describe('PriceMessageHistory', () => {
 
     it('rejects a non-parsed-message argument', () => {
       const h = new PriceMessageHistory();
+      // @ts-expect-error a caller in plain JavaScript can pass any value as the message
       expect(() => h.add({ cpuRate: 3 }, 100, 0, T(100))).to.throw(
         TypeError,
         /ParsedPriceMessage/,
       );
+      // @ts-expect-error a caller in plain JavaScript can pass any value as the message
       expect(() => h.add(null, 100, 0, T(100))).to.throw(TypeError);
     });
 
@@ -187,6 +200,7 @@ describe('PriceMessageHistory', () => {
 
     it('rejects a moment it cannot resolve at', () => {
       const h = new PriceMessageHistory();
+      // @ts-expect-error a caller in plain JavaScript can pass any value as the moment
       expect(() => h.resolveAt(1000)).to.throw(TypeError, /\{ time, height \}/);
       expect(() => h.resolveAt({ time: 1.5, height: 1000 })).to.throw(TypeError, /time must be/);
       expect(() => h.resolveAt({ time: 1000, height: -1 })).to.throw(TypeError, /height must be/);
@@ -194,6 +208,7 @@ describe('PriceMessageHistory', () => {
 
     it('rejects a message without its block time', () => {
       const h = new PriceMessageHistory();
+      // @ts-expect-error a caller in plain JavaScript can omit arguments
       expect(() => h.add(msg({ cpuRate: 1 }), 1000, 0)).to.throw(TypeError, /blockTime/);
       expect(() => h.add(msg({ cpuRate: 1 }), 1000, 0, 1.5)).to.throw(TypeError, /blockTime/);
       expect(h.size).to.equal(0);
@@ -307,11 +322,12 @@ describe('PriceMessageHistory', () => {
       expect(h.resolveAt(atHeight(100 + N))).to.deep.equal({});
       // But the unknown tag is still present in the stored message.
       const stored = Array.from(h.entries())[0];
-      expect(stored.message.unknown.get(10)).to.equal(42);
+      expect(stored?.message.unknown.get(10)).to.equal(42);
     });
 
     it('never reports a field this version does not name, even one handed to it in fields', () => {
       const h = new PriceMessageHistory();
+      // @ts-expect-error a caller in plain JavaScript can put a name no message defines in fields
       h.add({ fields: { cpuRate: 300000, laterRate: 7 }, unknown: new Map(), bytesConsumed: 5 }, 100, 0, T(100));
       expect(h.resolveAt(atHeight(100 + N))).to.deep.equal({ cpuRate: 300000 });
     });

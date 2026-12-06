@@ -5,6 +5,8 @@ import {
   applyAdjustments,
 } from '../../../src/pricing/AdjustmentEntry.js';
 
+/** @typedef {import('../../../src/pricing/types.js').AdjustmentEntry} AdjustmentEntry */
+
 describe('AdjustmentEntry', () => {
   describe('validateAdjustmentEntry', () => {
     it('accepts a valid basisPoints entry', () => {
@@ -30,6 +32,7 @@ describe('AdjustmentEntry', () => {
 
     it('rejects unknown type', () => {
       expect(() => validateAdjustmentEntry(
+        // @ts-expect-error a caller in plain JavaScript can pass an unknown type
         { name: 'bad', type: 'bogus', value: 10, target: 'total', reason: 'x' },
         'discount',
       )).to.throw(TypeError, /unknown type/);
@@ -79,6 +82,7 @@ describe('AdjustmentEntry', () => {
 
     it('rejects perUnit without units', () => {
       expect(() => validateAdjustmentEntry(
+        // @ts-expect-error a caller in plain JavaScript can omit the units of a perUnit entry
         { name: 'bad', type: 'perUnit', value: 10, target: 'total', reason: 'x' },
         'surcharge',
       )).to.throw(TypeError, /units/);
@@ -86,6 +90,7 @@ describe('AdjustmentEntry', () => {
 
     it('rejects unknown target', () => {
       expect(() => validateAdjustmentEntry(
+        // @ts-expect-error a caller in plain JavaScript can pass an unknown target
         { name: 'bad', type: 'flat', value: 10, target: 'moon', reason: 'x' },
         'surcharge',
       )).to.throw(Error, /unknown target/);
@@ -94,21 +99,25 @@ describe('AdjustmentEntry', () => {
 
   describe('computeAdjustmentAmount', () => {
     it('computes basisPoints of subtotal', () => {
+      /** @type {AdjustmentEntry} */
       const entry = { name: 'x', type: 'basisPoints', value: 2000, target: 'total', reason: 'x' };
       expect(computeAdjustmentAmount(entry, 10000)).to.equal(2000);
     });
 
     it('computes a fractional-percent basisPoints value (5.3%, inexpressible in integer percent)', () => {
+      /** @type {AdjustmentEntry} */
       const entry = { name: 'x', type: 'basisPoints', value: 530, target: 'total', reason: 'x' };
       expect(computeAdjustmentAmount(entry, 1000000)).to.equal(53000);
     });
 
     it('returns flat value regardless of subtotal', () => {
+      /** @type {AdjustmentEntry} */
       const entry = { name: 'x', type: 'flat', value: 500, target: 'total', reason: 'x' };
       expect(computeAdjustmentAmount(entry, 10000)).to.equal(500);
     });
 
     it('multiplies value by units for perUnit', () => {
+      /** @type {AdjustmentEntry} */
       const entry = { name: 'x', type: 'perUnit', value: 10, units: 7, target: 'total', reason: 'x' };
       expect(computeAdjustmentAmount(entry, 10000)).to.equal(70);
     });
@@ -116,6 +125,7 @@ describe('AdjustmentEntry', () => {
 
   describe('applyAdjustments', () => {
     it('adds a basisPoints surcharge to commodity subtotal', () => {
+      /** @type {AdjustmentEntry[]} */
       const entries = [
         { name: 's', type: 'basisPoints', value: 1000, target: 'commodity', reason: 'x' },
       ];
@@ -124,6 +134,7 @@ describe('AdjustmentEntry', () => {
     });
 
     it('subtracts a basisPoints discount from total', () => {
+      /** @type {AdjustmentEntry[]} */
       const entries = [
         { name: 'd', type: 'basisPoints', value: 2000, target: 'total', reason: 'x' },
       ];
@@ -132,6 +143,7 @@ describe('AdjustmentEntry', () => {
     });
 
     it('applies a fractional-percent surcharge (5.3%, only expressible in basis points)', () => {
+      /** @type {AdjustmentEntry[]} */
       const entries = [
         { name: 's', type: 'basisPoints', value: 530, target: 'total', reason: 'x' },
       ];
@@ -140,6 +152,7 @@ describe('AdjustmentEntry', () => {
     });
 
     it('adds a flat surcharge', () => {
+      /** @type {AdjustmentEntry[]} */
       const entries = [
         { name: 's', type: 'flat', value: 500, target: 'total', reason: 'x' },
       ];
@@ -148,6 +161,7 @@ describe('AdjustmentEntry', () => {
     });
 
     it('adds a perUnit surcharge', () => {
+      /** @type {AdjustmentEntry[]} */
       const entries = [
         { name: 's', type: 'perUnit', value: 100, units: 10, target: 'commodity', reason: 'x' },
       ];
@@ -156,6 +170,7 @@ describe('AdjustmentEntry', () => {
     });
 
     it('subtracts a flat discount from total', () => {
+      /** @type {AdjustmentEntry[]} */
       const entries = [
         { name: 'd', type: 'flat', value: 300, target: 'total', reason: 'x' },
       ];
@@ -164,6 +179,7 @@ describe('AdjustmentEntry', () => {
     });
 
     it('subtracts a perUnit discount from features', () => {
+      /** @type {AdjustmentEntry[]} */
       const entries = [
         { name: 'd', type: 'perUnit', value: 50, units: 4, target: 'features', reason: 'x' },
       ];
