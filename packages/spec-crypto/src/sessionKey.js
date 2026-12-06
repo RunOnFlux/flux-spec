@@ -43,7 +43,7 @@ function subtleOf(subtle) {
 /**
  * Generate K: Ed25519, or P-256 where WebCrypto refuses Ed25519.
  *
- * @param {{subtle?: SubtleCrypto}} [options] - the WebCrypto to use; the global one by default
+ * @param {{subtle?: SubtleCrypto|undefined}} [options] - the WebCrypto to use; the global one by default
  * @returns {Promise<CryptoKeyPair>} non-extractable private key
  */
 export async function generateSessionKey({ subtle } = {}) {
@@ -61,7 +61,7 @@ export async function generateSessionKey({ subtle } = {}) {
  * form.
  *
  * @param {CryptoKeyPair} keyPair
- * @param {{subtle?: SubtleCrypto}} [options]
+ * @param {{subtle?: SubtleCrypto|undefined}} [options] - as generateSessionKey takes it
  * @returns {Promise<SessionSigner>}
  */
 export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
