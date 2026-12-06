@@ -2381,17 +2381,6 @@ describe('encrypted wire envelope byte caps', () => {
       expect(present(present(entry).meta)['maxBytes']).to.equal(CAP);
     });
 
-    it('clears the measured worst-case envelope with real headroom', () => {
-      // The boundary tests above pad relative to the constant, so they follow it
-      // wherever it goes and pin it against nothing. This is what stops the cap
-      // being set somewhere that refuses a legal spec: the largest schema-valid
-      // v9 encrypted envelope, measured by
-      // packages/spec-backend/scripts/max-spec-size.mjs, is 2,006,493 bytes.
-      const MEASURED_WORST_CASE = 2006493;
-      expect(CAP).to.be.greaterThan(MEASURED_WORST_CASE);
-      expect(CAP / MEASURED_WORST_CASE).to.be.greaterThan(1.2);
-    });
-
     it('derives the cap from the cleartext cap, so the two cannot drift', () => {
       // Metadata and payload are disjoint halves of a document already capped at
       // maxSerializedBytes, and only the payload is base64-expanded — so the

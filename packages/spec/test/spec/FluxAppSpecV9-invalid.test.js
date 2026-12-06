@@ -1326,8 +1326,8 @@ describe('FluxAppSpecV9 — invalid specs', () => {
 
   describe('loadBalancing validation', () => {
     // loadBalancing is keyed by port name and ports caps at 5, so 5 is the only bound
-    // consistent with the rule the class already enforces, and the max-spec-size
-    // calculation rests on it.
+    // consistent with the rule the class already enforces, and the worst-case
+    // size test (spec-backend maxSpecSize.test.js) rests on it.
     it('accepts loadBalancing at the 5-entry max, one per port', () => {
       const spec = minimalValid();
       spec.components.web.ports = {};

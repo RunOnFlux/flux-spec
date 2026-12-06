@@ -279,10 +279,9 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * single spec from bloating the permanent-message corpus that every node
    * resyncs on startup.
    *
-   * Set to 2 MB. The largest schema-valid submission measures 1.52 MB, which
-   * leaves room for fields a later v9.x adds. Reproduce with
-   * `node packages/spec-backend/scripts/max-spec-size.mjs`, which reads every
-   * limit from the live schema.
+   * Set to 2 MB. The largest valid submission measures 1.52 MB, which leaves
+   * room for fields a later v9.x adds. spec-backend's `maxSpecSize.test.js`
+   * builds it from every limit in the live schema and holds it under this cap.
    *
    * That figure holds because `replicaOverrideBudgetAppWideBytes` bounds the
    * one v9 field whose limits multiply. A cap must sit above what the schema

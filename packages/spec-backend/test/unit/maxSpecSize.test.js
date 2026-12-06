@@ -1,50 +1,52 @@
-#!/usr/bin/env node
-/**
- * Worst-case wire-form size of a v8 vs v9 spec: build a spec with every field
- * pushed to its ceiling, serialize it through the real classes, count bytes.
- *
- * The number this produces is the evidence behind
- * `SpecConstraintsV9.maxSerializedBytes`. If they disagree, one of them is wrong.
- *
- * Every v9 limit here is READ FROM THE LIVE SCHEMA
- * (`FluxAppSpecV9.submissionSchema`) or from `SpecConstraintsV9`, so the
- * measurement follows the schema rather than a copy of it.
- *
- * v8 limits stay hardcoded. flux-spec's v8 classes only type-check; the hard
- * caps live in FluxOS's `appValidator.js`, which is not importable from here.
- *
- * Exits non-zero if any shape fails to produce a measurement -- a size probe
- * that reports success while measuring nothing is worse than one that crashes.
- */
-
+import { assert, expect } from 'chai';
 import {
   Chain,
   FluxAppSpecV9,
   SpecConstraintsV9,
   ValidationError,
-  CODES,
-  validateSchema,
 } from '@runonflux/flux-spec';
 import {
   FluxAppSpecV8,
   SealedSpecV8,
   SealedSpecV9,
   CryptoProvider,
-} from '@runonflux/flux-spec-backend';
+} from '../../src/index.js';
+import { asSealedSpec } from '../../src/domain/SealedSpecBase.js';
 
-// Mock crypto provider -- byte-accurate for AES-256-GCM, where the ciphertext
-// is the same length as the plaintext.
+// The worst-case wire form of each spec shape: every field pushed to its
+// ceiling, built through the real doors, measured in bytes. It is the evidence
+// behind SpecConstraintsV9.maxSerializedBytes, which must sit above what the
+// schema permits: a cap below it would be a second, invisible limit.
+//
+// Every v9 limit is read from the live schema (FluxAppSpecV9.submissionSchema)
+// or from SpecConstraintsV9. v8's caps live in FluxOS's appValidator.js, which
+// is not importable here, so they are stated.
+
+// The longest identity an owner can be: an Ethereum address.
+const LONGEST_OWNER = `0x${'a'.repeat(40)}`;
+
+// Byte-accurate for AES-256-GCM, whose ciphertext is as long as its plaintext.
 class MockCryptoProvider extends CryptoProvider {
-  async encrypt(plaintext /* , aad */) {
+  /**
+   * @param {Uint8Array} plaintext
+   * @returns {Promise<import('@runonflux/flux-spec').EncryptedPayload>}
+   * @override
+   */
+  async encrypt(plaintext) {
     return {
-      ciphertext: plaintext.toString('base64'),
+      ciphertext: Buffer.from(plaintext).toString('base64'),
       nonce: Buffer.alloc(12).toString('base64'),
       tag: Buffer.alloc(16).toString('base64'),
       algorithm: 'AES-256-GCM',
     };
   }
 
-  async decrypt(encrypted /* , aad */) {
+  /**
+   * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted
+   * @returns {Promise<Uint8Array>}
+   * @override
+   */
+  async decrypt(encrypted) {
     return Buffer.from(encrypted.ciphertext, 'base64');
   }
 }
@@ -53,49 +55,70 @@ const crypto = new MockCryptoProvider();
 
 // ─── Limits, read from the schema ───────────────────────────────────────────
 
+/** @typedef {Record<string, unknown>} SchemaNode */
+
+/**
+ * @param {unknown} value
+ * @returns {value is SchemaNode}
+ */
+const isNode = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
 const SUB = FluxAppSpecV9.submissionSchema;
 
-function schemaNode(path) {
+/**
+ * The node a `$ref` names, within the submission schema.
+ * @param {SchemaNode} node
+ * @returns {SchemaNode|undefined}
+ */
+function refTarget(node) {
+  const ref = node['$ref'];
+  if (typeof ref !== 'string' || !ref.startsWith('#/')) return undefined;
+  /** @type {unknown} */
   let cur = SUB;
-  for (const seg of path) {
-    cur = descend(cur, seg);
-    if (cur === undefined) {
-      throw new Error(
-        `schema path ${path.join('.')} does not resolve -- the schema moved, update this script`,
-      );
-    }
+  for (const segment of ref.slice(2).split('/')) cur = isNode(cur) ? cur[segment] : undefined;
+  return isNode(cur) ? cur : undefined;
+}
+
+/**
+ * The node that states `key`: the node itself, a `oneOf` branch (`null | {...}`
+ * fields are written that way), or the node its `$ref` names, which in JSON
+ * Schema 2020-12 applies beside the node's own keywords.
+ * @param {unknown} node
+ * @param {string} key
+ * @returns {SchemaNode|undefined}
+ */
+function lookup(node, key) {
+  if (!isNode(node)) return undefined;
+  if (node[key] !== undefined) return node;
+  for (const branch of Array.isArray(node['oneOf']) ? node['oneOf'] : []) {
+    if (isNode(branch) && branch[key] !== undefined) return branch;
+  }
+  const target = refTarget(node);
+  return target === undefined ? undefined : lookup(target, key);
+}
+
+/**
+ * @param {string[]} path
+ * @returns {unknown}
+ */
+function schemaNode(path) {
+  /** @type {unknown} */
+  let cur = SUB;
+  for (const segment of path) {
+    cur = lookup(cur, segment)?.[segment];
+    if (cur === undefined) throw new Error(`schema path ${path.join('.')} does not resolve: the schema moved, update this test`);
   }
   return cur;
 }
 
-// Walk one segment, stepping through a `oneOf` when the segment lives on a
-// branch rather than the node itself (`null | {...}` fields are written that way).
-function descend(node, seg) {
-  if (node && node[seg] !== undefined) return node[seg];
-  for (const b of node?.oneOf || []) {
-    if (b && b[seg] !== undefined) return b[seg];
-  }
-  return undefined;
-}
-
-// A `oneOf`-wrapped field (null | constrained value) carries its limits on the
-// non-null branch, so look there when the limit is not on the node itself.
-function branchWith(node, key) {
-  if (node && node[key] !== undefined) return node;
-  for (const b of node?.oneOf || []) {
-    if (b && b[key] !== undefined) return b;
-  }
-  return undefined;
-}
-
+/**
+ * @param {string[]} path
+ * @param {string} key
+ * @returns {number}
+ */
 function limit(path, key) {
-  const found = branchWith(schemaNode(path), key);
-  const value = found?.[key];
-  if (typeof value !== 'number') {
-    throw new Error(
-      `schema ${path.join('.')}.${key} is not a number -- the schema moved, update this script`,
-    );
-  }
+  const value = lookup(schemaNode(path), key)?.[key];
+  if (typeof value !== 'number') throw new Error(`schema ${path.join('.')}.${key} is not a number: the schema moved, update this test`);
   return value;
 }
 
@@ -187,11 +210,19 @@ const V8 = {
 };
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
+/**
+ * @param {number} n
+ * @param {string} [ch]
+ */
 const rep = (n, ch = 'a') => ch.repeat(Math.max(0, n));
 
-const utf8 = (s) => Buffer.byteLength(String(s), 'utf8');
+/** @param {string} s */
+const utf8 = (s) => Buffer.byteLength(s, 'utf8');
 
-// DNS hostname up to maxLen chars, matching the schema's hostname pattern.
+/**
+ * A DNS hostname of up to maxLen characters, matching the schema's hostname pattern.
+ * @param {number} [maxLen]
+ */
 function maxDomain(maxLen = 253) {
   const parts = [];
   let remaining = maxLen;
@@ -203,7 +234,10 @@ function maxDomain(maxLen = 253) {
   return parts.join('.');
 }
 
-// Globally-unique near-max DNS hostname. `tag` must be 63 alnum chars or fewer.
+/**
+ * A unique near-maximum DNS hostname.
+ * @param {string} tag - 63 alphanumeric characters or fewer
+ */
 function uniqueDomain(tag) {
   const firstLabel = (tag + rep(63 - tag.length)).slice(0, 63);
   return `${firstLabel}.${rep(63)}.${rep(63)}.${rep(59)}`;
@@ -214,6 +248,12 @@ function uniqueDomain(tag) {
  * `utf8(key) + utf8(value)` and ignores JSON punctuation. More entries means
  * more punctuation on the wire for the same budget, so fill every slot.
  */
+/**
+ * @param {number} budgetBytes
+ * @param {string} [valueChar]
+ * @param {string} [keyPrefix]
+ * @returns {Record<string, string>}
+ */
 function packEnv(budgetBytes, valueChar = 'v', keyPrefix = 'K') {
   const slots = V9.envMaxProperties;
   const keys = Array.from({ length: slots }, (_, i) => `${keyPrefix}${String(i).padStart(2, '0')}`);
@@ -222,6 +262,7 @@ function packEnv(budgetBytes, valueChar = 'v', keyPrefix = 'K') {
     V9.envValueMaxLength,
     Math.floor((budgetBytes - keyBytes) / slots),
   );
+  /** @type {Record<string, string>} */
   const env = {};
   for (const k of keys) env[k] = rep(perValue, valueChar);
   return env;
@@ -233,8 +274,14 @@ function packEnv(budgetBytes, valueChar = 'v', keyPrefix = 'K') {
  * -- so they carry an aggregate budget of their own, and the maximal spec has
  * to respect it the same way it respects every per-field limit.
  */
+/**
+ * @param {number} targetBytes
+ * @param {string[]} names
+ * @param {string} key
+ * @param {number} maxValueLen
+ */
 function packOverrides(targetBytes, names, key, maxValueLen) {
-  const build = (len) => Object.fromEntries(
+  const build = (/** @type {number} */ len) => Object.fromEntries(
     names.map((n) => [n, { env: { [key]: rep(len, 'o') } }]),
   );
   if (names.length === 0) return {};
@@ -244,6 +291,11 @@ function packOverrides(targetBytes, names, key, maxValueLen) {
 }
 
 /** Argv array packed against the class-side byte budget. */
+/**
+ * @param {number} budgetBytes
+ * @param {number} maxItems
+ * @param {string} fillChar
+ */
 function packArgv(budgetBytes, maxItems, fillChar) {
   const perItem = V9.argvTokenMaxLength;
   const count = Math.min(maxItems, Math.floor(budgetBytes / perItem));
@@ -251,6 +303,10 @@ function packArgv(budgetBytes, maxItems, fillChar) {
 }
 
 // ─── v8 builders ────────────────────────────────────────────────────────────
+/**
+ * @param {number} i
+ * @param {{withRepoauth: boolean}} options
+ */
 function makeV8Component(i, { withRepoauth }) {
   return {
     name: rep(V8.nameMaxLength).slice(0, -2) + String(i).padStart(2, '0'),
@@ -264,7 +320,7 @@ function makeV8Component(i, { withRepoauth }) {
       () => rep(V8.envParamMaxLength, 'e'),
     ),
     commands: Array.from({ length: V8.commandsMaxItems }, () => rep(V8.commandMaxLength, 'c')),
-    containerData: rep(V8.containerDataMaxLength, 'd'),
+    containerData: `/${rep(V8.containerDataMaxLength - 1, 'd')}`,
     cpu: 0.1,
     ram: 100,
     hdd: 1,
@@ -272,12 +328,13 @@ function makeV8Component(i, { withRepoauth }) {
   };
 }
 
+/** @param {Record<string, unknown>} extras */
 function v8TopLevel(extras) {
   return {
     version: 8,
     name: rep(V8.nameMaxLength),
     description: rep(V8.descriptionMaxLength),
-    owner: '1' + rep(33, 'A'),
+    owner: LONGEST_OWNER,
     instances: V8.instancesMax,
     contacts: Array.from({ length: V8.contactsMaxItems }, () => rep(V8.contactMaxLength, 'C')),
     geolocation: Array.from(
@@ -297,7 +354,9 @@ function buildMaxV8NonEnterprise() {
     { length: V8.maxComponents },
     (_, i) => makeV8Component(i, { withRepoauth: false }),
   );
-  return v8TopLevel({ compose });
+  // A cleartext v8 spec states it is not sealed, and selects no nodes: only a
+  // sealed one may.
+  return v8TopLevel({ compose, nodes: [], enterprise: '' });
 }
 
 // The v8 enterprise wire form is `compose: []` plus an `enterprise` blob. It is
@@ -329,6 +388,10 @@ async function buildMaxV8Enterprise() {
 //              encrypted -- all three allowed
 //
 // replicaOverrides dominate everything else, so pinned is the larger shape.
+/**
+ * @param {{encrypted: boolean, pinned: boolean}} shape
+ * @returns {Record<string, unknown>}
+ */
 function buildMaxV9({ encrypted, pinned }) {
   const compCount = V9.maxComponents;
   const cpuPer = 14 / compCount;
@@ -381,7 +444,7 @@ function buildMaxV9({ encrypted, pinned }) {
     (_, j) => `/x${j}_${rep(V9.mountPathMaxLength - 5, 'z')}`,
   );
 
-  const makeLbEntry = (compIdx, portIdx) => ({
+  const makeLbEntry = (/** @type {number} */ compIdx, /** @type {number} */ portIdx) => ({
     provider: 'haproxy',
     mode: 'http',
     customDomains: Array.from(
@@ -434,10 +497,12 @@ function buildMaxV9({ encrypted, pinned }) {
   // budget, so an override that introduces a new key busts it -- it has to
   // replace an existing one, and its value can only grow by whatever the
   // replaced value gave back.
-  const overrideKey = Object.keys(baseEnv)[0];
+  const [first] = Object.entries(baseEnv);
+  if (first === undefined) throw new Error('the base env holds no key to override');
+  const [overrideKey, overriddenValue] = first;
   const baseEnvRaw = Object.entries(baseEnv)
     .reduce((sum, [k, v]) => sum + utf8(k) + utf8(v), 0);
-  const overrideValueMax = CLASS.maxEnvSizeBytes - baseEnvRaw + utf8(baseEnv[overrideKey]);
+  const overrideValueMax = CLASS.maxEnvSizeBytes - baseEnvRaw + utf8(overriddenValue);
   const overrides = packOverrides(
     perComponentOverrideBytes,
     replicaNames,
@@ -457,9 +522,11 @@ function buildMaxV9({ encrypted, pinned }) {
     ),
   );
 
+  /** @type {Record<string, unknown>} */
   const components = {};
   for (let i = 0; i < compCount; i++) {
     const compName = compNames[i];
+    if (compName === undefined) throw new Error(`no component name ${i}`);
     const portNames = Array.from(
       { length: V9.portsMaxProperties },
       (_, j) => `p${j}_${rep(V9.portKeyMaxLength - 3, 'a')}`,
@@ -532,7 +599,7 @@ function buildMaxV9({ encrypted, pinned }) {
     };
   }
 
-  const geoEntry = (continent, country, i) => ({
+  const geoEntry = (/** @type {string} */ continent, /** @type {string} */ country, /** @type {number} */ i) => ({
     continent,
     country,
     region: `${country}-${String(i).padStart(3, '0')}`.slice(0, 6),
@@ -560,7 +627,7 @@ function buildMaxV9({ encrypted, pinned }) {
     version: 9,
     name: rep(V9.nameMaxLength),
     description: rep(V9.descriptionMaxLength),
-    owner: '1' + rep(33, 'A'),
+    owner: LONGEST_OWNER,
     ...(pinned ? { instances: replicaCount } : { instances: CLASS.maxInstances }),
     ttl: 31536000,
     network: { mode: 'isolated', mesh: false },
@@ -583,161 +650,59 @@ function buildMaxV9({ encrypted, pinned }) {
   };
 }
 
-// ─── Measure ────────────────────────────────────────────────────────────────
-const measure = (obj) => Buffer.byteLength(JSON.stringify(obj), 'utf8');
-
-const fmt = (bytes) => `${bytes.toLocaleString().padStart(11)} bytes (${(bytes / 1024).toFixed(1).padStart(8)} KB)`;
-
-const results = [];
-
-function record(label, bytes) {
-  results.push({ label, bytes });
-}
-
-function fail(label, err) {
-  const detail = err?.errors?.length
-    ? err.errors.slice(0, 5).map((e) => `${(e.path || []).join('.')}: ${e.message}`).join('; ')
-    : (err?.message || String(err));
-  results.push({ label, bytes: null, error: detail, total: err?.errors?.length });
-}
+const measure = (/** @type {unknown} */ obj) => Buffer.byteLength(JSON.stringify(obj), 'utf8');
 
 /**
- * The submission size cap firing is a RESULT, not a defect in this script: the
- * blob measurement recorded just above it is exactly the number we came for,
- * and the rejection is what the cap does to a spec of that size. Anything else
- * that throws is a builder that no longer matches the schema, and must fail the
- * run.
+ * What a door refused, as messages, or none: a builder that drifts from the
+ * rules shows which rule it broke.
+ * @param {() => unknown} build
+ * @returns {string[]}
  */
-function isSizeCapRejection(err) {
-  if (!ValidationError.isValidationError(err)) return false;
-  return (err.errors || []).some((e) => e.code === CODES.DOCUMENT_TOO_LARGE);
+function refusals(build) {
+  try {
+    build();
+    return [];
+  } catch (error) {
+    if (!ValidationError.isValidationError(error)) throw error;
+    return error.errors.map((e) => `${e.path.join('.')}: ${e.message}`);
+  }
 }
 
-async function measureV9({ encrypted, pinned }) {
-  const label = `v9 ${encrypted ? 'encrypted' : 'plaintext'} ${pinned ? 'pinned' : 'candidate'}`;
+describe('the worst-case spec sizes', () => {
+  it('builds a v8 cleartext spec at every ceiling through its door', () => {
+    expect(refusals(() => FluxAppSpecV8.fromSubmission(buildMaxV8NonEnterprise(), { chain: Chain.MAIN }))).to.deep.equal([]);
+  });
 
-  // The cap is defined against the raw submission blob, before any validation,
-  // so measure that first -- it is the only figure available for a shape the
-  // cap refuses.
-  const blob = buildMaxV9({ encrypted, pinned });
-  const blobBytes = measure(blob);
-  record(`${label} (submission blob)`, blobBytes);
+  it('builds a v8 sealed spec at every ceiling through its door', async () => {
+    const doc = await buildMaxV8Enterprise();
+    expect(refusals(() => SealedSpecV8.fromSubmission(doc, { chain: Chain.MAIN }))).to.deep.equal([]);
+  });
 
-  let spec;
-  try {
-    spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
-  } catch (err) {
-    if (isSizeCapRejection(err)) {
-      // The size guard runs BEFORE schema and semantic validation, so a shape
-      // it refuses is never otherwise checked. Validate the blob against the
-      // submission schema directly, or the run would be asserting that this
-      // spec is legal on the strength of nothing having looked at it.
-      const schemaErrors = validateSchema(blob, FluxAppSpecV9.submissionSchema);
-      if (schemaErrors.length > 0) {
-        fail(`${label} (schema, checked past the size guard)`, { errors: schemaErrors });
-        return;
+  /** @type {Array<{encrypted: boolean, pinned: boolean}>} */
+  const SHAPES = [false, true].flatMap((encrypted) => [false, true].map((pinned) => ({ encrypted, pinned })));
+
+  for (const { encrypted, pinned } of SHAPES) {
+    const label = `${encrypted ? 'a private' : 'a public'} ${pinned ? 'pinned' : 'candidate'} v9 spec`;
+
+    it(`builds ${label} at every ceiling through its door, under the size cap`, async function builds() {
+      this.timeout(30_000);
+      const blob = buildMaxV9({ encrypted, pinned });
+      expect(measure(blob), 'the submission blob').to.be.at.most(SpecConstraintsV9.maxSerializedBytes);
+      if (encrypted) {
+        const opened = FluxAppSpecV9.fromPrivateSubmission(blob, { chain: Chain.MAIN });
+        const sealed = asSealedSpec(await opened.seal(crypto), 'maxSpecSize');
+        expect(measure(sealed.serialize()), 'the sealed envelope').to.be.at.most(SpecConstraintsV9.maxEncryptedSpecBytes);
+      } else {
+        const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
+        assert.instanceOf(spec, FluxAppSpecV9);
       }
-      results.push({
-        label: `${label} (accepted by cap)`,
-        bytes: null,
-        rejectedByCap: true,
-      });
-      return;
-    }
-    fail(`${label} (construction)`, err);
-    return;
+    });
   }
 
-  const errs = spec.validateSemantics({ encrypted });
-  if (errs.length > 0) {
-    fail(`${label} (semantics)`, { errors: errs });
-    return;
-  }
-
-  if (encrypted) {
-    const enc = await SealedSpecV9.fromSpec(spec, crypto);
-    record(`${label} (wire envelope)`, measure(enc.serialize()));
-  } else {
-    record(`${label} (wire)`, measure(spec.serialize()));
-    record(`${label} (canonical/signing)`, measure(spec.toCanonical()));
-  }
-}
-
-async function main() {
-  try {
-    const spec = FluxAppSpecV8.fromSubmission(buildMaxV8NonEnterprise());
-    record('v8 non-enterprise (canonical)', measure(spec.toCanonical()));
-  } catch (err) {
-    fail('v8 non-enterprise (canonical)', err);
-  }
-
-  try {
-    const enc = SealedSpecV8.fromSubmission(await buildMaxV8Enterprise());
-    record('v8 enterprise (wire)', measure(enc.serialize()));
-  } catch (err) {
-    fail('v8 enterprise (wire)', err);
-  }
-
-  for (const encrypted of [false, true]) {
-    for (const pinned of [false, true]) {
-      await measureV9({ encrypted, pinned });
-    }
-  }
-
-  // --- Report ---------------------------------------------------------------
-  console.log('--- Max wire-form spec size (measured via the real spec classes) ---\n');
-  const width = Math.max(...results.map((r) => r.label.length));
-  for (const r of results) {
-    if (r.rejectedByCap) {
-      console.log(`${r.label.padEnd(width)} : NO -- refused by maxSerializedBytes`);
-    } else if (r.bytes === null) {
-      console.log(`${r.label.padEnd(width)} : FAILED`);
-    } else {
-      console.log(`${r.label.padEnd(width)} : ${fmt(r.bytes)}`);
-    }
-  }
-
-  const cap = CLASS.maxSerializedBytes;
-  const blobs = results.filter((r) => r.bytes !== null && r.label.includes('submission blob'));
-  const largest = blobs.reduce((max, r) => (r.bytes > max.bytes ? r : max), { bytes: -1, label: 'none' });
-
-  console.log(`\nSpecConstraintsV9.maxSerializedBytes : ${fmt(cap)}`);
-  if (largest.bytes > 0) {
-    console.log(`largest v9 submission blob          : ${fmt(largest.bytes)}`);
-    console.log(`  ${largest.label}`);
-    console.log(`share of cap                        : ${((largest.bytes / cap) * 100).toFixed(1)}%`);
-    if (largest.bytes > cap) {
-      console.log(
-        `\nThe cap REJECTS the largest schema-valid v9 spec, which is ${(largest.bytes / cap).toFixed(1)}x the cap.`,
-      );
-      console.log(
-        'That blob passes the submission schema -- every per-field limit is satisfied.',
-      );
-      console.log(
-        'So the cap is a policy bound well below the schema maximum, not headroom',
-      );
-      console.log(
-        'above it. Class-side semantic validation cannot be run on these shapes: the',
-      );
-      console.log(
-        'size guard precedes it, so only their schema validity is established here.',
-      );
-    }
-  }
-
-  const failures = results.filter((r) => r.bytes === null && !r.rejectedByCap);
-  if (failures.length > 0) {
-    console.log(`\n${failures.length} shape(s) produced no measurement:\n`);
-    for (const f of failures) {
-      console.log(`  ${f.label}`);
-      console.log(`    ${f.error}${f.total ? ` (+${Math.max(0, f.total - 5)} more)` : ''}`);
-    }
-    console.log('\nThis script measures nothing useful while any shape fails.');
-    process.exitCode = 1;
-  }
-}
-
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
+  it('the largest v9 shape is the private pinned one: replica overrides dominate', function largest() {
+    this.timeout(30_000);
+    const sizes = SHAPES.map((shape) => ({ shape, bytes: measure(buildMaxV9(shape)) }));
+    const largest = sizes.reduce((a, b) => (b.bytes > a.bytes ? b : a));
+    expect(largest.shape).to.deep.equal({ encrypted: true, pinned: true });
+  });
 });
