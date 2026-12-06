@@ -11,7 +11,7 @@ import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { isRecord, present } from './helpers/spec-test-helpers.js';
 
 /**
- * @typedef {import('../../src/domain/types.js').DeployableSpec} DeployableSpec
+ * @typedef {import('@runonflux/flux-spec').AppSpec} AppSpec
  * @typedef {import('../../src/domain/types.js').DeploymentOptions} DeploymentOptions
  * @typedef {import('../../src/domain/types.js').DeploymentComponentFields} DeploymentComponentFields
  */
@@ -150,7 +150,7 @@ describe('DeploymentSpec — the component key', () => {
     ...(renamedFrom === null ? {} : { renamedFrom }),
   });
   /**
-   * @param {DeployableSpec} spec
+   * @param {AppSpec} spec
    * @param {Map<string, string>|undefined} componentKeys
    * @param {Partial<DeploymentOptions>} [opts]
    */
@@ -905,7 +905,7 @@ describe('DeploymentSpec', () => {
     /**
      * @param {FluxAppSpecV9} spec
      * @param {Record<string, unknown>} overrides
-     * @returns {DeployableSpec}
+     * @returns {FluxAppSpecV9}
      */
     const withDependsOn = (spec, overrides) => {
       /** @type {Record<string, import('@runonflux/flux-spec').AppComponent>} */
@@ -922,14 +922,13 @@ describe('DeploymentSpec', () => {
           },
         });
       }
-      return {
-        name: spec.name,
-        version: spec.version,
-        sealed: false,
-        components,
-        telemetry: spec.telemetry,
-        linkedAppNames: () => spec.linkedAppNames(),
-      };
+      return new Proxy(spec, {
+        get(target, prop) {
+          if (prop === 'components') return components;
+          const value = Reflect.get(target, prop, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
     };
 
     const twoComponentSpec = () => buildSpec({

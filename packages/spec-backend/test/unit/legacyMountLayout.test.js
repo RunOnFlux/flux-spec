@@ -305,8 +305,7 @@ describe('legacy mount layout — the primary binds the host directory every nod
     const doc = clone(found(productionMessages.v3[0]).appSpecifications);
     doc.containerData = '/config';
     const spec = backend.FluxAppSpecV3.deserialize(doc, { chain: Chain.MAIN });
-    const [name] = Object.keys(spec.components);
-    const source = bind(spec, name, '/config');
+    const source = bind(spec, spec.name, '/config');
     expect(source.endsWith('/appdata'), source).to.equal(true);
   });
 });

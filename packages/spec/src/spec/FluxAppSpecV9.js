@@ -713,8 +713,17 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   get activation() { return this._field('activation'); }
   /** @returns {?Object<string, DependencyEdge>} by target app name */
   get dependencies() { return this._field('dependencies'); }
-  /** @returns {TelemetryProvider|null} */
+  /**
+   * @returns {TelemetryProvider|null}
+   * @override
+   */
   get telemetry() { return this.#telemetry; }
+
+  /**
+   * @returns {boolean} the spec's `network.mesh`
+   * @override
+   */
+  joinsMesh() { return this.network.mesh; }
   /**
    * The content manifest the spec stands on: null, or `{ manifest }`.
    * @returns {?V9Content}

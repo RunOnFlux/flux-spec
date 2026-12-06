@@ -22,7 +22,7 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * legacy members are typed by the versions that define them.
  * @typedef {FluxAppSpecBase
  *   & Partial<Pick<FluxAppSpecV9, 'assignment'|'activation'|'network'|'marketplace'|'referral'
- *     |'telemetry'|'content'|'grants'|'dependencies'|'matchesTemplate'|'arcaneRequiredFeatures'>>
+ *     |'content'|'grants'|'dependencies'|'matchesTemplate'|'arcaneRequiredFeatures'>>
  *   & {contacts?: string[]|import('../v9Types.js').V9Contacts, enterprise?: string,
  *     staticip?: boolean, geolocation?: string[], datacenter?: boolean,
  *     nodes?: string[]}} HeldSpec
@@ -326,16 +326,16 @@ export class OpenedSpec {
   get nodes() { return this.#spec.nodes; }
 
   // v9-only; undefined on v1–v8. Read-only views into the decrypted spec — the
-  // pricing engine reads network/marketplace/telemetry/dependencies, so they
-  // must delegate.
+  // pricing engine reads network/marketplace/dependencies, so they must delegate.
   get network() { return this.#spec.network; }
   get marketplace() { return this.#spec.marketplace; }
   get referral() { return this.#spec.referral; }
-  get telemetry() { return this.#spec.telemetry; }
   get content() { return this.#spec.content; }
   get grants() { return this.#spec.grants; }
   get dependencies() { return this.#spec.dependencies; }
   linkedAppNames() { return this.#spec.linkedAppNames(); }
+  joinsMesh() { return this.#spec.joinsMesh(); }
+  get telemetry() { return this.#spec.telemetry; }
   /** @param {string} appName */
   getDependency(appName) { return this.#spec.getDependency(appName); }
   dependencyNames() { return this.#spec.dependencyNames(); }

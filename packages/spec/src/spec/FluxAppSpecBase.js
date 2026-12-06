@@ -603,6 +603,22 @@ export class FluxAppSpecBase extends DomainObject {
   }
 
   /**
+   * Where the app's telemetry goes, or null when it sends none. v9 declares a
+   * sink; no earlier version has one.
+   * @returns {?import('../telemetry/TelemetryProvider.js').TelemetryProvider}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  get telemetry() { return null; }
+
+  /**
+   * Whether the app's containers join the mesh overlay. v9 states it; no
+   * earlier version has a mesh.
+   * @returns {boolean}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  joinsMesh() { return false; }
+
+  /**
    * Names of the apps this app links to for network sharing, normalized.
    * Derived from the network-bearing dependency edges: v9 declares typed
    * edges in the dependencies field; v8 carries them in a legacy free-text

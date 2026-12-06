@@ -4,7 +4,7 @@ import { present } from '@runonflux/flux-spec/internal';
 import { DeploymentComponent } from './DeploymentComponent.js';
 import { CONTAINER_TLS_DIR, hostTlsDir, requiresBackendTls } from './platformTls.js';
 
-/** @import { DeployableSpec } from './types.js' */
+/** @import { AppSpec } from '@runonflux/flux-spec' */
 /** @import { DeploymentOptions } from './types.js' */
 /** @import { DeploymentSpecFields } from './types.js' */
 /** @import { DeploymentComponentFields } from './types.js' */
@@ -61,7 +61,7 @@ export class DeploymentSpec {
    * read-through delegates; the inner spec is never extracted). A sealed
    * (still-encrypted) spec refuses with an actionable error.
    *
-   * @param {DeployableSpec} spec - The spec instance
+   * @param {AppSpec} spec - The spec instance
    * @param {string} appsFolder - Host apps folder (e.g. /dat/var/lib/fluxos/flux-apps)
    * @param {DeploymentOptions} opts
    * @returns {DeploymentSpec}
@@ -201,9 +201,7 @@ export class DeploymentSpec {
     // container), so it lives at the top of the deployment view rather
     // than inside each component. Flattened to a plain object so FluxOS
     // can route it without reaching back into the spec class hierarchy.
-    const telemetry = spec.telemetry === null || spec.telemetry === undefined
-      ? null
-      : spec.telemetry.toCanonical();
+    const telemetry = spec.telemetry?.toCanonical() ?? null;
 
     // The apps this app shares a docker network with — its network-bearing
     // dependencies edges, an app-level concern like telemetry: each maps to a
@@ -216,14 +214,13 @@ export class DeploymentSpec {
     // runtime concern like linkedApps: it decides container-creation inputs
     // (resolver chain, presented address) and gates the mesh converge, so it
     // rides the resolved view rather than being re-derived by consumers.
-    const meshEnabled = spec.network?.mesh === true;
+    const meshEnabled = spec.joinsMesh();
 
     // The full app-level dependency edges, for runtime consumers that need
     // more than the network projection: the reconciler's cross-app start
     // gates (after/condition) and boundTo coupling read strength and ordering
     // off the resolved view, the same reason linkedApps rides it.
-    const appDependencies = typeof spec.dependencyEntries === 'function'
-      ? spec.dependencyEntries() : [];
+    const appDependencies = spec.dependencyEntries();
 
     return new DeploymentSpec({
       appName, components, startupOrder, telemetry, linkedApps, appDependencies, meshEnabled, replica, identity,

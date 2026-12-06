@@ -445,19 +445,6 @@
  */
 
 /**
- * The spec view DeploymentSpec.fromSpec reads: a cleartext spec or an OpenedSpec.
- * @typedef {Object} DeployableSpec
- * @property {boolean} sealed
- * @property {string} name
- * @property {number} version
- * @property {?Readonly<Record<string, import('@runonflux/flux-spec').AppComponent>>} [components]
- * @property {?import('@runonflux/flux-spec').TelemetryProvider} [telemetry]
- * @property {?{mesh?: boolean}} [network]
- * @property {() => string[]} linkedAppNames
- * @property {() => Array<[string, import('@runonflux/flux-spec').DependencyEdge]>} [dependencyEntries]
- */
-
-/**
  * How DeploymentSpec.fromSpec builds its view.
  * @typedef {Object} DeploymentOptions
  * @property {?string} replica - Named replica to deploy: each
