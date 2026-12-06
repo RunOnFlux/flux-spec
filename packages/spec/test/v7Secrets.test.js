@@ -43,29 +43,29 @@ describe('v7SecretsRefusal', () => {
 
   it('an update is refused secrets another live app carries', () => {
     const r = v7SecretsRefusal(update(), { live: [{ appName: 'other', owner: alice, secrets: PGP }], earlier: [] });
-    expect(r.code).to.equal(CODES.DUPLICATE_VALUE);
-    expect(r.meta).to.deep.equal({ reason: 'live', appName: 'other' });
+    expect(r?.code).to.equal(CODES.DUPLICATE_VALUE);
+    expect(r?.meta).to.deep.equal({ reason: 'live', appName: 'other' });
   });
 
   it('an update is refused secrets used before under another owner, and keeps ones used before by its own owner', () => {
     const r = v7SecretsRefusal(update(), { live: [], earlier: [{ owner: bob, secrets: PGP_SPACED }] });
-    expect(r.code).to.equal(CODES.DUPLICATE_VALUE);
-    expect(r.meta).to.deep.equal({ reason: 'earlier-owner', owner: bob });
+    expect(r?.code).to.equal(CODES.DUPLICATE_VALUE);
+    expect(r?.meta).to.deep.equal({ reason: 'earlier-owner', owner: bob });
     expect(v7SecretsRefusal(update(), { live: [], earlier: [{ owner: alice, secrets: PGP }] })).to.equal(null);
     expect(v7SecretsRefusal(update(), { live: [], earlier: [{ owner: bob, secrets: OTHER }] })).to.equal(null);
   });
 
   it('a registration is refused secrets any live app carries, its own name included, and ones another owner used before', () => {
-    expect(v7SecretsRefusal(registration(), { live: [{ appName: 'myapp', owner: alice, secrets: PGP }], earlier: [] }).meta).to.deep.equal({ reason: 'live', appName: 'myapp' });
-    expect(v7SecretsRefusal(registration(), { live: [{ appName: 'other', owner: bob, secrets: PGP }], earlier: [] }).meta).to.deep.equal({ reason: 'live', appName: 'other' });
-    expect(v7SecretsRefusal(registration(), { live: [], earlier: [{ owner: bob, secrets: PGP }] }).meta).to.deep.equal({ reason: 'earlier-owner', owner: bob });
+    expect(v7SecretsRefusal(registration(), { live: [{ appName: 'myapp', owner: alice, secrets: PGP }], earlier: [] })?.meta).to.deep.equal({ reason: 'live', appName: 'myapp' });
+    expect(v7SecretsRefusal(registration(), { live: [{ appName: 'other', owner: bob, secrets: PGP }], earlier: [] })?.meta).to.deep.equal({ reason: 'live', appName: 'other' });
+    expect(v7SecretsRefusal(registration(), { live: [], earlier: [{ owner: bob, secrets: PGP }] })?.meta).to.deep.equal({ reason: 'earlier-owner', owner: bob });
     expect(v7SecretsRefusal(registration(), { live: [], earlier: [{ owner: alice, secrets: PGP }] })).to.equal(null);
     expect(v7SecretsRefusal(registration(), { live: [], earlier: [] })).to.equal(null);
   });
 
   it('names the component in the message', () => {
     const r = v7SecretsRefusal(update({ componentName: 'cache' }), { live: [{ appName: 'other', owner: bob, secrets: PGP }], earlier: [] });
-    expect(r.message).to.match(/'cache'/);
+    expect(r?.message).to.match(/'cache'/);
   });
 });
 
@@ -91,7 +91,9 @@ describe('pgpPayloadFingerprint', () => {
 });
 
 describe('a copied PGP message with its armor rewritten', () => {
-  [['a header line', PGP_WITH_HEADER], ['no checksum line', PGP_WITHOUT_CHECKSUM]].forEach(([how, copy]) => {
+  /** @type {[string, string][]} */
+  const rewrites = [['a header line', PGP_WITH_HEADER], ['no checksum line', PGP_WITHOUT_CHECKSUM]];
+  rewrites.forEach(([how, copy]) => {
     it(`is refused as the same secrets with ${how}`, () => {
       expect(normalizePgpSecret(copy), 'its spelling differs').to.not.equal(normalizePgpSecret(PGP));
       const r = v7SecretsRefusal(
@@ -107,9 +109,9 @@ describe('v7RepoauthRefusal', () => {
   const submission = (overrides = {}) => ({ repoauth: PGP, appName: 'myapp', owner: alice, componentName: 'web', isRegistration: true, ...overrides });
 
   it('refuses repository credentials another owner\'s live app carries, or another owner used before', () => {
-    expect(v7RepoauthRefusal(submission(), { live: [{ appName: 'other', owner: bob, repoauth: PGP_WITH_HEADER }], earlier: [] }).meta).to.deep.equal({ reason: 'live', appName: 'other' });
-    expect(v7RepoauthRefusal(submission({ isRegistration: false }), { live: [{ appName: 'other', owner: bob, repoauth: PGP }], earlier: [] }).meta).to.deep.equal({ reason: 'live', appName: 'other' });
-    expect(v7RepoauthRefusal(submission(), { live: [], earlier: [{ owner: bob, repoauth: PGP }] }).meta).to.deep.equal({ reason: 'earlier-owner', owner: bob });
+    expect(v7RepoauthRefusal(submission(), { live: [{ appName: 'other', owner: bob, repoauth: PGP_WITH_HEADER }], earlier: [] })?.meta).to.deep.equal({ reason: 'live', appName: 'other' });
+    expect(v7RepoauthRefusal(submission({ isRegistration: false }), { live: [{ appName: 'other', owner: bob, repoauth: PGP }], earlier: [] })?.meta).to.deep.equal({ reason: 'live', appName: 'other' });
+    expect(v7RepoauthRefusal(submission(), { live: [], earlier: [{ owner: bob, repoauth: PGP }] })?.meta).to.deep.equal({ reason: 'earlier-owner', owner: bob });
   });
 
   it('lets the owner\'s apps share their repository credentials', () => {
@@ -127,6 +129,6 @@ describe('v7RepoauthRefusal', () => {
   });
 
   it('names the field in the message', () => {
-    expect(v7RepoauthRefusal(submission(), { live: [{ appName: 'other', owner: bob, repoauth: PGP }], earlier: [] }).message).to.match(/'web' repoauth/);
+    expect(v7RepoauthRefusal(submission(), { live: [{ appName: 'other', owner: bob, repoauth: PGP }], earlier: [] })?.message).to.match(/'web' repoauth/);
   });
 });

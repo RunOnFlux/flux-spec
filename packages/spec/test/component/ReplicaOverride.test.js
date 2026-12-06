@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { ReplicaOverride } from '../../src/component/ReplicaOverride.js';
 
 describe('ReplicaOverride', () => {
@@ -8,7 +8,8 @@ describe('ReplicaOverride', () => {
     const override = ReplicaOverride.from(structuredClone(data));
     expect(override.ports).to.deep.equal({ game: { hostPort: 35001 } });
     expect(override.env).to.deep.equal({ ROLE: 'follower' });
-    expect(Object.isFrozen(override.ports.game)).to.equal(true);
+    assert.exists(override.ports);
+    expect(Object.isFrozen(override.ports['game'])).to.equal(true);
     expect(Object.isFrozen(override.env)).to.equal(true);
     const envOnly = ReplicaOverride.from({ env: { ROLE: 'x' } });
     expect(envOnly.ports).to.equal(undefined);

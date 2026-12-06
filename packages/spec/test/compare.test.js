@@ -62,7 +62,7 @@ describe('omit', () => {
   it('keeps every key as data: an own __proto__ key stays an own key, never the prototype', () => {
     const kept = /** @type {Record<string, unknown>} */ (omit(JSON.parse('{"__proto__": {"cpu": 64}, "memory": 1}'), ['memory']));
     expect(Object.getPrototypeOf(kept)).to.equal(Object.prototype);
-    expect(kept.cpu).to.equal(undefined);
+    expect(kept['cpu']).to.equal(undefined);
     expect(Object.keys(kept)).to.deep.equal(['__proto__']);
   });
 });

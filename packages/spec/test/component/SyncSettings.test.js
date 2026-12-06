@@ -4,6 +4,10 @@ import { canonicalJson } from '../../src/canonicalJson.js';
 import { deepEqual } from '../../src/compare.js';
 
 describe('SyncSettings', () => {
+  /**
+   * @param {import('../../src/types.js').SyncModeName} mode
+   * @param {string[]} exclude
+   */
   const settings = (mode, exclude) => SyncSettings.from({ mode, exclude });
 
   it('reads its mode and exclusions', () => {
@@ -21,6 +25,7 @@ describe('SyncSettings', () => {
   });
 
   it('refuses data with no exclusions, which withDefaults supplies', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the exclusions withDefaults supplies
     expect(() => SyncSettings.from({ mode: 'sync' })).to.throw(TypeError, /exclude/);
   });
 

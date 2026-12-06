@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { Chain, requireChain, ATTESTATION_PURPOSE } from '../src/Chain.js';
 import { Activation, HeightSchedule } from '../src/Activation.js';
 import { V9_ACTIVATION } from '../src/v9Activation.js';
@@ -19,6 +19,7 @@ describe('Chain', () => {
 
   it('refuses a chain it has no parameters for', () => {
     for (const name of ['test', 'regtest', 'mainnet', '', undefined]) {
+      // @ts-expect-error a caller in plain JavaScript can pass a name that is not a string
       expect(() => Chain.named(name), String(name)).to.throw(/no parameters for chain/);
     }
   });
@@ -76,7 +77,9 @@ describe('Chain', () => {
     });
 
     it('is the inverse of secondsBetween', () => {
-      for (const [height, seconds] of [[1_000_000, 600_000], [2_019_999, 2_640_000], [2_500_000, 31_680_000]]) {
+      /** @type {[number, number][]} */
+      const spans = [[1_000_000, 600_000], [2_019_999, 2_640_000], [2_500_000, 31_680_000]];
+      for (const [height, seconds] of spans) {
         const end = Chain.MAIN.heightAfter(height, seconds);
         expect(Chain.MAIN.secondsBetween(height, end), `${height} + ${seconds}`).to.equal(seconds);
       }
@@ -114,16 +117,20 @@ describe('labnet\'s numbers', () => {
 });
 
 describe('a height means nothing without its chain', () => {
-  for (const [label, call] of [
+  /** @type {[string, (chain: Chain) => unknown][]} */
+  const calls = [
     ['expiresAtHeightFor', (chain) => expiresAtHeightFor({ chain, height: 5_000 })],
     ['subscriptionSeconds', (chain) => subscriptionSeconds({ chain, height: 5_000, expire: 10 })],
     ['isExpiredByHeight', (chain) => isExpiredByHeight({
       chain, height: 5_000, expire: 10, currentHeight: 6_000,
     })],
     ['expireAllowanceEntry', (chain) => expireAllowanceEntry(10, { chain, height: 5_000, maxSeconds: MAX_SUBSCRIPTION_SECONDS })],
-  ]) {
+  ];
+  for (const [label, call] of calls) {
     it(`${label} refuses to answer without a chain, and answers with one`, () => {
+      // @ts-expect-error a caller in plain JavaScript can leave out the chain
       expect(() => call(undefined)).to.throw(new RegExp(`${label}: a chain is required`));
+      // @ts-expect-error a caller in plain JavaScript can pass something that only looks like a chain
       expect(() => call({ name: 'main' })).to.throw(/a chain is required/);
       expect(() => call(Chain.MAIN)).not.to.throw();
     });
@@ -152,12 +159,14 @@ describe('Activation', () => {
   });
 
   it('refuses a height it cannot place and a missing chain', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the height
     expect(() => rule.isActive(Chain.MAIN, undefined)).to.throw(/height must be a number/);
     expect(() => rule.isActive(undefined, 5)).to.throw(/a chain is required/);
   });
 
   it('refuses heights that are not heights', () => {
     for (const bad of [{}, null, { main: -1 }, { main: 1.5 }, { main: undefined }]) {
+      // @ts-expect-error a caller in plain JavaScript can pass heights that are not heights
       expect(() => new Activation(bad), JSON.stringify(bad)).to.throw(TypeError);
     }
   });
@@ -177,6 +186,7 @@ describe('an activation that follows another', () => {
     expect(() => new Activation({ main: 999, labnet: 0 }, { notBefore: first })).to.throw(/below "first"/);
     const unscheduled = new Activation({ main: null, labnet: 0 }, { name: 'unscheduled' });
     expect(() => new Activation({ main: 5_000, labnet: 0 }, { notBefore: unscheduled })).to.throw(/at 5000 on "main", where "unscheduled" is not scheduled/);
+    // @ts-expect-error a caller in plain JavaScript can name the activation it follows instead of passing it
     expect(() => new Activation({ main: 1_000, labnet: 0 }, { notBefore: 'first' })).to.throw(TypeError);
   });
 
@@ -229,6 +239,7 @@ describe('a test chain', () => {
   it('refuses an unnamed activation, a height that is not one, and a chain that follows itself', () => {
     expect(() => Chain.HARNESS.withActivations([[unnamed, 7]])).to.throw(/only a named Activation/);
     for (const bad of [-1, 1.5, '7']) {
+      // @ts-expect-error a caller in plain JavaScript can pass a height that is not a number
       expect(() => Chain.HARNESS.withActivations([[named, bad]]), String(bad)).to.throw(TypeError);
     }
     expect(() => new Chain({
@@ -263,6 +274,7 @@ describe('QUORUM_GRANT_ACTIVATION', () => {
   });
 
   it('is set by its name on the harness, at or above v9\'s height and never below it', () => {
+    /** @param {number} plane */
     const harness = (plane) => Chain.HARNESS.withActivations([[V9_ACTIVATION, 2_000_000], [QUORUM_GRANT_ACTIVATION, plane]]);
     expect(QUORUM_GRANT_ACTIVATION.name).to.equal('quorumGrant');
     expect(QUORUM_GRANT_ACTIVATION.heightOn(harness(2_000_000))).to.equal(2_000_000);
@@ -296,6 +308,7 @@ describe('HeightSchedule', () => {
 
   it('refuses a suppliable schedule that does not state the values it accepts', () => {
     for (const options of [{}, { accepts: Number.isInteger }, { accepted: 'an integer' }]) {
+      // @ts-expect-error a caller in plain JavaScript can leave out what a suppliable schedule accepts
       expect(() => new HeightSchedule({ main: [{ from: 0, value: 1 }] }, {
         name: 'withoutAccepts', suppliable: true, otherwise: 0, ...options,
       }), JSON.stringify(options)).to.throw(TypeError, 'a suppliable schedule states the values it accepts');
@@ -313,6 +326,7 @@ describe('HeightSchedule', () => {
 });
 
 describe('a chain\'s attestation keys', () => {
+  /** @param {Uint8Array} bytes */
   const b64 = (bytes) => Buffer.from(bytes).toString('base64');
 
   it('mainnet holds the production keys; the harness its stub\'s', () => {
@@ -335,7 +349,9 @@ describe('a chain\'s attestation keys', () => {
 
   it('hands out a copy', () => {
     const key = Chain.MAIN.attestationKey(ATTESTATION_PURPOSE.APP);
-    key[0] ^= 1;
+    const first = key[0];
+    assert.isDefined(first);
+    key[0] = first ^ 1;
     expect(b64(Chain.MAIN.attestationKey(ATTESTATION_PURPOSE.APP))).to.equal('ERXxzVN8fg4sCjhIPp37XRu1ealmD4TA6tU7A3o6tQM=');
   });
 
@@ -394,6 +410,7 @@ describe('a chain\'s attestation keys', () => {
     const params = { name: 'x', powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2 };
     const identity = Buffer.alloc(32); identity[0] = 1;
     for (const key of [identity.toString('base64'), 'not base64!', Buffer.alloc(31).toString('base64'), 7]) {
+      // @ts-expect-error a caller in plain JavaScript can pass a key that is not base64 text
       expect(() => new Chain({ ...params, attestationKeys: { app: key } }), String(key)).to.throw(/prime-order/);
     }
     expect(() => new Chain({ ...params, attestationKeys: { admin: 'fYkJ9M6NBKnQxnr8HD3FrYakKr8JM8BRo/wF4MA9/Ss=' } }))

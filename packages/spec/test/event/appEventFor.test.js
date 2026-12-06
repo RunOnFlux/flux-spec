@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 // The package entry, with flux-spec-backend not loaded: what a browser has.
 import {
   AppEvent, FluxAppSpecV9, appEventFor,
@@ -21,10 +21,15 @@ const v9Document = (extra = {}) => ({
   },
 });
 
+/**
+ * The Error `promise` rejects with, or null when it resolves.
+ * @param {Promise<unknown>} promise
+ */
 async function rejection(promise) {
   try {
     await promise;
   } catch (error) {
+    assert.instanceOf(error, Error);
     return error;
   }
   return null;
@@ -38,7 +43,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
       type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true,
     });
 
-    expect(message).to.be.instanceOf(AppEvent);
+    assert.instanceOf(message, AppEvent);
     expect(message.signaturePayload)
       .to.equal(`fluxappevent-fluxappregister:2|${spec.contentHash()}|${TIMESTAMP}|1`);
     expect(message.verifyRequest()).to.deep.equal({
@@ -54,6 +59,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
 
   it('refuses a document that is not a spec flux-spec built', async () => {
     const error = await rejection(appEventFor({
+      // @ts-expect-error a caller in plain JavaScript can pass a document that is not a spec
       type: 'fluxappregister', spec: { version: 8, isEncrypted: false, sealed: false }, timestamp: TIMESTAMP,
     }));
     expect(error?.message).to.equal('appEventFor: spec is a spec flux-spec built, cleartext, opened or sealed');

@@ -8,7 +8,10 @@ import { ValidationPurpose } from '../src/ValidationPurpose.js';
 const require = createRequire(import.meta.url);
 const fixtures = require('./fixtures/synthetic-v9-specs.json');
 
-/** Every getter a value's class chain declares, below Object. */
+/**
+ * Every getter a value's class chain declares, below Object.
+ * @param {object} value
+ */
 function getterNames(value) {
   const names = new Set();
   for (let proto = Object.getPrototypeOf(value); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
@@ -19,14 +22,19 @@ function getterNames(value) {
   return [...names];
 }
 
+/** @param {object} value */
 const isPlain = (value) => Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 /**
  * Every object a value hands out that is not plain data, found through its
  * getters and through the plain maps and lists they return.
+ * @param {unknown} root
+ * @returns {object[]}
  */
 export function reachableObjects(root) {
+  /** @type {Set<object>} */
   const found = new Set();
+  /** @param {unknown} value */
   const visit = (value) => {
     if (value === null || typeof value !== 'object' || found.has(value)) return;
     if (isPlain(value)) {
@@ -36,7 +44,7 @@ export function reachableObjects(root) {
     found.add(value);
     for (const name of getterNames(value)) {
       let member;
-      try { member = value[name]; } catch { continue; }
+      try { member = Reflect.get(value, name); } catch { continue; }
       visit(member);
     }
   };
@@ -47,6 +55,7 @@ export function reachableObjects(root) {
 describe('DomainObject', () => {
   // Built inside the tests, so a spec that fails to build fails them rather
   // than the whole run.
+  /** @type {[string, FluxAppSpecV9][] | undefined} */
   let built;
   const specs = () => {
     built ??= Object.entries(fixtures).map(([name, doc]) => [name, FluxAppSpecV9.fromSubmission(structuredClone(doc), { purpose: ValidationPurpose.INSPECTION })]);

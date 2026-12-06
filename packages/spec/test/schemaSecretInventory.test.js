@@ -25,20 +25,31 @@ import canonicalSchema from '../schemas/v9/canonical.schema.js';
  * resolved by pasting them in — after deciding, which is the point.
  */
 
-/** Free-text nodes not at or under an `x-secret` mark, as JSON pointers. */
+/**
+ * Free-text nodes not at or under an `x-secret` mark, as JSON pointers.
+ * @param {unknown} schema
+ */
 function unmarkedStrings(schema) {
+  /** @type {string[]} */
   const out = [];
+  /** @param {string} k */
   const escape = (k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1');
-  (function walk(node, pointer, inherited) {
+  /**
+   * @param {unknown} node
+   * @param {string} pointer
+   * @param {boolean} inherited
+   */
+  const walk = (node, pointer, inherited) => {
     if (!node || typeof node !== 'object') return;
-    const marked = inherited || node['x-secret'] === true;
-    const freeText = !Array.isArray(node) && [node.type].flat().includes('string')
+    const marked = inherited || Reflect.get(node, 'x-secret') === true;
+    const freeText = !Array.isArray(node) && [Reflect.get(node, 'type')].flat().includes('string')
       && !('enum' in node) && !('const' in node);
     if (freeText && !marked) out.push(pointer);
     for (const [key, value] of Object.entries(node)) {
       walk(value, `${pointer}/${escape(key)}`, marked);
     }
-  }(schema, '#', false));
+  };
+  walk(schema, '#', false);
   return out.sort();
 }
 
@@ -183,6 +194,7 @@ const CANONICAL_PLAINTEXT_STRINGS = [
   ];
 
 describe('every free-text field in the v9 schemas is classified', () => {
+  /** @type {[string, object, string[]][]} */
   const schemas = [
     ['submission', submissionSchema, SUBMISSION_PLAINTEXT_STRINGS],
     ['canonical', canonicalSchema, CANONICAL_PLAINTEXT_STRINGS],
@@ -205,13 +217,16 @@ describe('every free-text field in the v9 schemas is classified', () => {
     // A guard on the guard: if `x-secret` were misspelt in both schemas, or the
     // walk stopped finding it, every list above would still match and this file
     // would pass while asserting nothing.
+    /** @param {unknown} schema */
     const marked = (schema) => {
       let count = 0;
-      (function walk(node) {
+      /** @param {unknown} node */
+      const walk = (node) => {
         if (!node || typeof node !== 'object') return;
-        if (node['x-secret'] === true) count += 1;
+        if (Reflect.get(node, 'x-secret') === true) count += 1;
         for (const value of Object.values(node)) walk(value);
-      }(schema));
+      };
+      walk(schema);
       return count;
     };
     expect(marked(submissionSchema), 'submission').to.be.greaterThan(0);

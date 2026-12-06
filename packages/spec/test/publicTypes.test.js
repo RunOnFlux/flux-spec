@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 // Imported from the PACKAGE ENTRY, not the module files. That is the whole
 // point: a consumer can only reach these through the entry, because the
 // exports map is `{ ".": "./src/index.js", "./package.json": ... }` with no
@@ -24,6 +24,10 @@ import { ValidationPurpose } from '../src/ValidationPurpose.js';
 // These tests assert the exported class IS the one the getter returns. Exporting
 // a class that the API never produces would satisfy a grep and help nobody.
 
+/**
+ * @param {{component?: Partial<import('../src/v9Types.js').AppComponentV9Wire>,
+ *   spec?: Partial<import('../src/v9Types.js').V9Submission>}} [extra]
+ */
 function specWith(extra = {}) {
   // The exported surface includes types that only exist on the encrypted path
   // (telemetry carries an API key), so the spec is read as a document that
@@ -57,7 +61,7 @@ describe('public type surface', () => {
       const spec = specWith({
         spec: { telemetry: { provider: 'datadog', apiKey: 'dd-test-key' } },
       });
-      expect(spec.telemetry).to.be.an.instanceOf(TelemetryProvider);
+      assert.instanceOf(spec.telemetry, TelemetryProvider);
     });
 
     it('narrows to the exported variant class', () => {
@@ -66,20 +70,20 @@ describe('public type surface', () => {
       const datadog = specWith({
         spec: { telemetry: { provider: 'datadog', apiKey: 'dd-test-key' } },
       });
-      expect(datadog.telemetry).to.be.an.instanceOf(DatadogTelemetry);
+      assert.instanceOf(datadog.telemetry, DatadogTelemetry);
 
       // OTLP routes to a component of this app, so it names one that exists.
       const otlp = specWith({
         spec: { telemetry: { provider: 'otlp', component: 'web' } },
       });
-      expect(otlp.telemetry).to.be.an.instanceOf(OtlpTelemetry);
+      assert.instanceOf(otlp.telemetry, OtlpTelemetry);
     });
 
     it('exports every variant, each a TelemetryProvider', () => {
       // If a provider is added to the schema and its class is not exported, a
       // consumer can construct a spec whose telemetry type it cannot name.
-      expect(DatadogTelemetry.prototype).to.be.an.instanceOf(TelemetryProvider);
-      expect(OtlpTelemetry.prototype).to.be.an.instanceOf(TelemetryProvider);
+      assert.instanceOf(DatadogTelemetry.prototype, TelemetryProvider);
+      assert.instanceOf(OtlpTelemetry.prototype, TelemetryProvider);
     });
   });
 
@@ -90,9 +94,11 @@ describe('public type surface', () => {
           loadBalancing: { http: { provider: 'haproxy', mode: 'http' } },
         },
       });
-      const [entry] = Object.values(spec.components.web.loadBalancing);
-      expect(entry).to.be.an.instanceOf(LoadBalancerProvider);
-      expect(entry).to.be.an.instanceOf(HAProxyHttpLoadBalancer);
+      const loadBalancing = spec.components['web']?.loadBalancing;
+      assert.exists(loadBalancing);
+      const [entry] = Object.values(loadBalancing);
+      assert.instanceOf(entry, LoadBalancerProvider);
+      assert.instanceOf(entry, HAProxyHttpLoadBalancer);
     });
   });
 });

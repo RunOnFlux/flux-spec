@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import {
   GENERATION_RECORD_DOMAIN, GENERATION_ROLES, generationRecordText, generationRecordHash, generationRecordWellFormed,
 } from '../src/ownerGenerationRecord.js';
@@ -9,6 +9,10 @@ import {
 import { ownerSignedIsValid, signedInOwnership } from '../src/ownerSignedValidity.js';
 
 const IDENTITY = `b${'a'.repeat(51)}q`;
+/**
+ * @param {Partial<import('../src/types.js').OwnerGenerationRecord>} [overrides]
+ * @returns {import('../src/types.js').OwnerGenerationRecord}
+ */
 function record(overrides = {}) {
   return {
     identity: IDENTITY, role: 'master', generation: 2, height: 2_900_000, at: 1_700_000_000, ownedFrom: 2_800_000, ...overrides,
@@ -25,20 +29,28 @@ describe('the owner generation record', () => {
 
   it('has no text when a field is missing, of another type, or would corrupt the framing', () => {
     const absent = record();
+    // @ts-expect-error a caller in plain JavaScript can leave out a field
     delete absent.ownedFrom;
     expect(generationRecordText(absent)).to.equal(null);
-    expect(generationRecordText(record({ generation: '2' }))).to.not.equal(null);
+    expect(generationRecordText({ ...record(), generation: '2' })).to.not.equal(null);
+    // @ts-expect-error a caller in plain JavaScript can pass a field of another type
     expect(generationRecordText(record({ generation: null }))).to.equal(null);
     expect(generationRecordText(record({ role: 'mas|ter' }))).to.equal(null);
+    // @ts-expect-error a caller in plain JavaScript can pass no record
     expect(generationRecordText(null)).to.equal(null);
   });
 
   it('hashes the signed text as sha256 and 64 hex, and differs when any field does', () => {
     const r = record();
-    const expected = `sha256:${createHash('sha256').update(generationRecordText(r)).digest('hex')}`;
+    const text = generationRecordText(r);
+    assert.isNotNull(text);
+    const expected = `sha256:${createHash('sha256').update(text).digest('hex')}`;
     expect(generationRecordHash(r)).to.equal(expected);
-    for (const [field, value] of [['generation', 3], ['ownedFrom', 1], ['role', 'founder'], ['height', 1], ['at', 1], ['identity', 'myapp']]) {
-      expect(generationRecordHash(record({ [field]: value })), field).to.not.equal(expected);
+    /** @type {[string, Partial<import('../src/types.js').OwnerGenerationRecord>][]} */
+    const changes = [['generation', { generation: 3 }], ['ownedFrom', { ownedFrom: 1 }], ['role', { role: 'founder' }],
+      ['height', { height: 1 }], ['at', { at: 1 }], ['identity', { identity: 'myapp' }]];
+    for (const [field, change] of changes) {
+      expect(generationRecordHash(record(change)), field).to.not.equal(expected);
     }
     expect(generationRecordHash(record({ role: 'a|b' }))).to.equal(null);
   });
@@ -47,12 +59,13 @@ describe('the owner generation record', () => {
     expect(generationRecordWellFormed(record())).to.equal(true);
     expect(generationRecordWellFormed(record({ identity: 'myapp' }))).to.equal(true);
     expect(generationRecordWellFormed(record({ role: 'founder', generation: 1 }))).to.equal(true);
+    /** @type {Record<string, unknown>[]} */
     const bad = [
       { identity: '' }, { identity: '-x' }, { identity: 'a'.repeat(201) }, { role: '' }, { role: 'a b' },
       { generation: 0 }, { generation: 1.5 }, { height: 0 }, { at: 'now' }, { ownedFrom: 0 }, { ownedFrom: -1 }, { ownedFrom: undefined },
     ];
     for (const b of bad) {
-      expect(generationRecordWellFormed(record(b)), JSON.stringify(b)).to.equal(false);
+      expect(generationRecordWellFormed({ ...record(), ...b }), JSON.stringify(b)).to.equal(false);
     }
     expect(generationRecordWellFormed(null)).to.equal(false);
   });
@@ -82,8 +95,9 @@ describe('the order of what an owner signed', () => {
 describe('when a record an owner signed is valid for a listed app', () => {
   const hash = `sha256:${'c'.repeat(64)}`;
   const signed = { identity: IDENTITY, hash, ownedFrom: 500 };
+  /** @param {Partial<Parameters<typeof ownerSignedIsValid>[1]>} fields */
   const listed = (fields) => ({
-    appIdentity: IDENTITY, listedOwnerSigned: false, ownedFrom: 500, namedHash: null, ...fields,
+    appIdentity: IDENTITY, listedOwnerSigned: false, ownedFrom: 500, original: false, namedHash: null, ...fields,
   });
   it('is valid when the listed owner signed it in the listed ownership', () => {
     expect(ownerSignedIsValid(signed, listed({ listedOwnerSigned: true }))).to.equal(true);
@@ -92,6 +106,7 @@ describe('when a record an owner signed is valid for a listed app', () => {
   // they signed in the earlier one is not theirs to stand on again.
   it('is invalid when the listed owner signed it in an earlier ownership', () => {
     expect(ownerSignedIsValid(signed, listed({ listedOwnerSigned: true, ownedFrom: 900 }))).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass a record without its ownership height
     expect(ownerSignedIsValid({ identity: IDENTITY, hash }, listed({ listedOwnerSigned: true }))).to.equal(false);
   });
   // A registration's manifest is signed before its height exists, at 0; it
@@ -104,6 +119,7 @@ describe('when a record an owner signed is valid for a listed app', () => {
     expect(signedInOwnership(0, { from: 500, original: true })).to.equal(true);
     expect(signedInOwnership(0, { from: 500, original: false })).to.equal(false);
     expect(signedInOwnership(400, { from: 500, original: true })).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass no ownership height
     expect(signedInOwnership(undefined, { from: 500, original: true })).to.equal(false);
     expect(signedInOwnership(500, null)).to.equal(false);
   });
@@ -121,7 +137,9 @@ describe('when a record an owner signed is valid for a listed app', () => {
   });
   it('is invalid without a hash to match, and without inputs', () => {
     expect(ownerSignedIsValid({ identity: IDENTITY, hash: '', ownedFrom: 500 }, listed({ namedHash: '' }))).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass no record
     expect(ownerSignedIsValid(null, listed({ listedOwnerSigned: true }))).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass no listing
     expect(ownerSignedIsValid(signed, null)).to.equal(false);
   });
 });

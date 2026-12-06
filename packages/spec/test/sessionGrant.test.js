@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { ed25519 } from '@noble/curves/ed25519.js';
@@ -21,7 +21,38 @@ const THUMB = 'kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k';
 const NONCE = 'AAECAwQFBgcICQoLDA0ODw';
 const REGISTRATION = 'cd'.repeat(32);
 
+/**
+ * The bytes of a base64url text the test knows to be well formed.
+ * @param {string} text
+ */
+const decoded = (text) => {
+  const bytes = decodeBase64url(text);
+  assert.exists(bytes, `${text} is base64url`);
+  return bytes;
+};
+
+/**
+ * The fields of `text` when it parses, as a line of any type, to an app instruction.
+ * @param {unknown} text
+ */
+const instructionFields = (text) => {
+  const parsed = parseLine(text);
+  return parsed?.type === APP_INSTRUCTION_LINE ? parsed.fields : undefined;
+};
+
+/** @typedef {import('../src/types.js').LineFieldsByType} LineFieldsByType */
+/**
+ * A line type, its fields, and the one text they build.
+ * @template {keyof LineFieldsByType} K
+ * @typedef {[K, LineFieldsByType[K], string]} LineCase
+ */
+
 describe('session grant lines', () => {
+  /**
+   * @type {[LineCase<typeof GRANT_LINE>, LineCase<typeof GRANT_REVOKE_LINE>, LineCase<typeof TEAM_APPROVAL_LINE>,
+   *   LineCase<typeof DELEGATION_LINE>, LineCase<typeof DELEGATION_REVOKE_LINE>, LineCase<typeof SOCKET_LINE>,
+   *   LineCase<typeof APP_INSTRUCTION_LINE>, LineCase<typeof APP_INSTRUCTION_LINE>]}
+   */
   const cases = [
     [GRANT_LINE, { network: 'mainnet', fluxid: OWNER, key: THUMB, issued: 1764316800000, expires: 1764403200000 },
       `flux-session-grant v1 network=mainnet fluxid=${OWNER} key=${THUMB} issued=1764316800000 expires=1764403200000`],
@@ -55,7 +86,7 @@ describe('session grant lines', () => {
     delete fields.digest;
     const text = buildLine(TEAM_APPROVAL_LINE, fields);
     expect(text).to.not.include('digest=');
-    expect(parseLine(text).fields).to.deep.equal(fields);
+    expect(parseLine(text)?.fields).to.deep.equal(fields);
   });
 
   it('refuses another order, an unknown or repeated field, a missing field, or a value outside its form', () => {
@@ -91,8 +122,12 @@ describe('session grant lines', () => {
   });
 
   it('an app instruction names one change, writes force only when true, forces only a stop, and removes only the whole app', () => {
+    /**
+     * @param {string} change
+     * @param {string} [extra]
+     */
     const line = (change, extra = '') => `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=a registration=${REGISTRATION} change=${change}${extra} date=5`;
-    for (const change of APP_CHANGES) expect(parseLine(line(change)).fields.change).to.equal(change);
+    for (const change of APP_CHANGES) expect(instructionFields(line(change))?.change).to.equal(change);
     expect(APP_CHANGES).to.deep.equal(['running', 'stopped', 'restart', 'bounce', 'redeploy', 'reinstall', 'remove']);
     const base = { network: 'mainnet', fluxid: OWNER, app: 'a', registration: REGISTRATION, change: 'stopped', date: 5 };
     expect(buildLine(APP_INSTRUCTION_LINE, { ...base, force: false })).to.equal(line('stopped'));
@@ -116,7 +151,7 @@ describe('session grant lines', () => {
     expect(() => buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'remove', component: 'web' })).to.throw(TypeError);
     expect(buildLine(APP_INSTRUCTION_LINE, { ...base, change: 'remove' })).to.equal(line('remove'));
     for (const change of APP_CHANGES.filter((c) => c !== 'remove')) {
-      expect(parseLine(line(change).replace(` change=${change}`, ` component=web change=${change}`)).fields.component).to.equal('web');
+      expect(instructionFields(line(change).replace(` change=${change}`, ` component=web change=${change}`))?.component).to.equal('web');
     }
   });
 
@@ -137,7 +172,8 @@ describe('session grant lines', () => {
 
   it('names mainnet, testnet or labnet, and no other network', () => {
     for (const network of ['mainnet', 'testnet', 'labnet']) {
-      expect(parseLine(cases[0][2].replace('network=mainnet', `network=${network}`)).fields.network).to.equal(network);
+      const parsed = parseLine(cases[0][2].replace('network=mainnet', `network=${network}`));
+      expect(parsed?.type === GRANT_LINE ? parsed.fields.network : undefined).to.equal(network);
     }
     expect(parseLine(cases[0][2].replace('network=mainnet', 'network=devnet'))).to.equal(null);
   });
@@ -152,27 +188,28 @@ describe('session grant lines', () => {
 
 describe('session keys (RFC 7638 thumbprints)', () => {
   it('gives RFC 8037 A.3\'s thumbprint for its Ed25519 key', () => {
-    const x = decodeBase64url('11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo');
+    const x = decoded('11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo');
     const jwk = canonicalJwk({ crv: 'Ed25519', x });
     expect(jwk).to.equal('{"crv":"Ed25519","kty":"OKP","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}');
     expect(jwkThumbprint(jwk)).to.equal(THUMB);
     const parsed = parseSessionKey(encodeSessionKey({ crv: 'Ed25519', x }));
-    expect(parsed.thumbprint).to.equal(THUMB);
-    expect(parsed.alg).to.equal('ed25519');
+    expect(parsed?.thumbprint).to.equal(THUMB);
+    expect(parsed?.alg).to.equal('ed25519');
   });
 
   it('reads a P-256 key as its uncompressed point, and refuses a point off the curve', () => {
     const point = p256.getPublicKey(p256.utils.randomSecretKey(), false);
     const key = { crv: 'P-256', x: point.slice(1, 33), y: point.slice(33) };
     const parsed = parseSessionKey(encodeSessionKey(key));
-    expect([...parsed.publicKey]).to.deep.equal([...point]);
-    expect(parsed.alg).to.equal('ecdsa-p256-sha256');
+    expect([...parsed?.publicKey ?? []]).to.deep.equal([...point]);
+    expect(parsed?.alg).to.equal('ecdsa-p256-sha256');
     const off = { ...key, y: Uint8Array.from(key.y, (b, i) => (i === 31 ? b ^ 1 : b)) };
     expect(parseSessionKey(encodeSessionKey(off))).to.equal(null);
   });
 
   it('accepts only the canonical JWK text, so one key has one encoding', () => {
     const x = '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';
+    /** @param {string} s */
     const enc = (s) => encodeBase64url(new TextEncoder().encode(s));
     for (const text of [
       `{"kty":"OKP","crv":"Ed25519","x":"${x}"}`,
@@ -214,13 +251,20 @@ describe('Content-Digest (RFC 9530)', () => {
 });
 
 describe('team approval targets (RFC 9162 Merkle trees)', () => {
+  /** @param {...(number[] | Uint8Array)} parts */
   const H = (...parts) => new Uint8Array(crypto.createHash('sha256').update(Buffer.concat(parts.map((p) => Buffer.from(p)))).digest());
+  /** @param {string} s */
   const leaf = (s) => H([0], Buffer.from(s));
+  /**
+   * @param {Uint8Array} l
+   * @param {Uint8Array} r
+   */
   const node = (l, r) => H([1], l, r);
 
   it('builds RFC 9162 §2.1.5\'s seven-leaf tree, and its proofs for d0, d3, d4 and d6', () => {
     const addresses = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6'];
     const [a, b, c, d, e, f, j] = addresses.map(leaf);
+    assert(a && b && c && d && e && f && j);
     const g = node(a, b);
     const h = node(c, d);
     const i = node(e, f);
@@ -229,11 +273,12 @@ describe('team approval targets (RFC 9162 Merkle trees)', () => {
     const root = node(k, l);
     expect([...targetsRoot(addresses)]).to.deep.equal([...root]);
     const proofs = targetsProofs(addresses);
-    const hex = (list) => list.map((x) => Buffer.from(x).toString('hex'));
-    expect(hex(proofs.get('d0').path)).to.deep.equal(hex([b, h, l]));
-    expect(hex(proofs.get('d3').path)).to.deep.equal(hex([c, g, l]));
-    expect(hex(proofs.get('d4').path)).to.deep.equal(hex([f, j, k]));
-    expect(hex(proofs.get('d6').path)).to.deep.equal(hex([i, k]));
+    /** @param {Uint8Array[] | undefined} list */
+    const hex = (list) => list?.map((x) => Buffer.from(x).toString('hex'));
+    expect(hex(proofs.get('d0')?.path)).to.deep.equal(hex([b, h, l]));
+    expect(hex(proofs.get('d3')?.path)).to.deep.equal(hex([c, g, l]));
+    expect(hex(proofs.get('d4')?.path)).to.deep.equal(hex([f, j, k]));
+    expect(hex(proofs.get('d6')?.path)).to.deep.equal(hex([i, k]));
   });
 
   it('every address in sets of 1 to 70 verifies against the root, at its index only', () => {
@@ -258,25 +303,29 @@ describe('team approval targets (RFC 9162 Merkle trees)', () => {
     const addresses = Array.from({ length: 500 }, (_, x) => `10.1.${x >> 8}.${x & 255}:16127`);
     const root = targetsRoot(addresses);
     const proofs = targetsProofs(addresses);
-    const proof = proofs.get(addresses[123]);
-    expect(proof.path).to.have.length(9);
-    expect(verifyTargetProof(addresses[123], proof, 500, root)).to.equal(true);
+    const address = addresses[123];
+    assert.exists(address);
+    const proof = proofs.get(address);
+    expect(proof?.path).to.have.length(9);
+    assert.exists(proof);
+    expect(verifyTargetProof(address, proof, 500, root)).to.equal(true);
     expect(verifyTargetProof('10.9.9.9:16127', proof, 500, root)).to.equal(false);
     const tampered = proof.path.map((h, x) => (x === 4 ? Uint8Array.from(h, (byte, y) => (y === 0 ? byte ^ 1 : byte)) : h));
-    expect(verifyTargetProof(addresses[123], { ...proof, path: tampered }, 500, root)).to.equal(false);
-    expect(verifyTargetProof(addresses[123], { ...proof, path: proof.path.slice(0, 8) }, 500, root)).to.equal(false);
-    expect(verifyTargetProof(addresses[123], { ...proof, path: [...proof.path, proof.path[0]] }, 500, root)).to.equal(false);
-    expect(verifyTargetProof(addresses[123], { ...proof, index: 500 }, 500, root)).to.equal(false);
-    expect(verifyTargetProof(addresses[123], proof, 500, targetsRoot(addresses.slice(1)))).to.equal(false);
+    expect(verifyTargetProof(address, { ...proof, path: tampered }, 500, root)).to.equal(false);
+    expect(verifyTargetProof(address, { ...proof, path: proof.path.slice(0, 8) }, 500, root)).to.equal(false);
+    expect(verifyTargetProof(address, { ...proof, path: [...proof.path, ...proof.path.slice(0, 1)] }, 500, root)).to.equal(false);
+    expect(verifyTargetProof(address, { ...proof, index: 500 }, 500, root)).to.equal(false);
+    expect(verifyTargetProof(address, proof, 500, targetsRoot(addresses.slice(1)))).to.equal(false);
   });
 
   it('a proof travels as "<index>:<base64url>" and reads back the same', () => {
     const proof = targetsProofs(['a:1', 'b:1', 'c:1']).get('c:1');
+    assert.exists(proof);
     const text = encodeTargetProof(proof);
     expect(text.startsWith('2:')).to.equal(true);
     const back = parseTargetProof(text);
-    expect(back.index).to.equal(2);
-    expect(back.path.map((h) => [...h])).to.deep.equal(proof.path.map((h) => [...h]));
+    expect(back?.index).to.equal(2);
+    expect(back?.path.map((h) => [...h])).to.deep.equal(proof.path.map((h) => [...h]));
     for (const bad of ['02:AA', '-1:', '1:AAA', '1:AA==', `1:${encodeBase64url(new Uint8Array(33))}`]) {
       expect(parseTargetProof(bad), bad).to.equal(null);
     }
@@ -311,13 +360,15 @@ describe('the FluxGrant Authorization value (RFC 9110 auth-params)', () => {
     ]) {
       expect(parseAuthorization(bad), bad).to.equal(null);
     }
+    // @ts-expect-error a caller in plain JavaScript can leave out the key
     expect(() => buildAuthorization({ grant, sig: 'a' })).to.throw(TypeError);
+    // @ts-expect-error a caller in plain JavaScript can add an unknown parameter
     expect(() => buildAuthorization({ grant, sig: 'a', key: 'k', other: 'x' })).to.throw(TypeError);
   });
 });
 
 describe('the session request signature (RFC 9421 profile)', () => {
-  const secret = decodeBase64url('n4Ni-HpISpVObnQMW0wOhCKROaIKqKtW_2ZYb2p9KcU');
+  const secret = decoded('n4Ni-HpISpVObnQMW0wOhCKROaIKqKtW_2ZYb2p9KcU');
   const params = { created: 1764316800, nonce: NONCE, keyid: THUMB, alg: 'ed25519' };
   const request = {
     method: 'POST',
@@ -340,8 +391,8 @@ describe('the session request signature (RFC 9421 profile)', () => {
     const signature = ed25519.sign(new TextEncoder().encode(requestSignatureBase(request, params)), secret);
     const fields = requestSignatureFields(params, signature);
     const parsed = parseRequestSignature(fields.signatureInput, fields.signature);
-    expect(parsed.params).to.deep.equal(params);
-    expect([...parsed.signature]).to.deep.equal([...signature]);
+    expect(parsed?.params).to.deep.equal(params);
+    expect([...parsed?.signature ?? []]).to.deep.equal([...signature]);
     const input = fields.signatureInput;
     for (const bad of [
       input.replace('flux=', 'sig1='),
@@ -376,9 +427,10 @@ describe('the session request signature (RFC 9421 profile)', () => {
     const credential = { grant: 'flux-session-grant v1 a=b', sig: 'H+/s=', key: 'eyJ', ...fields };
     const url = signedUrl(target, credential);
     const split = splitSignedUrl(url);
-    expect(split.target).to.equal(target);
-    expect(split.credential).to.deep.equal(credential);
-    expect(parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url').params).to.deep.equal(params);
+    expect(split?.target).to.equal(target);
+    expect(split?.credential).to.deep.equal(credential);
+    assert.exists(split);
+    expect(parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url')?.params).to.deep.equal(params);
     expect(splitSignedUrl(`${url}&flux-sig=x`)).to.equal(null);
     expect(splitSignedUrl(url.replace(/&flux-key=[^&]*/, ''))).to.equal(null);
     expect(splitSignedUrl(target)).to.equal(null);
@@ -388,6 +440,7 @@ describe('the session request signature (RFC 9421 profile)', () => {
 describe('vectors/sessionGrants.json: the formats every implementation reproduces', () => {
   const VECTORS = JSON.parse(fs.readFileSync(new URL('../vectors/sessionGrants.json', import.meta.url), 'utf8'));
   const keys = VECTORS.keys.session;
+  /** @param {string} keyid */
   const signerOf = (keyid) => Object.values(keys).find((k) => k.keyid === keyid);
 
   for (const v of VECTORS.accept) {
@@ -397,11 +450,14 @@ describe('vectors/sessionGrants.json: the formats every implementation reproduce
       let parsed;
       if (v.form === 'header') {
         parsed = parseRequestSignature(h['signature-input'], h.signature);
+        assert.exists(parsed);
         base = requestSignatureBase({ method: v.request.method, target: v.request.target, headers: { 'flux-target': h['flux-target'], 'content-digest': h['content-digest'] } }, parsed.params);
-        expect(parseLine(parseAuthorization(h.authorization).grant)).to.not.equal(null);
+        expect(parseLine(parseAuthorization(h.authorization)?.grant)).to.not.equal(null);
       } else {
         const split = splitSignedUrl(v.request.target);
+        assert.exists(split);
         parsed = parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url');
+        assert.exists(parsed);
         base = requestSignatureBase({ method: v.request.method, target: split.target }, parsed.params, 'url');
       }
       if (v.signatureBase) expect(base).to.equal(v.signatureBase);
@@ -410,7 +466,8 @@ describe('vectors/sessionGrants.json: the formats every implementation reproduce
         const signature = ed25519.sign(new TextEncoder().encode(base), Buffer.from(key.secretKey, 'hex'));
         expect(Buffer.from(signature).equals(Buffer.from(parsed.signature))).to.equal(true);
       } else {
-        const publicKey = parseSessionKey(key.key).publicKey;
+        const publicKey = parseSessionKey(key.key)?.publicKey;
+        assert.exists(publicKey);
         expect(p256.verify(parsed.signature, new TextEncoder().encode(base), publicKey, { prehash: true, lowS: true })).to.equal(true);
       }
       if (v.request.body) expect(v.request.headers['content-digest']).to.equal(contentDigest(Buffer.from(v.request.body, 'hex')));
@@ -418,12 +475,12 @@ describe('vectors/sessionGrants.json: the formats every implementation reproduce
   }
 
   it('every session key in the file is the canonical JWK its thumbprint names', () => {
-    for (const key of Object.values(keys)) expect(parseSessionKey(key.key).thumbprint).to.equal(key.keyid);
+    for (const key of Object.values(keys)) expect(parseSessionKey(key.key)?.thumbprint).to.equal(key.keyid);
   });
 
   it('every revocation and socket line parses to its type', () => {
-    for (const r of VECTORS.revocations) expect(parseLine(r.line).type).to.match(/revoke$/);
-    for (const s of VECTORS.sockets) expect(parseLine(s.auth.connect).type).to.equal(SOCKET_LINE);
+    for (const r of VECTORS.revocations) expect(parseLine(r.line)?.type).to.match(/revoke$/);
+    for (const s of VECTORS.sockets) expect(parseLine(s.auth.connect)?.type).to.equal(SOCKET_LINE);
   });
 
   it('every app instruction line parses to its type, but the one malformed on purpose', () => {
@@ -436,10 +493,14 @@ describe('vectors/sessionGrants.json: the formats every implementation reproduce
 });
 
 describe('the session value guards', () => {
-  for (const [guard, values] of [[isSessionNetwork, NETWORKS], [isDelegationScope, DELEGATION_SCOPES], [isAppChange, APP_CHANGES]]) {
+  /** @type {[(value: unknown) => boolean, readonly string[]][]} */
+  const guards = [[isSessionNetwork, NETWORKS], [isDelegationScope, DELEGATION_SCOPES], [isAppChange, APP_CHANGES]];
+  for (const [guard, values] of guards) {
     it(`${guard.name} accepts each listed value and nothing else`, () => {
       for (const value of values) expect(guard(value), value).to.equal(true);
-      for (const value of [values[0].toUpperCase(), `${values[0]} `, '', 'toString', 5, null, undefined, [values[0]]]) {
+      const [first] = values;
+      assert.exists(first);
+      for (const value of [first.toUpperCase(), `${first} `, '', 'toString', 5, null, undefined, [first]]) {
         expect(guard(value), String(value)).to.equal(false);
       }
     });

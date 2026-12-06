@@ -1,21 +1,22 @@
 import { loadBalancerFrom } from '../../src/lb/variants.js';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import { HAProxyTcpLoadBalancer } from '../../src/lb/HAProxyTcpLoadBalancer.js';
 
+/** @param {Partial<import('../../src/v9Types.js').HAProxyTcpWire>} [overrides] */
 function make(overrides = {}) {
-  return loadBalancerFrom({
-    provider: 'haproxy',
-    mode: 'tcp',
+  const lb = loadBalancerFrom({
     ...HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp', ...overrides }),
   });
+  assert.instanceOf(lb, HAProxyTcpLoadBalancer);
+  return lb;
 }
 
 describe('HAProxyTcpLoadBalancer', () => {
   it('factory constructs the correct subclass', () => {
     const lb = make();
-    expect(lb).to.be.an.instanceOf(HAProxyTcpLoadBalancer);
-    expect(lb).to.be.an.instanceOf(LoadBalancerProvider);
+    assert.instanceOf(lb, HAProxyTcpLoadBalancer);
+    assert.instanceOf(lb, LoadBalancerProvider);
   });
 
   it('exposes provider and mode discriminators', () => {
@@ -90,8 +91,8 @@ describe('HAProxyTcpLoadBalancer', () => {
         provider: 'haproxy', mode: 'tcp',
         stickySessions: { expire: '2h', tableSize: 50000 },
       });
-      expect(filled.stickySessions.expire).to.equal('2h');
-      expect(filled.stickySessions.tableSize).to.equal(50000);
+      expect(filled.stickySessions?.expire).to.equal('2h');
+      expect(filled.stickySessions?.tableSize).to.equal(50000);
     });
 
     it('fills tcp healthCheck sub-defaults (no http-specific fields)', () => {
@@ -116,7 +117,7 @@ describe('HAProxyTcpLoadBalancer', () => {
         provider: 'haproxy', mode: 'tcp',
         healthCheck: { probe: { send: 'PING\r\n', expect: '+PONG' } },
       });
-      expect(filled.healthCheck.probe).to.deep.equal({
+      expect(filled.healthCheck?.probe).to.deep.equal({
         send: 'PING\r\n',
         expect: '+PONG',
       });

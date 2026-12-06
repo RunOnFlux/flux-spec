@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { base32Encode } from '../src/base32.js';
 import {
   appUuid, appIdentityFromUuid, isAppIdentity, registrationIdentity,
@@ -46,6 +46,7 @@ describe('appUuid', () => {
 
   it('is null when an input is missing', () => {
     expect(appUuid('', HASH)).to.equal(null);
+    // @ts-expect-error a caller in plain JavaScript can leave out the registration hash
     expect(appUuid('myapp', undefined)).to.equal(null);
   });
 });
@@ -53,13 +54,16 @@ describe('appUuid', () => {
 describe('appIdentityFromUuid', () => {
   it('is b and the whole uuid in lower-case base32: 53 characters, nothing truncated', () => {
     const uuid = appUuid('myapp', HASH);
+    assert.isNotNull(uuid);
     const identity = appIdentityFromUuid(uuid);
     expect(identity).to.equal(`b${base32Encode(Buffer.from(uuid, 'hex'))}`);
     expect(identity).to.have.lengthOf(53);
   });
 
   it('is a DNS label for any uuid', () => {
-    for (const uuid of ['0'.repeat(64), 'f'.repeat(64), appUuid('myapp', HASH)]) {
+    const hashed = appUuid('myapp', HASH);
+    assert.isNotNull(hashed);
+    for (const uuid of ['0'.repeat(64), 'f'.repeat(64), hashed]) {
       expect(appIdentityFromUuid(uuid), uuid).to.match(DNS_LABEL);
     }
   });
@@ -89,6 +93,7 @@ describe('isAppIdentity', () => {
     const seen = new Set();
     for (let i = 0; i < 1000; i += 1) {
       const identity = appIdentityFromUuid(appUuid(`app${i}`, HASH));
+      assert.isNotNull(identity);
       const last = identity[52];
       seen.add(last);
       expect(last, identity).to.be.oneOf(['a', 'q']);

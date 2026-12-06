@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import {
   isExpiredByTtl, isExpiredByHeight, expiresAtHeightFor,
   assertExpireWithinAllowance, expireAllowanceEntry, BLOCKS_ALLOWANCE_INTERVAL, CURRENT_ERA_HEIGHT,
@@ -14,6 +14,24 @@ import { FluxAppSpecBase } from '../src/spec/FluxAppSpecBase.js';
 // Every mainnet number below is a pinned literal: mainnet's verdicts must not move.
 const MAIN = Chain.MAIN;
 const PON_FORK_HEIGHT = 2_020_000;
+
+/** @typedef {import('../src/spec/types.js').FluxAppSpecBaseFields & {expire: number}} HeightTermFields */
+
+/**
+ * A v1-v8 spec reduced to its term: the base class holding a block-count `expire`.
+ * @extends {FluxAppSpecBase<Chain, HeightTermFields>}
+ */
+class HeightTerm extends FluxAppSpecBase {
+  /** @override */
+  get expire() { return this._field('expire'); }
+}
+
+/**
+ * The fields a HeightTerm is read for. A term asks only its version and expire,
+ * so this double carries none of the other fields a spec stores.
+ * @param {number} expire
+ */
+const termFields = (expire) => /** @type {HeightTermFields} */ ({ version: 8, expire });
 
 // This function throws rather than returning a verdict when its inputs cannot
 // support one, and the reason is written into it: `NaN < n` and `n < undefined`
@@ -80,11 +98,13 @@ describe('isExpiredByHeight', () => {
 
   for (const [label, value] of [['undefined', undefined], ['null', null], ['a string', '123'], ['NaN', NaN]]) {
     it(`refuses ${label} for height rather than reporting the app alive`, () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a height that is not a number
       expect(() => isExpiredByHeight({ chain: MAIN, height: value, expire, currentHeight: height + 1 }))
         .to.throw(/expiresAtHeightFor: height/);
     });
 
     it(`refuses ${label} for currentHeight rather than reporting the app alive`, () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a current height that is not a number
       expect(() => isExpiredByHeight({ chain: MAIN, height, expire, currentHeight: value }))
         .to.throw(/isExpiredByHeight: currentHeight/);
     });
@@ -95,6 +115,7 @@ describe('isExpiredByHeight', () => {
   // guessing.
   for (const [label, value] of [['a string', 'never'], ['NaN', NaN], ['Infinity', Infinity], ['an object', {}]]) {
     it(`refuses ${label} for a present expire`, () => {
+      // @ts-expect-error a caller in plain JavaScript can pass an expire that is not a number
       expect(() => isExpiredByHeight({ chain: MAIN, height, expire: value, currentHeight: height + 1 }))
         .to.throw(/expiresAtHeightFor: expire/);
     });
@@ -113,22 +134,27 @@ describe('isExpiredByHeight', () => {
 // disagree with the node's.
 describe('assertExpireWithinAllowance', () => {
   // ONE ceiling, a year: the block counts either side of the fork are it converted.
+  /** @param {number} height */
   const at = (height) => ({ height, maxSeconds: MAX_SUBSCRIPTION_SECONDS, chain: MAIN });
   const POST_FORK = 2_500_000;
   const PRE_FORK_GATED = 1_600_000;          // below the interval-rule height
   const PRE_FORK_UNGATED = 1_700_000;        // above it, still before the PON fork
 
+  /**
+   * @param {number} expire
+   * @param {{height: number, maxSeconds: number, chain: Chain}} context
+   */
   const refusal = (expire, context) => {
     try { assertExpireWithinAllowance(expire, context); return null; } catch (e) { return e; }
   };
 
   it('names the height it judged at, and says "now" when the caller stated none', () => {
     const atTip = expireAllowanceEntry(1_056_001, at(POST_FORK));
-    expect(atTip.message).to.equal(`Invalid expire: at most 1056000 blocks may be bought at height ${POST_FORK}`);
-    expect(atTip.meta).to.deep.equal({ maximum: 1_056_000, height: POST_FORK });
+    expect(atTip?.message).to.equal(`Invalid expire: at most 1056000 blocks may be bought at height ${POST_FORK}`);
+    expect(atTip?.meta).to.deep.equal({ maximum: 1_056_000, height: POST_FORK });
     const now = expireAllowanceEntry(1_056_001, at(CURRENT_ERA_HEIGHT));
-    expect(now.message).to.equal('Invalid expire: at most 1056000 blocks may be bought now');
-    expect(now.meta).to.deep.equal({ maximum: 1_056_000 });
+    expect(now?.message).to.equal('Invalid expire: at most 1056000 blocks may be bought now');
+    expect(now?.meta).to.deep.equal({ maximum: 1_056_000 });
   });
 
   it('converts the one ceiling to the block counts the network uses either side of the fork', () => {
@@ -140,7 +166,7 @@ describe('assertExpireWithinAllowance', () => {
     // The entry form is what a version class collects; the thrower is it, thrown.
     expect(expireAllowanceEntry(1_056_000, at(POST_FORK))).to.equal(null);
     expect(expireAllowanceEntry(1_056_001, at(POST_FORK))).to.include({ code: 'OUT_OF_RANGE' });
-    expect(expireAllowanceEntry(1_056_001, at(POST_FORK)).path).to.deep.equal(['expire']);
+    expect(expireAllowanceEntry(1_056_001, at(POST_FORK))?.path).to.deep.equal(['expire']);
     // The control. Every refusal below is otherwise satisfied by a rule that
     // refuses everything.
     expect(refusal(1_056_000, at(POST_FORK)), 'post-fork ceiling').to.be.null;
@@ -148,15 +174,17 @@ describe('assertExpireWithinAllowance', () => {
   });
 
   it('refuses one block past the ceiling for the height it is judged at', () => {
-    for (const [expire, height, maximum] of [
+    /** @type {[number, number, number][]} */
+    const cases = [
       [1_056_001, POST_FORK, 1_056_000],
       [264_001, PRE_FORK_UNGATED, 264_000],
-    ]) {
+    ];
+    for (const [expire, height, maximum] of cases) {
       const error = refusal(expire, at(height));
-      expect(error, `${expire} at ${height}`).to.be.instanceOf(ValidationError);
-      expect(error.errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-      expect(error.errors[0].path).to.deep.equal(['expire']);
-      expect(error.errors[0].meta.maximum).to.equal(maximum);
+      assert.instanceOf(error, ValidationError, `${expire} at ${height}`);
+      expect(error.errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+      expect(error.errors[0]?.path).to.deep.equal(['expire']);
+      expect(error.errors[0]?.meta?.['maximum']).to.equal(maximum);
     }
   });
 
@@ -176,9 +204,9 @@ describe('assertExpireWithinAllowance', () => {
     expect(refusal(21_500, at(POST_FORK)), 'well above it: allowed').to.be.null;
 
     const error = refusal(21_500, at(PRE_FORK_GATED));
-    expect(error, 'below the height: refused').to.be.instanceOf(ValidationError);
-    expect(error.errors[0].meta.multipleOf).to.equal(BLOCKS_ALLOWANCE_INTERVAL);
-    expect(error.errors[0].meta.appliesBelowHeight).to.equal(1_625_000);
+    assert.instanceOf(error, ValidationError, 'below the height: refused');
+    expect(error.errors[0]?.meta?.['multipleOf']).to.equal(BLOCKS_ALLOWANCE_INTERVAL);
+    expect(error.errors[0]?.meta?.['appliesBelowHeight']).to.equal(1_625_000);
 
     expect(refusal(21_000, at(PRE_FORK_GATED)), 'a multiple below it: allowed').to.be.null;
   });
@@ -188,16 +216,18 @@ describe('assertExpireWithinAllowance', () => {
     // smallest subscription there is — so this floor was walked down from a week
     // to three hours to one block. v9 replaced that with `ttl: 0`, which is why
     // it can hold a floor of one day.
-    for (const [expire, height, minimum] of [
+    /** @type {[number, number, number][]} */
+    const cases = [
       [4_999, 1_000_000, 5_000],
       [99, PRE_FORK_UNGATED, 100],
       [0, POST_FORK, 1],
       [-1_000, POST_FORK, 1],
-    ]) {
+    ];
+    for (const [expire, height, minimum] of cases) {
       const error = refusal(expire, at(height));
-      expect(error, `${expire} at ${height}`).to.be.instanceOf(ValidationError);
-      expect(error.errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-      expect(error.errors[0].meta.minimum).to.equal(minimum);
+      assert.instanceOf(error, ValidationError, `${expire} at ${height}`);
+      expect(error.errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+      expect(error.errors[0]?.meta?.['minimum']).to.equal(minimum);
     }
   });
 
@@ -230,8 +260,10 @@ describe('assertExpireWithinAllowance', () => {
       { ...at(POST_FORK), maxSeconds: 'lots' },
       { ...at(POST_FORK), chain: undefined },
     ]) {
+      // @ts-expect-error a caller in plain JavaScript can leave out or misstate the allowance context
       expect(() => assertExpireWithinAllowance(5_000, context)).to.throw(/expireAllowanceEntry/);
     }
+    // @ts-expect-error a caller in plain JavaScript can pass an expire that is not a number
     expect(() => assertExpireWithinAllowance('5000', at(POST_FORK))).to.throw(/expire must be a number/);
   });
 });
@@ -243,6 +275,7 @@ describe('assertExpireWithinAllowance', () => {
 // Generated from the implementation and frozen — a table recomputed the way the
 // subject computes it agrees with the subject whatever it does.
 describe('expiresAtHeightFor — the arithmetic does not move', () => {
+  /** @type {[number, number | null, number][]} */
   const PINNED = [
     [1, null, 22001],
     [1, 1000, 1001],
@@ -337,6 +370,7 @@ describe('Chain.MAIN block times', () => {
 
   it('refuses a height it cannot place', () => {
     for (const bad of [undefined, null, 'x', NaN]) {
+      // @ts-expect-error a caller in plain JavaScript can pass a height that is not a number
       expect(() => MAIN.blockSecondsAt(bad)).to.throw(/blockSecondsAt: height/);
     }
   });
@@ -380,7 +414,9 @@ describe('Chain.MAIN secondsBetween', () => {
   });
 
   it('refuses a height it cannot place', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a height that is not a number
     expect(() => MAIN.secondsBetween(undefined, 1)).to.throw(/secondsBetween: fromHeight/);
+    // @ts-expect-error a caller in plain JavaScript can pass a height that is not a number
     expect(() => MAIN.secondsBetween(1, 'x')).to.throw(/secondsBetween: toHeight/);
   });
 
@@ -403,16 +439,16 @@ describe('remainingSecondsByHeight', () => {
   it('is the whole subscription at the height it was bought, and 0 from its end', () => {
     const term = { chain: MAIN, height: 1_000_000, expire: 22000 };
     const end = expiresAtHeightFor(term);
-    expect(remainingSecondsByHeight({ chain: MAIN, ...term, currentHeight: term.height })).to.equal(subscriptionSeconds(term));
-    expect(remainingSecondsByHeight({ chain: MAIN, ...term, currentHeight: end - 1 })).to.equal(120);
-    expect(remainingSecondsByHeight({ chain: MAIN, ...term, currentHeight: end })).to.equal(0);
-    expect(remainingSecondsByHeight({ chain: MAIN, ...term, currentHeight: end + 5000 })).to.equal(0);
+    expect(remainingSecondsByHeight({ ...term, currentHeight: term.height })).to.equal(subscriptionSeconds(term));
+    expect(remainingSecondsByHeight({ ...term, currentHeight: end - 1 })).to.equal(120);
+    expect(remainingSecondsByHeight({ ...term, currentHeight: end })).to.equal(0);
+    expect(remainingSecondsByHeight({ ...term, currentHeight: end + 5000 })).to.equal(0);
   });
 
   it('counts the post-fork remainder of a term that crosses the fork in post-fork blocks', () => {
     const term = { chain: MAIN, height: PON_FORK_HEIGHT - 1000, expire: 22000 };
     // 1,000 base-rate blocks before the fork, 21,000 base-rate blocks' worth after it.
-    expect(remainingSecondsByHeight({ chain: MAIN, ...term, currentHeight: PON_FORK_HEIGHT })).to.equal(21000 * 120);
+    expect(remainingSecondsByHeight({ ...term, currentHeight: PON_FORK_HEIGHT })).to.equal(21000 * 120);
   });
 
   it('gives a pre-v6 app with no expire the default lifetime', () => {
@@ -421,6 +457,7 @@ describe('remainingSecondsByHeight', () => {
   });
 
   it('refuses a chain height it cannot measure against', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the current height
     expect(() => remainingSecondsByHeight({ chain: MAIN, height: 1, expire: 22000, currentHeight: undefined })).to.throw(/currentHeight/);
   });
 });
@@ -438,6 +475,7 @@ describe('remainingSecondsByTtl', () => {
   });
 
   it('refuses inputs it cannot measure', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out registeredAt
     expect(() => remainingSecondsByTtl({ registeredAt: undefined, ttl: 86400, tipBlockTime: 1 })).to.throw(/registeredAt/);
     expect(() => remainingSecondsByTtl({ registeredAt: 1, ttl: 86400, tipBlockTime: NaN })).to.throw(/tipBlockTime/);
   });
@@ -457,13 +495,13 @@ describe('remainingSecondsAtTime', () => {
   });
 
   it('refuses inputs it cannot measure', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a null registeredAt
     expect(() => remainingSecondsAtTime({ ...term, registeredAt: null, time: 1 })).to.throw(TypeError, /registeredAt/);
     expect(() => remainingSecondsAtTime({ ...term, time: NaN })).to.throw(TypeError);
   });
 
   it('reads a v1-v8 term as its block count in seconds from the time of the block that began it', () => {
-    class HeightTerm extends FluxAppSpecBase { get expire() { return this._field('expire'); } }
-    const spec = new HeightTerm({ version: 8, expire: 22000 }, MAIN);
+    const spec = new HeightTerm(termFields(22000), MAIN);
     const state = { registeredAt: 1_700_000_000, height: 2_900_000 };
     const length = spec.termSeconds(state);
     expect(length).to.equal(22000 * 30);
@@ -495,10 +533,10 @@ describe('termEndTime: when a term ends, as a time', () => {
   });
 
   it('a v1-v8 term ends at its end height: that block\'s time once mined, a projection from the tip before', () => {
-    class HeightTerm extends FluxAppSpecBase { get expire() { return this._field('expire'); } }
-    const spec = new HeightTerm({ version: 8, expire: 22000 }, MAIN);
+    const spec = new HeightTerm(termFields(22000), MAIN);
     const height = 2_900_000;
     const endHeight = expiresAtHeightFor({ chain: MAIN, height, expire: 22000 });
+    /** @type {number[]} */
     const seen = [];
     const ended = spec.termEndTime({ registeredAt: null, height }, {
       tipBlockTime: 1_800_000_000, currentHeight: endHeight + 5, blockTimeAt: (h) => { seen.push(h); return 1_750_000_000; },

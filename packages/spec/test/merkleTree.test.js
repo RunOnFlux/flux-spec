@@ -4,19 +4,42 @@ import { targetsRoot, targetsProofs, verifyTargetProof } from '../src/merkleTree
 
 // RFC 9162 §2.1.3.1 as written: an entry's path, each sibling subtree hashed
 // where it is needed. The reference targetsProofs must match.
+/** @param {string} s */
 const enc = (s) => new TextEncoder().encode(s);
+/** @param {...(number[] | Uint8Array)} parts */
 const cat = (...parts) => Uint8Array.from(parts.flatMap((p) => [...p]));
+/** @param {Uint8Array} e */
 const leaf = (e) => sha256(cat([0x00], e));
+/**
+ * @param {Uint8Array} l
+ * @param {Uint8Array} r
+ */
 const node = (l, r) => sha256(cat([0x01], l, r));
+/** @param {number} n */
 const split = (n) => { let k = 1; while (k * 2 < n) k *= 2; return k; };
-const mth = (d) => (d.length === 1 ? leaf(d[0]) : node(mth(d.slice(0, split(d.length))), mth(d.slice(split(d.length)))));
+/**
+ * @param {Uint8Array[]} d
+ * @returns {Uint8Array}
+ */
+const mth = (d) => {
+  const [only] = d;
+  if (d.length === 1 && only) return leaf(only);
+  return node(mth(d.slice(0, split(d.length))), mth(d.slice(split(d.length))));
+};
+/**
+ * @param {number} m
+ * @param {Uint8Array[]} d
+ * @returns {Uint8Array[]}
+ */
 function referencePath(m, d) {
   if (d.length === 1) return [];
   const k = split(d.length);
   return m < k ? [...referencePath(m, d.slice(0, k)), mth(d.slice(k))] : [...referencePath(m - k, d.slice(k)), mth(d.slice(0, k))];
 }
 
+/** @param {number} n */
 const addresses = (n) => Array.from({ length: n }, (_, i) => `10.0.${i >> 8}.${i & 255}:16127`);
+/** @param {Uint8Array} b */
 const hex = (b) => Buffer.from(b).toString('hex');
 
 describe('target set proofs', () => {
@@ -32,8 +55,8 @@ describe('target set proofs', () => {
       expect(hex(targetsRoot(addresses(n))), `root, ${n}`).to.equal(hex(mth(entries)));
       sorted.forEach((address, index) => {
         const proof = proofs.get(address);
-        expect(proof.index, `${address} of ${n}`).to.equal(index);
-        expect(proof.path.map(hex), `${address} of ${n}`).to.deep.equal(referencePath(index, entries).map(hex));
+        expect(proof?.index, `${address} of ${n}`).to.equal(index);
+        expect(proof?.path.map(hex), `${address} of ${n}`).to.deep.equal(referencePath(index, entries).map(hex));
       });
     }
   });

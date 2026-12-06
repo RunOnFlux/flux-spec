@@ -43,6 +43,7 @@ function makeDeployed(overrides = {}) {
 }
 
 // A web component carrying the given mounts.
+/** @param {Record<string, import('../../src/v9Types.js').MountWire>} mounts */
 function withMounts(mounts) {
   return {
     components: {

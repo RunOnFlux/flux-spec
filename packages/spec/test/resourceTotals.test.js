@@ -69,6 +69,7 @@ describe('sumResourceTotals', () => {
 
   it('null and undefined collections total zero', () => {
     expect(sumResourceTotals(null).componentCount).to.equal(0);
+    // @ts-expect-error a caller in plain JavaScript can pass no components
     expect(sumResourceTotals(undefined).componentCount).to.equal(0);
   });
 
@@ -220,6 +221,7 @@ describe('storedResourceTotals', () => {
 describe('resourceTotalsFromStored', () => {
   it('is null for an absent summary — "cannot tell", not "zero"', () => {
     expect(resourceTotalsFromStored(null)).to.equal(null);
+    // @ts-expect-error a caller in plain JavaScript can pass no stored totals
     expect(resourceTotalsFromStored(undefined)).to.equal(null);
   });
 
@@ -227,15 +229,15 @@ describe('resourceTotalsFromStored', () => {
     const restored = resourceTotalsFromStored({
       cpu: 1, memoryMb: 100, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
     });
-    expect(restored.hostDiskGb).to.equal(13);
+    expect(restored?.hostDiskGb).to.equal(13);
   });
 
   it('a stored zero survives as zero', () => {
     const restored = resourceTotalsFromStored({
       cpu: 0, memoryMb: 0, storageGb: 0, rootFsGb: 0, swapGb: 0, componentCount: 0,
     });
-    expect(restored.hostDiskGb).to.equal(0);
-    expect(restored.cpu).to.equal(0);
+    expect(restored?.hostDiskGb).to.equal(0);
+    expect(restored?.cpu).to.equal(0);
   });
 });
 
@@ -311,8 +313,8 @@ describe('resourceTotalsMismatch', () => {
   // constructor throws on either being wrong.
   it('returns entries a ValidationError accepts, with the numbers in meta', () => {
     const err = new ValidationError(resourceTotalsMismatch({ ...honest, cpu: 0.1 }, components));
-    expect(err.errors[0].field).to.equal('resources.cpu');
-    expect(err.errors[0].code).to.equal(CODES.RESOURCE_SUMMARY_MISMATCH);
-    expect(err.errors[0].meta).to.deep.equal({ declared: 0.1, actual: 0.5 });
+    expect(err.errors[0]?.field).to.equal('resources.cpu');
+    expect(err.errors[0]?.code).to.equal(CODES.RESOURCE_SUMMARY_MISMATCH);
+    expect(err.errors[0]?.meta).to.deep.equal({ declared: 0.1, actual: 0.5 });
   });
 });

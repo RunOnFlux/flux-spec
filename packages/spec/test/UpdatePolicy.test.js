@@ -3,8 +3,11 @@ import { UpdatePolicy } from '../src/UpdatePolicy.js';
 import { RenewalVerdict } from '../src/RenewalVerdict.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 
+/** @typedef {import('../src/spec/FluxAppSpecBase.js').FluxAppSpecBase} FluxAppSpecBase */
+
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/** @param {Partial<import('../src/v9Types.js').V9Submission>} [overrides] */
 function makeSpec(overrides = {}) {
   const base = {
     version: 9,
@@ -35,6 +38,7 @@ function makeSpec(overrides = {}) {
   return FluxAppSpecV9.fromSubmission({ ...base, ...overrides });
 }
 
+/** @param {Partial<import('../src/v9Types.js').AppComponentV9Wire>} componentOverrides */
 function makeSpecWithComponent(componentOverrides) {
   const base = {
     version: 9,
@@ -81,8 +85,9 @@ describe('UpdatePolicy', () => {
     });
 
     it('returns false for non-v9 spec', () => {
-      // Simulate a non-v9 spec with the minimum interface
-      const fakeSpec = { version: 8, ttl: 0 };
+      // Simulate a non-v9 spec with the minimum interface: a double carrying
+      // only the members isCancellation reads.
+      const fakeSpec = /** @type {FluxAppSpecBase} */ ({ version: 8, ttl: 0 });
       expect(UpdatePolicy.isCancellation(fakeSpec)).to.be.false;
     });
   });
@@ -124,6 +129,7 @@ describe('UpdatePolicy', () => {
     });
 
     it('returns false when a port differs', () => {
+      /** @param {import('../src/v9Types.js').PortWire} port */
       const withPort = (port) => makeSpec({
         components: {
           web: {
@@ -157,6 +163,7 @@ describe('UpdatePolicy', () => {
     // storage has to count towards the comparison. rootFsGb and swapGb are
     // top-level on the component, not under persistentStorage.
     it('returns false when rootFsGb grows', () => {
+      /** @param {number} gb */
       const withRootFs = (gb) => makeSpec({
         components: {
           web: {
@@ -178,6 +185,7 @@ describe('UpdatePolicy', () => {
     });
 
     it('returns false when swapGb grows', () => {
+      /** @param {number} gb */
       const withSwap = (gb) => makeSpec({
         components: {
           web: {
@@ -291,19 +299,27 @@ describe('UpdatePolicy', () => {
   });
 
   describe('assertCompatible', () => {
+    /**
+     * A legacy spec reduced to the members assertCompatible reads: a double, so
+     * it carries none of the rest of a spec.
+     * @param {number} version
+     * @param {{name?: string, components?: Record<string, {image?: string}>, image?: string}} [shape]
+     * @returns {FluxAppSpecBase}
+     */
     function fakeSpec(version, { name = 'myapp', components = {}, image = 'nginx:latest' } = {}) {
       const compNames = Object.keys(components);
+      /** @type {Record<string, {image?: string}>} */
       const compMap = {};
       if (compNames.length > 0) {
-        for (const cn of compNames) compMap[cn] = components[cn];
+        for (const cn of compNames) compMap[cn] = components[cn] ?? {};
       }
-      return {
+      return /** @type {FluxAppSpecBase} */ ({
         version,
         name,
         components: compMap,
         componentNames() { return Object.keys(compMap); },
         firstComponent() { return Object.values(compMap)[0] || { image }; },
-      };
+      });
     }
 
     it('allows v1-3 to v1-3 with same image', () => {
@@ -319,7 +335,9 @@ describe('UpdatePolicy', () => {
     });
 
     it('rejects any lower version, among the composed versions too', () => {
-      for (const [from, to] of [[8, 7], [9, 8], [5, 4], [3, 2]]) {
+      /** @type {[number, number][]} */
+      const downgrades = [[8, 7], [9, 8], [5, 4], [3, 2]];
+      for (const [from, to] of downgrades) {
         const old = fakeSpec(from, { components: { web: {} } });
         const upd = fakeSpec(to, { components: { web: {} } });
         expect(() => UpdatePolicy.assertCompatible(old, upd), `v${from} -> v${to}`).to.throw('Cannot downgrade');
@@ -369,6 +387,10 @@ describe('UpdatePolicy', () => {
     });
 
     it('judges a sealed spec on either side by its version and name alone', () => {
+      /**
+       * @param {number} version
+       * @returns {import('../src/types.js').SealedSpecIdentity}
+       */
       const sealed = (version) => ({ sealed: true, version, name: 'myapp' });
       expect(() => UpdatePolicy.assertCompatible(sealed(8), fakeSpec(8, { components: { other: {} } }))).to.not.throw();
       expect(() => UpdatePolicy.assertCompatible(fakeSpec(8, { components: { web: {} } }), sealed(8))).to.not.throw();
@@ -408,21 +430,27 @@ describe('UpdatePolicy', () => {
   });
 
   describe('assertVersionTransition', () => {
+    /**
+     * A spec reduced to its version, the one member assertVersionTransition reads.
+     * @param {number} version
+     */
+    const versioned = (version) => /** @type {FluxAppSpecBase} */ ({ version });
+
     it('permits a same-version update', () => {
-      expect(() => UpdatePolicy.assertVersionTransition({ version: 9 }, { version: 9 }, 9)).to.not.throw();
+      expect(() => UpdatePolicy.assertVersionTransition(versioned(9), versioned(9), 9)).to.not.throw();
     });
 
     it('permits a version change to the latest supported version', () => {
-      expect(() => UpdatePolicy.assertVersionTransition({ version: 7 }, { version: 9 }, 9)).to.not.throw();
+      expect(() => UpdatePolicy.assertVersionTransition(versioned(7), versioned(9), 9)).to.not.throw();
     });
 
     it('rejects a version change to anything but the latest supported version', () => {
-      expect(() => UpdatePolicy.assertVersionTransition({ version: 7 }, { version: 8 }, 9))
+      expect(() => UpdatePolicy.assertVersionTransition(versioned(7), versioned(8), 9))
         .to.throw(/Version changes are only allowed/);
     });
 
     it('names both versions and the latest supported version in the rejection', () => {
-      expect(() => UpdatePolicy.assertVersionTransition({ version: 7 }, { version: 8 }, 9))
+      expect(() => UpdatePolicy.assertVersionTransition(versioned(7), versioned(8), 9))
         .to.throw(/Current version: 7.*Attempted version: 8/s);
     });
   });

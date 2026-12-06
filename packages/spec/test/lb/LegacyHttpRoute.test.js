@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { LegacyHttpRoute } from '../../src/lb/LegacyHttpRoute.js';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 
@@ -12,7 +12,7 @@ const entry = () => ({
 describe('LegacyHttpRoute', () => {
   it('is a load balancer that answers the route a legacy spec states', () => {
     const route = new LegacyHttpRoute(entry());
-    expect(route).to.be.instanceOf(LoadBalancerProvider);
+    assert.instanceOf(route, LoadBalancerProvider);
     expect([route.provider, route.mode, route.managedCertificates]).to.deep.equal(['haproxy', 'http', true]);
     expect(route.customDomains).to.deep.equal(['a.example.com']);
     expect(route.getRoutedDomains()).to.deep.equal(['a.example.com']);

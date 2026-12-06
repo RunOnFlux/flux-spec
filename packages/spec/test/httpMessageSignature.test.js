@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import crypto from 'node:crypto';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { p256 } from '@noble/curves/nist.js';
@@ -59,9 +59,22 @@ const ED25519_JWK = {
 
 const SHARED_SECRET = 'uzvJfB4u3N0Jy4T7NZ75MDVcr8zSTInedJtkgcu46YW4XByzNJjxBdtjUkdJPBtbmHhIDi6pcl8jsasjlTMtDQ==';
 
+/** @param {string} s */
 const utf8 = (s) => new TextEncoder().encode(s);
+/** @param {[string, import('../src/types.js').BareItem][]} entries */
 const params = (entries) => new Map(entries);
+/** @param {...(string | import('../src/types.js').ComponentIdentifier)} names */
 const ids = (...names) => names.map((n) => (typeof n === 'string' ? component(n) : n));
+
+/**
+ * The bytes of a base64url text the test knows to be well formed.
+ * @param {string} text
+ */
+const decoded = (text) => {
+  const bytes = decodeBase64url(text);
+  assert.exists(bytes, `${text} is base64url`);
+  return bytes;
+};
 
 const CASES = [
   {
@@ -166,6 +179,11 @@ const CASES = [
   },
 ];
 
+/**
+ * @param {string} alg
+ * @param {string} base
+ * @param {Uint8Array} signature
+ */
 function verifies(alg, base, signature) {
   const message = utf8(base);
   switch (alg) {
@@ -174,13 +192,16 @@ function verifies(alg, base, signature) {
         key: RSA_PSS_PUBLIC, padding: crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength: 64,
       }, signature);
     case 'ecdsa-p256-sha256': {
-      const publicKey = new Uint8Array([4, ...decodeBase64url(P256_JWK.x), ...decodeBase64url(P256_JWK.y)]);
+      const publicKey = new Uint8Array([4, ...decoded(P256_JWK.x), ...decoded(P256_JWK.y)]);
       return p256.verify(signature, message, publicKey, { prehash: true, lowS: false });
     }
-    case 'hmac-sha256':
-      return Buffer.from(hmac(sha256, decodeBase64(SHARED_SECRET), message)).equals(Buffer.from(signature));
+    case 'hmac-sha256': {
+      const secret = decodeBase64(SHARED_SECRET);
+      assert.exists(secret, 'the shared secret is base64');
+      return Buffer.from(hmac(sha256, secret, message)).equals(Buffer.from(signature));
+    }
     case 'ed25519':
-      return ed25519.verify(signature, message, decodeBase64url(ED25519_JWK.x));
+      return ed25519.verify(signature, message, decoded(ED25519_JWK.x));
     default:
       throw new Error(alg);
   }
@@ -195,13 +216,15 @@ describe('HTTP message signatures (RFC 9421 Appendix B)', () => {
 
       it('serializes the RFC\'s Signature-Input, and parses it back to the same components and parameters', () => {
         expect(serializeSignatureInput(c.label, c.components, c.params)).to.equal(c.input);
-        const parsed = parseSignatureInput(c.input).get(c.label);
+        const parsed = parseSignatureInput(c.input)?.get(c.label);
+        assert.exists(parsed);
         expect(signatureParamsValue(parsed.components, parsed.params))
           .to.equal(signatureParamsValue(c.components, c.params));
       });
 
       it('the RFC\'s signature verifies over the base, and over no other', () => {
-        const signature = parseSignature(c.signature).get(c.label);
+        const signature = parseSignature(c.signature)?.get(c.label);
+        assert.exists(signature);
         expect(serializeSignature(c.label, signature)).to.equal(c.signature);
         expect(verifies(c.alg, c.base, signature)).to.equal(true);
         expect(verifies(c.alg, `${c.base} `, signature)).to.equal(false);
@@ -211,7 +234,8 @@ describe('HTTP message signatures (RFC 9421 Appendix B)', () => {
 
   it('B.2.6: Ed25519 is deterministic, so signing the base with the RFC\'s key reproduces its signature', () => {
     const c = CASES.find((x) => x.alg === 'ed25519');
-    const signature = ed25519.sign(utf8(c.base), decodeBase64url(ED25519_JWK.d));
+    assert.exists(c);
+    const signature = ed25519.sign(utf8(c.base), decoded(ED25519_JWK.d));
     expect(serializeSignature(c.label, signature)).to.equal(c.signature);
   });
 });
@@ -257,6 +281,7 @@ describe('HTTP message signature components (RFC 9421 §2)', () => {
 
   it('§2.2.8: decodes and re-encodes named query parameters', () => {
     const plain = { target: '/path?param=value&foo=bar&baz=batman&qux=' };
+    /** @param {string} name */
     const q = (name) => component('@query-param', { name });
     expect(signatureBase(plain, [q('baz'), q('qux'), q('param')], new Map()).split('\n').slice(0, 3)).to.deep.equal([
       '"@query-param";name="baz": batman',
@@ -272,6 +297,10 @@ describe('HTTP message signature components (RFC 9421 §2)', () => {
   });
 
   it('§2.5: refuses a component it cannot resolve, a parameter it does not support, or one covered twice', () => {
+    /**
+     * @param {import('../src/types.js').HttpMessage} message
+     * @param {import('../src/types.js').ComponentIdentifier[]} components
+     */
     const refused = (message, components) => expect(() => signatureBase(message, components, new Map())).to.throw(SignatureBaseError);
     refused(TEST_REQUEST, ids('x-missing'));
     refused(TEST_REQUEST, [component('content-type', { sf: true })]);

@@ -31,14 +31,26 @@ import canonicalSchema from '../schemas/v9/canonical.schema.js';
 
 const CANARY = 'CANARY-8f21c0-do-not-echo';
 
-/** Every door an entry can come out of, given a submission blob. */
+/** @typedef {import('../src/v9Types.js').V9Submission} V9Submission */
+/** @typedef {import('../src/v9Types.js').AppComponentV9Wire} AppComponentV9Wire */
+/** @typedef {import('../src/v9Types.js').PersistentStorageWire} PersistentStorageWire */
+/**
+ * A submission whose `web` component and its storage are present, so a case can reach into them.
+ * @typedef {V9Submission & {components: {web: AppComponentV9Wire & {persistentStorage: PersistentStorageWire}}}} MinimalSubmission
+ */
+
+/**
+ * Every door an entry can come out of, given a submission blob.
+ * @param {import('../src/spec/types.js').SpecBlob} blob
+ */
 function allErrorsFor(blob) {
+  /** @type {unknown[]} */
   const collected = [];
   try {
     FluxAppSpecV9.fromSubmission(blob);
   } catch (err) {
     if (ValidationError.isValidationError(err)) collected.push(...err.errors);
-    else collected.push({ thrown: err.message });
+    else collected.push({ thrown: err instanceof Error ? err.message : undefined });
   }
   collected.push(...validateSchema(blob, submissionSchema));
   const { errors } = FluxAppSpecV9.validateSchema(blob);
@@ -46,9 +58,13 @@ function allErrorsFor(blob) {
   return collected;
 }
 
-/** What a reader of these entries would see — message, meta, value, all of it. */
+/**
+ * What a reader of these entries would see — message, meta, value, all of it.
+ * @param {unknown[]} entries
+ */
 const rendered = (entries) => JSON.stringify(entries);
 
+/** @returns {MinimalSubmission} */
 function minimalValid() {
   return {
     version: 9,
@@ -91,6 +107,7 @@ describe('a validation error never echoes a credential', () => {
     // field itself, its parent map, its component, the whole document. The
     // container ones are the reason this is not just a rule about secret
     // fields — the failure is nowhere near the secret, and carries it anyway.
+    /** @type {[string, (b: MinimalSubmission) => void][]} */
     const cases = [
       ['the failing field is the secret', (b) => {
         b.components.web.secretEnvironment = { DB: `${CANARY}${'x'.repeat(2100)}` };
@@ -99,29 +116,35 @@ describe('a validation error never echoes a credential', () => {
         b.telemetry = { provider: 'datadog', apiKey: `${CANARY}${'x'.repeat(200)}` };
       }],
       ['the secret is a nested object under a string field', (b) => {
+        // @ts-expect-error a caller in plain JavaScript can nest an object where a string belongs
         b.components.web.secretEnvironment = { DB: { nested: CANARY } };
       }],
       ['imageAuth is given as a credential pair', (b) => {
+        // @ts-expect-error a caller in plain JavaScript can give imageAuth as a credential pair
         b.components.web.imageAuth = { username: 'u', password: CANARY };
       }],
       ['a malformed KEY attaches the whole secret map', (b) => {
         b.components.web.secretEnvironment = { 'bad key': CANARY };
       }],
       ['an aggregate count attaches the whole secret map', (b) => {
+        /** @type {Record<string, string>} */
         const map = {};
         for (let i = 0; i < 200; i += 1) map[`K${i}`] = `${CANARY}-${i}`;
         b.components.web.secretEnvironment = map;
       }],
       ['an unknown field attaches the whole component', (b) => {
         Object.assign(b.components.web, specCarryingSecrets().components.web);
+        // @ts-expect-error a caller in plain JavaScript can add an undeclared field
         b.components.web.typo = 1;
       }],
       ['an unknown field at the root attaches the whole document', (b) => {
         Object.assign(b, specCarryingSecrets());
+        // @ts-expect-error a caller in plain JavaScript can add an undeclared field
         b.typo = 1;
       }],
       ['a wrong type at the root attaches the whole document', (b) => {
         Object.assign(b, specCarryingSecrets());
+        // @ts-expect-error a caller in plain JavaScript can pass instances that are not a number
         b.instances = 'three';
       }],
     ];
@@ -177,8 +200,8 @@ describe('a validation error never echoes a credential', () => {
       const blob = minimalValid();
       blob.components.web.cpu = -5;
       const [entry] = validateSchema(blob, submissionSchema);
-      expect(entry.value).to.equal(-5);
-      expect(entry.redacted).to.equal(undefined);
+      expect(entry?.value).to.equal(-5);
+      expect(entry?.redacted).to.equal(undefined);
     });
 
     it('a field NAMED like a secret is not one', () => {
@@ -189,9 +212,9 @@ describe('a validation error never echoes a credential', () => {
       const blob = minimalValid();
       blob.components.web.env = { telemetry: 'x'.repeat(2100) };
       const [entry] = validateSchema(blob, submissionSchema);
-      expect(entry.field).to.equal('components.web.env.telemetry');
-      expect(entry.value).to.be.a('string');
-      expect(entry.redacted).to.equal(undefined);
+      expect(entry?.field).to.equal('components.web.env.telemetry');
+      expect(entry?.value).to.be.a('string');
+      expect(entry?.redacted).to.equal(undefined);
     });
   });
 
@@ -218,8 +241,8 @@ describe('a validation error never echoes a credential', () => {
         value: CANARY,
         redacted: true,
       }]);
-      expect(err.errors[0].value).to.equal(undefined);
-      expect(err.errors[0].redacted).to.equal(true);
+      expect(err.errors[0]?.value).to.equal(undefined);
+      expect(err.errors[0]?.redacted).to.equal(true);
       expect(rendered(err.errors)).to.not.include(CANARY);
     });
 
@@ -235,7 +258,7 @@ describe('a validation error never echoes a credential', () => {
       }]);
       const twice = new ValidationError(once.errors);
       expect(twice.errors).to.deep.equal(once.errors);
-      expect(twice.errors[0].redacted).to.equal(true);
+      expect(twice.errors[0]?.redacted).to.equal(true);
       expect(rendered(twice.errors)).to.not.include(CANARY);
     });
   });
