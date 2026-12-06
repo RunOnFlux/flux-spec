@@ -158,6 +158,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       deprecated: deprecatedComponentKeys,
     });
     validateOwnerIdentity(blob.owner);
+    const judged = submissionContext(context, 'FluxAppSpecV8.fromSubmission');
     /** @type {FluxAppSpecV8Fields} */
     const fields = {
       version: blob.version,
@@ -172,10 +173,13 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
       staticip: blob.staticip || false,
     };
     if ('datacenter' in blob) fields.datacenter = blob.datacenter;
-    if ('enterprise' in blob) fields._enterpriseSentinel = blob.enterprise;
+    // The empty `enterprise` marks a public document. A private spec's
+    // `enterprise` is its sealed blob, which holds compose and contacts only, so
+    // its readable form carries no marker, as the same spec decrypted carries none.
+    if ('enterprise' in blob && !judged.encrypted) fields._enterpriseSentinel = blob.enterprise;
     const instance = new this(fields, blob.compose, chain);
     assertRestrictionsValid(instance, context.height);
-    return assertSemanticValid(instance, submissionContext(context, 'FluxAppSpecV8.fromSubmission'));
+    return assertSemanticValid(instance, judged);
   }
 
   /**

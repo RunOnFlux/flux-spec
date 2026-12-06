@@ -206,6 +206,16 @@ describe('a private v8 app read back by its owner', () => {
     });
   }
 
+  it('reads the same as its owner\'s spec when the owner\'s document carries the public marker', async () => {
+    const owners = FluxAppSpecV8.fromPrivateSubmission({ ...original().toCanonical(), enterprise: '' }, { chain: Chain.MAIN });
+    expect(owners.toCanonical()).to.not.have.property('enterprise');
+    const viewer = await RsaWrapProvider.fromPublicKey(spki);
+    const answer = await releasedAnswer(await storedRecord(owners), await viewer.viewKey());
+    const { spec: sealed } = RegisteredSpec.deserialize(answer, { chain: Chain.MAIN });
+    assert.instanceOf(sealed, SealedSpecV8);
+    expect((await sealed.decrypt(viewer)).toCanonical()).to.deep.equal(owners.toCanonical());
+  });
+
   it('does not open an answer sealed under another viewer\'s key', async () => {
     const record = await storedRecord(original());
     const viewer = await RsaWrapProvider.fromPublicKey(spki);
