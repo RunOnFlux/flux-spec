@@ -14,8 +14,8 @@
  *
  * @param {import('../spec/types.js').MessageFields & {seal?: import('../spec/types.js').MessageSeal}} fields -
  *   the message's fields, and `seal`: for a private
- *   spec, the seal its channel takes: under the enterprise key an
- *   EnterpriseSealProvider for the node key the app is sealed to; under the
+ *   spec, the seal its channel takes: under the RSA wrap a
+ *   RsaWrapProvider for the node key the app is sealed to; under the
  *   HPKE view a TransportCryptoProvider and the AttestedTransportKey it seals to
  * @returns {Promise<import('../types.js').AppMessage>} the version's unsigned message
  */

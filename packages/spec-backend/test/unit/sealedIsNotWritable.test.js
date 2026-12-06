@@ -24,7 +24,7 @@ class UnfrozenSealedSpec extends SealedSpecBase {
    * @override
    * @returns {import('../../src/domain/types.js').ViewMechanism}
    */
-  get viewMechanism() { return 'enterprise-key'; }
+  get viewMechanism() { return 'rsa-wrap'; }
 }
 
 const metadata = {

@@ -2465,13 +2465,13 @@ describe('viewMechanism', () => {
   });
 
   it('v8 is opened with the enterprise key the owner sealed it under', () => {
-    expect(makeSealedSpecV8().viewMechanism).to.equal(VIEW_MECHANISM.ENTERPRISE_KEY);
+    expect(makeSealedSpecV8().viewMechanism).to.equal(VIEW_MECHANISM.RSA_WRAP);
   });
 
   it('the two mechanisms are distinct, frozen, and the only two', () => {
     expect(Object.isFrozen(VIEW_MECHANISM)).to.equal(true);
     expect(new Set(Object.values(VIEW_MECHANISM)).size).to.equal(2);
-    expect(Object.keys(VIEW_MECHANISM).sort()).to.deep.equal(['ENTERPRISE_KEY', 'HPKE_VIEW']);
+    expect(Object.keys(VIEW_MECHANISM).sort()).to.deep.equal(['HPKE_VIEW', 'RSA_WRAP']);
   });
 
   // The base is abstract, so the refusal is reached through a subclass that

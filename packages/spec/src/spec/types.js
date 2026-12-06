@@ -93,8 +93,8 @@
  */
 
 /**
- * The seal a private spec's channel takes: under the enterprise key an
- * EnterpriseSealProvider, under the HPKE view a TransportCryptoProvider and
+ * The seal a private spec's channel takes: under the RSA wrap a
+ * RsaWrapProvider, under the HPKE view a TransportCryptoProvider and
  * the AttestedTransportKey it seals to.
  * @typedef {{provider: object, recipient?: object}} MessageSeal
  */

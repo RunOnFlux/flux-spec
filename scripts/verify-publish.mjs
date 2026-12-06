@@ -434,7 +434,7 @@ const TYPESCRIPT_CONSUMER = `
 import { Chain, FluxAppSpecV9, OpenedSpec, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
 import { AppComponentV8, computeMessageHash, deserializeSpec, versionClassFor, type StoredSpec } from '@runonflux/flux-spec-backend';
 import { TestNodeKey } from '@runonflux/flux-spec-backend/testing';
-import { EnterpriseSealProvider, p2pkhAddressOf } from '@runonflux/flux-spec-crypto';
+import { RsaWrapProvider, p2pkhAddressOf } from '@runonflux/flux-spec-crypto';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { PricingEngine, validateBootstrapConfig } from '@runonflux/flux-spec-policy';
 import { regionCodeFor } from '@runonflux/flux-region-map';
@@ -465,7 +465,7 @@ const notAKey: string = p2pkhAddressOf('not a key');
 
 export {
   stored, versionClass, hash, payload, built, notAPayload, notContacts, notStored, notErrors, notAKey,
-  TestNodeKey, EnterpriseSealProvider, InsecureTestCryptoProvider, PricingEngine, regionCodeFor,
+  TestNodeKey, RsaWrapProvider, InsecureTestCryptoProvider, PricingEngine, regionCodeFor,
 };
 `;
 

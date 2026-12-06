@@ -12,7 +12,7 @@
  *
  * Browser-safe: `check:browser-safe` refuses anything Node-only in `src`.
  */
-export { EnterpriseSealProvider } from './EnterpriseSealProvider.js';
+export { RsaWrapProvider } from './RsaWrapProvider.js';
 export { X25519SealProvider } from './X25519SealProvider.js';
 export { HpkeTransportProvider } from './HpkeTransportProvider.js';
 export { exportSubmissionKey, openSubmission, sealView } from './transportNode.js';

@@ -145,7 +145,7 @@ export function assertReadable(spec, verb) {
  */
 const DECRYPT_HEADER = Object.freeze({
   [VIEW_MECHANISM.HPKE_VIEW]: 'flux-transport-pubkey',
-  [VIEW_MECHANISM.ENTERPRISE_KEY]: 'enterprise-key',
+  [VIEW_MECHANISM.RSA_WRAP]: 'enterprise-key',
 });
 
 /**

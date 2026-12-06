@@ -14,19 +14,25 @@ ESM only, Node 24+, and browser-safe. Depends on `@runonflux/flux-spec`.
 
 | Provider | Implements | Seals |
 |---|---|---|
-| `EnterpriseSealProvider` | `CryptoProvider` | a v8 enterprise (private) app's contents, from a client, to the node key `/apps/getpublickey` returns for its owner and name. Pass it as the seal of the private spec's message (`appEventFor`). A client cannot open what it seals. |
+| `RsaWrapProvider` | `CryptoProvider` | a v8 private app's contents, from a client, to the node key `/apps/getpublickey` returns for an app and owner. Pass it as the seal of the private spec's message (`appEventFor`), sealed to the owner the spec names. It also reads the app back as its owner: `viewKey()` is the `enterprise-key` header, under the app's original owner's key, and it opens what the node answers. |
 | `HpkeTransportProvider` | `TransportCryptoProvider` | a client's v9 transport channel: a submission sealed to a node's attested key (`verifyTransportPubkeyAttestation`), and a view the node seals to the provider's throwaway key, which the owner signs (`buildViewerKeyMessage`) and the request carries. `HpkeTransportProvider.create()` makes one; `publicKey` is that key. On `@hpke/core`, as the node is. |
 | `X25519SealProvider` | `SealProvider` | sealed boxes (`x25519-xchacha20poly1305`): the ingress attestation note and the playground audit record, to the fluxteam key. |
 
 ```js
 import { appEventFor } from '@runonflux/flux-spec';
-import { versionClassFor } from '@runonflux/flux-spec-backend';
-import { EnterpriseSealProvider } from '@runonflux/flux-spec-crypto';
+import { RegisteredSpec, versionClassFor } from '@runonflux/flux-spec-backend';
+import { RsaWrapProvider } from '@runonflux/flux-spec-crypto';
 
+// Seal a private v8 spec into its message, to the key for the owner the spec names.
 const spec = versionClassFor(document.version).fromPrivateSubmission(document, { purpose, chain, height });
 const message = await appEventFor({
-  type, spec, timestamp, seal: { provider: await EnterpriseSealProvider.fromPublicKey(nodePublicKey) },
+  type, spec, timestamp, seal: { provider: await RsaWrapProvider.fromPublicKey(ownerKey) },
 });
+
+// Read it back as its owner, with the key for its original owner (GET /apps/apporiginalowner/:name).
+const viewer = await RsaWrapProvider.fromPublicKey(originalOwnerKey);
+const answer = await get(`/apps/appspecifications/${name}/true`, { headers: { 'enterprise-key': await viewer.viewKey() } });
+const opened = await RegisteredSpec.deserialize(answer, { chain }).spec.decrypt(viewer);   // the owner's OpenedSpec
 ```
 
 ## The node's half of the transport channel

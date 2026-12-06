@@ -84,8 +84,8 @@ describe('viewMechanism: the channel a version\'s private specs travel', () => {
     const sealed = specOf(sealedMessage);
     expect(cleartext.sealed).to.equal(false);
     expect(sealed.sealed).to.equal(true);
-    expect(cleartext.viewMechanism).to.equal(VIEW_MECHANISM.ENTERPRISE_KEY);
-    expect(sealed.viewMechanism).to.equal(VIEW_MECHANISM.ENTERPRISE_KEY);
+    expect(cleartext.viewMechanism).to.equal(VIEW_MECHANISM.RSA_WRAP);
+    expect(sealed.viewMechanism).to.equal(VIEW_MECHANISM.RSA_WRAP);
   });
 
   it('is the HPKE view for v9, cleartext, sealed or opened', async () => {
@@ -107,7 +107,7 @@ describe('the facts of a version', () => {
       [1, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: true, viewMechanism: null }],
       [3, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: true, viewMechanism: null }],
       [4, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: false, viewMechanism: null }],
-      [8, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: false, viewMechanism: VIEW_MECHANISM.ENTERPRISE_KEY }],
+      [8, { pricingModel: PricingModel.CHAIN_FLOOR, pricesFlatPerApp: false, viewMechanism: VIEW_MECHANISM.RSA_WRAP }],
       [9, { pricingModel: PricingModel.UNIFIED, pricesFlatPerApp: false, viewMechanism: VIEW_MECHANISM.HPKE_VIEW }],
     ];
     for (const [version, facts] of stated) {

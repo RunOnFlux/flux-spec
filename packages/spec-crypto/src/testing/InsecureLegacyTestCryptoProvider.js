@@ -3,7 +3,7 @@ import { concatBytes } from '@noble/ciphers/utils.js';
 import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-spec';
 import { InsecureTestCryptoProvider } from './InsecureTestCryptoProvider.js';
 
-/** @import { EnterpriseBlob } from '../types.js' */
+/** @import { RsaWrappedBlob } from '../types.js' */
 /** @import { EncryptedPayload } from '@runonflux/flux-spec' */
 
 const NONCE_BYTES = 12;
@@ -37,7 +37,7 @@ export class InsecureLegacyTestCryptoProvider extends CryptoProvider {
   /**
    * @param {Uint8Array} plaintext
    * @param {Uint8Array} [aad]
-   * @returns {Promise<EnterpriseBlob>}
+   * @returns {Promise<RsaWrappedBlob>}
    * @override
    */
   async encrypt(plaintext, aad) {

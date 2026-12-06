@@ -4,7 +4,7 @@ import {
   AppEvent, Chain, FluxAppSpecBase, FluxAppSpecV9, TransportEnvelope, appEventFor,
   authorizeViewerKey, buildSignaturePayload, buildSignaturePayloadV2, buildTransportAad,
 } from '@runonflux/flux-spec';
-import { EnterpriseSealProvider, HpkeTransportProvider } from '@runonflux/flux-spec-crypto';
+import { RsaWrapProvider, HpkeTransportProvider } from '@runonflux/flux-spec-crypto';
 import { TestTransportNode } from '@runonflux/flux-spec-crypto/testing';
 import {
   AppEventLegacy, SignedAppEvent, SignedAppEventLegacy, deserializeSpec,
@@ -128,7 +128,7 @@ async function enterpriseNodeKey() {
     { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true, ['encrypt', 'decrypt'],
   );
-  const sealer = await EnterpriseSealProvider.fromPublicKey(
+  const sealer = await RsaWrapProvider.fromPublicKey(
     Buffer.from(await subtle.exportKey('spki', pair.publicKey)).toString('base64'),
   );
   return { sealer, privateKey: pair.privateKey };

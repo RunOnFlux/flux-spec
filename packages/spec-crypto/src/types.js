@@ -2,9 +2,9 @@
 // re-exports them whole and a consumer can name them.
 
 /**
- * A v8 enterprise blob: the wrapped key, nonce, ciphertext and tag in one base64
+ * A v8 private app's blob: the wrapped key, nonce, ciphertext and tag in one base64
  * string, the one opaque field a v8 spec stores.
- * @typedef {{algorithm: 'AES-256-GCM', ciphertext: string}} EnterpriseBlob
+ * @typedef {{algorithm: 'AES-256-GCM', ciphertext: string}} RsaWrappedBlob
  */
 
 /**

@@ -267,7 +267,7 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * @returns {string}
    * @override
    */
-  static get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
+  static get viewMechanism() { return VIEW_MECHANISM.RSA_WRAP; }
 
   /**
    * A private v8 spec is stored as a SealedSpecV8.
