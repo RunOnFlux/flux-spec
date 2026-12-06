@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { isLegacyMarketplaceName } from '../appSigners.js';
 import { validateSchema } from '../schema.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { canonicalJson } from '../canonicalJson.js';
@@ -769,6 +770,17 @@ export class FluxAppSpecBase extends DomainObject {
   }
 
   /**
+   * Whether the support addresses may sign updates to an app of this version
+   * with this name. v1-v8: only a marketplace deployment, which its name marks.
+   *
+   * @param {string} name
+   * @returns {boolean}
+   */
+  static supportSignsUpdates(name) {
+    return isLegacyMarketplaceName(name);
+  }
+
+  /**
    * The sealed class a private spec of this version is stored as. null here:
    * a version with no private form. v8 and v9 declare theirs.
    *
@@ -776,6 +788,11 @@ export class FluxAppSpecBase extends DomainObject {
    */
   static get sealedForm() {
     return null;
+  }
+
+  /** @returns {boolean} whether the support addresses may sign updates to this app; see appUpdateSigners */
+  supportMaySignUpdates() {
+    return this._versionClass().supportSignsUpdates(this.name);
   }
 
   /** @returns {?string} the VIEW_MECHANISM of this spec's version */

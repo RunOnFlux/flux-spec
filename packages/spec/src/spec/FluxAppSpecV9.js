@@ -813,6 +813,15 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     return SealedSpecV9;
   }
 
+  /**
+   * The support addresses may sign updates to any v9 app.
+   * @returns {boolean}
+   * @override
+   */
+  static supportSignsUpdates() {
+    return true;
+  }
+
   // ── App-level dependencies — collection accessors ───────────────────────
   // Same family as the component's dependsOn accessors: keyed access, names,
   // entries, predicate. No raw map exposure.

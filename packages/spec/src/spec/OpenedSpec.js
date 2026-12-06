@@ -335,6 +335,7 @@ export class OpenedSpec {
   get dependencies() { return this.#spec.dependencies; }
   linkedAppNames() { return this.#spec.linkedAppNames(); }
   joinsMesh() { return this.#spec.joinsMesh(); }
+  supportMaySignUpdates() { return this.#spec.supportMaySignUpdates(); }
   get telemetry() { return this.#spec.telemetry; }
   /** @param {string} appName */
   getDependency(appName) { return this.#spec.getDependency(appName); }

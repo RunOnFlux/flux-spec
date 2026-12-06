@@ -1,7 +1,8 @@
 import { createHash } from 'crypto';
 import { assert, expect } from 'chai';
 import {
-  Chain, CODES, FluxAppSpecV9, ValidationError, ValidationPurpose, appUuid, registrationIdentity,
+  APP_EXTEND_SIGNERS, APP_SUPPORT_SIGNERS, Chain, CODES, FluxAppSpecV9, ValidationError, ValidationPurpose, appUuid,
+  registrationIdentity,
 } from '@runonflux/flux-spec';
 import {
   AppDecision, ConfirmedAppEventLegacy, ConfirmedAppEvent, CryptoProvider, SealedSpecV9, deserializeSpec,
@@ -275,8 +276,6 @@ function makeChain(overrides = {}) {
       return 10n;
     },
     entitlementRefusal: async () => null,
-    updateSignersAt: () => [],
-    renewalSignersAt: () => [],
     historicalV7SecretsBefore: async (record) => {
       calls.secrets.push(record);
       return [];
@@ -711,34 +710,37 @@ describe('decisionRule', () => {
       expect(verdicts(result)).to.deep.equal(['applied', 'applied', 'unauthorized']);
     });
 
-    it('is authorized by an update signer the chain names at its height', async () => {
-      const update = () => entry({
-        label: 'u', type: 'update', height: H + 100, signers: [OTHER],
-      });
-      expect(verdicts(await decide([entry({ label: 'r', height: H }), update()]))).to.deep.equal(['applied', 'unauthorized']);
-      /** @type {number[]} */
-      const heights = [];
-      const { chain } = makeChain({ updateSignersAt: (event, height) => { heights.push(height); return [OTHER]; } });
-      expect(verdicts(await decide([entry({ label: 'r', height: H }), update()], chain))).to.deep.equal(['applied', 'applied']);
-      expect(heights).to.deep.equal([H + 100]);
+    it('is authorized by a support address in force at its height when the app is a marketplace deployment', async () => {
+      const [support] = APP_SUPPORT_SIGNERS.at(Chain.MAIN, H + 100);
+      assert.exists(support, 'a support address is in force');
+      const marketplaceName = 'wordpress1735018430692';
+      /** @param {string} name */
+      const appOf = (name) => [
+        entry({ label: `r-${name}`, height: H, spec: v8Spec({ name }) }),
+        entry({
+          label: `u-${name}`, type: 'update', height: H + 100, signers: [support], spec: v8Spec({ name }),
+        }),
+      ];
+      expect(verdicts(await decide(appOf(marketplaceName)))).to.deep.equal(['applied', 'applied']);
+      expect(verdicts(await decide(appOf(NAME)))).to.deep.equal(['applied', 'unauthorized']);
     });
 
-    it('is authorized by a renewal signer the chain names at its height when it changes nothing but expire', async () => {
-      const renewer = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
-      const { chain } = makeChain({ renewalSignersAt: () => [renewer] });
+    it('is authorized by a renewal address in force at its height when it changes nothing but expire', async () => {
+      const [renewer] = APP_EXTEND_SIGNERS.at(Chain.MAIN, H + 100);
+      assert.exists(renewer, 'a renewal address is in force');
       const renewal = await decide([
         entry({ label: 'r', height: H }),
         entry({
           label: 'renew', type: 'update', height: H + 100, signers: [renewer], spec: v8Spec({ expire: EXPIRE * 2 }),
         }),
-      ], chain);
+      ]);
       expect(verdicts(renewal)).to.deep.equal(['applied', 'applied']);
       const changed = await decide([
         entry({ label: 'r', height: H }),
         entry({
           label: 'renew', type: 'update', height: H + 100, signers: [renewer], spec: v8Spec({ expire: EXPIRE * 2, instances: 5 }),
         }),
-      ], chain);
+      ]);
       expect(verdicts(changed)).to.deep.equal(['applied', 'unauthorized']);
     });
 

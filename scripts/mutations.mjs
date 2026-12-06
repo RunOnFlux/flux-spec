@@ -703,6 +703,15 @@ export const MUTATIONS = [
     to: '    { from: 3951000, value: Object.freeze([',
   },
   {
+    id: 'legacy-marketplace-name',
+    what: 'a v1-v8 name marks a marketplace deployment by digits above 2020-01-01 in milliseconds',
+    why: 'nodes disagree about which v1-v8 apps the support addresses may update',
+    package: 'spec',
+    file: 'packages/spec/src/appSigners.js',
+    from: '(digits) => Number(digits) > MARKETPLACE_EPOCH_MS',
+    to: '(digits) => Number(digits) >= MARKETPLACE_EPOCH_MS',
+  },
+  {
     id: 'app-extend-signers',
     what: 'the address that may sign an expiry-only update on an owner\'s behalf',
     why: 'nodes disagree about which extensions are valid',

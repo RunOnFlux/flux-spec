@@ -429,8 +429,7 @@ async function decideOne(entries, i, name, chain) {
   const authorized = await authorizeAppEvent(parsed.event, {
     verifyFn: verifierFromRecovered(entry.signers),
     previousState,
-    updateSigners: chain.updateSignersAt(parsed.event, record.height),
-    renewalSigners: chain.renewalSignersAt(record.height),
+    height: record.height,
   });
   if (!authorized.valid) return refused(entry, name, 'unauthorized');
 

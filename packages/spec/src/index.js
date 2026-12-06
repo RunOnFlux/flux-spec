@@ -19,7 +19,9 @@ export {
 export {
   APP_PAYMENT_ADDRESSES, APP_PAYMENTS_FROM, appPaymentAddress, appPaymentOutputs,
 } from './appPayment.js';
-export { APP_SUPPORT_SIGNERS, APP_EXTEND_SIGNERS } from './appSigners.js';
+export {
+  APP_SUPPORT_SIGNERS, APP_EXTEND_SIGNERS, appUpdateSigners, appRenewalSigners,
+} from './appSigners.js';
 export {
   sumResourceTotals,
   storedResourceTotals,

@@ -64,9 +64,6 @@
  *   allowance spent; a renewal (`extend`) is never free
  * @property {(spec: import('../types.js').StoredSpec, height: number) => Promise<?string>} entitlementRefusal -
  *   why the owner may not use the spec's features, or null
- * @property {(event: DecisionEvent, height: number) => string[]} updateSignersAt - who
- *   may sign an update besides the owner
- * @property {(height: number) => string[]} renewalSignersAt - who may sign a renewal
  * @property {SealedUsesBefore} historicalV7SecretsBefore - the v7 secrets mined
  *   before a payment record
  * @property {SealedUsesBefore} historicalV7RepoauthBefore - the v7 repository

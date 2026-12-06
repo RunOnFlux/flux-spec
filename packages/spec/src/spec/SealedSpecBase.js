@@ -300,6 +300,9 @@ export class SealedSpecBase extends DomainObject {
 
   // ── Version facts, answered by the version this spec seals ─────────
 
+  /** @returns {boolean} whether the support addresses may sign updates to this app; see appUpdateSigners */
+  supportMaySignUpdates() { return this._versionClass().supportSignsUpdates(this.name); }
+
   /** @returns {?string} how a private spec of this version is sealed and read; see VIEW_MECHANISM */
   get viewMechanism() { return this._versionClass().viewMechanism; }
 

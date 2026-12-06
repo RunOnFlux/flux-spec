@@ -15,25 +15,29 @@ function requireEvent(blob) {
   }
 }
 
-const UNCHECKED_UPDATE = 'an update is authorised by the owner on record; pass --previous-owner';
+const UNCHECKED_UPDATE = 'an update is authorised by the owner on record and the signers in force at its height; pass --previous-owner, and --height for an unconfirmed message';
 
 /**
  * Whether the event was signed by a party entitled to make it. An update's
- * authority is the owner on record, which only the caller can supply; without
- * it the answer is `authority: 'unchecked'` and `valid: false`, never a check
- * against the owner the update itself names.
+ * authority is the owner on record, which only the caller can supply, and the
+ * signers in force at its height (its own once confirmed, else `--height`);
+ * without both the answer is
+ * `authority: 'unchecked'` and `valid: false`, never a check against the owner
+ * the update itself names.
  *
  * @param {Object} event
- * @param {{previousOwner?: string, signer?: string[]}} opts
+ * @param {{previousOwner?: string, height?: string, signer?: string[]}} opts
  * @returns {Promise<{valid: boolean, signer: string|null, authority: string[]|'unchecked'}>}
  */
 async function authorityOf(event, opts) {
-  if (event.isUpdate && !opts.previousOwner) {
+  const height = event.height ?? (opts.height === undefined ? null : Number(opts.height));
+  if (event.isUpdate && (!opts.previousOwner || height === null)) {
     return { valid: false, signer: null, authority: 'unchecked' };
   }
   return authorizeAppEvent(event, {
     verifyFn: verifySignature,
     previousState: opts.previousOwner ? { owner: opts.previousOwner } : null,
+    height: height ?? undefined,
     extraSigners: opts.signer ?? [],
   });
 }
@@ -56,7 +60,7 @@ function loadEvent(blob, chain) {
 /**
  * Show event info, spec, hash verification, and signature verification.
  * @param {string} [file] - JSON event file, or stdin when omitted
- * @param {{previousOwner?: string, json?: boolean}} opts
+ * @param {{previousOwner?: string, height?: string, json?: boolean}} opts
  * @param {import('../output.js').Writer} w
  */
 export async function eventInspect(file, opts, w) {
@@ -146,7 +150,7 @@ export async function eventInspect(file, opts, w) {
 /**
  * Verify hash and signature.
  * @param {string} [file] - JSON event file, or stdin when omitted
- * @param {{previousOwner?: string, signer?: string[], json?: boolean}} opts
+ * @param {{previousOwner?: string, height?: string, signer?: string[], json?: boolean}} opts
  * @param {import('../output.js').Writer} w
  */
 export async function eventVerify(file, opts, w) {

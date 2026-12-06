@@ -33,11 +33,12 @@ const SUBMISSION = {
  * @param {TestNodeKey} args.signer
  * @param {boolean} [args.extend]
  * @param {Record<string, unknown>} [args.overrides]
+ * @param {Chain} [args.chain]
  */
 async function signedEvent({
-  type = 'fluxappupdate', owner, signer, extend = type === 'fluxappregister', overrides = {},
+  type = 'fluxappupdate', owner, signer, extend = type === 'fluxappregister', overrides = {}, chain = Chain.MAIN,
 }) {
-  const spec = FluxAppSpecV9.fromSubmission({ ...SUBMISSION, owner, ...overrides }, { chain: Chain.MAIN });
+  const spec = FluxAppSpecV9.fromSubmission({ ...SUBMISSION, owner, ...overrides }, { chain });
   const contentHash = spec.contentHash();
   const timestamp = 1_751_628_709_048;
   const signature = await signer.sign(buildSignaturePayloadV2(type, 2, contentHash, timestamp, extend));
@@ -50,8 +51,11 @@ async function signedEvent({
     extend,
     signature,
     hash: computeMessageHashV2(type, 2, contentHash, timestamp, extend, signature),
-  }, { chain: Chain.MAIN });
+  }, { chain });
 }
+
+/** A mainnet height below every support and renewal fork but the first renewal list. */
+const HEIGHT = 100;
 
 describe('authorizeAppEvent', () => {
   const owner = TestNodeKey.generate();
@@ -74,14 +78,14 @@ describe('authorizeAppEvent', () => {
 
   it('authorizes an update by the owner on record', async () => {
     const event = await signedEvent({ owner: owner.address, signer: owner });
-    const result = await authorizeAppEvent(event, { verifyFn, previousState: { owner: owner.address } });
+    const result = await authorizeAppEvent(event, { verifyFn, previousState: { owner: owner.address }, height: HEIGHT });
     expect(result.valid).to.equal(true);
     expect(result.authority).to.deep.equal([owner.address]);
   });
 
   it('authorizes a transfer: the owner on record signs a spec naming the new owner', async () => {
     const event = await signedEvent({ owner: stranger.address, signer: owner });
-    const result = await authorizeAppEvent(event, { verifyFn, previousState: { owner: owner.address } });
+    const result = await authorizeAppEvent(event, { verifyFn, previousState: { owner: owner.address }, height: HEIGHT });
     expect(result.valid).to.equal(true);
     expect(result.signer).to.equal(owner.address);
   });
@@ -93,7 +97,7 @@ describe('authorizeAppEvent', () => {
     const event = await signedEvent({ owner: stranger.address, signer: stranger });
     expect(await verifySignature(event.signaturePayload, stranger.address, event.signature), 'genuine signature')
       .to.equal(true);
-    const result = await authorizeAppEvent(event, { verifyFn, previousState: { owner: owner.address } });
+    const result = await authorizeAppEvent(event, { verifyFn, previousState: { owner: owner.address }, height: HEIGHT });
     expect(result.valid).to.equal(false);
     expect(result.authority).to.deep.equal([owner.address]);
   });
@@ -110,25 +114,56 @@ describe('authorizeAppEvent', () => {
     expect(refusal.message).to.match(/no registration to update/);
   });
 
-  it('accepts an update signer the caller names, and only for updates', async () => {
-    const update = await signedEvent({ owner: owner.address, signer: support });
-    const withSupport = { verifyFn, previousState: { owner: owner.address }, updateSigners: [support.address] };
-    expect((await authorizeAppEvent(update, withSupport)).valid).to.equal(true);
-    const register = await signedEvent({ type: 'fluxappregister', owner: owner.address, signer: support });
-    expect((await authorizeAppEvent(register, withSupport)).valid).to.equal(false);
+  it('refuses to judge an update with no height', async () => {
+    const event = await signedEvent({ owner: owner.address, signer: owner });
+    let refusal = null;
+    try {
+      await authorizeAppEvent(event, { verifyFn, previousState: { owner: owner.address } });
+    } catch (e) {
+      refusal = e;
+    }
+    assert.instanceOf(refusal, Error);
+    expect(refusal.message).to.match(/no height to judge it at/);
+  });
+
+  describe('the support addresses in force', () => {
+    /** @type {Chain} */
+    let chain = Chain.MAIN;
+    before(() => {
+      chain = Chain.named('labnet').withSchedules({
+        appSupportSigners: [{ from: 0, value: Object.freeze([]) }, { from: 10, value: Object.freeze([support.address]) }],
+      });
+    });
+
+    it('may sign an update to any v9 app from the height they are in force', async () => {
+      const update = await signedEvent({ owner: owner.address, signer: support, chain });
+      const previousState = { owner: owner.address };
+      const result = await authorizeAppEvent(update, { verifyFn, previousState, height: 10 });
+      expect(result.valid).to.equal(true);
+      expect(result.signer).to.equal(support.address);
+      expect((await authorizeAppEvent(update, { verifyFn, previousState, height: 9 })).valid).to.equal(false);
+    });
+
+    it('may not sign a registration', async () => {
+      const register = await signedEvent({ type: 'fluxappregister', owner: owner.address, signer: support, chain });
+      expect((await authorizeAppEvent(register, { verifyFn, height: 10 })).valid).to.equal(false);
+    });
   });
 
   describe('a renewal signer', () => {
     /** @type {Parameters<typeof authorizeAppEvent>[1]} */
     let opts = { verifyFn };
+    /** @type {Chain} */
+    let chain = Chain.MAIN;
     before(async () => {
-      const previous = await signedEvent({ owner: owner.address, signer: owner });
+      chain = Chain.named('labnet').withSchedules({ appExtendSigners: [{ from: 0, value: Object.freeze([renewer.address]) }] });
+      const previous = await signedEvent({ owner: owner.address, signer: owner, chain });
       const previousState = { owner: owner.address, contentHash: previous.contentHash };
-      opts = { verifyFn, previousState, renewalSigners: [renewer.address] };
+      opts = { verifyFn, previousState, height: 10 };
     });
 
     it('may sign a renewal that leaves the content unchanged', async () => {
-      const renewal = await signedEvent({ owner: owner.address, signer: renewer, extend: true });
+      const renewal = await signedEvent({ owner: owner.address, signer: renewer, extend: true, chain });
       const result = await authorizeAppEvent(renewal, opts);
       expect(result.valid).to.equal(true);
       expect(result.signer).to.equal(renewer.address);
@@ -136,13 +171,13 @@ describe('authorizeAppEvent', () => {
 
     it('may not sign an update that changes the content', async () => {
       const changed = await signedEvent({
-        owner: owner.address, signer: renewer, extend: true, overrides: { instances: 5 },
+        owner: owner.address, signer: renewer, extend: true, overrides: { instances: 5 }, chain,
       });
       expect((await authorizeAppEvent(changed, opts)).valid).to.equal(false);
     });
 
     it('may not sign an update that is not a renewal', async () => {
-      const notRenewal = await signedEvent({ owner: owner.address, signer: renewer, extend: false });
+      const notRenewal = await signedEvent({ owner: owner.address, signer: renewer, extend: false, chain });
       expect((await authorizeAppEvent(notRenewal, opts)).valid).to.equal(false);
     });
   });

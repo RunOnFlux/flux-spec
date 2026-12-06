@@ -61,7 +61,7 @@ describe('event verify: who may sign', () => {
 
   it('verifies an update by the owner on record', async () => {
     const { status, json } = verify(
-      await eventFile({ owner: owner.address, signer: owner }), '--previous-owner', owner.address,
+      await eventFile({ owner: owner.address, signer: owner }), '--previous-owner', owner.address, '--height', '100',
     );
     expect(status).to.equal(0);
     expect(json.signature.authority).to.deep.equal([owner.address]);
@@ -70,7 +70,7 @@ describe('event verify: who may sign', () => {
   // The takeover: an update naming its signer as owner, genuinely signed by it.
   it('fails an update that names its own signer as owner, against the owner on record', async () => {
     const { status, json } = verify(
-      await eventFile({ owner: attacker.address, signer: attacker }), '--previous-owner', owner.address,
+      await eventFile({ owner: attacker.address, signer: attacker }), '--previous-owner', owner.address, '--height', '100',
     );
     expect(status).to.equal(1);
     expect(json.signature.valid).to.equal(false);
@@ -81,6 +81,14 @@ describe('event verify: who may sign', () => {
     const { status, json } = verify(await eventFile({ owner: attacker.address, signer: attacker }));
     expect(status).to.equal(1);
     expect(json.signature).to.deep.equal({ valid: false, signer: null, authority: 'unchecked' });
+  });
+
+  it('will not judge an unconfirmed update without the height it is judged at', async () => {
+    const file = await eventFile({ owner: owner.address, signer: owner });
+    const { status, json } = verify(file, '--previous-owner', owner.address);
+    expect(status).to.equal(1);
+    expect(json.signature).to.deep.equal({ valid: false, signer: null, authority: 'unchecked' });
+    expect(runCli(['event', 'verify', file, '--previous-owner', owner.address]).stdout).to.contain('--height');
   });
 
   it('says why in the text view', async () => {
@@ -113,7 +121,7 @@ describe('event inspect: who may sign', () => {
 
   it('checks it against the owner on record when given', async () => {
     const { json } = runCliJson([
-      'event', 'inspect', await eventFile({ owner: owner.address, signer: owner }), '--previous-owner', owner.address, '--json',
+      'event', 'inspect', await eventFile({ owner: owner.address, signer: owner }), '--previous-owner', owner.address, '--height', '100', '--json',
     ]);
     expect(json.signature.valid).to.equal(true);
   });
