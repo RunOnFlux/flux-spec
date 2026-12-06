@@ -58,9 +58,11 @@ export class SignedAppEvent {
    * Construct from a network message or temporary storage document.
    *
    * @param {StoredMessage} doc
+   * @param {{chain?: import('@runonflux/flux-spec').Chain|undefined}} [context] - the chain the message
+   *   is on, which its spec is built with
    * @returns {SignedAppEvent}
    */
-  static deserialize(doc) {
+  static deserialize(doc, context = {}) {
     assertMessageBounds(doc);
     const specBlob = doc.appSpecifications;
 
@@ -68,7 +70,7 @@ export class SignedAppEvent {
       throw new Error('SignedAppEvent: requires a v9+ spec');
     }
 
-    const spec = deserializeSpec(specBlob);
+    const spec = deserializeSpec(specBlob, { chain: context.chain });
 
     return new SignedAppEvent({
       type: doc.type,

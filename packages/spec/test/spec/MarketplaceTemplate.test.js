@@ -3,12 +3,15 @@ import { MarketplaceTemplate } from '../../src/spec/MarketplaceTemplate.js';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../../src/ValidationError.js';
 import { CODES } from '../../src/errorCodes.js';
+import { Chain } from '../../src/Chain.js';
 
 const UUID = '0b7c1a52-3f0e-4c8e-9a51-2d6f0e7b9c11';
 const TIER = '5d2e8f10-1b3a-4c6d-8e9f-a0b1c2d3e4f5';
 const OTHER_TIER = '6e3f9a21-2c4b-4d7e-9fa0-b1c2d3e4f5a6';
 const OWNER = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
-const DEPLOYER = { name: 'my-app', owner: OWNER, contacts: { email: ['admin@example.com'], storageRef: null } };
+const DEPLOYER = {
+  name: 'my-app', owner: OWNER, contacts: { email: ['admin@example.com'], storageRef: null }, chain: Chain.MAIN,
+};
 
 /** The template's spec: a v9 submission without owner or contacts. */
 const templateSpec = () => ({
@@ -58,7 +61,7 @@ const deployment = (configId, changes = {}) => {
     ...base,
     marketplace: { templateId: UUID, templateVersion: 2, configId },
     ...changes,
-  }));
+  }, { chain: Chain.MAIN }));
 };
 
 /**
@@ -197,9 +200,9 @@ describe('MarketplaceTemplate', () => {
       const web = /** @type {Record<string, any>} */ (base.components)['web'];
       const configured = FluxAppSpecV9.fromSubmission({
         ...base, components: { web: { ...web, env: { ...web.env, USER: 'me' } } },
-      });
+      }, { chain: Chain.MAIN });
       expect(template.check(/** @type {FluxAppSpecV9} */ (configured)).matches).to.equal(true);
-      const changed = /** @type {FluxAppSpecV9} */ (FluxAppSpecV9.fromSubmission({ ...base, instances: 4 }));
+      const changed = /** @type {FluxAppSpecV9} */ (FluxAppSpecV9.fromSubmission({ ...base, instances: 4 }, { chain: Chain.MAIN }));
       expect(template.check(changed)).to.deep.equal({ matches: false, mismatches: ['instances'], unresolved: [] });
     });
 

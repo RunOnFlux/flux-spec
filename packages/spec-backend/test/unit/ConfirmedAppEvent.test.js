@@ -39,7 +39,7 @@ const v9SpecBlob = {
   },
 };
 
-const v9Spec = FluxAppSpecV9.fromSubmission(v9SpecBlob);
+const v9Spec = FluxAppSpecV9.fromSubmission(v9SpecBlob, { chain: Chain.MAIN });
 const contentHash = v9Spec.contentHash();
 
 const TIMESTAMP = 1751628709048;
@@ -213,7 +213,7 @@ describe('Three-stage event lifecycle', () => {
 
   describe('SignedAppEvent (stage 2 — signed, broadcastable)', () => {
     it('deserializes from a network message', () => {
-      const event = SignedAppEvent.deserialize(syntheticMessage);
+      const event = SignedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       expect(event.type).to.equal(TYPE);
       expect(event.version).to.equal(2);
       expect(event.extend).to.equal(true);
@@ -222,25 +222,25 @@ describe('Three-stage event lifecycle', () => {
     });
 
     it('verifies the message hash', () => {
-      const event = SignedAppEvent.deserialize(syntheticMessage);
+      const event = SignedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       expect(event.verifyHash().valid).to.be.true;
     });
 
     it('fails hash verification on tampered hash', () => {
       const tampered = { ...syntheticMessage, hash: 'deadbeef'.repeat(8) };
-      const event = SignedAppEvent.deserialize(tampered);
+      const event = SignedAppEvent.deserialize(tampered, { chain: Chain.MAIN });
       expect(event.verifyHash().valid).to.be.false;
     });
 
     it('verifies signature against authorized signers', async () => {
-      const event = SignedAppEvent.deserialize(syntheticMessage);
+      const event = SignedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       const result = await event.verifySignature(async () => true, [v9SpecBlob.owner]);
       expect(result.valid).to.be.true;
       expect(result.signer).to.equal(v9SpecBlob.owner);
     });
 
     it('verifies contentHash against the spec', () => {
-      const event = SignedAppEvent.deserialize(syntheticMessage);
+      const event = SignedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       expect(event.verifyContentHash()).to.be.true;
     });
 
@@ -261,7 +261,7 @@ describe('Three-stage event lifecycle', () => {
       expect(swapped.hash).to.equal(syntheticMessage.hash);
 
       try {
-        SignedAppEvent.deserialize(swapped);
+        SignedAppEvent.deserialize(swapped, { chain: Chain.MAIN });
         expect.fail('should refuse a spec that is not the one the signature authorises');
       } catch (err) {
         assert(err instanceof Error);
@@ -275,7 +275,7 @@ describe('Three-stage event lifecycle', () => {
     it('refuses a contentHash the spec does not produce', () => {
       const tampered = { ...syntheticMessage, contentHash: 'deadbeef'.repeat(8) };
       try {
-        SignedAppEvent.deserialize(tampered);
+        SignedAppEvent.deserialize(tampered, { chain: Chain.MAIN });
         expect.fail('should refuse an event whose spec does not match its signed contentHash');
       } catch (err) {
         expect(ValidationError.isValidationError(err)).to.be.true;
@@ -285,7 +285,7 @@ describe('Three-stage event lifecycle', () => {
     });
 
     it('serializes for broadcast with extend field', () => {
-      const event = SignedAppEvent.deserialize(syntheticMessage);
+      const event = SignedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       const doc = event.serialize();
       expect(doc.extend).to.equal(true);
       expect(doc.type).to.equal(TYPE);
@@ -294,17 +294,17 @@ describe('Three-stage event lifecycle', () => {
 
     it('rejects registration with extend=false', () => {
       const bad = { ...syntheticMessage, extend: false };
-      expect(() => SignedAppEvent.deserialize(bad)).to.throw('extend=true');
+      expect(() => SignedAppEvent.deserialize(bad, { chain: Chain.MAIN })).to.throw('extend=true');
     });
 
     it('leaves arcaneAttestation undefined when absent and serializes without it', () => {
-      const event = SignedAppEvent.deserialize(syntheticMessage);
+      const event = SignedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       expect(event.arcaneAttestation).to.be.undefined;
       expect(event.serialize().arcaneAttestation).to.be.undefined;
     });
 
     it('carries the attestation of a sealed spec onto the broadcast wire', () => {
-      const event = SignedAppEvent.deserialize(encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }));
+      const event = SignedAppEvent.deserialize(encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }), { chain: Chain.MAIN });
       expect(event.arcaneAttestation).to.equal('attestation-sig-123');
       expect(event.serialize().arcaneAttestation).to.equal('attestation-sig-123');
     });
@@ -312,7 +312,7 @@ describe('Three-stage event lifecycle', () => {
     it('refuses an attestation on an event whose spec is in the clear', () => {
       let refusal = null;
       try {
-        SignedAppEvent.deserialize({ ...syntheticMessage, arcaneAttestation: 'attestation-sig-123' });
+        SignedAppEvent.deserialize({ ...syntheticMessage, arcaneAttestation: 'attestation-sig-123' }, { chain: Chain.MAIN });
       } catch (err) {
         refusal = err;
       }
@@ -323,18 +323,18 @@ describe('Three-stage event lifecycle', () => {
     });
 
     it('reads a null attestation on a cleartext event as none', async () => {
-      const event = SignedAppEvent.deserialize({ ...syntheticMessage, arcaneAttestation: null });
+      const event = SignedAppEvent.deserialize({ ...syntheticMessage, arcaneAttestation: null }, { chain: Chain.MAIN });
       expect(await event.verifyArcaneAttestation(Chain.HARNESS, { verify: () => true })).to.be.false;
     });
 
     it('returns false from verifyArcaneAttestation when no attestation is present', async () => {
-      const event = SignedAppEvent.deserialize(syntheticMessage);
+      const event = SignedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       expect(await event.verifyArcaneAttestation(Chain.HARNESS, { verify: () => true })).to.be.false;
     });
 
     it('verifies over the domain, the contentHash AND the envelope hash', async () => {
       const event = SignedAppEvent.deserialize(
-        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }),
+        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }), { chain: Chain.MAIN },
       );
 
       let capturedMsg, capturedKey, capturedSig;
@@ -359,7 +359,7 @@ describe('Three-stage event lifecycle', () => {
     // not compared as a Promise.
     it('accepts an async verifier and uses its answer', async () => {
       const event = SignedAppEvent.deserialize(
-        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }),
+        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }), { chain: Chain.MAIN },
       );
       const asyncTrue = async () => true;
       const asyncFalse = async () => false;
@@ -371,7 +371,7 @@ describe('Three-stage event lifecycle', () => {
     it('still accepts a sync verifier, which is what production passes', async () => {
       // awaiting a boolean is that boolean, so the live caller is unaffected.
       const event = SignedAppEvent.deserialize(
-        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }),
+        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }), { chain: Chain.MAIN },
       );
       expect(await event.verifyArcaneAttestation(Chain.HARNESS, { verify: () => true })).to.equal(true);
       expect(await event.verifyArcaneAttestation(Chain.HARNESS, { verify: () => false })).to.equal(false);
@@ -382,7 +382,7 @@ describe('Three-stage event lifecycle', () => {
       // whatever it resolves to, so `if (!event.verifyArcaneAttestation(...))`
       // never fires. A caller must await, and this states what awaiting yields.
       const event = SignedAppEvent.deserialize(
-        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }),
+        encryptedMessage({ arcaneAttestation: 'attestation-sig-123' }), { chain: Chain.MAIN },
       );
       const unawaited = event.verifyArcaneAttestation(Chain.HARNESS, { verify: async () => false });
       expect(unawaited, 'the return is not a promise').to.be.a('promise');
@@ -399,7 +399,7 @@ describe('Three-stage event lifecycle', () => {
       });
       const message = ARCANE_ATTEST_DOMAIN + contentHash + envelopeHash(encryptedWire);
       const signature = crypto.sign(null, Buffer.from(message), privateKey);
-      const event = (/** @type {string} */ attestation) => SignedAppEvent.deserialize(encryptedMessage({ arcaneAttestation: attestation }));
+      const event = (/** @type {string} */ attestation) => SignedAppEvent.deserialize(encryptedMessage({ arcaneAttestation: attestation }), { chain: Chain.MAIN });
 
       expect(await event(signature.toString('base64')).verifyArcaneAttestation(chain)).to.equal(true);
       const tampered = Buffer.from(signature); tampered.writeUInt8(tampered.readUInt8(10) ^ 1, 10);
@@ -435,7 +435,7 @@ describe('Three-stage event lifecycle', () => {
           ...syntheticMessage,
           appSpecifications: message,
           arcaneAttestation: 'attestation-sig-123',
-        }).verifyArcaneAttestation(Chain.HARNESS, { verify: (sig, msg) => { seen = new TextDecoder().decode(msg); return true; } });
+        }, { chain: Chain.MAIN }).verifyArcaneAttestation(Chain.HARNESS, { verify: (sig, msg) => { seen = new TextDecoder().decode(msg); return true; } });
         return seen;
       };
       expect(await capture(tampered)).to.not.equal(await capture(encryptedWire));
@@ -444,7 +444,7 @@ describe('Three-stage event lifecycle', () => {
 
   describe('ConfirmedAppEvent (stage 3 — chain-confirmed)', () => {
     it('deserializes from a permanent message document', () => {
-      const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      const event = ConfirmedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       expect(event.type).to.equal(TYPE);
       expect(event.version).to.equal(2);
       expect(event.extend).to.equal(true);
@@ -455,18 +455,18 @@ describe('Three-stage event lifecycle', () => {
     });
 
     it('verifies hash', () => {
-      const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      const event = ConfirmedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       expect(event.verifyHash().valid).to.be.true;
     });
 
     it('verifies signature', async () => {
-      const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      const event = ConfirmedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       const result = await event.verifySignature(async () => true, [v9SpecBlob.owner]);
       expect(result.valid).to.be.true;
     });
 
     it('projects to RegisteredSpec with registeredAt', () => {
-      const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      const event = ConfirmedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       const inst = event.toRegisteredSpec();
       expect(inst.spec).to.equal(event.spec);
       expect(inst.hash).to.equal(messageHash);
@@ -475,7 +475,7 @@ describe('Three-stage event lifecycle', () => {
     });
 
     it('serializes with all fields including extend', () => {
-      const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      const event = ConfirmedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       const doc = event.serialize();
       expect(doc.extend).to.equal(true);
       expect(doc.txid).to.equal('abc123def456');
@@ -484,7 +484,7 @@ describe('Three-stage event lifecycle', () => {
 
     it('handles arcaneAttestation', async () => {
       const event = ConfirmedAppEvent.deserialize(
-        encryptedMessage({ arcaneAttestation: 'attestation-sig' }),
+        encryptedMessage({ arcaneAttestation: 'attestation-sig' }), { chain: Chain.MAIN },
       );
       expect(event.arcaneAttestation).to.equal('attestation-sig');
 
@@ -499,11 +499,11 @@ describe('Three-stage event lifecycle', () => {
 
     it('rejects registration with extend=false', () => {
       const bad = { ...syntheticMessage, extend: false };
-      expect(() => ConfirmedAppEvent.deserialize(bad)).to.throw('extend=true');
+      expect(() => ConfirmedAppEvent.deserialize(bad, { chain: Chain.MAIN })).to.throw('extend=true');
     });
 
     it('is frozen', () => {
-      const event = ConfirmedAppEvent.deserialize(syntheticMessage);
+      const event = ConfirmedAppEvent.deserialize(syntheticMessage, { chain: Chain.MAIN });
       // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { event.extra = 'nope'; }).to.throw();
     });
@@ -525,13 +525,13 @@ describe('Three-stage event lifecycle', () => {
     };
 
     it('verifies hash with extend=false in payload', () => {
-      const event = ConfirmedAppEvent.deserialize(updateMessage);
+      const event = ConfirmedAppEvent.deserialize(updateMessage, { chain: Chain.MAIN });
       expect(event.extend).to.equal(false);
       expect(event.verifyHash().valid).to.be.true;
     });
 
     it('signature payload ends with "0"', () => {
-      const event = ConfirmedAppEvent.deserialize(updateMessage);
+      const event = ConfirmedAppEvent.deserialize(updateMessage, { chain: Chain.MAIN });
       expect(event.signaturePayload).to.match(/0$/);
     });
   });
@@ -551,13 +551,13 @@ describe('Three-stage event lifecycle', () => {
     };
 
     it('verifies hash with extend=true in payload', () => {
-      const event = ConfirmedAppEvent.deserialize(updateMessage);
+      const event = ConfirmedAppEvent.deserialize(updateMessage, { chain: Chain.MAIN });
       expect(event.extend).to.equal(true);
       expect(event.verifyHash().valid).to.be.true;
     });
 
     it('signature payload ends with "1"', () => {
-      const event = ConfirmedAppEvent.deserialize(updateMessage);
+      const event = ConfirmedAppEvent.deserialize(updateMessage, { chain: Chain.MAIN });
       expect(event.signaturePayload).to.match(/1$/);
     });
   });
@@ -598,16 +598,16 @@ describe('Three-stage event lifecycle', () => {
 
     for (const [what, value, code] of notDigests) {
       it(`SignedAppEvent refuses a sealed event whose contentHash is ${what}`, () => {
-        expectRefusal(() => SignedAppEvent.deserialize(encryptedMessage({ contentHash: value })), code, what);
+        expectRefusal(() => SignedAppEvent.deserialize(encryptedMessage({ contentHash: value }), { chain: Chain.MAIN }), code, what);
       });
       it(`ConfirmedAppEvent refuses a sealed event whose contentHash is ${what}`, () => {
-        expectRefusal(() => ConfirmedAppEvent.deserialize(encryptedMessage({ contentHash: value })), code, what);
+        expectRefusal(() => ConfirmedAppEvent.deserialize(encryptedMessage({ contentHash: value }), { chain: Chain.MAIN }), code, what);
       });
     }
 
     it('names a missing hash on a cleartext event too, before comparing it', () => {
       // @ts-expect-error a caller in plain JavaScript can pass a null contentHash
-      expectRefusal(() => SignedAppEvent.deserialize({ ...syntheticMessage, contentHash: null }), CODES.MISSING_FIELD, 'cleartext null');
+      expectRefusal(() => SignedAppEvent.deserialize({ ...syntheticMessage, contentHash: null }, { chain: Chain.MAIN }), CODES.MISSING_FIELD, 'cleartext null');
     });
 
     // A sealed spec answers null for its content and reconciles after
@@ -650,7 +650,7 @@ describe('Three-stage event lifecycle', () => {
     });
 
     it('still accepts a sealed event carrying a real digest', () => {
-      const event = SignedAppEvent.deserialize(encryptedMessage({ contentHash: DIGEST }));
+      const event = SignedAppEvent.deserialize(encryptedMessage({ contentHash: DIGEST }), { chain: Chain.MAIN });
       expect(event.contentHash).to.equal(DIGEST);
     });
   });

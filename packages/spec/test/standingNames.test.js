@@ -3,6 +3,7 @@ import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { standingNames, standingNamesRefusal } from '../src/standingNames.js';
 import { CODES } from '../src/errorCodes.js';
 import { ValidationPurpose } from '../src/ValidationPurpose.js';
+import { Chain } from '../src/Chain.js';
 
 const alice = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
 const bob = '196GJWyLxzAw3MirTT7Bqs2iGpUQio29GH';
@@ -48,7 +49,7 @@ function document({ owner = alice, slots = true, ...overrides } = {}) {
   };
 }
 /** @param {Parameters<typeof document>[0]} [options] */
-const spec = (options) => FluxAppSpecV9.fromSubmission(document(options), { purpose: ValidationPurpose.INSPECTION });
+const spec = (options) => FluxAppSpecV9.fromSubmission(document(options), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
 
 // alice took the app at height 500, its original ownership
 const LISTED = { owner: alice, from: 500, original: true };

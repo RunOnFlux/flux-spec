@@ -58,7 +58,7 @@ import { V8_MESSAGE } from '../event/AppEventLegacy.js';
  * v8 added: enterprise (encrypted variants live in SealedSpecV8),
  *           datacenter (optional)
  * v8 dropped from components: tiered, secrets
- * @extends {FluxAppSpecBase<Chain, FluxAppSpecV8Fields>}
+ * @extends {FluxAppSpecBase<FluxAppSpecV8Fields>}
  */
 export class FluxAppSpecV8 extends FluxAppSpecBase {
   /** @override */

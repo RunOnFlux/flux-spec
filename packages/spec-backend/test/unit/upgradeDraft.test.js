@@ -194,7 +194,7 @@ describe('upgradeDraft: a legacy spec as a draft of the current version', () => 
       expect(draft.errors).to.deep.equal([]);
       expect(draft.version).to.equal(9);
       expect(draft.name).to.equal('upgrademe');
-      expect(draft.document).to.deep.equal(FluxAppSpecV9.fromCanonical(draft.document).toCanonical());
+      expect(draft.document).to.deep.equal(FluxAppSpecV9.fromCanonical(draft.document, { chain: Chain.MAIN }).toCanonical());
       expect(at(draft.document, 'components', 'web', 'image')).to.equal('nginx:latest');
       expect(draft.toJSON()).to.equal(draft.document);
       expect(Object.isFrozen(at(draft.document, 'components', 'web'))).to.equal(true);
@@ -379,7 +379,7 @@ describe('upgradeDraft: a legacy spec as a draft of the current version', () => 
 
   describe('from the current version', () => {
     it('refuses: there is nothing to upgrade it to', async () => {
-      for (const spec of [FluxAppSpecV9.fromSubmission(v9Document()), FluxAppSpecV9.fromPrivateSubmission(v9Document())]) {
+      for (const spec of [FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN }), FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN })]) {
         expect(await rejectionMessage(spec.upgradeDraft()), spec.constructor.name)
           .to.equal('upgradeDraft: a version 9 spec is the current version; there is nothing to upgrade it to');
       }
@@ -389,7 +389,7 @@ describe('upgradeDraft: a legacy spec as a draft of the current version', () => 
 
 describe('OpenedSpec.sealForView', () => {
   it('seals the canonical form to the owner\'s viewer key', async () => {
-    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document());
+    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN });
     const provider = recordingProvider();
     const recipient = viewerKey({ viewer: 'key' });
 

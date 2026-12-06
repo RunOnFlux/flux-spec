@@ -11,9 +11,12 @@ import { SealedSpecBase, SealedSpecV8, OpenedSpec } from '../../src/index.js';
 
 /** A subclass deliberately missing the freeze its shipped siblings perform. */
 class UnfrozenSealedSpec extends SealedSpecBase {
-  /** @param {ConstructorParameters<typeof SealedSpecBase>[0]} metadata */
-  constructor(metadata) {
-    super(metadata);
+  /**
+   * @param {ConstructorParameters<typeof SealedSpecBase>[0]} metadata
+   * @param {Chain} chain
+   */
+  constructor(metadata, chain) {
+    super(metadata, chain);
     // No Object.freeze(this) — on purpose.
   }
 
@@ -47,7 +50,7 @@ describe('sealed cannot be written off an encrypted spec', () => {
     it(`a subclass that never freezes itself ALSO refuses a write to ${flag}`, () => {
       // The whole point: no freeze anywhere on this object, and the answer
       // still cannot be changed, because it is not stored on the object.
-      const spec = new UnfrozenSealedSpec(metadata);
+      const spec = new UnfrozenSealedSpec(metadata, Chain.MAIN);
       expect(Object.isFrozen(spec), 'the subclass must really be unfrozen, or this proves nothing')
         .to.equal(false);
       expect(spec[flag]).to.equal(true);
@@ -70,7 +73,7 @@ describe('sealed cannot be written off an encrypted spec', () => {
   // answer, which exists only on the opened view, is the information the flag
   // carries.
   it('the container and the opened view disagree on sealed and agree they are encrypted', () => {
-    const container = new UnfrozenSealedSpec(metadata);
+    const container = new UnfrozenSealedSpec(metadata, Chain.MAIN);
     const opened = new OpenedSpec({
       spec: FluxAppSpecV9.fromSubmission({
         version: 9,
@@ -90,7 +93,7 @@ describe('sealed cannot be written off an encrypted spec', () => {
             persistentStorage: { sizeGb: 10, mounts: { '/data': { source: 'data', destination: '/data' } } },
           },
         },
-      }),
+      }, { chain: Chain.MAIN }),
       sealedSpec: container,
     });
     expect(container.sealed).to.equal(true);

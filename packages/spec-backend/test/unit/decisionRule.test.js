@@ -118,7 +118,7 @@ function v9Submission({ owner = OWNER, ttl = 2_592_000, ...rest } = {}) {
 }
 
 /** @param {Record<string, unknown> & {owner?: string, ttl?: number}} [options] */
-const v9Spec = (options) => FluxAppSpecV9.fromSubmission(v9Submission(options));
+const v9Spec = (options) => FluxAppSpecV9.fromSubmission(v9Submission(options), { chain: Chain.MAIN });
 
 // A v9 app delivering content into a slot of its component's volume.
 function contentSubmission() {
@@ -137,7 +137,7 @@ function contentSubmission() {
 // That app's document read in the clear: what a node that skipped the
 // submission rule would have stored.
 const clearContentSpec = () => FluxAppSpecV9.deserialize(
-  FluxAppSpecV9.fromSubmission(contentSubmission(), { purpose: ValidationPurpose.INSPECTION }).serialize(),
+  FluxAppSpecV9.fromSubmission(contentSubmission(), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION }).serialize(), { chain: Chain.MAIN },
 );
 
 class TestCrypto extends CryptoProvider {
@@ -162,7 +162,7 @@ class TestCrypto extends CryptoProvider {
 
 // That app sealed, with the content hash its owner signed: the cleartext's.
 async function sealedContentSpec() {
-  const clear = FluxAppSpecV9.fromSubmission(contentSubmission(), { purpose: ValidationPurpose.INSPECTION });
+  const clear = FluxAppSpecV9.fromSubmission(contentSubmission(), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
   return { spec: await SealedSpecV9.fromSpec(clear, new TestCrypto()), contentHash: clear.contentHash() };
 }
 
@@ -190,7 +190,7 @@ function eventOf(spec, {
       valueSat: 100,
       registeredAt: stamp(height),
       arcaneAttestation: null,
-    });
+    }, { chain: Chain.MAIN });
   }
   return ConfirmedAppEventLegacy.deserialize({
     type: type === 'update' ? 'fluxappupdate' : 'fluxappregister',

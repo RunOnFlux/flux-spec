@@ -6,6 +6,7 @@ import submissionSchema from '../schemas/v9/submission.schema.js';
 import canonicalSchema from '../schemas/v9/canonical.schema.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../src/ValidationError.js';
+import { Chain } from '../src/Chain.js';
 
 /**
  * Messages and codes live outside the schemas, keyed by where the rule sits in
@@ -174,7 +175,7 @@ describe('a refused value is told the reason it was refused', () => {
       const spec = base();
       mutate(spec);
       let errors;
-      try { FluxAppSpecV9.fromSubmission(spec); } catch (error) { assert.instanceOf(error, ValidationError); ({ errors } = error); }
+      try { FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); } catch (error) { assert.instanceOf(error, ValidationError); ({ errors } = error); }
       expect(errors?.map((e) => [e.path.join('.'), e.message])).to.deep.equal([[path, message]]);
     });
   }

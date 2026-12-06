@@ -1,5 +1,5 @@
 import { assert, expect } from 'chai';
-import { FluxAppSpecV9, buildSignaturePayloadV2 } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, buildSignaturePayloadV2, Chain } from '@runonflux/flux-spec';
 import {
   SignedAppEvent, authorizeAppEvent, computeMessageHashV2, verifySignature,
 } from '../../src/index.js';
@@ -37,7 +37,7 @@ const SUBMISSION = {
 async function signedEvent({
   type = 'fluxappupdate', owner, signer, extend = type === 'fluxappregister', overrides = {},
 }) {
-  const spec = FluxAppSpecV9.fromSubmission({ ...SUBMISSION, owner, ...overrides });
+  const spec = FluxAppSpecV9.fromSubmission({ ...SUBMISSION, owner, ...overrides }, { chain: Chain.MAIN });
   const contentHash = spec.contentHash();
   const timestamp = 1_751_628_709_048;
   const signature = await signer.sign(buildSignaturePayloadV2(type, 2, contentHash, timestamp, extend));
@@ -50,7 +50,7 @@ async function signedEvent({
     extend,
     signature,
     hash: computeMessageHashV2(type, 2, contentHash, timestamp, extend, signature),
-  });
+  }, { chain: Chain.MAIN });
 }
 
 describe('authorizeAppEvent', () => {

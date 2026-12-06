@@ -30,7 +30,7 @@ function v9With(components) {
     ttl: 2592000,
     contacts: { email: ['admin@example.com'] },
     components: blobs,
-  });
+  }, { chain: Chain.MAIN });
 }
 
 /** The production v7 spec with its components renamed as given, in order. */

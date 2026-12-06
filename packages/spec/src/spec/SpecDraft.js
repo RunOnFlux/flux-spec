@@ -70,16 +70,17 @@ function regionError(u) {
  *   `unresolvedRegions` as fromLegacy reports them
  * @param {import('../types.js').AppSpecClass} VersionClass - the document's version class
  * @param {boolean} encrypted - whether the draft holds private contents
+ * @param {import('../Chain.js').Chain} chain - the network the upgraded spec is on
  * @returns {{document: import('./types.js').SpecDocument, warnings: string[], errors: ErrorEntryInput[]}}
  */
-function judgeDraft({ document, warnings, unresolvedRegions }, VersionClass, encrypted) {
+function judgeDraft({ document, warnings, unresolvedRegions }, VersionClass, encrypted, chain) {
   const schema = VersionClass.validateSchema(document);
   /** @type {ErrorEntryInput[]} */
   const errors = [...schema.errors];
   let held = document;
   if (schema.valid) {
     try {
-      held = VersionClass.fromSubmission(document, encrypted ? { [PRIVATE_SUBMISSION]: true } : {}).toCanonical();
+      held = VersionClass.fromSubmission(document, encrypted ? { [PRIVATE_SUBMISSION]: true, chain } : { chain }).toCanonical();
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error;
       errors.push(...error.errors);
@@ -95,12 +96,13 @@ function judgeDraft({ document, warnings, unresolvedRegions }, VersionClass, enc
  *
  * @param {UpgradeResult} upgraded
  * @param {import('../types.js').AppSpecClass} VersionClass - the document's version class
+ * @param {import('../Chain.js').Chain} chain - the network the upgraded spec is on
  * @returns {SpecDraft|OpenedSpecDraft}
  */
-export function finishDraft(upgraded, VersionClass) {
+export function finishDraft(upgraded, VersionClass, chain) {
   return upgraded.inlinedSecrets
-    ? finishOpenedDraft(upgraded, VersionClass)
-    : new SpecDraft(judgeDraft(upgraded, VersionClass, false));
+    ? finishOpenedDraft(upgraded, VersionClass, chain)
+    : new SpecDraft(judgeDraft(upgraded, VersionClass, false, chain));
 }
 
 /**
@@ -108,10 +110,11 @@ export function finishDraft(upgraded, VersionClass) {
  *
  * @param {UpgradeResult} upgraded
  * @param {import('../types.js').AppSpecClass} VersionClass - the document's version class
+ * @param {import('../Chain.js').Chain} chain - the network the upgraded spec is on
  * @returns {OpenedSpecDraft}
  */
-export function finishOpenedDraft(upgraded, VersionClass) {
-  return new OpenedSpecDraft(judgeDraft(upgraded, VersionClass, true));
+export function finishOpenedDraft(upgraded, VersionClass, chain) {
+  return new OpenedSpecDraft(judgeDraft(upgraded, VersionClass, true, chain));
 }
 
 export class SpecDraft {

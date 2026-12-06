@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
+import { Chain } from '../../src/Chain.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -35,11 +36,11 @@ function baseSpec(overrides = {}) {
 }
 
 function makeTemplate(overrides = {}) {
-  return FluxAppSpecV9.fromSubmission(baseSpec(overrides));
+  return FluxAppSpecV9.fromSubmission(baseSpec(overrides), { chain: Chain.MAIN });
 }
 
 function makeDeployed(overrides = {}) {
-  return FluxAppSpecV9.fromSubmission(baseSpec(overrides));
+  return FluxAppSpecV9.fromSubmission(baseSpec(overrides), { chain: Chain.MAIN });
 }
 
 // A web component carrying the given mounts.

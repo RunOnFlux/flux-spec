@@ -73,7 +73,7 @@ function buildSpec(componentOverrides = {}, { isPrivate = false } = {}) {
     contacts: { email: ['test@example.com'] },
     components: Object.keys(componentOverrides).length > 0 ? componentOverrides : defaultComponents,
   };
-  return isPrivate ? FluxAppSpecV9.fromPrivateSubmission(blob) : FluxAppSpecV9.fromSubmission(blob);
+  return isPrivate ? FluxAppSpecV9.fromPrivateSubmission(blob, { chain: Chain.MAIN }) : FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
 }
 
 describe('DeploymentSpec — the syncthing folder id (C6)', () => {
@@ -1065,7 +1065,7 @@ describe('DeploymentSpec', () => {
             env: { NODE_ENV: 'production' },
           },
         },
-      });
+      }, { chain: Chain.MAIN });
     }
 
     it('projects the network-bearing dependencies edges onto the deployment view', () => {
@@ -1137,7 +1137,7 @@ describe('DeploymentSpec', () => {
             ports: { tcp_80: { containerPort: 80, hostPort: 31000 } },
           },
         },
-      });
+      }, { chain: Chain.MAIN });
     }
 
     it('projects network.mesh onto the deployment view', () => {
@@ -1183,7 +1183,7 @@ describe('DeploymentSpec', () => {
             meshPorts,
           },
         },
-      });
+      }, { chain: Chain.MAIN });
     }
 
     it('rides the deployment view materialized, beside ports', () => {
@@ -2093,7 +2093,7 @@ describe('DeploymentSpec', () => {
           },
         },
       };
-      return FluxAppSpecV9.fromSubmission(blob);
+      return FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
     }
 
     it('a replica with an override deploys its effective ports and env', () => {
@@ -2291,7 +2291,7 @@ describe('resourceTotals agrees with the spec it was built from', () => {
       components: {
         web: { ...webOf(base), replicaOverrides: { alpha: { env: { TIER: 'a' } } } },
       },
-    });
+    }, { chain: Chain.MAIN });
     const { fromSpecClass, fromDeployment } = totalsBothWays(spec);
     expect(fromDeployment).to.deep.equal(fromSpecClass);
   });

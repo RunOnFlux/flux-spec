@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES, Chain } from '@runonflux/flux-spec';
 import { entriesOf } from '@runonflux/flux-spec/internal';
 import {
   FEATURE_BIT,
@@ -496,5 +496,5 @@ function allFeaturesSpec() {
         preStop: { type: 'exec', cmd: ['/bye'], timeout: 30 },
       },
     },
-  });
+  }, { chain: Chain.MAIN });
 }

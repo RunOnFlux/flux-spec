@@ -32,7 +32,7 @@ function v9({ referral = null, components = { web: null } } = {}) {
     contacts: { email: ['admin@example.com'] },
     ...(referral === null ? {} : { referral }),
     components: blobs,
-  });
+  }, { chain: Chain.MAIN });
 }
 
 /** A cleartext v8 spec from the chain: it has no referral field. */

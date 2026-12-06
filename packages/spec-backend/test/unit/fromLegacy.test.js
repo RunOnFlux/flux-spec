@@ -472,7 +472,7 @@ describe('fromLegacy', () => {
       const comp = first(Object.values(spec.components));
       expect(comp.env).to.deep.equal({ 'discovery.type': 'single-node', 'my-setting': '1' });
       expect(warnings.join(' ')).to.match(/dropped invalid env key "has space"/);
-      expect(() => FluxAppSpecV9.fromSubmission({ ...spec, contacts: { email: ['ops@example.com'] } })).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission({ ...spec, contacts: { email: ['ops@example.com'] } }, { chain: Chain.MAIN })).to.not.throw();
     });
 
     it('converts contacts with F_S_CONTACTS to storageRef', () => {
@@ -970,7 +970,7 @@ describe('fromLegacy', () => {
     it('converts to an update the network accepts in place of the legacy spec', () => {
       const { spec } = fromLegacy(minecraft(), { confirmationHeight: doc.height });
       expect(spec.contacts, 'the fixture carries contacts, so the draft is submittable as it is').to.exist;
-      const v9 = FluxAppSpecV9.fromSubmission(spec);
+      const v9 = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(() => UpdatePolicy.assertCompatible(minecraft(), v9)).to.not.throw();
     });
 
@@ -1145,13 +1145,13 @@ describe('fromLegacy output passes fromSubmission', () => {
 
         const expectedRejection = REJECTED_ON_CONTENT[doc.name];
         if (expectedRejection) {
-          expect(() => FluxAppSpecV9.fromSubmission(converted), doc.name)
+          expect(() => FluxAppSpecV9.fromSubmission(converted, { chain: Chain.MAIN }), doc.name)
             .to.throw(expectedRejection);
           continue;
         }
 
         expect(
-          () => FluxAppSpecV9.fromSubmission(converted),
+          () => FluxAppSpecV9.fromSubmission(converted, { chain: Chain.MAIN }),
           `${version} "${doc.name}" converted to a v9 spec the network would reject`,
         ).to.not.throw();
       }
@@ -1172,7 +1172,7 @@ describe('fromLegacy output passes fromSubmission', () => {
 
     expect(entries.length).to.be.greaterThan(0);
     entries.forEach((lb) => expect('customDomains' in lb ? lb.customDomains : undefined).to.be.null);
-    if (converted.contacts) expect(() => FluxAppSpecV9.fromSubmission(converted)).to.not.throw();
+    if (converted.contacts) expect(() => FluxAppSpecV9.fromSubmission(converted, { chain: Chain.MAIN })).to.not.throw();
   });
 });
 

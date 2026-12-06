@@ -4,6 +4,7 @@ import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { validateSchema } from '../../src/schema.js';
 import { CanonicalInvariantError } from '../../src/CanonicalInvariantError.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
+import { Chain } from '../../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const fixtures = require('../fixtures/synthetic-v9-specs.json');
@@ -21,8 +22,8 @@ describe('v9 schema split — submission and canonical invariants', () => {
   //                inside fromSubmission() after withDefaults() runs.
   //
   // Two separate ingestion paths:
-  //   FluxAppSpecV9.fromSubmission(sparse)    — submission schema → withDefaults
-  //   FluxAppSpecV9.fromCanonical(canonical)  — canonical schema, no withDefaults
+  //   FluxAppSpecV9.fromSubmission(sparse, { chain: Chain.MAIN })    — submission schema → withDefaults
+  //   FluxAppSpecV9.fromCanonical(canonical, { chain: Chain.MAIN })  — canonical schema, no withDefaults
 
   describe('synthetic fixtures pass both schemas at the right stage', () => {
     for (const [name, blob] of Object.entries(fixtures)) {
@@ -32,7 +33,7 @@ describe('v9 schema split — submission and canonical invariants', () => {
       });
 
       it(`${name}: fromSubmission output passes canonical schema (invariant)`, () => {
-        const inst = FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.INSPECTION });
+        const inst = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
         // toCanonical() is the full-fields view used by the invariant check;
         // serialize() is the sparse wire form and would legitimately omit
         // defaulted fields.
@@ -45,9 +46,9 @@ describe('v9 schema split — submission and canonical invariants', () => {
   describe('roundtrip via fromCanonical', () => {
     for (const [name, blob] of Object.entries(fixtures)) {
       it(`${name}: canonical → fromCanonical → canonical is stable`, () => {
-        const first = FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.INSPECTION });
+        const first = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
         const canonical1 = first.toCanonical();
-        const second = FluxAppSpecV9.fromCanonical(canonical1);
+        const second = FluxAppSpecV9.fromCanonical(canonical1, { chain: Chain.MAIN });
         expect(second.signingPayload()).to.equal(first.signingPayload());
       });
     }
@@ -68,7 +69,7 @@ describe('v9 schema split — submission and canonical invariants', () => {
     // submission with defaultable fields missing fails canonical validation.
 
     it('canonical form passes BOTH schemas (submission and canonical)', () => {
-      const inst = FluxAppSpecV9.fromSubmission(fixtures.httpLoadBalanced);
+      const inst = FluxAppSpecV9.fromSubmission(fixtures.httpLoadBalanced, { chain: Chain.MAIN });
       const canonical = inst.toCanonical();
       const subErrors = validateSchema(canonical, FluxAppSpecV9.submissionSchema);
       const canErrors = validateSchema(canonical, FluxAppSpecV9.canonicalSchema);
@@ -101,7 +102,7 @@ describe('v9 schema split — submission and canonical invariants', () => {
         }
       };
       try {
-        Buggy.fromSubmission(fixtures.httpLoadBalanced);
+        Buggy.fromSubmission(fixtures.httpLoadBalanced, { chain: Chain.MAIN });
         expect.fail('expected CanonicalInvariantError');
       } catch (e) {
         assert.instanceOf(e, CanonicalInvariantError);
@@ -130,7 +131,7 @@ describe('v9 schema split — submission and canonical invariants', () => {
     });
 
     it('validateCanonical() accepts a canonical blob', () => {
-      const inst = FluxAppSpecV9.fromSubmission(fixtures.minimal);
+      const inst = FluxAppSpecV9.fromSubmission(fixtures.minimal, { chain: Chain.MAIN });
       const result = FluxAppSpecV9.validateCanonical(inst.toCanonical());
       expect(result.valid).to.be.true;
     });

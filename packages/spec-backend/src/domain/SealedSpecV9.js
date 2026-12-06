@@ -16,6 +16,7 @@ import {
   termEndTimeByTtl,
   ValidationError,
   validateSchema,
+  requireChain,
 } from '@runonflux/flux-spec';
 import { v9FieldsSchema } from '@runonflux/flux-spec/internal';
 import { sha256 } from '@noble/hashes/sha2.js';
@@ -29,7 +30,7 @@ import { CryptoProvider, FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec'
 /** @import { SealedV9Metadata } from './types.js' */
 /** @import { SealedV9Payload } from './types.js' */
 /** @import { FrozenFeatureSummary } from './types.js' */
-/** @import { ChainClock, ExpiryClock } from '@runonflux/flux-spec' */
+/** @import { Chain, ChainClock, ExpiryClock } from '@runonflux/flux-spec' */
 
 /**
  * The closed cleartext-metadata set — the AAD surface. fromSpec seals exactly
@@ -432,11 +433,12 @@ export class SealedSpecV9 extends SealedSpecBase {
    * @param {SealedV9Payload} opts.encrypted - { algorithm: "AES-256-GCM", ciphertext, nonce, tag }
    * @param {?StoredResourceTotals} [opts.resources] - Cleartext resource summary
    * @param {?FeatureSummary} [opts.features] - Cleartext feature summary
+   * @param {Chain} opts.chain - the network the spec is on
    */
   constructor({
-    metadata, encrypted, resources, features,
+    metadata, encrypted, resources, features, chain,
   }) {
-    super(metadata);
+    super(metadata, chain);
     this.#encrypted = Object.freeze({ ...encrypted });
     this.#resources = resources ? Object.freeze({ ...resources }) : null;
     this.#features = features
@@ -626,7 +628,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     );
 
     return new SealedSpecV9({
-      metadata, encrypted, resources, features,
+      metadata, encrypted, resources, features, chain: spec.chain,
     });
   }
 
@@ -657,7 +659,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     // Build a real FluxAppSpecV9 instance. `deserialize` reads under INSPECTION,
     // which is what this is: the contents of a document that already exists,
     // being opened rather than submitted. No encryption claim is made or needed.
-    const spec = FluxAppSpecV9.deserialize(fullBlob);
+    const spec = FluxAppSpecV9.deserialize(fullBlob, { chain: this.chain });
 
     // Here this node is the only party that can compare the cleartext summary
     // against what it summarises. Every other node schedules on the summary
@@ -711,9 +713,11 @@ export class SealedSpecV9 extends SealedSpecBase {
    * Construct from a plain object that has the v9 encrypted shape.
    *
    * @param {SpecBlob} doc - Plain object (e.g. from storage)
+   * @param {{chain?: Chain|null|undefined}} [context] - the chain, which this door requires
    * @returns {SealedSpecV9}
    */
-  static deserialize(doc) {
+  static deserialize(doc, context = {}) {
+    const chain = requireChain(context.chain, 'SealedSpecV9.deserialize');
     // The metadata becomes the GCM AAD, which means canonicalizing it — a
     // recursive walk. An over-deep doc would overflow the stack there, well
     // after the key-set check below has declared the shape acceptable. That
@@ -742,6 +746,7 @@ export class SealedSpecV9 extends SealedSpecBase {
       encrypted,
       resources: resources ?? null,
       features: features ?? null,
+      chain,
     });
   }
 
@@ -778,6 +783,7 @@ export class SealedSpecV9 extends SealedSpecBase {
       encrypted,
       resources,
       features,
+      chain: this.chain,
     });
   }
 }

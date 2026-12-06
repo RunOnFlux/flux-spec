@@ -3,6 +3,7 @@ import { AppComponentV9 } from '../../src/component/AppComponentV9.js';
 import { AppComponentBase } from '../../src/component/AppComponentBase.js';
 import { ComponentPersistentStorage } from '../../src/component/ComponentPersistentStorage.js';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
+import { Chain } from '../../src/Chain.js';
 
 /** @typedef {import('../../src/v9Types.js').AppComponentV9Wire} AppComponentV9Wire */
 
@@ -65,7 +66,7 @@ function makeSpec(componentOverrides = {}) {
     components: {
       web: minimalBlob(componentOverrides),
     },
-  });
+  }, { chain: Chain.MAIN });
 }
 
 describe('AppComponentV9', () => {
@@ -216,7 +217,7 @@ describe('AppComponentV9', () => {
       const spec = makeSpec({ restartPolicy: 'never' });
       const sparse = spec.serialize();
       expect(sparse.components['web']?.restartPolicy).to.equal('never');
-      const again = FluxAppSpecV9.fromSubmission(sparse);
+      const again = FluxAppSpecV9.fromSubmission(sparse, { chain: Chain.MAIN });
       expect(again.getComponent('web')?.restartPolicy).to.equal('never');
       expect(again.contentHash()).to.equal(spec.contentHash());
     });
@@ -262,7 +263,7 @@ describe('AppComponentV9', () => {
       const spec = makeSpec({ renamedFrom: 'LegacyApp' });
       const sparse = spec.serialize();
       expect(sparse.components['web']?.renamedFrom).to.equal('LegacyApp');
-      const again = FluxAppSpecV9.fromSubmission(sparse);
+      const again = FluxAppSpecV9.fromSubmission(sparse, { chain: Chain.MAIN });
       expect(again.getComponent('web')?.renamedFrom).to.equal('LegacyApp');
       expect(again.contentHash()).to.equal(spec.contentHash());
     });
@@ -270,7 +271,7 @@ describe('AppComponentV9', () => {
     it('appears in the canonical form, null when defaulted, and round-trips through it', () => {
       expect(makeSpec().toCanonical().components['web']?.renamedFrom).to.equal(null);
       const spec = makeSpec({ renamedFrom: 'frontend' });
-      const again = FluxAppSpecV9.fromCanonical(spec.toCanonical());
+      const again = FluxAppSpecV9.fromCanonical(spec.toCanonical(), { chain: Chain.MAIN });
       expect(again.getComponent('web')?.renamedFrom).to.equal('frontend');
       expect(again.contentHash()).to.equal(spec.contentHash());
     });
@@ -299,7 +300,7 @@ describe('AppComponentV9', () => {
         ttl: 2592000,
         contacts: { email: ['admin@example.com'] },
         components: { web: withoutRootFs() },
-      });
+      }, { chain: Chain.MAIN });
       expect(spec.getComponent('web')?.rootFsGb).to.equal(5);
     });
 
@@ -327,7 +328,7 @@ describe('AppComponentV9', () => {
         ttl: 2592000,
         contacts: { email: ['admin@example.com'] },
         components: { web: withoutRootFs() },
-      });
+      }, { chain: Chain.MAIN });
       // 10 persistent + 5 default rootFs + 0 swap
       expect(spec.getComponent('web')?.reservableHostDiskGb()).to.equal(15);
     });

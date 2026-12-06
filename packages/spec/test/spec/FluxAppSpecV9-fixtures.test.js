@@ -6,6 +6,7 @@ import { HAProxyTcpLoadBalancer } from '../../src/lb/HAProxyTcpLoadBalancer.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
 import { DatadogTelemetry } from '../../src/telemetry/DatadogTelemetry.js';
 import { OtlpTelemetry } from '../../src/telemetry/OtlpTelemetry.js';
+import { Chain } from '../../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const fixtures = require('../fixtures/synthetic-v9-specs.json');
@@ -23,7 +24,7 @@ describe('FluxAppSpecV9 — the signed form of each synthetic fixture', () => {
 
   for (const [name, doc] of Object.entries(fixtures)) {
     it(`${name} signs the pinned payload and hashes to the pinned hash`, () => {
-      const spec = FluxAppSpecV9.fromSubmission(structuredClone(doc), { purpose: ValidationPurpose.INSPECTION });
+      const spec = FluxAppSpecV9.fromSubmission(structuredClone(doc), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
       expect(spec.signingPayload()).to.equal(signed[name]?.signingPayload);
       expect(spec.contentHash()).to.equal(signed[name]?.contentHash);
     });
@@ -40,11 +41,11 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     let spec;
 
       before(() => {
-        spec = FluxAppSpecV9.fromSubmission(doc, { purpose: ValidationPurpose.INSPECTION });
+        spec = FluxAppSpecV9.fromSubmission(doc, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
       });
 
       it('is a valid private submission', () => {
-        expect(FluxAppSpecV9.fromPrivateSubmission(structuredClone(doc)).name).to.equal(doc.name);
+        expect(FluxAppSpecV9.fromPrivateSubmission(structuredClone(doc), { chain: Chain.MAIN }).name).to.equal(doc.name);
       });
 
       it('constructs without error', () => {
@@ -58,7 +59,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
         // Re-ingest via fromCanonical — canonical is not a valid sparse
         // submission, so fromSubmission is the wrong entry point here.
         const first = spec.signingPayload();
-        const roundtripped = FluxAppSpecV9.fromCanonical(spec.toCanonical());
+        const roundtripped = FluxAppSpecV9.fromCanonical(spec.toCanonical(), { chain: Chain.MAIN });
         expect(roundtripped.signingPayload()).to.equal(first);
       });
 
@@ -71,13 +72,13 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
         // drops while the submission rules still demand it produces a document
         // we ourselves reject.
         const wire = spec.serialize();
-        const reingested = FluxAppSpecV9.deserialize(structuredClone(wire));
+        const reingested = FluxAppSpecV9.deserialize(structuredClone(wire), { chain: Chain.MAIN });
         expect(reingested.contentHash()).to.equal(spec.contentHash());
       });
 
       it('contentHash is deterministic', () => {
         expect(spec.contentHash()).to.equal(spec.contentHash());
-        const other = FluxAppSpecV9.fromSubmission(doc, { purpose: ValidationPurpose.INSPECTION });
+        const other = FluxAppSpecV9.fromSubmission(doc, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
         expect(spec.contentHash()).to.equal(other.contentHash());
       });
 
@@ -102,7 +103,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('minimal', () => {
     it('has no loadBalancing', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.minimal);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.minimal, { chain: Chain.MAIN });
       const comp = Object.values(spec.components)[0];
       expect(comp?.loadBalancing).to.be.null;
     });
@@ -110,7 +111,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('httpLoadBalanced', () => {
     it('loadBalancing constructs HAProxyHttpLoadBalancer', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.httpLoadBalanced);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.httpLoadBalanced, { chain: Chain.MAIN });
       const comp = Object.values(spec.components)[0];
       const lb = comp?.loadBalancing?.['http'];
       assert.instanceOf(lb, HAProxyHttpLoadBalancer);
@@ -125,7 +126,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('tcpLoadBalanced', () => {
     it('constructs HAProxyTcpLoadBalancer with no http-only fields', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.tcpLoadBalanced);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.tcpLoadBalanced, { chain: Chain.MAIN });
       const comp = Object.values(spec.components)[0];
       const lb = comp?.loadBalancing?.['game'];
       assert.instanceOf(lb, HAProxyTcpLoadBalancer);
@@ -140,26 +141,26 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('multiComponent', () => {
     it('has 3 components', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent, { chain: Chain.MAIN });
       expect(Object.keys(spec.components)).to.have.length(3);
     });
 
     it('answers the host ports each component binds, in component order', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent, { chain: Chain.MAIN });
       /** @type {Record<string, number>} */
       const declared = { db: 35432, api: 33000, web: 31080 };
       expect(spec.hostPorts()).to.deep.equal(spec.componentNames().map((name) => declared[name]));
     });
 
     it('has dependsOn relationships', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent, { chain: Chain.MAIN });
       const api = spec.getComponent('api');
       expect(api?.dependsOn).to.be.an('object');
       expect(api?.dependsOn?.['db']?.toCanonical()).to.deep.equal({ condition: 'healthy' });
     });
 
     it('has cross-component mount', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent, { chain: Chain.MAIN });
       const api = spec.getComponent('api');
       assert.exists(api);
       const crossMounts = api.persistentStorage.crossComponentMounts;
@@ -169,19 +170,19 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     });
 
     it('has contacts', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent, { chain: Chain.MAIN });
       expect(spec.contacts.email).to.deep.equal(['admin@myapp.com']);
     });
 
     it('has ETH owner', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.multiComponent, { chain: Chain.MAIN });
       expect(spec.owner.startsWith('0x')).to.be.true;
     });
   });
 
   describe('syncModes', () => {
     it('has all three sync modes', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.syncModes);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.syncModes, { chain: Chain.MAIN });
       const leader = spec.getComponent('leader');
       const replicated = spec.getComponent('replicated');
       const bidir = spec.getComponent('bidirectional');
@@ -191,7 +192,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
     });
 
     it('has sync exclude patterns', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.syncModes);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.syncModes, { chain: Chain.MAIN });
       const leader = spec.getComponent('leader');
       expect(leader?.persistentStorage.sync?.exclude).to.include('logs');
       expect(leader?.persistentStorage.sync?.exclude).to.include('*.tmp');
@@ -201,7 +202,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
   describe('allOptionalFields', () => {
     /** @type {FluxAppSpecV9} */
     let spec;
-    before(() => { spec = FluxAppSpecV9.fromSubmission(fixtures.allOptionalFields, { purpose: ValidationPurpose.INSPECTION }); });
+    before(() => { spec = FluxAppSpecV9.fromSubmission(fixtures.allOptionalFields, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION }); });
 
     it('has placement with staticIp, dataCenter, geoAllow and geoDeny', () => {
       expect(spec.placement.staticIp).to.equal(true);
@@ -270,14 +271,14 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('cancellation', () => {
     it('has ttl 0', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.cancellation);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.cancellation, { chain: Chain.MAIN });
       expect(spec.ttl).to.equal(0);
     });
   });
 
   describe('backendTlsVerifyNone', () => {
     it('has backendTls with verify none', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.backendTlsVerifyNone);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.backendTlsVerifyNone, { chain: Chain.MAIN });
       const comp = Object.values(spec.components)[0];
       const lb = comp?.loadBalancing?.['https'];
       assert.instanceOf(lb, HAProxyHttpLoadBalancer);
@@ -287,7 +288,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('telemetryDatadogUs1', () => {
     it('materializes site to datadoghq.com (default region)', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryDatadogUs1, { purpose: ValidationPurpose.INSPECTION });
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryDatadogUs1, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
       assert.isNotNull(spec.telemetry);
       expect(spec.telemetry?.provider).to.equal('datadog');
       assert.instanceOf(spec.telemetry, DatadogTelemetry);
@@ -298,7 +299,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('telemetryDatadogEu', () => {
     it('preserves the explicit EU site', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryDatadogEu, { purpose: ValidationPurpose.INSPECTION });
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryDatadogEu, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
       assert.isNotNull(spec.telemetry);
       expect(spec.telemetry?.provider).to.equal('datadog');
       assert.instanceOf(spec.telemetry, DatadogTelemetry);
@@ -309,7 +310,7 @@ describe('FluxAppSpecV9 — synthetic fixtures', () => {
 
   describe('telemetryOtlpAgent', () => {
     it('materializes port to 4318 and resolves the agent component', () => {
-      const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryOtlpAgent);
+      const spec = FluxAppSpecV9.fromSubmission(fixtures.telemetryOtlpAgent, { chain: Chain.MAIN });
       assert.isNotNull(spec.telemetry);
       expect(spec.telemetry?.provider).to.equal('otlp');
       assert.instanceOf(spec.telemetry, OtlpTelemetry);

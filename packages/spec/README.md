@@ -14,19 +14,20 @@ ESM only, Node 24+.
 ## What it does
 
 ```js
-import { FluxAppSpecV9 } from '@runonflux/flux-spec';
+import { Chain, FluxAppSpecV9 } from '@runonflux/flux-spec';
 
-const spec = FluxAppSpecV9.fromSubmission(blob);  // validates as the network would
+const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });  // validates as the network would
 spec.contentHash();                                // the identity that gets signed
 spec.toCanonical();                                // the canonical form the hash is taken over
 ```
 
 `fromSubmission` is the strict door: it rejects unknown fields, fills defaults, and then
-re-checks the result against the canonical schema. A spec that survives it passes the
+re-checks the result against the canonical schema. Every door takes the chain the spec is on
+(`Chain.MAIN`, or `Chain.named(<fluxd chain name>)`) and refuses without one. A spec that survives it passes the
 network's validation of a submission.
 
 A private app's spec goes through its version's private door instead:
-`FluxAppSpecV9.fromPrivateSubmission(blob)` validates it under the private rules and answers an
+`FluxAppSpecV9.fromPrivateSubmission(blob, { chain })` validates it under the private rules and answers an
 `OpenedSpec`, which is readable and has no wire form — its routes to bytes are seals.
 `appEventFor({ type, spec, timestamp, extend, seal })` builds the unsigned message that
 registers or updates the app, sealing a private spec as it does.

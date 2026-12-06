@@ -33,7 +33,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * v7 added: nodes, staticip
  * v7 components have: tiered, repoauth, secrets
- * @extends {FluxAppSpecBase<Chain, FluxAppSpecV7Fields>}
+ * @extends {FluxAppSpecBase<FluxAppSpecV7Fields>}
  */
 export class FluxAppSpecV7 extends FluxAppSpecBase {
   /** @override */

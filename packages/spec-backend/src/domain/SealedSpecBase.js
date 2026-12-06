@@ -53,7 +53,7 @@ export class SealedSpecBase extends DomainObject {
   /** @type {Readonly<M>} */
   #metadata;
 
-  /** @type {?Chain} */
+  /** @type {Chain} */
   #chain;
 
   /** @type {typeof SealedSpecBase} the version class this spec was built as */
@@ -61,24 +61,22 @@ export class SealedSpecBase extends DomainObject {
 
   /**
    * @param {M} metadata - Cleartext fields (name, version, owner, etc.)
-   * @param {?Chain} [chain] - the chain the spec
-   *   was checked against; v8 supplies it, v9 needs none
+   * @param {Chain} chain - the network the spec is on
    */
-  constructor(metadata, chain = null) {
+  constructor(metadata, chain) {
     super();
-    this.#chain = chain === null ? null : requireChain(chain, this.constructor.name);
     if (new.target === SealedSpecBase) {
       throw new Error('SealedSpecBase is abstract — use SealedSpecV8 or SealedSpecV9');
     }
+    this.#chain = requireChain(chain, this.constructor.name);
     this.#class = new.target;
     this.#metadata = Object.freeze({ ...metadata });
   }
 
   /**
-   * The chain this spec was checked against: its heights are positions on it.
-   * Null for a version whose rules read no height.
+   * The network this spec is on: its heights are positions on it.
    *
-   * @returns {?Chain}
+   * @returns {Chain}
    */
   get chain() { return this.#chain; }
 
@@ -116,13 +114,6 @@ export class SealedSpecBase extends DomainObject {
   #heightTerm() { return this.#metadata.expire ?? null; }
 
   /**
-   * The chain the v1-v8 rules below read heights against, which every v1-v8
-   * spec is constructed with.
-   * @returns {Chain}
-   */
-  #heightChain() { return requireChain(this.#chain, this.constructor.name); }
-
-  /**
    * Sealed specs answer expiry from cleartext metadata alone — a node that
    * cannot decrypt an app is still responsible for expiring its registration.
    * Default is the v1-v8 block-based rule; SealedSpecV9 overrides it.
@@ -133,7 +124,7 @@ export class SealedSpecBase extends DomainObject {
    */
   isExpired(state, clock) {
     return isExpiredByHeight({
-      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#heightChain(),
+      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#chain,
     });
   }
 
@@ -145,7 +136,7 @@ export class SealedSpecBase extends DomainObject {
    * @returns {TermExpiry}
    */
   expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#heightChain() });
+    return expiryByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#chain });
   }
 
   /**
@@ -158,7 +149,7 @@ export class SealedSpecBase extends DomainObject {
    * @returns {number|Promise<number>}
    */
   termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#heightChain() }, clock);
+    return termEndTimeByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#chain }, clock);
   }
 
   /**
@@ -171,7 +162,7 @@ export class SealedSpecBase extends DomainObject {
    * @returns {number}
    */
   termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this.#heightTerm(), chain: this.#heightChain() });
+    return subscriptionSeconds({ height: state.height, expire: this.#heightTerm(), chain: this.#chain });
   }
 
   /**
@@ -184,7 +175,7 @@ export class SealedSpecBase extends DomainObject {
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByHeight({
-      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#heightChain(),
+      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#chain,
     });
   }
 

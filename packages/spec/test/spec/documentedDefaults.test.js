@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import submissionSchema from '../../schemas/v9/submission.schema.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
+import { Chain } from '../../src/Chain.js';
 
 /** @typedef {Record<string, unknown>} SchemaNode */
 /** @typedef {import('../../src/v9Types.js').V9Submission} V9Submission */
@@ -290,7 +291,7 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
         }
       }
     };
-    walk(FluxAppSpecV9.fromSubmission(submission, context).toCanonical(), submissionSchema, '');
+    walk(FluxAppSpecV9.fromSubmission(submission, { chain: Chain.MAIN, ...context }).toCanonical(), submissionSchema, '');
 
     return { problems: [...new Set(problems)], checked };
   }
@@ -357,7 +358,7 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
     };
     for (const specimen of Object.values(SPECIMENS)) {
       const [submission, context] = split(specimen);
-      walk(FluxAppSpecV9.fromSubmission(submission, context).toCanonical(), '');
+      walk(FluxAppSpecV9.fromSubmission(submission, { chain: Chain.MAIN, ...context }).toCanonical(), '');
     }
     const unreached = [...DERIVED.keys()].filter((path) => !reached.has(path));
     expect(unreached, 'exemptions for fields no specimen produces').to.deep.equal([]);

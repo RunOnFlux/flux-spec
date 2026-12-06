@@ -18,14 +18,14 @@ import { versionClassFor } from '../spec/versionClassFor.js';
  *
  * @param {import('@runonflux/flux-spec').SpecBlob} doc - Raw wire-form document (from DB, message, etc.)
  * @param {import('../spec/types.js').LegacyReadContext} [context] - the
- *   chain the document is on, which every v1-v8 and sealed v8 door requires;
+ *   chain the document is on, which every door requires;
  *   `height`, when the document does not carry its own, is the height its rules
  *   are judged at
  * @returns {import('../types.js').StoredSpec}
  */
 export function deserializeSpec(doc, context = {}) {
   if (SealedSpecV8.matchesWire(doc)) return SealedSpecV8.deserialize(doc, context);
-  if (SealedSpecV9.matchesWire(doc)) return SealedSpecV9.deserialize(doc);
+  if (SealedSpecV9.matchesWire(doc)) return SealedSpecV9.deserialize(doc, context);
 
   const VersionClass = versionClassFor(doc.version);
   if (!VersionClass) {

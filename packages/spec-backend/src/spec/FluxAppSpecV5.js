@@ -29,7 +29,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * v5 added: contacts, geolocation
  * v5 does NOT have: expire, nodes, staticip
- * @extends {FluxAppSpecBase<Chain, FluxAppSpecV5Fields>}
+ * @extends {FluxAppSpecBase<FluxAppSpecV5Fields>}
  */
 export class FluxAppSpecV5 extends FluxAppSpecBase {
   /** @override */

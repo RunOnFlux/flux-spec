@@ -34,6 +34,7 @@ import { TransportCryptoProvider } from '../transport/TransportCryptoProvider.js
 import { AttestedTransportKey } from '../transport/recipient.js';
 import { present } from '../present.js';
 import { given } from '../given.js';
+import { requireChain } from '../Chain.js';
 import { telemetryWithDefaults, telemetryFrom } from '../telemetry/variants.js';
 import { assertSchema, buildFromSubmission, buildFromCanonical } from './buildSpec.js';
 
@@ -408,7 +409,7 @@ function sparseEdge(edge) {
 }
 
 /**
- * @extends {FluxAppSpecBase<?import('../Chain.js').Chain, FluxAppSpecV9Fields>}
+ * @extends {FluxAppSpecBase<FluxAppSpecV9Fields>}
  */
 export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @override */
@@ -434,8 +435,11 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @type {DatadogTelemetry|OtlpTelemetry|null} */
   #telemetry;
 
-  /** @param {V9Derived} fields - the document, every field present */
-  constructor(fields) {
+  /**
+   * @param {V9Derived} fields - the document, every field present
+   * @param {import('../Chain.js').Chain} chain - the network the spec is on
+   */
+  constructor(fields, chain) {
     // Strip complex fields that V9 promotes into richer wrapper objects.
     // The base #fields bag only needs the scalars that base getters serve
     // (name, owner, ttl, etc.). V9 overrides the getters for components,
@@ -448,7 +452,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       telemetry: rawTelemetry,
       ...scalarFields
     } = fields;
-    super({ ...scalarFields, instances: scalarFields.instances }, null);
+    super(scalarFields, chain);
 
     // Build AppComponentV9 instances from plain component objects
     /** @type {Object<string, AppComponentV9>} */
@@ -478,24 +482,24 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * @param {unknown} blob - raw user input
-   * @param {ValidationContext} [context] - `purpose` defaults to REGISTRATION
+   * @param {ValidationContext} [context] - `chain` is required; `purpose` defaults to REGISTRATION
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
    * @override
    */
   static fromSubmission(blob, context = {}) {
-    return buildFromSubmission(blob, context, v9Steps(this));
+    return buildFromSubmission(blob, context, v9Steps(this, requireChain(context.chain, `${this.name}.fromSubmission`)));
   }
 
   /**
    * @param {unknown} blob - a canonical document
-   * @param {ValidationContext} [context] - `purpose` defaults to INSPECTION
+   * @param {ValidationContext} [context] - `chain` is required; `purpose` defaults to INSPECTION
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
    * @override
    */
   static fromCanonical(blob, context = {}) {
-    return buildFromCanonical(blob, context, v9Steps(this));
+    return buildFromCanonical(blob, context, v9Steps(this, requireChain(context.chain, `${this.name}.fromCanonical`)));
   }
 
 
@@ -516,8 +520,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * measured at all because this door measures it first.
    *
    * @param {SpecBlob} doc - Plain object (e.g. from storage or deserialization)
-   * @param {ValidationContext} [context] - forwarded to fromSubmission; `purpose` defaults
-   *   to INSPECTION and a caller may override it.
+   * @param {ValidationContext} [context] - forwarded to fromSubmission; `chain` is required,
+   *   `purpose` defaults to INSPECTION and a caller may override it.
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
    */
@@ -940,7 +944,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   cancellation() {
-    return new FluxAppSpecV9({ ...structuredClone(this.toCanonical()), ttl: 0 });
+    return new FluxAppSpecV9({ ...structuredClone(this.toCanonical()), ttl: 0 }, this.chain);
   }
 
   /**
@@ -2431,9 +2435,10 @@ function unpinnedInstances(authored, purpose) {
  * The steps a v9 spec is built through, constructing the class its door was called on.
  *
  * @param {typeof FluxAppSpecV9} Spec
+ * @param {import('../Chain.js').Chain} chain - the network the spec is on
  * @returns {import('./buildSpec.js').SpecSteps<V9Submission, V9Defaulted, V9Derived, FluxAppSpecV9>}
  */
-function v9Steps(Spec) {
+function v9Steps(Spec, chain) {
   return {
     name: Spec.name,
     maxInputBytes: SpecConstraintsV9.maxSerializedBytes,
@@ -2442,6 +2447,6 @@ function v9Steps(Spec) {
     assertCanonical: assertV9Document,
     withDefaults: (wire) => Spec.withDefaults(wire),
     derive: (doc, purpose) => Spec.derive(doc, purpose),
-    construct: (doc) => new Spec(doc),
+    construct: (doc) => new Spec(doc, chain),
   };
 }

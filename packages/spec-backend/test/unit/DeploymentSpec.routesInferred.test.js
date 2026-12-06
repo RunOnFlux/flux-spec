@@ -64,7 +64,7 @@ const v9spec = () => FluxAppSpecV9.fromSubmission({
       loadBalancing: { api: { provider: 'haproxy', mode: 'http' } },
     },
   },
-});
+}, { chain: Chain.MAIN });
 
 /** @param {ReturnType<typeof v8spec>|ReturnType<typeof v9spec>} spec */
 const routesOf = (spec) => DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).routes('haproxy');

@@ -34,7 +34,7 @@ const provider = () => new InsecureTestCryptoProvider();
 // document that already exists, for its wire form and content hash; the
 // generator validates them as private submissions.
 /** @param {import('@runonflux/flux-spec').SpecBlob} blob */
-const fromSealedSource = (blob) => FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.INSPECTION });
+const fromSealedSource = (blob) => FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
 
 /**
  * The error a promise rejected with, or undefined if it resolved.

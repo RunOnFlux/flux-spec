@@ -1,7 +1,7 @@
 import { assert, expect } from 'chai';
 import crypto from 'crypto';
 import {
-  FluxAppSpecV9, ValidationError, CODES, ValidationPurpose,
+  FluxAppSpecV9, ValidationError, CODES, ValidationPurpose, Chain,
 } from '@runonflux/flux-spec';
 import { ConfirmedAppEvent } from '../../src/event/ConfirmedAppEvent.js';
 import { SignedAppEvent } from '../../src/event/SignedAppEvent.js';
@@ -36,7 +36,7 @@ const specBlob = {
     },
   },
 };
-const spec = FluxAppSpecV9.fromSubmission(specBlob, { purpose: ValidationPurpose.INSPECTION });
+const spec = FluxAppSpecV9.fromSubmission(specBlob, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
 const contentHash = spec.contentHash();
 const TIMESTAMP = 1751628709048;
 const TYPE = 'fluxappupdate';
@@ -73,39 +73,39 @@ const confirmedDoc = (extra) => doc({
 
 describe('a manifest carried by a spec update', () => {
   it('rides in the update message beside the attestation and comes back from the wire form', () => {
-    const event = SignedAppEvent.deserialize(doc({ contentManifest: manifest }));
+    const event = SignedAppEvent.deserialize(doc({ contentManifest: manifest }), { chain: Chain.MAIN });
     expect(event.contentManifest).to.deep.equal(manifest);
     expect(event.serialize().contentManifest).to.deep.equal(manifest);
-    const again = SignedAppEvent.deserialize(event.serialize());
+    const again = SignedAppEvent.deserialize(event.serialize(), { chain: Chain.MAIN });
     expect(again.contentManifest).to.deep.equal(manifest);
   });
 
   it('rides with its slots sealed, which is how an encrypted app\'s manifest travels', () => {
     /** @type {import('@runonflux/flux-spec').ContentManifest} */
     const sealed = { ...manifest, slots: { sealed: { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' } } };
-    expect(SignedAppEvent.deserialize(doc({ contentManifest: sealed })).contentManifest).to.deep.equal(sealed);
-    expect(ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: sealed })).serialize().contentManifest).to.deep.equal(sealed);
+    expect(SignedAppEvent.deserialize(doc({ contentManifest: sealed }), { chain: Chain.MAIN }).contentManifest).to.deep.equal(sealed);
+    expect(ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: sealed }), { chain: Chain.MAIN }).serialize().contentManifest).to.deep.equal(sealed);
   });
 
   it('is absent from the wire form when the update carries none', () => {
-    const event = SignedAppEvent.deserialize(doc({}));
+    const event = SignedAppEvent.deserialize(doc({}), { chain: Chain.MAIN });
     expect(event.contentManifest).to.equal(null);
     expect(event.serialize()).to.not.have.property('contentManifest');
-    expect(ConfirmedAppEvent.deserialize(confirmedDoc({})).serialize()).to.not.have.property('contentManifest');
+    expect(ConfirmedAppEvent.deserialize(confirmedDoc({}), { chain: Chain.MAIN }).serialize()).to.not.have.property('contentManifest');
   });
 
   it('is outside the signed text: the message hash and signature payload are the same with and without it', () => {
-    const bare = SignedAppEvent.deserialize(doc({}));
-    const carrying = SignedAppEvent.deserialize(doc({ contentManifest: manifest }));
+    const bare = SignedAppEvent.deserialize(doc({}), { chain: Chain.MAIN });
+    const carrying = SignedAppEvent.deserialize(doc({ contentManifest: manifest }), { chain: Chain.MAIN });
     expect(carrying.signaturePayload).to.equal(bare.signaturePayload);
     expect(carrying.verifyHash()).to.deep.equal({ valid: true });
     expect(bare.verifyHash()).to.deep.equal({ valid: true });
   });
 
   it('is kept with the message once the payment is recorded', () => {
-    const event = ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: manifest }));
+    const event = ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: manifest }), { chain: Chain.MAIN });
     expect(event.contentManifest).to.deep.equal(manifest);
-    expect(ConfirmedAppEvent.deserialize(event.serialize()).contentManifest).to.deep.equal(manifest);
+    expect(ConfirmedAppEvent.deserialize(event.serialize(), { chain: Chain.MAIN }).contentManifest).to.deep.equal(manifest);
   });
 
   it('is refused when it is not a manifest, naming the field', () => {
@@ -113,7 +113,7 @@ describe('a manifest carried by a spec update', () => {
     const bad = { ...manifest };
     delete bad.ownedFrom;
     // @ts-expect-error a caller in plain JavaScript can carry a manifest missing a field
-    for (const build of [() => SignedAppEvent.deserialize(doc({ contentManifest: bad })), () => ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: bad }))]) {
+    for (const build of [() => SignedAppEvent.deserialize(doc({ contentManifest: bad }), { chain: Chain.MAIN }), () => ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: bad }), { chain: Chain.MAIN })]) {
       let caught;
       try {
         build();

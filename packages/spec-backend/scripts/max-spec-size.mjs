@@ -18,6 +18,7 @@
  */
 
 import {
+  Chain,
   FluxAppSpecV9,
   SpecConstraintsV9,
   ValidationError,
@@ -624,7 +625,7 @@ async function measureV9({ encrypted, pinned }) {
 
   let spec;
   try {
-    spec = FluxAppSpecV9.fromSubmission(blob);
+    spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
   } catch (err) {
     if (isSizeCapRejection(err)) {
       // The size guard runs BEFORE schema and semantic validation, so a shape

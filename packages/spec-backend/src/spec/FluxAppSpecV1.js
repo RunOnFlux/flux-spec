@@ -31,7 +31,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * Note: "enviromentParameters" typo is intentional (v1-v3).
  * Note: v1 has singular `port` and `containerPort` (integers, not arrays).
- * @extends {FluxAppSpecBase<Chain, FluxAppSpecV1Fields>}
+ * @extends {FluxAppSpecBase<FluxAppSpecV1Fields>}
  */
 export class FluxAppSpecV1 extends FluxAppSpecBase {
 

@@ -2,6 +2,7 @@ import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { HAProxyHttpLoadBalancer } from '../../src/lb/HAProxyHttpLoadBalancer.js';
+import { Chain } from '../../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const fixtures = require('../fixtures/synthetic-v9-specs.json');
@@ -30,7 +31,7 @@ describe('FluxAppSpecV9 — immutability after construction', () => {
     const blob = structuredClone(fixturesByName[name]);
     assert.exists(blob, `a fixture named ${name}`);
     if (mutate) mutate(blob);
-    return FluxAppSpecV9.fromSubmission(blob);
+    return FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
   };
 
   // ── The two flags that describe the spec rather than live in it ──────────

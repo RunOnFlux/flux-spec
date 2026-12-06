@@ -280,7 +280,7 @@ describe('RegisteredSpec', () => {
   describe('featureSummary (both vantages)', () => {
     it('answers the same for a sealed v9 spec as for its contents', async () => {
       const sealedInst = new RegisteredSpec({
-        spec: SealedSpecV9.deserialize(sealedV9.maximal), hash: 'h-sealed', height: 1,
+        spec: SealedSpecV9.deserialize(sealedV9.maximal, { chain: Chain.MAIN }), hash: 'h-sealed', height: 1,
       });
       assert(sealedInst.spec instanceof SealedSpecV9);
       const opened = await sealedInst.spec.decrypt(new InsecureTestCryptoProvider());

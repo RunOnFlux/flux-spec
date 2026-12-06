@@ -37,7 +37,7 @@ const v8Document = () => {
 
 describe('a private spec, from its owner', () => {
   it('is an encrypted app, readable, with no wire form', () => {
-    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document());
+    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN });
     expect(spec.isEncrypted).to.equal(true);
     expect(spec.sealed).to.equal(false);
     expect(spec.viewMechanism).to.equal(VIEW_MECHANISM.HPKE_VIEW);
@@ -47,7 +47,7 @@ describe('a private spec, from its owner', () => {
   });
 
   it('is the only door to the private rules, for v8 as for v9', () => {
-    expect(() => FluxAppSpecV9.fromSubmission(v9Document(), { encrypted: true }))
+    expect(() => FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN, encrypted: true }))
       .to.throw(/validated by its version class's fromPrivateSubmission/);
     expect(() => FluxAppSpecV8.fromSubmission(v8Document(), { chain: Chain.MAIN, encrypted: true }))
       .to.throw(/validated by its version class's fromPrivateSubmission/);
@@ -55,14 +55,14 @@ describe('a private spec, from its owner', () => {
   });
 
   it('cancels into a spec as private as itself', () => {
-    const cancelled = FluxAppSpecV9.fromPrivateSubmission(v9Document()).cancellation();
+    const cancelled = FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN }).cancellation();
     expect(cancelled).to.be.instanceOf(OpenedSpec);
     expect(cancelled.ttl).to.equal(0);
     expect(Reflect.get(cancelled, 'serialize')).to.equal(undefined);
   });
 
   it('checks its contents and hands no spec back', () => {
-    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document());
+    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN });
     expect(spec.validateContents({ purpose: 'submission' })).to.equal(undefined);
     expect(spec.validateContents({ purpose: 'gossip' })).to.equal(undefined);
   });

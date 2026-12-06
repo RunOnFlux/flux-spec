@@ -10,6 +10,7 @@ import { PricingModel } from '../../src/PricingModel.js';
 import { deepEqual } from '../../src/compare.js';
 import { deepFreeze } from '../../src/deepFreeze.js';
 import { assertSchema, buildFromSubmission, buildFromCanonical } from '../../src/spec/buildSpec.js';
+import { Chain } from '../../src/Chain.js';
 
 /** @typedef {import('../../src/spec/types.js').SpecBlob} SpecBlob */
 /** @typedef {{n?: Nest}} Nest */
@@ -55,12 +56,12 @@ const stepsOf = (Spec) => ({
   },
   withDefaults: (wire) => Spec.withDefaults(wire),
   derive: (doc) => Spec.derive(doc),
-  construct: (doc) => new Spec(asDoubleFields(doc), null),
+  construct: (doc) => new Spec(asDoubleFields(doc), Chain.MAIN),
 });
 
 /**
  * The doors a real version defines, built through the shared pipeline.
- * @extends {FluxAppSpecBase<null, DoubleFields>}
+ * @extends {FluxAppSpecBase<DoubleFields>}
  */
 class DoorSpec extends FluxAppSpecBase {
   /**
@@ -314,7 +315,7 @@ describe('FluxAppSpecBase', () => {
             ports: { http: { containerPort: 80, hostPort: 31000 } },
           },
         },
-      });
+      }, { chain: Chain.MAIN });
     }
 
     // A spec keeps the economics it registered under for life, and states them
@@ -430,7 +431,7 @@ describe('FluxAppSpecBase', () => {
     });
 
     it('guards fromCanonical on the same terms', () => {
-      const err = catching(() => FluxAppSpecV9.fromCanonical({ version: 9, deep: nest(MAX_DOCUMENT_DEPTH + 5) }));
+      const err = catching(() => FluxAppSpecV9.fromCanonical({ version: 9, deep: nest(MAX_DOCUMENT_DEPTH + 5) }, { chain: Chain.MAIN }));
       assert.instanceOf(err, ValidationError);
       expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_DEEP);
     });
@@ -673,7 +674,7 @@ describe('FluxAppSpecBase', () => {
         ttl: 2592000,
         contacts: { email: ['a@b.com'] },
         components,
-      });
+      }, { chain: Chain.MAIN });
     }
 
     const twoComponents = {
@@ -790,7 +791,7 @@ describe('the byte cap applies at both doors', () => {
   const doors = ['fromSubmission', 'fromCanonical'];
   for (const door of doors) {
     it(`${door} rejects a document past the byte cap`, () => {
-      const err = catching(() => FluxAppSpecV9[door](oversized()));
+      const err = catching(() => FluxAppSpecV9[door](oversized(), { chain: Chain.MAIN }));
       assert.instanceOf(err, ValidationError);
       expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
       expect(err.errors[0]?.meta?.['maxBytes']).to.equal(FluxAppSpecV9.maxInputBytes);
@@ -802,7 +803,7 @@ describe('the byte cap applies at both doors', () => {
   // overflow the stack while trying to reject the document.
   it('reports depth, not size, for a document that is both deep and large', () => {
     const deepAndLarge = { version: 9, pad: 'x'.repeat(3 * 1024 * 1024), deep: nest(200000) };
-    const err = catching(() => FluxAppSpecV9.fromCanonical(deepAndLarge));
+    const err = catching(() => FluxAppSpecV9.fromCanonical(deepAndLarge, { chain: Chain.MAIN }));
     assert.instanceOf(err, ValidationError);
     expect(err.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_DEEP);
   });

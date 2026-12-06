@@ -1,10 +1,10 @@
 import { assert, expect } from 'chai';
 import { createRequire } from 'node:module';
-import { Chain, ValidationError } from '@runonflux/flux-spec';
+import { Chain, FluxAppSpecV9, ValidationError } from '@runonflux/flux-spec';
 import {
   deserializeSpec, RegisteredSpec, HostedInstance, ConfirmedAppEventLegacy, AppRegistry, HostedInstances,
-  SealedSpecV8, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4,
-  FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8,
+  SealedSpecV8, SealedSpecV9, SignedAppEvent, ConfirmedAppEvent, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3,
+  FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8,
 } from '../../src/index.js';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
 
@@ -12,6 +12,8 @@ const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
 const messages = require('../../../spec/test/fixtures/production-messages.json');
 const sealedV9 = require('../fixtures/sealed-v9-specs.json');
+const sealedV9Events = require('../fixtures/sealed-v9-events.json');
+const v9 = require('../../../spec/test/fixtures/synthetic-v9-specs.json');
 
 /**
  * @template T
@@ -65,12 +67,21 @@ describe('a legacy spec is read on a chain, and only on one', () => {
     }
   }
 
-  it('every door that builds a legacy spec from a document refuses without a chain', () => {
+  it('every door that builds a spec from a document refuses without a chain', () => {
     const record = { ...clone(legacyMessage.appSpecifications), hash: legacyMessage.hash, height: legacyMessage.height };
+    const canonicalV9 = FluxAppSpecV9.fromSubmission(clone(v9.minimal), { chain: Chain.MAIN }).toCanonical();
     /** @type {Array<[string, () => unknown]>} */
     const doors = [
       ['deserializeSpec', () => deserializeSpec(clone(cleartextV8))],
       ['deserializeSpec, sealed', () => deserializeSpec(clone(sealedV8))],
+      ['deserializeSpec, v9', () => deserializeSpec(clone(v9.minimal))],
+      ['deserializeSpec, sealed v9', () => deserializeSpec(clone(sealedV9.minimal))],
+      ['FluxAppSpecV9.fromSubmission', () => FluxAppSpecV9.fromSubmission(clone(v9.minimal))],
+      ['FluxAppSpecV9.fromCanonical', () => FluxAppSpecV9.fromCanonical(clone(canonicalV9))],
+      ['FluxAppSpecV9.deserialize', () => FluxAppSpecV9.deserialize(clone(v9.minimal))],
+      ['SealedSpecV9.deserialize', () => SealedSpecV9.deserialize(clone(sealedV9.minimal))],
+      ['SignedAppEvent.deserialize', () => SignedAppEvent.deserialize(clone(sealedV9Events.minimal))],
+      ['ConfirmedAppEvent.deserialize', () => ConfirmedAppEvent.deserialize(clone(sealedV9Events.minimal))],
       ['SealedSpecV8.deserialize', () => SealedSpecV8.deserialize(clone(sealedV8))],
       ['SealedSpecV8.fromSubmission', () => SealedSpecV8.fromSubmission(clone(sealedV8))],
       ['RegisteredSpec.deserialize', () => RegisteredSpec.deserialize(clone(record))],

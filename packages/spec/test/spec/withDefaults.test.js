@@ -9,6 +9,7 @@ import { DatadogTelemetry } from '../../src/telemetry/DatadogTelemetry.js';
 import { OtlpTelemetry } from '../../src/telemetry/OtlpTelemetry.js';
 import { validateSchema } from '../../src/schema.js';
 import submissionSchema from '../../schemas/v9/submission.schema.js';
+import { Chain } from '../../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const synthetic = require('../fixtures/synthetic-v9-specs.json');
@@ -70,7 +71,7 @@ describe('a v9 spec hands out its canonical form as the caller\'s own copy', () 
       ...structuredClone(synthetic.minimal),
       instances: undefined,
       assignment: { targetIps: { '1.2.3.4': ['r1'] } },
-    });
+    }, { chain: Chain.MAIN });
     const canonical = pinned.toCanonical();
     canonical.placement.targetIps.push('9.9.9.9');
     canonical.assignment?.targetIps['1.2.3.4']?.push('r2');

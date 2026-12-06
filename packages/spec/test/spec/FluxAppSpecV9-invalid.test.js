@@ -7,6 +7,7 @@ import { validateSchema } from '../../src/schema.js';
 import { SpecConstraintsV9 } from '../../src/constraints/SpecConstraintsV9.js';
 import submissionSchema from '../../schemas/v9/submission.schema.js';
 import canonicalSchema from '../../schemas/v9/canonical.schema.js';
+import { Chain } from '../../src/Chain.js';
 
 /** Read as a document that already exists: no submission rule, private or otherwise, is asked. */
 const INSPECTED = { purpose: ValidationPurpose.INSPECTION };
@@ -46,7 +47,7 @@ const touches = (entry, segment) => entry.path.includes(segment);
  */
 function expectValidationError(blob, fieldPattern, messagePattern) {
   try {
-    FluxAppSpecV9.fromSubmission(blob);
+    FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
     expect.fail('should throw validation error');
   } catch (err) {
     assert.instanceOf(err, ValidationError);
@@ -147,13 +148,13 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('accepts a valid Bitcoin P2PKH address (1...)', () => {
       const spec = minimalValid();
       spec.owner = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('accepts a valid Ethereum address (0x...)', () => {
       const spec = minimalValid();
       spec.owner = '0x73c913f1133f4380ac52f67e676114bb75bd6f95';
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects Bitcoin P2SH address (3...)', () => {
@@ -204,7 +205,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       expect(validateSchema(spec, submissionSchema), 'the schema alone must accept it').to.be.empty;
 
       try {
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
         expect.fail('should reject an owner whose checksum does not hold');
       } catch (err) {
         assert.instanceOf(err, ValidationError);
@@ -278,14 +279,14 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('allows ttl = 0 (cancellation)', () => {
       const spec = minimalValid();
       spec.ttl = 0;
-      const result = FluxAppSpecV9.fromSubmission(spec);
+      const result = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(result.ttl).to.equal(0);
     });
 
     it('allows ttl = 86400 (minimum)', () => {
       const spec = minimalValid();
       spec.ttl = 86400;
-      const result = FluxAppSpecV9.fromSubmission(spec);
+      const result = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(result.ttl).to.equal(86400);
     });
   });
@@ -309,7 +310,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         { strength: 'wants', after: true, condition: 'healthy' },
       ];
       for (const edge of edges) {
-        FluxAppSpecV9.fromSubmission(withEdge(edge));
+        FluxAppSpecV9.fromSubmission(withEdge(edge), { chain: Chain.MAIN });
       }
     });
 
@@ -352,7 +353,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
 
     it('names the range grammar in the refusal, at the line', () => {
       let err;
-      try { FluxAppSpecV9.fromSubmission(withExclude('[unclosed')); } catch (e) { err = e; }
+      try { FluxAppSpecV9.fromSubmission(withExclude('[unclosed'), { chain: Chain.MAIN }); } catch (e) { err = e; }
       assert.instanceOf(err, ValidationError);
       const entry = err.errors.find((e) => e.code === CODES.INVALID_VALUE);
       expect(entry?.field).to.equal('components.web.persistentStorage.sync.exclude[0]');
@@ -362,7 +363,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('accepts every line syncthing reads as written', () => {
       const accepted = ['*.log', '!keep.log', '[abc]*.log', '[!a-z]x', '{a,b}.log', '{unclosed', 'a\\', '#notadirective', '// comment', '/abs/path', '**/x'];
       for (const line of accepted) {
-        FluxAppSpecV9.fromSubmission(withExclude(line));
+        FluxAppSpecV9.fromSubmission(withExclude(line), { chain: Chain.MAIN });
       }
     });
   });
@@ -390,7 +391,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('accepts memory off the hundred', () => {
       const spec = minimalValid();
       spec.components.web.memory = 250;
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     it('rejects memory that is not a whole megabyte', () => {
@@ -403,7 +404,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       for (const cpu of [0.25, 1.001, 13.999]) {
         const spec = minimalValid();
         spec.components.web.cpu = cpu;
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       }
     });
 
@@ -429,7 +430,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('accepts a component description at the 384-char cap', () => {
       const spec = minimalValid();
       spec.components.web.description = 'd'.repeat(384);
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects a component description over 384 chars', () => {
@@ -472,13 +473,13 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       expectValidationError(spec, 'name', 'identity');
       const control = minimalValid();
       control.name = `b${'a'.repeat(51)}b`;
-      expect(() => FluxAppSpecV9.fromSubmission(control)).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission(control, { chain: Chain.MAIN })).to.not.throw();
     });
 
     it('allows name with hyphens in middle', () => {
       const spec = minimalValid();
       spec.name = 'my-app';
-      const result = FluxAppSpecV9.fromSubmission(spec);
+      const result = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(result.name).to.equal('my-app');
     });
   });
@@ -492,7 +493,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       for (const name of ['watchtower', 'zelapp', 'fluxnode', 'myfluxapp']) {
         const spec = minimalValid();
         spec.name = name;
-        expect(FluxAppSpecV9.fromSubmission(spec).name).to.equal(name);
+        expect(FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }).name).to.equal(name);
       }
     });
   });
@@ -503,7 +504,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('accepts lowercase alphanumeric', () => {
       const spec = minimalValid();
       // already has "web" — ok
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     it('accepts internal hyphens', () => {
@@ -519,7 +520,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           persistentStorage: { sizeGb: 5, mounts: { '/data': { source: 'data', destination: '/data' } } },
         },
       };
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     it('rejects underscore', () => {
@@ -634,7 +635,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           persistentStorage: { sizeGb: 5, mounts: { '/data': { source: 'data', destination: '/data' } } },
         };
       }
-      expect(() => FluxAppSpecV9.fromSubmission(spec)).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN })).to.not.throw();
     });
 
     it('accepts three components off the tenth that fill the cpu budget to the last millicore', () => {
@@ -657,7 +658,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         rootFsGb: 2,
         persistentStorage: { sizeGb: 5, mounts: { '/data': { source: 'data', destination: '/data' } } },
       };
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     it('rejects three components a millicore over the cpu budget, reporting the total in cores', () => {
@@ -709,7 +710,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         persistentStorage: { sizeGb: 5, mounts: { '/data': { source: 'data', destination: '/data' } } },
       };
       // 7 + 7 = 14 — exactly at the limit
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
   });
 
@@ -736,7 +737,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     /** @param {unknown} spec */
     const refusal = (spec) => {
       try {
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
         return null;
       } catch (error) {
         assert.instanceOf(error, ValidationError);
@@ -769,21 +770,21 @@ describe('FluxAppSpecV9 — invalid specs', () => {
   describe('swapGb validation', () => {
     it('defaults to 0 (no swap)', () => {
       const spec = minimalValid();
-      const result = FluxAppSpecV9.fromSubmission(spec);
+      const result = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(result.getComponent('web')?.swapGb).to.equal(0);
     });
 
     it('accepts swapGb: 0 (explicit no swap)', () => {
       const spec = minimalValid();
       spec.components.web.swapGb = 0;
-      const result = FluxAppSpecV9.fromSubmission(spec);
+      const result = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(result.getComponent('web')?.swapGb).to.equal(0);
     });
 
     it('accepts swapGb: 4', () => {
       const spec = minimalValid();
       spec.components.web.swapGb = 4;
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
   });
 
@@ -797,7 +798,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const spec = minimalValid();
       spec.components.web.imageAuth = 'encrypted-credentials';
       let thrown;
-      try { FluxAppSpecV9.fromSubmission(spec); } catch (err) { thrown = err; }
+      try { FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); } catch (err) { thrown = err; }
       assert.instanceOf(thrown, ValidationError, 'a spec carrying imageAuth must not build without an envelope');
       const forced = thrown.errors.filter((e) => at(e, 'components', 'web', 'imageAuth'));
       expect(forced).to.have.length(1);
@@ -809,7 +810,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       spec.components.web.imageAuth = 'encrypted-credentials';
       // Read as an INSPECTION so the instance exists at all; the rule is then
       // asked directly with the opposite answer.
-      const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       const errors = inst.validateSemantics({ encrypted: false });
       const forced = errors.filter((e) => at(e, 'components', 'web', 'imageAuth'));
       expect(forced).to.have.length(1);
@@ -819,7 +820,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('validateSemantics({ encrypted: true }) accepts imageAuth', () => {
       const spec = minimalValid();
       spec.components.web.imageAuth = 'encrypted-credentials';
-      const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       const errors = inst.validateSemantics({ encrypted: true });
       expect(errors.filter((e) => touches(e, 'imageAuth'))).to.have.length(0);
     });
@@ -845,24 +846,24 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     };
 
     it('refuses under REGISTRATION when the envelope is not stated', () => {
-      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), {
+      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), { chain: Chain.MAIN,
         purpose: ValidationPurpose.REGISTRATION,
       }))).to.include(CODES.ENCRYPTION_REQUIRED);
     });
 
     it('accepts under REGISTRATION through the private door', () => {
-      expect(codes(() => FluxAppSpecV9.fromPrivateSubmission(withCredentials(), {
+      expect(codes(() => FluxAppSpecV9.fromPrivateSubmission(withCredentials(), { chain: Chain.MAIN,
         purpose: ValidationPurpose.REGISTRATION,
       }))).to.not.include(CODES.ENCRYPTION_REQUIRED);
     });
 
     it('refuses the private rules asked for at the ordinary door, which would hand back a plain spec', () => {
-      expect(() => FluxAppSpecV9.fromSubmission(withCredentials(), {
+      expect(() => FluxAppSpecV9.fromSubmission(withCredentials(), { chain: Chain.MAIN,
         purpose: ValidationPurpose.REGISTRATION, encrypted: true,
       })).to.throw(/validated by its version class's fromPrivateSubmission/);
       expect(() => FluxAppSpecV9.fromCanonical(
-        FluxAppSpecV9.fromSubmission(withCredentials(), INSPECTED).toCanonical(),
-        { purpose: ValidationPurpose.REGISTRATION, encrypted: true },
+        FluxAppSpecV9.fromSubmission(withCredentials(), { chain: Chain.MAIN, ...INSPECTED }).toCanonical(),
+        { chain: Chain.MAIN, purpose: ValidationPurpose.REGISTRATION, encrypted: true },
       )).to.throw(/validated by its version class's fromPrivateSubmission/);
     });
 
@@ -870,13 +871,13 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       // The playground states SESSION and nothing else. If this rule ran here it
       // would refuse exactly the private-image apps a session exists to try, and
       // the caller would have to claim an encryption that is not true.
-      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), {
+      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), { chain: Chain.MAIN,
         purpose: ValidationPurpose.SESSION,
       }))).to.not.include(CODES.ENCRYPTION_REQUIRED);
     });
 
     it('does not ask under INSPECTION — reading does not publish', () => {
-      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), {
+      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), { chain: Chain.MAIN,
         purpose: ValidationPurpose.INSPECTION,
       }))).to.not.include(CODES.ENCRYPTION_REQUIRED);
     });
@@ -884,13 +885,13 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('reads a stored document as an INSPECTION, so deserialize does not ask', () => {
       // This is what lets a sealed spec's decrypted contents come back through
       // the wire door without anyone claiming they are still encrypted.
-      const stored = FluxAppSpecV9.fromSubmission(withCredentials(), INSPECTED).serialize();
-      expect(codes(() => FluxAppSpecV9.deserialize(stored)))
+      const stored = FluxAppSpecV9.fromSubmission(withCredentials(), { chain: Chain.MAIN, ...INSPECTED }).serialize();
+      expect(codes(() => FluxAppSpecV9.deserialize(stored, { chain: Chain.MAIN })))
         .to.not.include(CODES.ENCRYPTION_REQUIRED);
     });
 
     it('still refuses an unknown purpose rather than treating it as a weaker one', () => {
-      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), { purpose: 'whatever' })))
+      expect(codes(() => FluxAppSpecV9.fromSubmission(withCredentials(), { chain: Chain.MAIN, purpose: 'whatever' })))
         .to.include(CODES.UNKNOWN_VALIDATION_PURPOSE);
     });
   });
@@ -899,7 +900,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('validateSemantics({ encrypted: false }) rejects a non-empty secretEnvironment', () => {
       const spec = minimalValid();
       spec.components.web.secretEnvironment = { DB_PASSWORD: 's3cret' };
-      const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       const forced = inst.validateSemantics({ encrypted: false })
         .filter((e) => at(e, 'components', 'web', 'secretEnvironment'));
       expect(forced).to.have.length(1);
@@ -910,13 +911,13 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('validateSemantics({ encrypted: true }) accepts secretEnvironment', () => {
       const spec = minimalValid();
       spec.components.web.secretEnvironment = { DB_PASSWORD: 's3cret' };
-      const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       expect(inst.validateSemantics({ encrypted: true })
         .filter((e) => touches(e, 'secretEnvironment'))).to.have.length(0);
     });
 
     it('an empty secretEnvironment does not force encryption', () => {
-      const inst = FluxAppSpecV9.fromSubmission(minimalValid());
+      const inst = FluxAppSpecV9.fromSubmission(minimalValid(), { chain: Chain.MAIN });
       expect(inst.validateSemantics({ encrypted: false })
         .filter((e) => touches(e, 'secretEnvironment'))).to.have.length(0);
     });
@@ -938,25 +939,25 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       // Reserved property names are refused at the schema before this check is
       // reached, so the spec is built directly here: that is the path where
       // this guard is the only thing standing between the two answers.
-      const fields = structuredClone(FluxAppSpecV9.fromSubmission(minimalValid()).toCanonical());
+      const fields = structuredClone(FluxAppSpecV9.fromSubmission(minimalValid(), { chain: Chain.MAIN }).toCanonical());
       const web = fields.components['web'];
       assert.exists(web);
       web.env = {};
       web.secretEnvironment = JSON.parse('{"toString":"s","constructor":"s","valueOf":"s"}');
 
-      const errors = new FluxAppSpecV9(fields).validateSemantics();
+      const errors = new FluxAppSpecV9(fields, Chain.MAIN).validateSemantics();
       const collisions = errors.filter((e) => /both env and secretEnvironment/.test(e.message));
       expect(collisions, JSON.stringify(collisions)).to.have.length(0);
     });
 
     it('still reports a genuine collision on an own property', () => {
-      const fields = structuredClone(FluxAppSpecV9.fromSubmission(minimalValid()).toCanonical());
+      const fields = structuredClone(FluxAppSpecV9.fromSubmission(minimalValid(), { chain: Chain.MAIN }).toCanonical());
       const web = fields.components['web'];
       assert.exists(web);
       web.env = { SHARED: 'plain' };
       web.secretEnvironment = { SHARED: 'secret' };
 
-      const errors = new FluxAppSpecV9(fields).validateSemantics();
+      const errors = new FluxAppSpecV9(fields, Chain.MAIN).validateSemantics();
       expect(errors.some((e) => /both env and secretEnvironment/.test(e.message))).to.equal(true);
     });
   });
@@ -982,7 +983,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('is legal on a cleartext spec (no encryption forcing)', () => {
       const spec = minimalValid();
       spec.components.web.shutdown = { gracefulTimeout: 30 };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(inst.validateSemantics({ encrypted: false })
         .filter((e) => touches(e, 'shutdown'))).to.have.length(0);
     });
@@ -990,7 +991,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('reports the component occurrence in arcaneRequiredFeatures()', () => {
       const spec = minimalValid();
       spec.components.web.shutdown = { gracefulTimeout: 30 };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'components', 'web', 'shutdown'));
       expect(arcane).to.have.length(1);
@@ -1003,7 +1004,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('is legal on a cleartext spec (no encryption forcing)', () => {
       const spec = minimalValid();
       spec.components.web.preStop = { type: 'exec', cmd: ['/bin/sh', '-c', 'flush'], timeout: 20 };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(inst.validateSemantics({ encrypted: false })
         .filter((e) => touches(e, 'preStop'))).to.have.length(0);
     });
@@ -1011,7 +1012,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('reports the component occurrence in arcaneRequiredFeatures()', () => {
       const spec = minimalValid();
       spec.components.web.preStop = { type: 'exec', cmd: ['/bin/sh', '-c', 'flush'], timeout: 20 };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'components', 'web', 'preStop'));
       expect(arcane).to.have.length(1);
@@ -1036,13 +1037,13 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     };
 
     it('is legal on a cleartext spec', () => {
-      const inst = FluxAppSpecV9.fromSubmission(withBackendTls('required'));
+      const inst = FluxAppSpecV9.fromSubmission(withBackendTls('required'), { chain: Chain.MAIN });
       expect(inst.validateSemantics({ encrypted: false })
         .filter((e) => touches(e, 'backendTls'))).to.have.length(0);
     });
 
     it('reports the occurrence, port-addressed, in arcaneRequiredFeatures()', () => {
-      const inst = FluxAppSpecV9.fromSubmission(withBackendTls('required'));
+      const inst = FluxAppSpecV9.fromSubmission(withBackendTls('required'), { chain: Chain.MAIN });
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'components', 'web', 'loadBalancing', 'http', 'backendTls'));
       expect(arcane).to.have.length(1);
@@ -1051,7 +1052,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     });
 
     it('says nothing for verify:none — the owner brings their own certificate', () => {
-      const inst = FluxAppSpecV9.fromSubmission(withBackendTls('none'));
+      const inst = FluxAppSpecV9.fromSubmission(withBackendTls('none'), { chain: Chain.MAIN });
       expect(inst.arcaneRequiredFeatures()
         .filter((e) => touches(e, 'backendTls'))).to.have.length(0);
     });
@@ -1065,7 +1066,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('is legal on a cleartext spec', () => {
       const spec = minimalValid();
       spec.network = { ...(spec.network || {}), mesh: true };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(inst.validateSemantics({ encrypted: false })
         .filter((e) => touches(e, 'mesh'))).to.have.length(0);
     });
@@ -1073,7 +1074,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('reports the occurrence in arcaneRequiredFeatures()', () => {
       const spec = minimalValid();
       spec.network = { ...(spec.network || {}), mesh: true };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       const arcane = inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'network', 'mesh'));
       expect(arcane).to.have.length(1);
@@ -1084,7 +1085,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('says nothing when mesh is off', () => {
       const spec = minimalValid();
       spec.network = { ...(spec.network || {}), mesh: false };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(inst.arcaneRequiredFeatures()
         .filter((e) => at(e, 'network', 'mesh'))).to.have.length(0);
     });
@@ -1092,7 +1093,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
 
   describe('arcaneRequiredFeatures() (spec-level view)', () => {
     it('is empty for a spec using no Arcane-bound feature', () => {
-      const inst = FluxAppSpecV9.fromSubmission(minimalValid());
+      const inst = FluxAppSpecV9.fromSubmission(minimalValid(), { chain: Chain.MAIN });
       expect(inst.arcaneRequiredFeatures()).to.deep.equal([]);
     });
 
@@ -1101,7 +1102,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       spec.components.web.shutdown = { gracefulTimeout: 30 };
       spec.components.web.preStop = { type: 'exec', cmd: ['/bin/sh', '-c', 'flush'], timeout: 20 };
       spec.telemetry = { provider: 'otlp', component: 'web' };
-      const inst = FluxAppSpecV9.fromSubmission(spec);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       const paths = inst.arcaneRequiredFeatures().map((e) => e.path);
       expect(paths).to.have.deep.members([
         ['telemetry'],
@@ -1231,7 +1232,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
 
     it('rejects contentSlot on a cleartext spec (validateSemantics encrypted:false)', () => {
       const spec = withMount({ source: 'conf', destination: '/etc/app.conf', type: 'file', contentSlot: 'c', onUpdate: { action: 'restart' } });
-      const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       const forced = inst.validateSemantics({ encrypted: false }).filter((e) => touches(e, 'contentSlot'));
       expect(forced).to.have.length(1);
       expect(forced[0]?.code).to.equal(CODES.ENCRYPTION_REQUIRED);
@@ -1298,7 +1299,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       for (const image of cases) {
         const spec = minimalValid();
         spec.components.web.image = image;
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       }
     });
 
@@ -1335,7 +1336,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         spec.components.web.ports[`p${i}`] = { containerPort: 80 + i, hostPort: 31000 + i };
         spec.components.web.loadBalancing[`p${i}`] = { provider: 'haproxy', mode: 'tcp' };
       }
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects a 6th loadBalancing entry, in the schema and not only the class', () => {
@@ -1403,7 +1404,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           healthCheck: { path: '/healthz?full=1&x=2', expectedStatus: '200-399' },
         },
       };
-      expect(() => FluxAppSpecV9.fromSubmission(spec)).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN })).to.not.throw();
     });
 
     // haproxy parses the range itself and rejects the WHOLE configuration file when it
@@ -1447,7 +1448,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           healthCheck: { path: '/health', expectString: '<html' },
         },
       };
-      expect(() => FluxAppSpecV9.fromSubmission(spec)).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN })).to.not.throw();
     });
 
     ['a b', 'a"b', "a'b", 'a\\b', 'a$b', 'a#b', 'a\nb'].forEach((expectString) => {
@@ -1519,7 +1520,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         http: { provider: 'powerdns' },
       };
       // Should not throw
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     // Every load-balancer variant accepts its declared fields and nothing else.
@@ -1571,7 +1572,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         http: { provider: 'powerdns', strategy: 'failover' },
       };
       // Should not throw
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     // The constraint is the sync mode, not the provider: a component that does
@@ -1583,7 +1584,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         http: { provider: 'powerdns', strategy: 'roundRobin' },
       };
       // Should not throw
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     // reload says how the app is told a rotated platform-managed certificate is
@@ -1611,7 +1612,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         http: { provider: 'haproxy', mode: 'http', backendTls: { verify: 'none', reload: null } },
       };
       // Should not throw
-      FluxAppSpecV9.fromSubmission(spec);
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
     });
 
     // Canonical is the shape that gets signed and hashed, so it must admit one
@@ -1628,21 +1629,21 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           backendTls: { verify: 'none' },
         },
       };
-      const canonical = structuredClone(FluxAppSpecV9.fromSubmission(spec).toCanonical());
+      const canonical = structuredClone(FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }).toCanonical());
 
       const noReload = structuredClone(canonical);
       const reloadEntry = noReload.components['web']?.loadBalancing?.['http'];
       assert(reloadEntry?.provider === 'haproxy' && reloadEntry.mode === 'http' && reloadEntry.backendTls);
       // @ts-expect-error a canonical document in plain JavaScript can lack a field withDefaults materialises
       delete reloadEntry.backendTls.reload;
-      expect(() => FluxAppSpecV9.fromCanonical(noReload)).to.throw();
+      expect(() => FluxAppSpecV9.fromCanonical(noReload, { chain: Chain.MAIN })).to.throw();
 
       const noExpect = structuredClone(canonical);
       const expectEntry = noExpect.components['web']?.loadBalancing?.['http'];
       assert(expectEntry?.provider === 'haproxy' && expectEntry.mode === 'http' && expectEntry.healthCheck);
       // @ts-expect-error a canonical document in plain JavaScript can lack a field withDefaults materialises
       delete expectEntry.healthCheck.expectString;
-      expect(() => FluxAppSpecV9.fromCanonical(noExpect)).to.throw();
+      expect(() => FluxAppSpecV9.fromCanonical(noExpect, { chain: Chain.MAIN })).to.throw();
     });
 
     it('rejects powerdns LB ttl below minimum (60)', () => {
@@ -1711,7 +1712,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       // that has to change. There is no `config` level on an LB entry —
       // getRoutedDomains reads `customDomains` off the entry itself.
       try {
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
         expect.fail('should throw');
       } catch (err) {
         assert.instanceOf(err, ValidationError);
@@ -1778,7 +1779,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         },
       };
       spec.components.web.dependsOn = { db: { condition: 'started' } };
-      expect(() => FluxAppSpecV9.fromSubmission(spec)).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN })).to.not.throw();
     });
 
     it('allows a dependsOn target that is sync-first (it starts on the same node, just later)', () => {
@@ -1796,7 +1797,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         },
       };
       spec.components.web.dependsOn = { db: { condition: 'started' } };
-      expect(() => FluxAppSpecV9.fromSubmission(spec)).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN })).to.not.throw();
     });
   });
 
@@ -1900,7 +1901,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         const spec = minimalValid();
         spec.components.web.persistentStorage.mounts = { [destination]: { source: 'data', destination } };
         // Should not throw
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       }
     });
 
@@ -1909,7 +1910,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     /** @param {unknown} spec */
     const mismatchAt = (spec) => {
       try {
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       } catch (err) {
         assert.instanceOf(err, ValidationError);
         return err.errors.filter((e) => e.code === CODES.KEY_VALUE_MISMATCH).map((e) => e.path.join('.'));
@@ -1978,7 +1979,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         spec.components.web.persistentStorage.mounts = {
           '/data': { source, destination: '/data' },
         };
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       }
     });
 
@@ -1990,7 +1991,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           '/etc/app/config': { source, destination: '/etc/app/config' },
         };
         // Should not throw — dotfiles are legitimate
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       }
     });
 
@@ -2029,7 +2030,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           contentRef: { hash: 'sha256:' + 'a'.repeat(64) },
         },
       };
-      FluxAppSpecV9.fromPrivateSubmission(spec);
+      FluxAppSpecV9.fromPrivateSubmission(spec, { chain: Chain.MAIN });
     });
 
     it('validateSemantics({ encrypted: false }) rejects content (contentRef forces encryption)', () => {
@@ -2042,7 +2043,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           contentRef: { hash: 'sha256:' + 'a'.repeat(64) },
         },
       };
-      const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       const forced = inst.validateSemantics({ encrypted: false })
         .filter((e) => at(e, 'components', 'web', 'persistentStorage', 'mounts', '/etc/app/config.yaml', 'contentRef'));
       expect(forced).to.have.length(1);
@@ -2060,7 +2061,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           contentRef: { hash: 'sha256:' + 'a'.repeat(64) },
         },
       };
-      const inst = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const inst = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       expect(inst.validateSemantics({ encrypted: true })
         .filter((e) => touches(e, 'contentRef'))).to.have.length(0);
     });
@@ -2070,7 +2071,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       spec.components.web.persistentStorage.mounts = {
         '/data': { source: 'data', destination: '/data' },
       };
-      const instance = FluxAppSpecV9.fromSubmission(spec);
+      const instance = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       const canonical = instance.toCanonical();
       expect(canonical.components['web']?.persistentStorage.mounts['/data']?.contentRef).to.be.null;
     });
@@ -2093,7 +2094,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       spec.components.web.persistentStorage.mounts = {
         '/data': { source: 'data', destination: '/data' },
       };
-      const instance = FluxAppSpecV9.fromSubmission(spec);
+      const instance = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       const sparse = instance.serialize();
       const mount = sparse.components['web']?.persistentStorage?.mounts?.['/data'];
       expect(mount).to.not.have.property('contentRef');
@@ -2109,7 +2110,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           contentRef: { hash: 'sha256:' + 'b'.repeat(64) },
         },
       };
-      const instance = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const instance = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       const sparse = instance.serialize();
       const mount = sparse.components['web']?.persistentStorage?.mounts?.['/etc/app/config.yaml'];
       expect(mount?.contentRef).to.deep.equal({ hash: 'sha256:' + 'b'.repeat(64) });
@@ -2125,7 +2126,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         templateId: 'e96eccbb-6cf3-4631-aac4-4edfcacedcda',
         templateVersion: 1,
       };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects uppercase UUID', () => {
@@ -2192,7 +2193,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         templateId: 'e96eccbb-6cf3-4631-aac4-4edfcacedcda',
         templateVersion: 1000000,
       };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects templateVersion one past the max', () => {
@@ -2241,13 +2242,13 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('accepts shutdown.gracefulTimeout at the 21600 max (6 hours)', () => {
       const spec = minimalValid();
       spec.components.web.shutdown = { gracefulTimeout: 21600 };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('accepts shutdown.gracefulTimeout at a mid-range value', () => {
       const spec = minimalValid();
       spec.components.web.shutdown = { gracefulTimeout: 3600 };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects shutdown.gracefulTimeout above 21600', () => {
@@ -2266,7 +2267,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           drain: { timeout: 1800, waitForConnections: true },
         },
       };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects drain.timeout above 1800', () => {
@@ -2292,7 +2293,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       // "customer database with 6h clean-shutdown" case.
       const spec = minimalValid();
       spec.components.web.shutdown = { gracefulTimeout: 21600 };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('accepts a single component that maxes drain + preStop + a reduced graceful', () => {
@@ -2309,7 +2310,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       };
       spec.components.web.preStop = { type: 'exec', cmd: ['/bin/true'], timeout: 600 };
       spec.components.web.shutdown = { gracefulTimeout: 19200 };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects a single component summing to just over the cap (21601)', () => {
@@ -2335,7 +2336,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       // this shape still fit under the cap.
       const spec = minimalValid();
       // web defaults: shutdown null → 10s. Sum = 10 ≤ 21600 ✓
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects a single component that maxes every field (sum exceeds cap)', () => {
@@ -2426,7 +2427,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         preStop: { type: 'exec', cmd: ['/bin/true'], timeout: 300 },
         shutdown: { gracefulTimeout: 3600 },
       };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
   });
 
@@ -2528,7 +2529,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     }
 
     it('accepts overrides landing exactly on the budget', () => {
-      FluxAppSpecV9.fromSubmission(pinnedSpec([BUDGET])); // should not throw
+      FluxAppSpecV9.fromSubmission(pinnedSpec([BUDGET]), { chain: Chain.MAIN }); // should not throw
     });
 
     it('rejects overrides one byte over the budget', () => {
@@ -2547,11 +2548,11 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('reports the total and the budget it broke', () => {
       const spec = pinnedSpec([BUDGET + 1]);
       const built = (() => {
-        try { return FluxAppSpecV9.fromSubmission(spec); } catch { return null; }
+        try { return FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); } catch { return null; }
       })();
       expect(built, 'spec should have been rejected').to.equal(null);
       try {
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       } catch (err) {
         assert.instanceOf(err, ValidationError);
         const entry = err.errors.find((e) => e.meta?.['resource'] === 'replicaOverrideBytes');
@@ -2577,7 +2578,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
           sync: null,
         },
       };
-      FluxAppSpecV9.fromSubmission(spec); // should not throw
+      FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN }); // should not throw
     });
   });
 
@@ -2676,7 +2677,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('reports the offending array index in the error path', () => {
       const spec = withExclude(['*.log', '*.tmp', '#include /etc/passwd', '*.bak']);
       try {
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
         expect.fail('should throw');
       } catch (err) {
         assert.instanceOf(err, ValidationError);
@@ -2693,48 +2694,48 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     // ── acceptances ──────────────────────────────────────────────
 
     it('accepts a plain glob pattern', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['*.log']));
+      FluxAppSpecV9.fromSubmission(withExclude(['*.log']), { chain: Chain.MAIN });
     });
 
     it('accepts a recursive glob pattern', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['**/cache']));
+      FluxAppSpecV9.fromSubmission(withExclude(['**/cache']), { chain: Chain.MAIN });
     });
 
     it('accepts a directory pattern with trailing slash', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['node_modules/']));
+      FluxAppSpecV9.fromSubmission(withExclude(['node_modules/']), { chain: Chain.MAIN });
     });
 
     it('accepts a plain negation (no flag)', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['!important.log']));
+      FluxAppSpecV9.fromSubmission(withExclude(['!important.log']), { chain: Chain.MAIN });
     });
 
     it('accepts a share-root anchored pattern', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['/backup']));
+      FluxAppSpecV9.fromSubmission(withExclude(['/backup']), { chain: Chain.MAIN });
     });
 
     it('accepts a unicode filename', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['日本語.txt']));
+      FluxAppSpecV9.fromSubmission(withExclude(['日本語.txt']), { chain: Chain.MAIN });
     });
 
     it('accepts a syncthing line comment', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['// this is a comment']));
+      FluxAppSpecV9.fromSubmission(withExclude(['// this is a comment']), { chain: Chain.MAIN });
     });
 
     it('accepts a literal name with two leading dots (not a traversal segment)', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['..foo']));
+      FluxAppSpecV9.fromSubmission(withExclude(['..foo']), { chain: Chain.MAIN });
     });
 
     it('accepts a name that contains but does not equal a reserved name', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['foo/.stfolderish/bar']));
+      FluxAppSpecV9.fromSubmission(withExclude(['foo/.stfolderish/bar']), { chain: Chain.MAIN });
     });
 
     it('accepts uppercase variant of reserved name (Linux is case-sensitive)', () => {
-      FluxAppSpecV9.fromSubmission(withExclude(['.STFOLDER']));
+      FluxAppSpecV9.fromSubmission(withExclude(['.STFOLDER']), { chain: Chain.MAIN });
     });
 
     it('accepts the maximum 50 patterns', () => {
       const patterns = Array.from({ length: 50 }, (_, i) => `pattern-${i}.log`);
-      FluxAppSpecV9.fromSubmission(withExclude(patterns));
+      FluxAppSpecV9.fromSubmission(withExclude(patterns), { chain: Chain.MAIN });
     });
 
     it('rejects 51 patterns (maxItems exceeded)', () => {
@@ -2798,7 +2799,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('rejects validateSemantics when encrypted=false and datadog telemetry is populated', () => {
       const spec = minimalValid();
       spec.telemetry = { provider: 'datadog', apiKey: 'dd-test' };
-      const built = FluxAppSpecV9.fromSubmission(spec, INSPECTED);
+      const built = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
       const errors = built.validateSemantics({ encrypted: false });
       const telemetryErrors = errors.filter((e) => at(e, 'telemetry'));
       expect(telemetryErrors).to.have.length(1);
@@ -2809,7 +2810,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
     it('accepts validateSemantics when encrypted=false and otlp telemetry is populated (no credential)', () => {
       const spec = minimalValid();
       spec.telemetry = { provider: 'otlp', component: 'web' };
-      const built = FluxAppSpecV9.fromSubmission(spec);
+      const built = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(built.validateSemantics({ encrypted: false })
         .filter((e) => at(e, 'telemetry'))).to.have.length(0);
     });
@@ -2889,7 +2890,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       const spec = minimalValid();
       spec.dependencies = { logstack: { network: true, onRemove: 'detach' } };
       spec.telemetry = { provider: 'otlp', app: 'logstack', component: 'no-such-local' };
-      const built = FluxAppSpecV9.fromSubmission(spec);
+      const built = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(built.validateSemantics().filter((e) => touches(e, 'telemetry'))).to.have.length(0);
     });
 
@@ -2898,7 +2899,7 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       spec.telemetry = { provider: 'otlp', component: 'web', components: ['web', 'no-such'] };
       expectValidationError(spec, 'telemetry.components', 'does not match any declared component');
       try {
-        FluxAppSpecV9.fromSubmission(spec);
+        FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
         expect.fail('should throw');
       } catch (err) {
         assert.instanceOf(err, ValidationError);
@@ -3188,11 +3189,11 @@ describe('FluxAppSpecV9 — invalid specs', () => {
         // Baseline must be valid, or the rejection below proves nothing.
         const baseline = minimalValid();
         locate(baseline);
-        FluxAppSpecV9.fromPrivateSubmission(baseline);
+        FluxAppSpecV9.fromPrivateSubmission(baseline, { chain: Chain.MAIN });
 
         const spec = minimalValid();
         locate(spec)[UNKNOWN] = 'x';
-        expect(() => FluxAppSpecV9.fromSubmission(spec)).to.throw();
+        expect(() => FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN })).to.throw();
       });
     }
 
@@ -3402,7 +3403,7 @@ describe('argv fields reject characters that would make argv lie', () => {
    */
   const expectArgvRejection = (patch, expectedCode, ...segments) => {
     try {
-      FluxAppSpecV9.fromSubmission(withComponent(patch));
+      FluxAppSpecV9.fromSubmission(withComponent(patch), { chain: Chain.MAIN });
       expect.fail('an argv element with a control character should not validate');
       return null;
     } catch (err) {
@@ -3444,7 +3445,7 @@ describe('argv fields reject characters that would make argv lie', () => {
 
   it('accepts an ordinary shell command', () => {
     const spec = FluxAppSpecV9.fromSubmission(
-      withComponent({ cmd: ['/bin/sh', '-c', 'echo hello && exec /app'] }),
+      withComponent({ cmd: ['/bin/sh', '-c', 'echo hello && exec /app'] }), { chain: Chain.MAIN },
     );
     expect(spec.components['web']?.cmd).to.deep.equal(['/bin/sh', '-c', 'echo hello && exec /app']);
   });
@@ -3453,7 +3454,7 @@ describe('argv fields reject characters that would make argv lie', () => {
   // a multi-line script passed as one `sh -c` argument carries both.
   it('accepts a multi-line script with tabs as one argument', () => {
     const script = 'set -e\nif true; then\n\techo ready\nfi';
-    const spec = FluxAppSpecV9.fromSubmission(withComponent({ cmd: ['/bin/sh', '-ec', script] }));
+    const spec = FluxAppSpecV9.fromSubmission(withComponent({ cmd: ['/bin/sh', '-ec', script] }), { chain: Chain.MAIN });
     expect(spec.components['web']?.cmd[2]).to.equal(script);
   });
 
@@ -3464,7 +3465,7 @@ describe('argv fields reject characters that would make argv lie', () => {
 
   it('accepts one argument as long as its command allows', () => {
     const script = `echo ${'x'.repeat(2500)}`;
-    const spec = FluxAppSpecV9.fromSubmission(withComponent({ cmd: ['/bin/sh', '-c', script] }));
+    const spec = FluxAppSpecV9.fromSubmission(withComponent({ cmd: ['/bin/sh', '-c', script] }), { chain: Chain.MAIN });
     expect(spec.components['web']?.cmd[2]).to.have.length(2505);
   });
 
@@ -3483,7 +3484,7 @@ describe('a variable name', () => {
     const blob = minimalValid();
     blob.components.web.env = Object.fromEntries(names.map((name) => [name, 'v']));
     try {
-      FluxAppSpecV9.fromSubmission(blob);
+      FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
       return false;
     } catch (err) {
       assert.instanceOf(err, ValidationError);
@@ -3510,7 +3511,7 @@ describe('a description carries no character that rewrites what prints it', () =
     const blob = minimalValid();
     blob.description = description;
     try {
-      FluxAppSpecV9.fromSubmission(blob);
+      FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
     } catch (err) {
       assert.instanceOf(err, ValidationError);
       return err.errors.filter((e) => at(e, 'description')).map((e) => e.code);
@@ -3535,7 +3536,7 @@ describe('a description carries no character that rewrites what prints it', () =
   });
 
   it('is the canonical form\'s rule too', () => {
-    const canonical = FluxAppSpecV9.fromSubmission(minimalValid()).toCanonical();
+    const canonical = FluxAppSpecV9.fromSubmission(minimalValid(), { chain: Chain.MAIN }).toCanonical();
     expect(validateSchema(canonical, canonicalSchema, [])).to.deep.equal([]);
     const errors = validateSchema({ ...canonical, description: `shop${ESC}[2J` }, canonicalSchema, []);
     expect(errors.map((e) => e.path.join('.'))).to.deep.equal(['description']);
@@ -3547,7 +3548,7 @@ describe('a description carries no character that rewrites what prints it', () =
       const blob = minimalValid();
       blob.components.web.description = description;
       try {
-        FluxAppSpecV9.fromSubmission(blob);
+        FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
       } catch (err) {
         assert.instanceOf(err, ValidationError);
         return err.errors.filter((e) => at(e, 'components', 'web', 'description')).map((e) => e.code);
@@ -3572,7 +3573,7 @@ describe('a description carries no character that rewrites what prints it', () =
     });
 
     it('is the canonical form\'s rule too', () => {
-      const canonical = FluxAppSpecV9.fromSubmission(minimalValid()).toCanonical();
+      const canonical = FluxAppSpecV9.fromSubmission(minimalValid(), { chain: Chain.MAIN }).toCanonical();
       const errors = validateSchema({
         ...canonical,
         components: { ...canonical.components, web: { ...canonical.components['web'], description: `web${ESC}[2J` } },

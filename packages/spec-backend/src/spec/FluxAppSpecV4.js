@@ -28,7 +28,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * v4 added: compose (structural shift from flat to multi-component)
  * v4 does NOT have: contacts, geolocation, expire, nodes, staticip
- * @extends {FluxAppSpecBase<Chain, FluxAppSpecV4Fields>}
+ * @extends {FluxAppSpecBase<FluxAppSpecV4Fields>}
  */
 export class FluxAppSpecV4 extends FluxAppSpecBase {
   /** @override */

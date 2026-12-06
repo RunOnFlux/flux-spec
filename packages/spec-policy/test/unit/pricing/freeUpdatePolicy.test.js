@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, ValidationPurpose } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, ValidationPurpose, Chain } from '@runonflux/flux-spec';
 import { checkFreeUpdate } from '../../../src/pricing/freeUpdatePolicy.js';
 import { PricingEngine, meteredQuantities } from '../../../src/pricing/PricingEngine.js';
 
@@ -81,12 +81,12 @@ function makeSubmission(overrides = {}) {
 // free-update rules are separate questions from confidentiality, so the specs
 // they price are private ones, through the private door.
 /** @param {Record<string, unknown>} [overrides] */
-const makeSpec = (overrides) => FluxAppSpecV9.fromPrivateSubmission(makeSubmission(overrides));
+const makeSpec = (overrides) => FluxAppSpecV9.fromPrivateSubmission(makeSubmission(overrides), { chain: Chain.MAIN });
 /**
  * A spec's wire form: what a caller that skipped construction would pass.
  * @param {Record<string, unknown>} [overrides]
  */
-const wireOf = (overrides) => FluxAppSpecV9.fromSubmission(makeSubmission(overrides), { purpose: ValidationPurpose.INSPECTION }).serialize();
+const wireOf = (overrides) => FluxAppSpecV9.fromSubmission(makeSubmission(overrides), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION }).serialize();
 
 /**
  * @param {number} count

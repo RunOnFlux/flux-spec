@@ -12,6 +12,7 @@ import {
   OtlpTelemetry,
 } from '../src/index.js';
 import { ValidationPurpose } from '../src/ValidationPurpose.js';
+import { Chain } from '../src/Chain.js';
 
 // The v9 public API hands back class instances rather than plain objects —
 // `spec.telemetry` is documented `TelemetryProvider|null`, and
@@ -52,7 +53,7 @@ function specWith(extra = {}) {
       },
     },
     ...(extra.spec || {}),
-  }, { purpose: ValidationPurpose.INSPECTION });
+  }, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
 }
 
 describe('public type surface', () => {

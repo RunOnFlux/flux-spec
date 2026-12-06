@@ -72,8 +72,8 @@ const v9Document = (extra = {}) => ({
     },
   },
 });
-const v9Spec = () => FluxAppSpecV9.fromSubmission(v9Document());
-const privateV9Spec = () => FluxAppSpecV9.fromPrivateSubmission(v9Document({ secretEnvironment: { TOKEN: MARKER } }));
+const v9Spec = () => FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
+const privateV9Spec = () => FluxAppSpecV9.fromPrivateSubmission(v9Document({ secretEnvironment: { TOKEN: MARKER } }), { chain: Chain.MAIN });
 
 /**
  * A submission as a node stores it: the spec under `appSpecifications`, with the hash it computes.
@@ -221,7 +221,7 @@ describe('appEventFor', () => {
       const submission = event.submission(signature);
       expect(submission).to.deep.equal({ ...event.verifyRequest(), signature });
       const hash = computeMessageHashV2('fluxappupdate', 2, spec.contentHash(), TIMESTAMP, true, signature);
-      const read = SignedAppEvent.deserialize(stored(submission, hash));
+      const read = SignedAppEvent.deserialize(stored(submission, hash), { chain: Chain.MAIN });
       expect(read.verifyHash().valid).to.equal(true);
       expect(read.verifyContentHash()).to.equal(true);
       expect((await read.verifySignature(verifySignature, [owner.address])).valid).to.equal(true);
@@ -238,7 +238,7 @@ describe('appEventFor', () => {
     it('refuses a sealed v9 spec: its owner signs the cleartext', async () => {
       const document = Object.values(sealedV9Specs)[0];
       assert.exists(document, 'a committed sealed v9 spec');
-      const sealed = deserializeSpec(document);
+      const sealed = deserializeSpec(document, { chain: Chain.MAIN });
       expect(await refusal(() => appEventFor({
         type: 'fluxappupdate', spec: sealed, timestamp: TIMESTAMP, extend: false,
       }))).to.be.an('error');
@@ -321,7 +321,7 @@ describe('appEventFor', () => {
       const aad = buildTransportAad({ contentHash: spec.contentHash(), timestamp: TIMESTAMP, type: 'fluxappregister' });
       const envelope = TransportEnvelope.fromJSON(at(submission, 'appSpecification', 'transportEncrypted'));
       const opened = JSON.parse(new TextDecoder().decode(await node.node.open({ envelope, aad })));
-      expect(FluxAppSpecV9.fromPrivateSubmission(opened).contentHash()).to.equal(spec.contentHash());
+      expect(FluxAppSpecV9.fromPrivateSubmission(opened, { chain: Chain.MAIN }).contentHash()).to.equal(spec.contentHash());
       const otherTime = buildTransportAad({ contentHash: spec.contentHash(), timestamp: TIMESTAMP + 1, type: 'fluxappregister' });
       expect(messageOf(await refusal(() => node.node.open({ envelope, aad: otherTime }))))
         .to.match(/does not open under this key and aad/);

@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
-import { FluxAppSpecV9, buildSignaturePayloadV2 } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, buildSignaturePayloadV2, Chain } from '@runonflux/flux-spec';
 import { computeMessageHashV2 } from '@runonflux/flux-spec-backend';
 import { TestNodeKey } from '@runonflux/flux-spec-backend/testing';
 import { runCli, runCliJson } from './helpers/runCli.js';
@@ -31,7 +31,7 @@ const SUBMISSION = {
 /** A v9 event file the way an owner's wallet produces one, signed by `signer`. */
 async function eventFile({ type = 'fluxappupdate', owner, signer }) {
   const extend = type === 'fluxappregister';
-  const spec = FluxAppSpecV9.fromSubmission({ ...SUBMISSION, owner });
+  const spec = FluxAppSpecV9.fromSubmission({ ...SUBMISSION, owner }, { chain: Chain.MAIN });
   const contentHash = spec.contentHash();
   const timestamp = 1_751_628_709_048;
   const signature = await signer.sign(buildSignaturePayloadV2(type, 2, contentHash, timestamp, extend));

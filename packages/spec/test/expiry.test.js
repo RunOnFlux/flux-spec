@@ -19,7 +19,7 @@ const PON_FORK_HEIGHT = 2_020_000;
 
 /**
  * A v1-v8 spec reduced to its term: the base class holding a block-count `expire`.
- * @extends {FluxAppSpecBase<Chain, HeightTermFields>}
+ * @extends {FluxAppSpecBase<HeightTermFields>}
  */
 class HeightTerm extends FluxAppSpecBase {
   /** @override */
@@ -514,7 +514,7 @@ describe('remainingSecondsAtTime', () => {
       version: 9, name: 'app', description: 'd', owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', instances: 3, ttl: 86400,
       contacts: { email: ['a@b.c'] },
       components: { web: { name: 'web', description: 'w', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2, ports: { tcp_80: { containerPort: 80, hostPort: 31000 } } } },
-    });
+    }, { chain: Chain.MAIN });
     expect(spec.remainingSecondsAt({ registeredAt: 1_700_000_000, height: 2_900_000 }, 1_700_000_000 + 400)).to.equal(86000);
   });
 });
@@ -527,7 +527,7 @@ describe('termEndTime: when a term ends, as a time', () => {
       version: 9, name: 'app', description: 'd', owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', instances: 3, ttl: 2592000,
       contacts: { email: ['a@b.c'] },
       components: { web: { name: 'web', description: 'w', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2, ports: { tcp_80: { containerPort: 80, hostPort: 31000 } } } },
-    });
+    }, { chain: Chain.MAIN });
     expect(spec.termEndTime({ registeredAt: 1_700_000_000, height: 2_900_000 }, { tipBlockTime: 1, currentHeight: 1 })).to.equal(1_700_000_000 + 2592000);
     expect(() => spec.termEndTime({ registeredAt: null, height: 2_900_000 }, {})).to.throw(/registeredAt/);
   });

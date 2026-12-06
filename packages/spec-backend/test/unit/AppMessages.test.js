@@ -42,7 +42,7 @@ function v2Contents(name, {
   timestamp = 1_751_628_709_048, type = 'fluxappregister', manifest, owner,
 } = {}) {
   const blob = { ...syntheticV9.minimal, name, ...(owner ? { owner } : {}) };
-  const spec = FluxAppSpecV9.fromSubmission(blob);
+  const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
   const contentHash = spec.contentHash();
   // A registration extends; an update here does not.
   const extend = type === 'fluxappregister';
@@ -131,7 +131,7 @@ describe('AppMessage', () => {
   it('a confirmed v2 record is a ConfirmedAppEvent registered at the block time, and serves the permanent form', () => {
     const contents = v2Contents('two');
     const record = AppMessage.deserialize({ ...contents, txid: 'tx2', height: 10, txIndex: 3, value: 5, blockTime: 99 });
-    const event = record.event();
+    const event = record.event({ chain: Chain.MAIN });
     expect(event).to.be.instanceOf(ConfirmedAppEvent);
     assert(event instanceof ConfirmedAppEvent);
     expect(event.registeredAt).to.equal(99);
@@ -139,12 +139,12 @@ describe('AppMessage', () => {
     expect(record.permanentForm()).to.deep.equal({
       ...contents, txid: 'tx2', height: 10, valueSat: 5, registeredAt: 99, contentManifest: null,
     });
-    expect(record.signedEvent()).to.be.instanceOf(SignedAppEvent);
+    expect(record.signedEvent({ chain: Chain.MAIN })).to.be.instanceOf(SignedAppEvent);
   });
 
   it('a confirmed v2 record without a block time has no event', () => {
     const record = AppMessage.deserialize({ ...v2Contents('three'), txid: 'tx3', height: 10, value: 5, blockTime: null });
-    expect(() => record.event()).to.throw(/no confirming block time/);
+    expect(() => record.event({ chain: Chain.MAIN })).to.throw(/no confirming block time/);
   });
 
   it('a confirmed legacy record is an ConfirmedAppEventLegacy, and serves the permanent form as the message was stored', () => {
@@ -152,13 +152,13 @@ describe('AppMessage', () => {
     const record = AppMessage.deserialize({ ...contents, txid: paid.txid, height: paid.height, value: paid.value, blockTime: paid.blockTime });
     expect(record.event({ chain: Chain.MAIN })).to.be.instanceOf(ConfirmedAppEventLegacy);
     expect(record.permanentForm()).to.deep.equal({ ...contents, txid: paid.txid, height: paid.height, valueSat: paid.value });
-    expect(() => record.signedEvent()).to.throw();
+    expect(() => record.signedEvent({ chain: Chain.MAIN })).to.throw();
   });
 
   it('an unpaid record has no event and serves the temporary form', () => {
     const contents = v2Contents('four');
     const record = AppMessage.deserialize({ ...contents, receivedAt: new Date(1), payableUntil: new Date(2) });
-    expect(() => record.event()).to.throw(/not a confirmed message/);
+    expect(() => record.event({ chain: Chain.MAIN })).to.throw(/not a confirmed message/);
     expect(() => record.permanentForm()).to.throw(/not a confirmed message/);
     expect(record.temporaryForm()).to.deep.equal({ ...contents, receivedAt: new Date(1), payableUntil: new Date(2) });
   });
@@ -403,7 +403,7 @@ describe('AppMessages', () => {
       const record = present(await messages.byHash(contents.hash));
       expect(record.isConfirmed).to.equal(true);
       expect(record.pool).to.equal(null);
-      const event = record.event();
+      const event = record.event({ chain: Chain.MAIN });
       assert(event instanceof ConfirmedAppEvent);
       expect(event.registeredAt).to.equal(77);
       expect(await stored(contents.hash)).to.include({ paid: true, held: true, nameKey: 'pooled' });
@@ -573,7 +573,7 @@ describe('AppMessages', () => {
       const { record, stored: wasStored } = await messages.storeContents(contents);
       expect(wasStored).to.equal(true);
       expect(record.isConfirmed).to.equal(true);
-      expect(record.event()).to.be.instanceOf(ConfirmedAppEvent);
+      expect(record.event({ chain: Chain.MAIN })).to.be.instanceOf(ConfirmedAppEvent);
       expect(await stored(contents.hash)).to.include({ held: true, nameKey: 'paidfirst' });
     });
 

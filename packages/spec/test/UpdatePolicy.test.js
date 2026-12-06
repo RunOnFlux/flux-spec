@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import { UpdatePolicy } from '../src/UpdatePolicy.js';
 import { RenewalVerdict } from '../src/RenewalVerdict.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
+import { Chain } from '../src/Chain.js';
 
 /** @typedef {import('../src/spec/FluxAppSpecBase.js').FluxAppSpecBase} FluxAppSpecBase */
 
@@ -35,7 +36,7 @@ function makeSpec(overrides = {}) {
       },
     },
   };
-  return FluxAppSpecV9.fromSubmission({ ...base, ...overrides });
+  return FluxAppSpecV9.fromSubmission({ ...base, ...overrides }, { chain: Chain.MAIN });
 }
 
 /** @param {Partial<import('../src/v9Types.js').AppComponentV9Wire>} componentOverrides */
@@ -67,7 +68,7 @@ function makeSpecWithComponent(componentOverrides) {
       },
     },
   };
-  return FluxAppSpecV9.fromSubmission(base);
+  return FluxAppSpecV9.fromSubmission(base, { chain: Chain.MAIN });
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────

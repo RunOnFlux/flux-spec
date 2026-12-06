@@ -7,6 +7,7 @@ import { validateContentManifest, MAX_MANIFEST_SLOTS } from '../src/contentManif
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { CODES } from '../src/errorCodes.js';
 import { ValidationError } from '../src/ValidationError.js';
+import { Chain } from '../src/Chain.js';
 
 /** @typedef {{n?: Nest}} Nest */
 
@@ -120,7 +121,7 @@ describe('document depth bound', () => {
       // document the guard overflows while measuring what it meant to reject.
       // Nesting costs ~5 bytes a level, so the byte cap never bounds depth.
       let err;
-      try { FluxAppSpecV9.fromSubmission({ version: 9, deep: nest(200000) }); } catch (e) { err = e; }
+      try { FluxAppSpecV9.fromSubmission({ version: 9, deep: nest(200000) }, { chain: Chain.MAIN }); } catch (e) { err = e; }
       assert.exists(err, 'must throw');
       expect(err.constructor.name, 'a rejection, not a RangeError crash').to.equal('ValidationError');
       assert.instanceOf(err, ValidationError);

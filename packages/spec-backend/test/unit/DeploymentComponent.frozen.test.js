@@ -6,7 +6,7 @@
  * The getters are discovered rather than listed, so one added later is covered.
  */
 import { expect } from 'chai';
-import { FluxAppSpecV9 } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
 import { firstOf, present } from './helpers/spec-test-helpers.js';
 
@@ -38,7 +38,7 @@ function component() {
         env: { NODE_ENV: 'production' },
       },
     },
-  });
+  }, { chain: Chain.MAIN });
   return present(DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).getComponent('web'));
 }
 

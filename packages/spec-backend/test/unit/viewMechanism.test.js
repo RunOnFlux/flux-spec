@@ -48,7 +48,7 @@ const v9Spec = () => FluxAppSpecV9.fromSubmission({
       ports: { http: { containerPort: 80, hostPort: 31000 } },
     },
   },
-});
+}, { chain: Chain.MAIN });
 
 /** @param {import('../../src/event/types.js').StoredLegacyMessage} message */
 const specOf = (message) => {

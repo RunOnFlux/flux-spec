@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9 } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import {
   networkSurcharges, networkDiscounts, networkFreeUpdate,
 } from '../../../src/pricing/networkAdjustments.js';
@@ -59,7 +59,7 @@ function makeSpec(overrides = {}) {
       },
     },
     ...overrides,
-  });
+  }, { chain: Chain.MAIN });
 }
 
 /**

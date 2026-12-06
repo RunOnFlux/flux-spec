@@ -4,6 +4,7 @@ import { DomainObject } from '../src/DomainObject.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { canonicalJson } from '../src/canonicalJson.js';
 import { ValidationPurpose } from '../src/ValidationPurpose.js';
+import { Chain } from '../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const fixtures = require('./fixtures/synthetic-v9-specs.json');
@@ -37,6 +38,8 @@ export function reachableObjects(root) {
   /** @param {unknown} value */
   const visit = (value) => {
     if (value === null || typeof value !== 'object' || found.has(value)) return;
+    // The network a spec is on is not part of it: it is in none of its forms.
+    if (value instanceof Chain) return;
     if (isPlain(value)) {
       for (const member of Object.values(value)) visit(member);
       return;
@@ -58,7 +61,7 @@ describe('DomainObject', () => {
   /** @type {[string, FluxAppSpecV9][] | undefined} */
   let built;
   const specs = () => {
-    built ??= Object.entries(fixtures).map(([name, doc]) => [name, FluxAppSpecV9.fromSubmission(structuredClone(doc), { purpose: ValidationPurpose.INSPECTION })]);
+    built ??= Object.entries(fixtures).map(([name, doc]) => [name, FluxAppSpecV9.fromSubmission(structuredClone(doc), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION })]);
     return built;
   };
 

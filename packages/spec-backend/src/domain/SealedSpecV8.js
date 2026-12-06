@@ -172,9 +172,6 @@ export class SealedSpecV8 extends SealedSpecBase {
   /** @type {Readonly<EncryptedPayload>} */
   #encrypted;
 
-  /** @type {Chain} */
-  #chain;
-
   // The top-level v8 fields that appear on the wire (cleartext + sentinels
   // + enterprise blob). Used by fromSubmission / deserialize for unknown-key
   // rejection.
@@ -203,21 +200,13 @@ export class SealedSpecV8 extends SealedSpecBase {
    * @param {Object} opts
    * @param {SealedV8Metadata} opts.metadata - Raw v8 cleartext fields (staticip, geolocation, etc.)
    * @param {EncryptedPayload} opts.encrypted - { algorithm: "AES-256-GCM", ciphertext }
-   * @param {Chain} opts.chain - the chain the spec was checked against
+   * @param {Chain} opts.chain - the network the spec is on
    */
   constructor({ metadata, encrypted, chain }) {
-    const held = requireChain(chain, 'SealedSpecV8');
-    super(metadata, held);
-    this.#chain = held;
+    super(metadata, chain);
     this.#encrypted = Object.freeze({ ...encrypted });
     Object.freeze(this);
   }
-
-  /**
-   * @returns {Chain} the chain the spec was checked against
-   * @override
-   */
-  get chain() { return this.#chain; }
 
   /** @override */
   get encrypted() { return this.#encrypted; }

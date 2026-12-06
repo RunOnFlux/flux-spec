@@ -4,6 +4,7 @@ import {
   IDENTITY_MAJOR, sharedKey, brandClass, reportDuplicateCopy,
 } from '../src/identity.js';
 import { FluxAppSpecBase } from '../src/spec/FluxAppSpecBase.js';
+import { Chain } from '../src/Chain.js';
 import { ValidationError } from '../src/ValidationError.js';
 import { TransportCryptoProvider } from '../src/transport/TransportCryptoProvider.js';
 
@@ -109,7 +110,7 @@ describe('cross-copy identity', () => {
       expect(twin instanceof FluxAppSpecBase).to.equal(true);
       // A double holding no fields: the brand is all this reads.
       const noFields = /** @type {import('../src/spec/types.js').FluxAppSpecBaseFields} */ ({});
-      expect(new Twin(noFields, null) instanceof FluxAppSpecBase).to.equal(true);
+      expect(new Twin(noFields, Chain.MAIN) instanceof FluxAppSpecBase).to.equal(true);
     });
 
     it('ValidationError recognises one thrown by a duplicate copy', () => {

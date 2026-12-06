@@ -95,8 +95,6 @@ function versionProvides(member) {
  */
 
 /**
- * @template {?import('../Chain.js').Chain} [C=?import('../Chain.js').Chain] - the chain
- *   the version's constructor takes: a Chain for v1-v8, which every door supplies
  * @template {FluxAppSpecBaseFields} [F=FluxAppSpecBaseFields] - what the version stores
  */
 export class FluxAppSpecBase extends DomainObject {
@@ -127,21 +125,19 @@ export class FluxAppSpecBase extends DomainObject {
   /** @type {Readonly<F>} */
   #fields;
 
-  /** @type {C} */
+  /** @type {import('../Chain.js').Chain} */
   #chain;
 
   /**
    * @param {F} fields - what the version stores, validated
-   * @param {C} chain - the chain the spec was checked against; every v1-v8
-   *   door supplies it, v9 states null
+   * @param {import('../Chain.js').Chain} chain - the network the spec is on
    */
   constructor(fields, chain) {
     super();
     if (new.target === FluxAppSpecBase) {
       throw new Error('FluxAppSpecBase is abstract — use a version class');
     }
-    if (chain !== null) requireChain(chain, this.constructor.name);
-    this.#chain = chain;
+    this.#chain = requireChain(chain, this.constructor.name);
     // Deep, not shallow. A shallow freeze locks the bag and leaves everything
     // nested inside it writable — and the nested values are what the signed
     // content hash is taken over.
@@ -149,11 +145,10 @@ export class FluxAppSpecBase extends DomainObject {
   }
 
   /**
-   * The chain this spec was checked against: its heights are positions on it.
-   * Not part of the document, so not in either of its forms or its content hash.
-   * Null for a version whose rules read no height.
+   * The network this spec is on: its heights are positions on it. Not part of
+   * the document, so not in either of its forms or its content hash.
    *
-   * @returns {C}
+   * @returns {import('../Chain.js').Chain}
    */
   get chain() { return this.#chain; }
 
@@ -414,7 +409,7 @@ export class FluxAppSpecBase extends DomainObject {
    */
   isExpired(state, clock) {
     return isExpiredByHeight({
-      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'isExpiredByHeight'),
+      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: this.#chain,
     });
   }
 
@@ -426,7 +421,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {TermExpiry}
    */
   expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this.expire, chain: requireChain(this.#chain, 'expiryByHeight') });
+    return expiryByHeight({ height: state.height, expire: this.expire, chain: this.#chain });
   }
 
   /**
@@ -442,7 +437,7 @@ export class FluxAppSpecBase extends DomainObject {
    *   `clock.blockTimeAt` answers with one
    */
   termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this.expire, chain: requireChain(this.#chain, 'termEndTimeByHeight') }, clock);
+    return termEndTimeByHeight({ height: state.height, expire: this.expire, chain: this.#chain }, clock);
   }
 
   /**
@@ -455,7 +450,7 @@ export class FluxAppSpecBase extends DomainObject {
    * @returns {number}
    */
   termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this.expire, chain: requireChain(this.#chain, 'subscriptionSeconds') });
+    return subscriptionSeconds({ height: state.height, expire: this.expire, chain: this.#chain });
   }
 
   /**
@@ -468,7 +463,7 @@ export class FluxAppSpecBase extends DomainObject {
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByHeight({
-      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: requireChain(this.#chain, 'remainingSecondsByHeight'),
+      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: this.#chain,
     });
   }
 
@@ -514,7 +509,7 @@ export class FluxAppSpecBase extends DomainObject {
    */
   async upgradeDraft(options = {}) {
     const { upgraded, VersionClass } = await this._upgradeDocument(options);
-    return finishDraft(upgraded, VersionClass);
+    return finishDraft(upgraded, VersionClass, this.#chain);
   }
 
   /**

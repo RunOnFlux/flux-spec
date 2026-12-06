@@ -388,7 +388,7 @@ export class OpenedSpec {
    */
   async upgradeDraft(options = {}) {
     const { upgraded, VersionClass } = await this.#spec._upgradeDocument(options);
-    return finishOpenedDraft(upgraded, VersionClass);
+    return finishOpenedDraft(upgraded, VersionClass, this.#spec.chain);
   }
 
   /**

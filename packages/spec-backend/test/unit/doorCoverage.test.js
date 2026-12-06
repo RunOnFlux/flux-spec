@@ -244,7 +244,7 @@ COVERED['FluxAppSpecV8.fromPrivateSubmission'] = {
   padOutside: ['__notASpecField'],
 };
 COVERED['FluxAppSpecV9.fromCanonical'] = {
-  build: () => flux.FluxAppSpecV9.fromSubmission(clone(syntheticV9.minimal)).toCanonical(),
+  build: () => flux.FluxAppSpecV9.fromSubmission(clone(syntheticV9.minimal), { chain: Chain.MAIN }).toCanonical(),
   padInside: ['contacts', 'email'],
   padOutside: ['__notASpecField'],
 };

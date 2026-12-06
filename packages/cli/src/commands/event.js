@@ -43,9 +43,9 @@ function loadEvent(blob, chain) {
   const specBlob = blob.appSpecifications || blob.zelAppSpecifications;
   if (specBlob.version >= 9) {
     if (blob.txid != null) {
-      return ConfirmedAppEvent.deserialize(blob);
+      return ConfirmedAppEvent.deserialize(blob, { chain });
     }
-    return SignedAppEvent.deserialize(blob);
+    return SignedAppEvent.deserialize(blob, { chain });
   }
   if (blob.txid != null) {
     return ConfirmedAppEventLegacy.deserialize(blob, { chain });

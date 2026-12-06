@@ -3,6 +3,7 @@ import { assert, expect } from 'chai';
 import {
   AppEvent, FluxAppSpecV9, appEventFor,
 } from '../../src/index.js';
+import { Chain } from '../../src/Chain.js';
 
 const TIMESTAMP = 1_760_000_000_000;
 
@@ -37,7 +38,7 @@ async function rejection(promise) {
 
 describe('appEventFor in @runonflux/flux-spec alone', () => {
   it('builds a v9 message from the spec', async () => {
-    const spec = FluxAppSpecV9.fromSubmission(v9Document());
+    const spec = FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
 
     const message = await appEventFor({
       type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true,
@@ -66,14 +67,14 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
   });
 
   it('carries a private spec only sealed', async () => {
-    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document({ imageAuth: 'registryuser:hunter2' }));
+    const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document({ imageAuth: 'registryuser:hunter2' }), { chain: Chain.MAIN });
     expect((await rejection(appEventFor({
       type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true,
     })))?.message).to.match(/a private spec is carried sealed/);
   });
 
   it('seals only a private spec', async () => {
-    const spec = FluxAppSpecV9.fromSubmission(v9Document());
+    const spec = FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
     expect((await rejection(appEventFor({
       type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true, seal: { provider: {}, recipient: {} },
     })))?.message).to.equal('appEventFor: only a private spec is sealed');

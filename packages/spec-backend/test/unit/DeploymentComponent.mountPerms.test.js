@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9 } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
 import { firstOf, present } from './helpers/spec-test-helpers.js';
 
@@ -29,7 +29,7 @@ function specWith(mounts) {
         ports: { tcp_80: { containerPort: 80, hostPort: 31000 } },
       },
     },
-  });
+  }, { chain: Chain.MAIN });
 }
 
 describe('DeploymentComponent mount perms resolution', () => {

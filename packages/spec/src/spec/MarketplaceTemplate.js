@@ -178,12 +178,15 @@ export class MarketplaceTemplate {
    * deployer's own name, owner and contacts.
    *
    * @param {?string} configId - the tier; null for an untiered template
-   * @param {{name: string, owner: string, contacts: import('../v9Types.js').V9Contacts}} deployer
+   * @param {{name: string, owner: string, contacts: import('../v9Types.js').V9Contacts,
+   *   chain: import('../Chain.js').Chain}} deployer - `chain` is the network it deploys on
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError} for a configId the template does not accept, and as
    *   `FluxAppSpecV9.fromSubmission` does for a template spec that is not valid
    */
-  specFor(configId, { name, owner, contacts }) {
+  specFor(configId, {
+    name, owner, contacts, chain,
+  }) {
     const problem = this.configIdProblem(configId);
     if (problem !== null) {
       throw new ValidationError([{
@@ -194,7 +197,7 @@ export class MarketplaceTemplate {
     if (!isPlainObject(base)) throw new Error('MarketplaceTemplate: a tier merged into the template is a document');
     return FluxAppSpecV9.fromSubmission({
       ...base, name, owner, contacts,
-    });
+    }, { chain });
   }
 
   /**
@@ -221,7 +224,7 @@ export class MarketplaceTemplate {
     if (problem !== null) return { matches: false, mismatches: [problem], unresolved: [] };
     const canonical = spec.toCanonical();
     const templateSpec = this.specFor(marketplace.configId, {
-      name: canonical.name, owner: canonical.owner, contacts: canonical.contacts,
+      name: canonical.name, owner: canonical.owner, contacts: canonical.contacts, chain: spec.chain,
     });
     return spec.matchesTemplate(templateSpec, [...this.#userConfigurable]);
   }

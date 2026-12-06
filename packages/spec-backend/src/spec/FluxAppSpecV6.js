@@ -29,7 +29,7 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *   geolocation, expire
  *
  * v6 added: expire
- * @extends {FluxAppSpecBase<Chain, FluxAppSpecV6Fields>}
+ * @extends {FluxAppSpecBase<FluxAppSpecV6Fields>}
  */
 export class FluxAppSpecV6 extends FluxAppSpecBase {
   /** @override */

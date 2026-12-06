@@ -9,6 +9,7 @@ import {
   CODES,
 } from '../src/index.js';
 import { ValidationPurpose } from '../src/ValidationPurpose.js';
+import { Chain } from '../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const synthetic = require('./fixtures/synthetic-v9-specs.json');
@@ -32,7 +33,7 @@ const app = (fields = {}, context = {}) => FluxAppSpecV9.fromSubmission({
   contacts: { email: ['ops@example.com'] },
   components: { web: component() },
   ...fields,
-}, context);
+}, { chain: Chain.MAIN, ...context });
 
 const NOTHING = {
   stdPortCount: 0, premPortCount: 0, customDomainCount: 0, managedCertCount: 0, flags: [],
@@ -161,7 +162,7 @@ describe('featureSummary', () => {
   });
 
   it('refuses a spec that is not constructed', () => {
-    const canonical = FluxAppSpecV9.deserialize(synthetic.minimal).toCanonical();
+    const canonical = FluxAppSpecV9.deserialize(synthetic.minimal, { chain: Chain.MAIN }).toCanonical();
     // @ts-expect-error a caller in plain JavaScript can pass a canonical document instead of a spec
     expect(() => featureSummary(canonical)).to.throw(TypeError, /constructed v9 spec/);
   });

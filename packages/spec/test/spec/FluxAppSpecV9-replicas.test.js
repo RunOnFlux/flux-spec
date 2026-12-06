@@ -2,6 +2,7 @@ import { assert, expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../../src/ValidationError.js';
 import { CODES } from '../../src/errorCodes.js';
+import { Chain } from '../../src/Chain.js';
 
 // Named-replica placement + per-replica overrides. Replica placement is split:
 // the sealed `assignment` owns the name->node map (the source of truth), while
@@ -117,7 +118,7 @@ function dingoSpec(overrides = {}) {
 /** @param {unknown} blob */
 function errorsOf(blob) {
   try {
-    FluxAppSpecV9.fromSubmission(blob);
+    FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
     return [];
   } catch (e) {
     if (e instanceof ValidationError) return e.errors;
@@ -143,10 +144,10 @@ function codesOf(blob) {
  * @param {(canonical: ReturnType<FluxAppSpecV9['toCanonical']>) => void} mutate
  */
 function canonicalErrorsAfter(blob, mutate) {
-  const canon = FluxAppSpecV9.fromSubmission(blob).toCanonical();
+  const canon = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN }).toCanonical();
   mutate(canon);
   try {
-    FluxAppSpecV9.fromCanonical(canon);
+    FluxAppSpecV9.fromCanonical(canon, { chain: Chain.MAIN });
     return [];
   } catch (e) {
     if (e instanceof ValidationError) return e.errors;
@@ -167,7 +168,7 @@ function canonicalCodesAfter(blob, mutate) {
 describe('FluxAppSpecV9 — named replicas and overrides', () => {
   describe('instances derivation (pinned mode)', () => {
     it('derives instances from the total replica-name count', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       expect(spec.instances).to.equal(3);
       expect(spec.toCanonical().instances).to.equal(3);
     });
@@ -180,11 +181,11 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
         },
       });
       delete blob.instances;
-      expect(FluxAppSpecV9.fromSubmission(blob).instances).to.equal(3);
+      expect(FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN }).instances).to.equal(3);
     });
 
     it('accepts authored instances that agree with the count', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec({ instances: 3 }));
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec({ instances: 3 }), { chain: Chain.MAIN });
       expect(spec.instances).to.equal(3);
     });
 
@@ -208,7 +209,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       const spec = FluxAppSpecV9.fromSubmission(minimalSpec({
         instances: 2,
         placement: { targetIps: ['1.2.3.4', '5.6.7.8', '9.9.9.9'] },
-      }));
+      }), { chain: Chain.MAIN });
       expect(spec.instances).to.equal(2);
       expect(spec.placement.mode()).to.equal('candidate');
     });
@@ -221,7 +222,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
         assignment: { targetIps: { '198.51.100.12': ['k3'], '198.51.100.11': ['k1'] } },
       });
       delete blob.instances;
-      const spec = FluxAppSpecV9.fromSubmission(blob);
+      const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
       expect(spec.placement.mode()).to.equal('pinned');
       expect(spec.placement.targetIps).to.deep.equal(['198.51.100.11', '198.51.100.12']);
       expect(spec.placement.targetOperators).to.deep.equal([]);
@@ -232,13 +233,13 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       const spec = FluxAppSpecV9.fromSubmission(minimalSpec({
         instances: 2,
         placement: { targetOperators: ['pubkey1'] },
-      }));
+      }), { chain: Chain.MAIN });
       expect(spec.placement.mode()).to.equal('candidate');
       expect(spec.placement.targetOperators).to.deep.equal(['pubkey1']);
     });
 
     it('derives mode none for an untargeted spec', () => {
-      const spec = FluxAppSpecV9.fromSubmission(minimalSpec());
+      const spec = FluxAppSpecV9.fromSubmission(minimalSpec(), { chain: Chain.MAIN });
       expect(spec.placement.mode()).to.equal('none');
       expect(spec.placement.targetIps).to.deep.equal([]);
     });
@@ -248,7 +249,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
         assignment: { targetIps: { '1.2.3.4': ['s1'], '5.6.7.8': ['s2'] } },
         placement: { targetIps: ['1.2.3.4', '5.6.7.8'], mode: 'pinned' },
         instances: 2,
-      }));
+      }), { chain: Chain.MAIN });
       expect(spec.placement.mode()).to.equal('pinned');
       expect(spec.instances).to.equal(2);
     });
@@ -387,7 +388,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
         assignment: { targetIps: { '1.2.3.4:16127': ['s1'] } },
       });
       delete blob.instances;
-      expect(FluxAppSpecV9.fromSubmission(blob).instances).to.equal(1);
+      expect(FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN }).instances).to.equal(1);
     });
   });
 
@@ -437,7 +438,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       });
       delete blob.instances;
       blob.components.web.replicaOverrides = { s2: { env: { ROLE: 'standby' } } };
-      const spec = FluxAppSpecV9.fromSubmission(blob);
+      const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
       expect(spec.getComponent('web')?.effectiveForReplica('s2').env).to.deep.equal({ ROLE: 'standby' });
     });
 
@@ -501,7 +502,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
 
   describe('per-node effective checks', () => {
     it('the dingo spec validates: co-location with distinct effective ports', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       expect(spec.assignment.replicasFor({ ip: '203.0.113.7' })).to.deep.equal(['s1', 's2', 's3']);
     });
 
@@ -536,7 +537,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
         assignment: { targetIps: { '1.2.3.4': ['s1'], '5.6.7.8': ['s2'] } },
       });
       delete blob.instances;
-      expect(FluxAppSpecV9.fromSubmission(blob).instances).to.equal(2);
+      expect(FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN }).instances).to.equal(2);
     });
 
     it('caps the EFFECTIVE env size per replica', () => {
@@ -570,7 +571,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
 
   describe('effective component resolution', () => {
     it('merges the override port onto the component (containerPort/protocol kept)', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       const eff = spec.getComponent('gameserver')?.effectiveForReplica('s2');
       expect(eff?.ports['game']?.toCanonical()).to.deep.equal({ containerPort: 35000, hostPort: 35001, protocol: 'udp' });
       expect(eff?.env).to.deep.equal({ LOG: 'SEND' });
@@ -579,13 +580,13 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     });
 
     it('a replica without an override entry rides the component defaults', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       const eff = spec.getComponent('gameserver')?.effectiveForReplica('s1');
       expect(eff?.ports['game']?.hostPort).to.equal(35000);
     });
 
     it('an unnamed instance (null) is the component itself', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       const eff = spec.getComponent('gameserver')?.effectiveForReplica(null);
       expect(eff?.ports['game']?.hostPort).to.equal(35000);
     });
@@ -596,7 +597,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
         ports: { game: { hostPort: 35001 } },
         env: { LOG: 'QUIET', EXTRA: '1' },
       };
-      const spec = FluxAppSpecV9.fromSubmission(blob);
+      const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
       expect(spec.getComponent('gameserver')?.effectiveForReplica('s2').env)
         .to.deep.equal({ LOG: 'QUIET', EXTRA: '1' });
     });
@@ -605,7 +606,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     // whether the replica it asked about carries an override before deciding
     // which methods it is allowed to call.
     it('is a component whether or not the replica has an override', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       const comp = spec.getComponent('gameserver');
       assert.exists(comp);
 
@@ -620,7 +621,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     });
 
     it('methods on the effective view read the merged values', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       const comp = spec.getComponent('gameserver');
       assert.exists(comp);
       const overridden = comp.effectiveForReplica('s2');
@@ -632,7 +633,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     });
 
     it('keeps loadBalancing on the effective view', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       const comp = spec.getComponent('gameserver');
       assert.exists(comp);
       // loadBalancing rides a separate constructor argument rather than the
@@ -642,7 +643,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     });
 
     it('resolving an already-resolved view returns it unchanged', () => {
-      const spec = FluxAppSpecV9.fromSubmission(dingoSpec());
+      const spec = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
       const eff = spec.getComponent('gameserver')?.effectiveForReplica('s2');
       // The view is a component, so it answers effectiveForReplica too — and
       // having no overrides of its own, it resolves to itself.
@@ -653,7 +654,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
 
   describe('canonical form and roundtrips', () => {
     it('candidate/none canonical: empty placement arrays, mode, and a null assignment toggle', () => {
-      const spec = FluxAppSpecV9.fromSubmission(minimalSpec());
+      const spec = FluxAppSpecV9.fromSubmission(minimalSpec(), { chain: Chain.MAIN });
       const c = spec.toCanonical();
       expect(c.placement.targetIps).to.deep.equal([]);
       expect(c.placement.targetOutpoints).to.deep.equal([]);
@@ -664,7 +665,7 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     });
 
     it('pinned canonical: sorted identity set on placement, the name->node map on assignment', () => {
-      const c = FluxAppSpecV9.fromSubmission(dingoSpec()).toCanonical();
+      const c = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN }).toCanonical();
       expect(c.placement.mode).to.equal('pinned');
       expect(c.placement.targetIps).to.deep.equal(['203.0.113.7']);
       expect(c.assignment).to.deep.equal({
@@ -675,12 +676,12 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     });
 
     it('sparse serialize omits empty placement/assignment and keeps populated ones', () => {
-      const plain = FluxAppSpecV9.fromSubmission(minimalSpec()).serialize();
+      const plain = FluxAppSpecV9.fromSubmission(minimalSpec(), { chain: Chain.MAIN }).serialize();
       expect(plain).to.not.have.property('placement');
       expect(plain).to.not.have.property('assignment');
       expect(plain.components['web']).to.not.have.property('replicaOverrides');
 
-      const named = FluxAppSpecV9.fromSubmission(dingoSpec()).serialize();
+      const named = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN }).serialize();
       expect(named.placement?.targetIps).to.deep.equal(['203.0.113.7']);
       expect(named.placement?.mode).to.equal('pinned');
       expect(named.assignment?.targetIps).to.deep.equal({ '203.0.113.7': ['s1', 's2', 's3'] });
@@ -691,8 +692,8 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
     });
 
     it('fromSubmission → toCanonical → fromCanonical is signing-stable', () => {
-      const first = FluxAppSpecV9.fromSubmission(dingoSpec());
-      const second = FluxAppSpecV9.fromCanonical(first.toCanonical());
+      const first = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN });
+      const second = FluxAppSpecV9.fromCanonical(first.toCanonical(), { chain: Chain.MAIN });
       expect(second.signingPayload()).to.equal(first.signingPayload());
     });
 
@@ -700,9 +701,9 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       // serialize() keeps instances even though pinned mode could derive it —
       // stored sparse docs stay directly readable. deserialize revalidates
       // the agreement.
-      const wire = FluxAppSpecV9.fromSubmission(dingoSpec()).serialize();
+      const wire = FluxAppSpecV9.fromSubmission(dingoSpec(), { chain: Chain.MAIN }).serialize();
       expect(wire.instances).to.equal(3);
-      const spec = FluxAppSpecV9.deserialize(wire);
+      const spec = FluxAppSpecV9.deserialize(wire, { chain: Chain.MAIN });
       expect(spec.instances).to.equal(3);
     });
   });

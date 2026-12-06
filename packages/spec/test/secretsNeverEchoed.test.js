@@ -5,6 +5,7 @@ import { describeValue } from '../src/errorEntry.js';
 import { validateSchema, MAX_DETAILED_ERROR_BYTES } from '../src/schema.js';
 import submissionSchema from '../schemas/v9/submission.schema.js';
 import canonicalSchema from '../schemas/v9/canonical.schema.js';
+import { Chain } from '../src/Chain.js';
 
 /**
  * A validation error must not hand back what it was given.
@@ -47,7 +48,7 @@ function allErrorsFor(blob) {
   /** @type {unknown[]} */
   const collected = [];
   try {
-    FluxAppSpecV9.fromSubmission(blob);
+    FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });
   } catch (err) {
     if (ValidationError.isValidationError(err)) collected.push(...err.errors);
     else collected.push({ thrown: err instanceof Error ? err.message : undefined });

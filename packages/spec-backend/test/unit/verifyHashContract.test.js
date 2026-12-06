@@ -52,7 +52,7 @@ const APP_EVENT_VERSION = 2;
 // Sixty-five bytes, the length of a signature in either encoding. Nothing here
 // verifies it; the hash covers its bytes, so it has to decode.
 const SIGNATURE = Buffer.alloc(65, 1).toString('base64');
-const contentHash = FluxAppSpecV9.fromSubmission(v9SpecBlob).contentHash();
+const contentHash = FluxAppSpecV9.fromSubmission(v9SpecBlob, { chain: Chain.MAIN }).contentHash();
 // The v2 payload spelled out, then the signature bytes: the hash the classes
 // compute, written independently of the function that computes it.
 const messageHash = crypto.createHash('sha256')
@@ -99,13 +99,13 @@ function eventsUnderTest() {
     },
     {
       name: 'SignedAppEvent',
-      event: SignedAppEvent.deserialize(v9Message),
-      withHash: (/** @type {string} */ hash) => SignedAppEvent.deserialize(v9With(hash)),
+      event: SignedAppEvent.deserialize(v9Message, { chain: Chain.MAIN }),
+      withHash: (/** @type {string} */ hash) => SignedAppEvent.deserialize(v9With(hash), { chain: Chain.MAIN }),
     },
     {
       name: 'ConfirmedAppEvent',
-      event: ConfirmedAppEvent.deserialize(v9Message),
-      withHash: (/** @type {string} */ hash) => ConfirmedAppEvent.deserialize(v9With(hash)),
+      event: ConfirmedAppEvent.deserialize(v9Message, { chain: Chain.MAIN }),
+      withHash: (/** @type {string} */ hash) => ConfirmedAppEvent.deserialize(v9With(hash), { chain: Chain.MAIN }),
     },
   ];
 }

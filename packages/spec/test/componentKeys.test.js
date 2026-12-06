@@ -3,6 +3,7 @@ import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { ValidationError } from '../src/ValidationError.js';
 import { componentKeysFor, formerNamesFor, isComponentKey } from '../src/componentKeys.js';
 import { meshComponentSlot } from '../src/mesh.js';
+import { Chain } from '../src/Chain.js';
 
 const IDENTITY = 'biksl5zyuklrcb5o5s5zlggmzjpb47fcri4kzqiye7z3woejvlf3q';
 const H1 = '1'.repeat(64);
@@ -41,7 +42,7 @@ function specWith(components) {
     ttl: 2592000,
     contacts: { email: ['admin@example.com'] },
     components: blobs,
-  });
+  }, { chain: Chain.MAIN });
 }
 
 /**

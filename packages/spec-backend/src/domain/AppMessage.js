@@ -234,8 +234,8 @@ export class AppMessage {
    * The confirmed event: a ConfirmedAppEvent for a v2 message, an
    * ConfirmedAppEventLegacy for a v1 one. Throws for a record that is not confirmed and
    * for a legacy message whose spec this library cannot read.
-   * @param {{chain?: import('@runonflux/flux-spec').Chain}} [context] - the chain
-   *   the message is on; a legacy message's spec is judged on it
+   * @param {{chain?: import('@runonflux/flux-spec').Chain|undefined}} [context] - the chain
+   *   the message is on, which its spec is built with
    * @returns {ConfirmedAppEvent|ConfirmedAppEventLegacy}
    */
   event({ chain } = {}) {
@@ -248,7 +248,7 @@ export class AppMessage {
       }
       return ConfirmedAppEvent.deserialize({
         ...this.#v2Contents(contents), ...payment, registeredAt,
-      });
+      }, { chain });
     }
     return ConfirmedAppEventLegacy.deserialize({ ...contents, hash: this.#hash, ...payment }, { chain });
   }
@@ -266,10 +266,12 @@ export class AppMessage {
 
   /**
    * The signed event a v2 message's contents are, paid or not.
+   * @param {{chain?: import('@runonflux/flux-spec').Chain|undefined}} [context] - the chain
+   *   the message is on, which its spec is built with
    * @returns {SignedAppEvent}
    */
-  signedEvent() {
-    return SignedAppEvent.deserialize(this.#v2Contents(this.#heldContents()));
+  signedEvent({ chain } = {}) {
+    return SignedAppEvent.deserialize(this.#v2Contents(this.#heldContents()), { chain });
   }
 
   /**
