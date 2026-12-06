@@ -63,7 +63,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
       // @ts-expect-error a caller in plain JavaScript can pass a document that is not a spec
       type: 'fluxappregister', spec: { version: 8, isEncrypted: false, sealed: false }, timestamp: TIMESTAMP,
     }));
-    expect(error?.message).to.equal('appEventFor: spec is a spec flux-spec built, cleartext, opened or sealed');
+    expect(error?.message).to.equal('appEventFor: spec is a spec flux-spec built, cleartext or the OpenedSpec of a private one');
   });
 
   it('carries a private spec only sealed', async () => {

@@ -8,7 +8,9 @@
  *
  * A private spec — the OpenedSpec of one — is sealed as its message is built,
  * through the channel its version's private form travels, so its message
- * carries the sealed spec and nothing that would publish its contents.
+ * carries the sealed spec and nothing that would publish its contents. A spec
+ * already sealed is what a message carries, not what one is built from, and is
+ * refused.
  *
  * @param {import('../spec/types.js').MessageFields & {seal?: import('../spec/types.js').MessageSeal}} fields -
  *   the message's fields, and `seal`: for a private
@@ -21,7 +23,10 @@ export async function appEventFor({
   type, spec, timestamp, extend, seal,
 }) {
   if (spec === null || typeof spec !== 'object' || typeof spec._versionClass !== 'function') {
-    throw new TypeError('appEventFor: spec is a spec flux-spec built, cleartext, opened or sealed');
+    throw new TypeError('appEventFor: spec is a spec flux-spec built, cleartext or the OpenedSpec of a private one');
+  }
+  if (spec.sealed) {
+    throw new TypeError('appEventFor: this spec is already sealed; a message is built from the readable spec, or the OpenedSpec of a private one, and seals it');
   }
   const builder = spec._versionClass().message;
   const fields = {

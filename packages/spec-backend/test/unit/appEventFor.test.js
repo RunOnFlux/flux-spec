@@ -199,19 +199,14 @@ describe('appEventFor', () => {
     });
 
     it('a v1-v8 submission is the message a node reads back as signed by the owner', async () => {
-      for (const spec of [v8Spec(), sealedV8Spec()]) {
-        // eslint-disable-next-line no-await-in-loop
-        const event = await appEventFor({ type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true });
-        // eslint-disable-next-line no-await-in-loop
-        const signature = await owner.sign(event.signaturePayload);
-        const submission = event.submission(signature);
-        expect(Object.keys(submission)).to.deep.equal(['type', 'version', 'appSpecification', 'timestamp', 'signature']);
-        const hash = computeMessageHash('fluxappregister', 1, submission['appSpecification'], TIMESTAMP, signature);
-        const read = SignedAppEventLegacy.deserialize(stored(submission, hash), { chain: Chain.MAIN });
-        expect(read.verifyHash().valid).to.equal(true);
-        // eslint-disable-next-line no-await-in-loop
-        expect((await read.verifySignature(verifySignature, [owner.address])).valid).to.equal(true);
-      }
+      const event = await appEventFor({ type: 'fluxappregister', spec: v8Spec(), timestamp: TIMESTAMP, extend: true });
+      const signature = await owner.sign(event.signaturePayload);
+      const submission = event.submission(signature);
+      expect(Object.keys(submission)).to.deep.equal(['type', 'version', 'appSpecification', 'timestamp', 'signature']);
+      const hash = computeMessageHash('fluxappregister', 1, submission['appSpecification'], TIMESTAMP, signature);
+      const read = SignedAppEventLegacy.deserialize(stored(submission, hash), { chain: Chain.MAIN });
+      expect(read.verifyHash().valid).to.equal(true);
+      expect((await read.verifySignature(verifySignature, [owner.address])).valid).to.equal(true);
     });
 
     it('a v9 submission is the message a node reads back as signed by the owner, its content hash its spec\'s', async () => {
@@ -235,13 +230,16 @@ describe('appEventFor', () => {
       expect(messageOf(error)).to.match(/only a private spec is sealed/);
     });
 
-    it('refuses a sealed v9 spec: its owner signs the cleartext', async () => {
+    it('refuses a spec already sealed, v8 or v9: a message seals a private spec as it is built', async () => {
       const document = Object.values(sealedV9Specs)[0];
       assert.exists(document, 'a committed sealed v9 spec');
-      const sealed = deserializeSpec(document, { chain: Chain.MAIN });
-      expect(await refusal(() => appEventFor({
-        type: 'fluxappupdate', spec: sealed, timestamp: TIMESTAMP, extend: false,
-      }))).to.be.an('error');
+      for (const sealed of [sealedV8Spec(), deserializeSpec(document, { chain: Chain.MAIN })]) {
+        const error = await refusal(() => appEventFor({
+          // @ts-expect-error a caller in plain JavaScript can pass a sealed spec
+          type: 'fluxappupdate', spec: sealed, timestamp: TIMESTAMP, extend: false,
+        }));
+        expect(messageOf(error), sealed.constructor.name).to.match(/already sealed/);
+      }
     });
 
     it('a submission needs a signature', async () => {
