@@ -121,6 +121,7 @@ export function buildProgram(writer) {
     .description('Compare two specs: classify update type and free-update eligibility')
     .argument('<old>', 'Old spec JSON file')
     .argument('<new>', 'New spec JSON file')
+    .option('--height <number>', 'Block height the two terms are measured at', '0')
     .option('--json', 'Machine-readable JSON output')
     .action(run('spec', 'specCompare'));
 

@@ -328,7 +328,8 @@ export async function specConvert(file, opts, w) {
  * Classify the change between two specs and say which extend flag an update needs.
  * @param {string} [oldFile] - old spec JSON file, or stdin when absent
  * @param {string} newFile - new spec JSON file
- * @param {{json?: boolean}} opts
+ * @param {{json?: boolean, height?: string, chain: import('@runonflux/flux-spec').Chain}} opts -
+ *   `height` is the block height both terms are measured at
  * @param {import('../output.js').Writer} w
  */
 export function specCompare(oldFile, newFile, opts, w) {
@@ -357,7 +358,8 @@ export function specCompare(oldFile, newFile, opts, w) {
   const versionOnly = UpdatePolicy.isVersionOnlyUpgrade(oldSpec, newSpec);
   const cancellation = UpdatePolicy.isCancellation(newSpec);
   const identical = oldSpec.equals(newSpec);
-  const ttlIncreased = (newSpec.ttl ?? 0) > (oldSpec.ttl ?? 0);
+  const height = opts.height ? Number(opts.height) : 0;
+  const ttlIncreased = newSpec.termSeconds({ height }) > oldSpec.termSeconds({ height });
 
   let classification;
   if (identical) classification = 'identical';
