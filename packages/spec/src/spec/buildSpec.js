@@ -24,7 +24,7 @@ import { submissionContext } from './privateSubmission.js';
  *   submission schema refuses
  * @property {(blob: unknown) => asserts blob is D} assertCanonical - refuses what the canonical schema refuses
  * @property {(wire: W) => X} withDefaults
- * @property {(doc: X) => D} derive
+ * @property {(doc: X, purpose: string|undefined) => D} derive - `purpose` as the context states it
  * @property {(doc: D) => T} construct
  */
 
@@ -60,7 +60,7 @@ export function buildFromSubmission(blob, context, steps) {
   /** @type {(blob: unknown, knownBytes?: number) => asserts blob is W} */
   const assertSubmission = steps.assertSubmission;
   assertSubmission(blob, blobBytes);
-  const instance = steps.construct(steps.derive(steps.withDefaults(structuredClone(blob))));
+  const instance = steps.construct(steps.derive(steps.withDefaults(structuredClone(blob)), context.purpose));
   const semanticErrors = instance.validateSemantics(submissionContext(context, `${steps.name}.fromSubmission`));
   if (semanticErrors.length > 0) throw new ValidationError(semanticErrors);
   if (steps.canonicalSchema !== null && context.purpose !== ValidationPurpose.SESSION) {

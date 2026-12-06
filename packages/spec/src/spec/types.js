@@ -29,7 +29,7 @@
  * @property {string} name
  * @property {string} description
  * @property {string} owner
- * @property {number|undefined} instances - absent only on a v9 spec submitted for a session, which runs one copy
+ * @property {number} instances
  */
 
 /**
@@ -41,7 +41,7 @@
  * @property {string} name
  * @property {string} description
  * @property {string} owner
- * @property {number|undefined} instances - absent only on a spec submitted for a session, which runs one copy
+ * @property {number} instances
  * @property {number} ttl - seconds
  * @property {V9Network} network
  * @property {V9Contacts} contacts
@@ -175,9 +175,8 @@
  */
 
 /**
- * A v9 spec with its projections derived. `instances` is absent only where the
- * author left it out of an app that is not pinned.
- * @typedef {Omit<V9Document, 'instances'> & {instances?: number}} V9Derived
+ * A v9 spec with its projections derived.
+ * @typedef {V9Document} V9Derived
  */
 
 export {};

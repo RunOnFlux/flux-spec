@@ -8,8 +8,8 @@ import { Placement } from '@runonflux/flux-spec';
  * charge to the owner). All conditions must pass for the update to
  * be free:
  *
- *   1. TTL must not increase (extending costs more time on the
- *      network). Decreasing or keeping TTL the same is free.
+ *   1. The term must not grow (a longer term is more time on the
+ *      network). A shorter or equal term is free.
  *   2. Instance count must not change.
  *   3. Placement must be equal between old and new, compared whole.
  *   4. No metered quantity increases: resource totals, ports, and every
@@ -19,7 +19,7 @@ import { Placement } from '@runonflux/flux-spec';
  *      turns on.
  *   5. Rate limiting: max 5 updates in 24h, 8 in 48h, 10 in 120h.
  *
- * Every input is one a sealed spec states in the clear — ttl, instances,
+ * Every input is one a sealed spec states in the clear — the term, instances,
  * placement, and the resource and feature summaries the breakdowns are built
  * from — so a sealed update and a readable one are graded by the same rule,
  * on every node, without the contents.
@@ -37,6 +37,9 @@ import { Placement } from '@runonflux/flux-spec';
  *   spec has no `placement` at all (it is a defaulted field that materialises
  *   only on the instance).
  * @param {import('./types.js').PriceableSpec} opts.newSpec - proposed v9 spec, same shape as oldSpec
+ * @param {number} opts.oldTermSeconds - the prior term's length, as the old spec answers it
+ *   (`termSeconds`)
+ * @param {number} opts.newTermSeconds - the proposed term's length, as the new spec answers it
  * @param {Map<string, number>|undefined} opts.oldMetered - every quantity the pricer
  *   meters for the prior spec (meteredQuantities of its price breakdown).
  *   Supplied by the caller so the encryption flag is honoured — the rule never
@@ -54,7 +57,9 @@ import { Placement } from '@runonflux/flux-spec';
  *   window, and a node replaying the chain later would see an empty one.
  * @returns {FreeUpdateCheckResult}
  */
-export function checkFreeUpdate({ oldSpec, newSpec, oldMetered, newMetered, recentEvents, asOf }) {
+export function checkFreeUpdate({
+  oldSpec, newSpec, oldTermSeconds, newTermSeconds, oldMetered, newMetered, recentEvents, asOf,
+}) {
   if (oldSpec == null || typeof oldSpec !== 'object') {
     throw new TypeError('checkFreeUpdate: oldSpec must be a canonical v9 spec object');
   }
@@ -78,6 +83,11 @@ export function checkFreeUpdate({ oldSpec, newSpec, oldMetered, newMetered, rece
   if (typeof asOf !== 'number' || !Number.isFinite(asOf)) {
     throw new TypeError('checkFreeUpdate: asOf must be a finite number of milliseconds');
   }
+  for (const [name, value] of [['oldTermSeconds', oldTermSeconds], ['newTermSeconds', newTermSeconds]]) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+      throw new TypeError(`checkFreeUpdate: ${name} must be a non-negative whole number of seconds, got ${value}`);
+    }
+  }
   // Refused here rather than in rule 3, where the two shapes fail differently
   // and one of them fails quietly. A serialized spec has no `placement`, so it
   // throws a bare "cannot read properties of undefined" from the middle of the
@@ -99,17 +109,15 @@ export function checkFreeUpdate({ oldSpec, newSpec, oldMetered, newMetered, rece
     );
   }
 
-  // Rule 1: the ttl must not increase — a longer subscription is more time on
+  // Rule 1: the term must not grow — a longer subscription is more time on
   // the network, and time is what an owner pays for.
   //
   // This compares two DURATIONS, which is only half the guard: resubmitting an
   // unchanged spec asks for the same duration while restarting the clock, and
   // that is an extension too. The other half is the caller's, and it is
   // structural rather than a rule here — a free update keeps the app's existing
-  // term start, so it cannot move the expiry whatever its ttl says.
-  const oldTtl = typeof oldSpec.ttl === 'number' ? oldSpec.ttl : 0;
-  const newTtl = typeof newSpec.ttl === 'number' ? newSpec.ttl : 0;
-  if (newTtl > oldTtl) {
+  // term start, so it cannot move the expiry whatever its term says.
+  if (newTermSeconds > oldTermSeconds) {
     return { free: false, reason: 'TTL increased' };
   }
 

@@ -883,7 +883,7 @@ describe('SealedSpecV9', () => {
       expect(dec.contentHash()).to.equal(original.contentHash());
     });
 
-    it('refuses to seal a spec that states no instance count, which no sealed record may lack', async () => {
+    it('seals a session spec with the one copy it runs as its instance count', async () => {
       const session = FluxAppSpecV9.fromSubmission({
         version: 9, name: 'session-spec', description: 'No count',
         owner: VALID_OWNER, ttl: 86400,
@@ -895,11 +895,8 @@ describe('SealedSpecV9', () => {
         },
       }, { purpose: ValidationPurpose.SESSION });
 
-      let error;
-      try { await SealedSpecV9.fromSpec(session, mockCryptoProvider); } catch (e) { error = e; }
-      expect(error, 'fromSpec should have refused the spec').to.exist;
-      assert(error instanceof Error);
-      expect(error.message).to.match(/without instances cannot be sealed/);
+      const sealed = await SealedSpecV9.fromSpec(session, mockCryptoProvider);
+      expect(sealed.instances).to.equal(1);
     });
 
     it('refuses a stored document whose cleartext metadata is outside its rule', async () => {

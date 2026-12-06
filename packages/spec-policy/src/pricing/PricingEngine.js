@@ -357,6 +357,8 @@ export class PricingEngine {
     const buysTerm = termEnded || ctx.extend === true;
     const free = buysTerm ? null : networkFreeUpdate(oldSpec, newSpec, {
       ...ctx,
+      oldTermSeconds: wholeSeconds(ctx.oldTtl, 'oldTtl'),
+      newTermSeconds: ctx.duration,
       newMetered: meteredQuantities(newBreakdown),
     });
     if (free && free.free) return free;
@@ -737,8 +739,8 @@ function nonNegativeNumberOrZero(value, name) {
 }
 
 /**
- * Coerce an optional count of seconds from the pricing context, defaulting
- * absent/null to 0. Whole, non-negative, finite.
+ * A required count of seconds from the pricing context. Whole, non-negative,
+ * finite.
  *
  * Whole because these reach the BigInt arithmetic unrounded. A price carries a
  * fraction and is rounded on the way in; a count of seconds cannot, so one that
@@ -748,14 +750,25 @@ function nonNegativeNumberOrZero(value, name) {
  * @param {string} name - field name for error messages
  * @returns {number}
  */
-function wholeSecondsOrZero(value, name) {
-  if (value == null) return 0;
+function wholeSeconds(value, name) {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
     throw new TypeError(
       `PricingEngine: ctx.${name} must be a non-negative whole number of seconds, got ${value}`,
     );
   }
   return value;
+}
+
+/**
+ * An optional count of seconds from the pricing context, absent or null as 0;
+ * otherwise as wholeSeconds.
+ *
+ * @param {number | null | undefined} value
+ * @param {string} name - field name for error messages
+ * @returns {number}
+ */
+function wholeSecondsOrZero(value, name) {
+  return value == null ? 0 : wholeSeconds(value, name);
 }
 
 /**

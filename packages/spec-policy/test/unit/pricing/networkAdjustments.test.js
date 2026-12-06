@@ -142,15 +142,6 @@ describe('networkAdjustments', () => {
       expect(only(networkSurcharges({ instances: 1000 }, MODIFIERS))?.name).to.equal('instance-tier-3');
     });
 
-    it('counts a spec without an instance count as one instance', () => {
-      /** @param {number} first */
-      const from = (first) => ({
-        ...MODIFIERS, instanceTier1Breakpoint: first, instanceTier2Breakpoint: 25, instanceTier3Breakpoint: 50,
-      });
-      expect(only(networkSurcharges({}, from(1)))?.name).to.equal('instance-tier-1');
-      expect(networkSurcharges({}, from(2))).to.deep.equal([]);
-    });
-
     it('applies nothing with no modifiers', () => {
       expect(networkSurcharges({ instances: 1000 }, {})).to.deep.equal([]);
     });
@@ -193,7 +184,13 @@ describe('networkAdjustments', () => {
     async function ctxFor(extra = {}) {
       const metered = meteredQuantities(await engine.price(spec, CTX));
       return {
-        oldMetered: metered, newMetered: metered, recentEvents: [], asOf: CTX.asOf, ...extra,
+        oldTermSeconds: CTX.duration,
+        newTermSeconds: CTX.duration,
+        oldMetered: metered,
+        newMetered: metered,
+        recentEvents: [],
+        asOf: CTX.asOf,
+        ...extra,
       };
     }
 

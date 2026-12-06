@@ -353,9 +353,11 @@ export class FluxAppSpecBase extends DomainObject {
    * can reject an inconsistent one. Override in version classes; default no-op.
    *
    * @param {SpecBlob} blob - the defaulted spec
+   * @param {string} [purpose] - the ValidationPurpose the spec is built for
    * @returns {SpecBlob}
+   * @throws {ValidationError} when a value the spec must state can be neither read nor derived
    */
-  static derive(blob) {
+  static derive(blob, purpose) {
     return blob;
   }
 

@@ -434,7 +434,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /** @type {DatadogTelemetry|OtlpTelemetry|null} */
   #telemetry;
 
-  /** @param {V9Derived} fields - the document, every field present but a session spec's instances */
+  /** @param {V9Derived} fields - the document, every field present */
   constructor(fields) {
     // Strip complex fields that V9 promotes into richer wrapper objects.
     // The base #fields bag only needs the scalars that base getters serve
@@ -629,13 +629,16 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * the spec-level `instances` are projections of it. Each is filled only when
    * the author left it absent — an authored value is kept so validateSemantics
    * can reject it if it disagrees with the assignment. An app that is not
-   * pinned keeps `instances` as authored: validateSemantics reports a miss.
+   * pinned states `instances`, except in a session, which runs one copy.
    *
    * @param {V9Defaulted} doc
+   * @param {string} [purpose] - the ValidationPurpose the spec is built for; REGISTRATION when absent
    * @returns {V9Derived}
+   * @throws {ValidationError} MISSING_FIELD when an app that is not pinned leaves out
+   *   `instances` outside a session
    * @override
    */
-  static derive(doc) {
+  static derive(doc, purpose) {
     const assignment = Assignment.from(doc.assignment);
     const { placement } = doc;
     if (assignment.hasAssignments()) {
@@ -657,7 +660,11 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     const targeted = placement.targetIps.length > 0
       || placement.targetOutpoints.length > 0
       || placement.targetOperators.length > 0;
-    return { ...doc, placement: { ...placement, mode: given(placement.mode, targeted ? 'candidate' : 'none') } };
+    return {
+      ...doc,
+      instances: unpinnedInstances(doc.instances, purpose),
+      placement: { ...placement, mode: given(placement.mode, targeted ? 'candidate' : 'none') },
+    };
   }
 
   // ── Getters ─────────────────────────────────────────────────────────────
@@ -834,16 +841,12 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   toCanonical() {
-    const { instances } = this;
-    if (instances === undefined) {
-      throw new Error(`FluxAppSpecV9 ${this.name}: a spec without instances has no canonical form; only one submitted for a session leaves it out`);
-    }
     return {
       version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
-      instances,
+      instances: this.instances,
       ttl: this.ttl,
       network: this.network,
       placement: this.#placement.toCanonical(),
@@ -976,7 +979,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       name: this.name,
       description: this.description,
       owner: this.owner,
-      ...(this.instances === undefined ? {} : { instances: this.instances }),
+      instances: this.instances,
       ttl: this.ttl,
       components: Object.fromEntries(
         Object.entries(this.#components).map(([k, c]) => [k, c.serialize()]),
@@ -1122,7 +1125,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // a user error as a bug in this library.
     const network = this.network;
     if (network && network.mesh === true) {
-      if (this.instances !== undefined && this.instances > SpecConstraintsV9.maxMeshInstances) {
+      if (this.instances > SpecConstraintsV9.maxMeshInstances) {
         errors.push({
           path: ['instances'],
           code: CODES.MESH_INSTANCE_CAP_EXCEEDED,
@@ -1380,18 +1383,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
         }
       }
     } else {
-      // Candidate / none: instances is authored and required — for a
-      // REGISTRATION. A SESSION is one copy on one node (ValidationPurpose):
-      // the placement question has no meaning there and the requirement is
-      // skipped; every other rule below still runs. With no named replicas,
-      // any replicaOverrides are orphaned either way.
-      if (purpose !== ValidationPurpose.SESSION && this.instances === undefined) {
-        errors.push({
-          path: ['instances'],
-          code: CODES.MISSING_FIELD,
-          message: 'instances is required when placement declares no named replicas',
-        });
-      }
+      // Candidate / none: with no named replicas, any replicaOverrides are orphaned.
       for (const [key, comp] of Object.entries(components)) {
         for (const replicaName of Object.keys(comp.replicaOverrides || {})) {
           errors.push({
@@ -2417,6 +2409,25 @@ function assertV9Submission(blob, knownBytes) { assertSchema(blob, v9SubmissionS
 function assertV9Document(blob) { assertSchema(blob, v9CanonicalSchema); }
 
 /**
+ * The instance count of an app that is not pinned: as authored, or one for a
+ * session, which runs one copy on one node.
+ *
+ * @param {number|undefined} authored
+ * @param {string|undefined} purpose - the ValidationPurpose the spec is built for
+ * @returns {number}
+ * @throws {ValidationError} MISSING_FIELD when it is absent outside a session
+ */
+function unpinnedInstances(authored, purpose) {
+  if (authored !== undefined) return authored;
+  if (purpose === ValidationPurpose.SESSION) return 1;
+  throw new ValidationError([{
+    path: ['instances'],
+    code: CODES.MISSING_FIELD,
+    message: 'instances is required when placement declares no named replicas',
+  }]);
+}
+
+/**
  * The steps a v9 spec is built through, constructing the class its door was called on.
  *
  * @param {typeof FluxAppSpecV9} Spec
@@ -2430,7 +2441,7 @@ function v9Steps(Spec) {
     assertSubmission: assertV9Submission,
     assertCanonical: assertV9Document,
     withDefaults: (wire) => Spec.withDefaults(wire),
-    derive: (doc) => Spec.derive(doc),
+    derive: (doc, purpose) => Spec.derive(doc, purpose),
     construct: (doc) => new Spec(doc),
   };
 }

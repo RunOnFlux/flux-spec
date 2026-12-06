@@ -22,7 +22,7 @@ const ENGINE = new PricingEngine({
   modifiers: {},
 });
 
-const ctx = (spec) => ({ height: 0, duration: spec.ttl, isEncrypted: true });
+const ctx = (spec) => ({ height: 0, duration: spec.termSeconds({ height: 0 }), isEncrypted: true });
 
 /**
  * The spec, and the same spec as a node that cannot decrypt holds it: sealed,
@@ -80,6 +80,8 @@ describe('a sealed v9 spec is priced exactly as its cleartext', () => {
     const verdict = async (from, to) => checkFreeUpdate({
       oldSpec: from,
       newSpec: to,
+      oldTermSeconds: from.termSeconds({ height: 0 }),
+      newTermSeconds: to.termSeconds({ height: 0 }),
       oldMetered: await metered(from),
       newMetered: await metered(to),
       recentEvents: [],

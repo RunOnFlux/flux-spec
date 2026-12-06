@@ -3,6 +3,11 @@ import { FluxAppSpecV9, ValidationPurpose } from '@runonflux/flux-spec';
 import { checkFreeUpdate } from '../../../src/pricing/freeUpdatePolicy.js';
 import { PricingEngine, meteredQuantities } from '../../../src/pricing/PricingEngine.js';
 
+/** @import { OpenedSpec } from '@runonflux/flux-spec' */
+
+/** The fixture's term, as every spec makeSpec builds states it. */
+const TERM = 2592000;
+
 // The confirming block's time. Fixed, and in the past: a rule that read the
 // node's clock instead would see every event here as long expired.
 const AS_OF = 1_700_000_000_000;
@@ -117,18 +122,18 @@ const ENGINE = new PricingEngine({
 });
 
 /**
- * @param {import('../../../src/pricing/types.js').PriceableSpec} spec
+ * @param {OpenedSpec} spec
  * @param {boolean} [isEncrypted]
  */
 async function meteredOf(spec, isEncrypted = false) {
   return meteredQuantities(await ENGINE.price(spec, {
-    height: 0, duration: spec.ttl || 2592000, isEncrypted,
+    height: 0, duration: spec.termSeconds({ height: 0 }) || TERM, isEncrypted,
   }));
 }
 
 /**
- * @param {import('../../../src/pricing/types.js').PriceableSpec} oldSpec
- * @param {import('../../../src/pricing/types.js').PriceableSpec} newSpec
+ * @param {OpenedSpec} oldSpec
+ * @param {OpenedSpec} newSpec
  * @param {import('../../../src/pricing/types.js').AppEvent[]} [events]
  * @param {number} [asOf]
  * @param {{oldEncrypted?: boolean, newEncrypted?: boolean}} [encryption]
@@ -138,6 +143,8 @@ async function run(oldSpec, newSpec, events = [], asOf = AS_OF, encryption = {})
   return checkFreeUpdate({
     oldSpec,
     newSpec,
+    oldTermSeconds: oldSpec.termSeconds({ height: 0 }),
+    newTermSeconds: newSpec.termSeconds({ height: 0 }),
     oldMetered: await meteredOf(oldSpec, oldEncrypted),
     newMetered: await meteredOf(newSpec, newEncrypted),
     recentEvents: events,
@@ -192,8 +199,31 @@ describe('checkFreeUpdate', () => {
 
     it('rejects a non-finite block time', async () => {
       expect(() => checkFreeUpdate({
-        oldSpec: makeSpec(), newSpec: makeSpec(), oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: NaN,
+        oldSpec: makeSpec(), newSpec: makeSpec(), oldTermSeconds: TERM, newTermSeconds: TERM,
+        oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: NaN,
       })).to.throw(TypeError);
+    });
+
+    it('refuses an absent term rather than reading it as none', async () => {
+      // @ts-expect-error a caller in plain JavaScript can leave the old term out
+      expect(() => checkFreeUpdate({
+        oldSpec: makeSpec(), newSpec: makeSpec(), newTermSeconds: TERM,
+        oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
+      })).to.throw(TypeError, /oldTermSeconds must be a non-negative whole number of seconds/);
+      // @ts-expect-error a caller in plain JavaScript can leave the new term out
+      expect(() => checkFreeUpdate({
+        oldSpec: makeSpec(), newSpec: makeSpec(), oldTermSeconds: TERM,
+        oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
+      })).to.throw(TypeError, /newTermSeconds must be a non-negative whole number of seconds/);
+    });
+
+    it('refuses a term that is not a whole number of seconds', async () => {
+      for (const bad of [-1, 1.5, NaN]) {
+        expect(() => checkFreeUpdate({
+          oldSpec: makeSpec(), newSpec: makeSpec(), oldTermSeconds: TERM, newTermSeconds: bad,
+          oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
+        }), String(bad)).to.throw(TypeError, /newTermSeconds/);
+      }
     });
 
     // A serialized spec has no `placement` — it is a defaulted field that only
@@ -205,7 +235,8 @@ describe('checkFreeUpdate', () => {
        */
       const call = (oldSpec, newSpec) => () => checkFreeUpdate({
         // @ts-expect-error a caller in plain JavaScript can pass a serialized spec
-        oldSpec, newSpec, oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
+        oldSpec, newSpec, oldTermSeconds: TERM, newTermSeconds: TERM,
+        oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
       });
 
       it('refuses two serialized specs, naming what is wrong', async () => {
@@ -226,7 +257,8 @@ describe('checkFreeUpdate', () => {
       it('still answers for the constructed specs every caller passes', async () => {
         const spec = makeSpec();
         expect(checkFreeUpdate({
-          oldSpec: spec, newSpec: spec, oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
+          oldSpec: spec, newSpec: spec, oldTermSeconds: TERM, newTermSeconds: TERM,
+          oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
         }).free).to.equal(true);
       });
     });
@@ -250,6 +282,24 @@ describe('checkFreeUpdate', () => {
   });
 
   describe('structural changes', () => {
+    it('rejects a longer term, read from the terms the caller states', async () => {
+      const spec = makeSpec();
+      const result = checkFreeUpdate({
+        oldSpec: spec, newSpec: spec, oldTermSeconds: TERM, newTermSeconds: TERM + 1,
+        oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
+      });
+      expect(result.free).to.equal(false);
+      expect(result.reason).to.equal('TTL increased');
+    });
+
+    it('allows a shorter term', async () => {
+      const spec = makeSpec();
+      expect(checkFreeUpdate({
+        oldSpec: spec, newSpec: spec, oldTermSeconds: TERM, newTermSeconds: TERM - 1,
+        oldMetered: new Map(), newMetered: new Map(), recentEvents: [], asOf: AS_OF,
+      }).free).to.equal(true);
+    });
+
     it('rejects instances change', async () => {
       const result = await run(makeSpec(), makeSpec({ instances: 5 }));
       expect(result.free).to.equal(false);
@@ -679,6 +729,8 @@ describe('checkFreeUpdate', () => {
         const result = checkFreeUpdate({
           oldSpec: spec,
           newSpec: spec,
+          oldTermSeconds: TERM,
+          newTermSeconds: TERM,
           oldMetered: baseline,
           newMetered: raised,
           recentEvents: [],
@@ -700,6 +752,8 @@ describe('checkFreeUpdate', () => {
         const result = checkFreeUpdate({
           oldSpec: spec,
           newSpec: spec,
+          oldTermSeconds: TERM,
+          newTermSeconds: TERM,
           oldMetered: baseline,
           newMetered: lowered,
           recentEvents: [],
@@ -717,6 +771,8 @@ describe('checkFreeUpdate', () => {
       const result = checkFreeUpdate({
         oldSpec: spec,
         newSpec: spec,
+        oldTermSeconds: TERM,
+        newTermSeconds: TERM,
         oldMetered: new Map(),
         newMetered: new Map([['feature:somethingNew', 1]]),
         recentEvents: [],
@@ -813,9 +869,7 @@ describe('checkFreeUpdate', () => {
     });
 
     it('never marks a shape rejection as refused - that update is simply priced', async () => {
-      const { ttl } = makeSpec();
-      if (ttl === undefined) throw new Error('the fixture spec states a ttl');
-      const grown = makeSpec({ ttl: ttl + 3600 });
+      const grown = makeSpec({ ttl: TERM + 3600 });
       const result = await run(makeSpec(), grown, makeEvents(5, 20));
       expect(result.free).to.equal(false);
       expect(result.refused).to.equal(undefined);

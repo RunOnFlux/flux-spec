@@ -55,7 +55,7 @@ export function extractPricingInputs(spec, options) {
   }
   const isEncrypted = options.isEncrypted;
 
-  const instances = typeof spec.instances === 'number' ? spec.instances : 1;
+  const { instances } = spec;
 
   // The two summaries every spec answers the same way: a readable spec computes
   // them from its components, a sealed one reads the copies its container

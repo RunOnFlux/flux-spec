@@ -119,7 +119,6 @@
  * same. A canonical object is constructed with `FluxAppSpecV9.fromCanonical` first.
  * @typedef {object} PriceableSpec
  * @property {number} version
- * @property {number} [ttl] - the term in seconds
  * @property {number} instances
  * @property {import('@runonflux/flux-spec').Placement} placement
  * @property {() => import('@runonflux/flux-spec').ResourceTotals | null} resourceTotals - null

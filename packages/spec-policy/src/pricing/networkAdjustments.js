@@ -18,12 +18,12 @@ import { checkFreeUpdate } from './freeUpdatePolicy.js';
  * per spec and do not scale with instances. The highest tier the count reaches
  * applies.
  *
- * @param {{instances?: number}} spec - a constructed v9 spec
+ * @param {{instances: number}} spec - a constructed v9 spec
  * @param {ModifierFields} modifiers - the price-modifier values in force
  * @returns {AdjustmentEntry[]}
  */
 export function networkSurcharges(spec, modifiers) {
-  const instances = typeof spec.instances === 'number' ? spec.instances : 1;
+  const { instances } = spec;
   // consensus: network-instance-tier-highest
   for (const tier of /** @type {const} */ ([3, 2, 1])) {
     const breakpoint = modifiers[`instanceTier${tier}Breakpoint`];
@@ -80,14 +80,16 @@ export function networkDiscounts(duration, modifiers) {
  *
  * @param {import('./types.js').PriceableSpec} oldSpec
  * @param {import('./types.js').PriceableSpec} newSpec
- * @param {{oldMetered?: Map<string, number>, newMetered: Map<string, number>,
- *   recentEvents?: import('./types.js').AppEvent[], asOf?: number}} ctx
+ * @param {{oldTermSeconds: number, newTermSeconds: number, oldMetered?: Map<string, number>,
+ *   newMetered: Map<string, number>, recentEvents?: import('./types.js').AppEvent[], asOf?: number}} ctx
  * @returns {import('./types.js').FreeUpdateCheckResult | null}
  */
 export function networkFreeUpdate(oldSpec, newSpec, ctx) {
   const result = checkFreeUpdate({
     oldSpec,
     newSpec,
+    oldTermSeconds: ctx.oldTermSeconds,
+    newTermSeconds: ctx.newTermSeconds,
     oldMetered: ctx.oldMetered,
     newMetered: ctx.newMetered,
     recentEvents: ctx.recentEvents || [],

@@ -597,10 +597,6 @@ export class SealedSpecV9 extends SealedSpecBase {
     }
 
     const doc = spec.serialize();
-    const { instances } = doc;
-    if (instances === undefined) {
-      throw new Error(`SealedSpecV9.fromSpec ${doc.name}: a spec without instances cannot be sealed; only one submitted for a session leaves it out`);
-    }
 
     // Metadata: the closed cleartext set (everything else is encrypted)
     /** @type {SealedV9Metadata} */
@@ -609,7 +605,7 @@ export class SealedSpecV9 extends SealedSpecBase {
       name: doc.name,
       description: doc.description,
       owner: doc.owner,
-      instances,
+      instances: spec.instances,
       ttl: doc.ttl,
       ...(doc.placement === undefined ? {} : { placement: doc.placement }),
       ...(doc.grants === undefined ? {} : { grants: doc.grants }),

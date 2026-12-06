@@ -385,9 +385,10 @@ export async function policyPrice(file, opts, w) {
     // it through so a caller who supplies a rate gets a real FLUX figure.
     ...(opts.fluxUsdPriceE4 !== undefined ? { fluxUsdPriceE4: Number(opts.fluxUsdPriceE4) } : {}),
   });
+  const height = opts.height ? Number(opts.height) : 0;
   const ctx = {
-    height: opts.height ? Number(opts.height) : 0,
-    duration: spec.ttl ?? 2592000,
+    height,
+    duration: spec.termSeconds({ height }),
     asOf: Date.now(),
     isEncrypted,
   };
@@ -447,9 +448,10 @@ export async function policyPriceUpdate(oldFile, newFile, opts, w) {
     // it through so a caller who supplies a rate gets a real FLUX figure.
     ...(opts.fluxUsdPriceE4 !== undefined ? { fluxUsdPriceE4: Number(opts.fluxUsdPriceE4) } : {}),
   });
+  const height = opts.height ? Number(opts.height) : 0;
   const ctx = {
-    height: opts.height ? Number(opts.height) : 0,
-    duration: newSpec.ttl ?? 2592000,
+    height,
+    duration: newSpec.termSeconds({ height }),
     asOf: Date.now(),
   };
 
@@ -476,6 +478,8 @@ export async function policyPriceUpdate(oldFile, newFile, opts, w) {
   const free = checkFreeUpdate({
     oldSpec,
     newSpec,
+    oldTermSeconds: oldSpec.termSeconds({ height }),
+    newTermSeconds: ctx.duration,
     oldMetered: meteredQuantities(oldBreakdown),
     newMetered: meteredQuantities(newBreakdown),
     recentEvents: [],

@@ -67,19 +67,19 @@ describe('FluxAppSpecV9 validation purpose', () => {
     expect(ValidationPurpose.SESSION).to.equal('session');
   });
 
-  it('session purpose accepts an instance-less spec — a session has no placement question', () => {
+  it('a session spec that leaves out instances runs one copy', () => {
     const blob = minimalSpec();
     delete blob.instances;
     const spec = FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.SESSION });
-    expect(spec.instances).to.equal(undefined);
+    expect(spec.instances).to.equal(1);
   });
 
-  it('a session spec without instances has no canonical form, and says so rather than writing one the schema refuses', () => {
+  it('a session spec has a canonical form, stating its instance count', () => {
     const blob = minimalSpec();
     delete blob.instances;
     const spec = FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.SESSION });
-    expect(() => spec.toCanonical()).to.throw(/without instances has no canonical form/);
-    expect(() => spec.contentHash()).to.throw(/without instances has no canonical form/);
+    expect(spec.toCanonical().instances).to.equal(1);
+    expect(spec.contentHash()).to.be.a('string');
     expect(FluxAppSpecV9.fromSubmission(minimalSpec({ instances: 2 }), { purpose: ValidationPurpose.SESSION }).toCanonical().instances).to.equal(2);
   });
 
