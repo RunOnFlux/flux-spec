@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import { SealedSpecBase, SealedSpecV8, OpenedSpec } from '../../src/index.js';
 
@@ -11,11 +11,16 @@ import { SealedSpecBase, SealedSpecV8, OpenedSpec } from '../../src/index.js';
 
 /** A subclass deliberately missing the freeze its shipped siblings perform. */
 class UnfrozenSealedSpec extends SealedSpecBase {
+  /** @param {ConstructorParameters<typeof SealedSpecBase>[0]} metadata */
   constructor(metadata) {
     super(metadata);
     // No Object.freeze(this) — on purpose.
   }
 
+  /**
+   * @override
+   * @returns {import('../../src/domain/types.js').ViewMechanism}
+   */
   get viewMechanism() { return 'enterprise-key'; }
 }
 
@@ -24,7 +29,9 @@ const metadata = {
 };
 
 describe('sealed cannot be written off an encrypted spec', () => {
-  for (const flag of ['sealed', 'isEncrypted']) {
+  /** @type {Array<'sealed'|'isEncrypted'>} */
+  const flags = ['sealed', 'isEncrypted'];
+  for (const flag of flags) {
     it(`a shipped subclass refuses a write to ${flag}`, () => {
       const spec = SealedSpecV8.deserialize({
         version: 8, name: 'test', description: 'test', owner: '1abc',
@@ -32,6 +39,7 @@ describe('sealed cannot be written off an encrypted spec', () => {
         instances: 3, expire: 22000, nodes: [], staticip: false,
       }, { chain: Chain.MAIN });
       expect(spec[flag]).to.equal(true);
+      // @ts-expect-error a caller in plain JavaScript can write to a read-only getter
       expect(() => { spec[flag] = false; }).to.throw(TypeError);
       expect(spec[flag]).to.equal(true);
     });
@@ -43,13 +51,14 @@ describe('sealed cannot be written off an encrypted spec', () => {
       expect(Object.isFrozen(spec), 'the subclass must really be unfrozen, or this proves nothing')
         .to.equal(false);
       expect(spec[flag]).to.equal(true);
+      // @ts-expect-error a caller in plain JavaScript can write to a read-only getter
       expect(() => { spec[flag] = false; }).to.throw(TypeError);
       expect(spec[flag]).to.equal(true);
     });
 
     it(`${flag} is a getter on SealedSpecBase, with no setter`, () => {
       const d = Object.getOwnPropertyDescriptor(SealedSpecBase.prototype, flag);
-      expect(d, `${flag} must be declared on SealedSpecBase`).to.not.equal(undefined);
+      assert.exists(d, `${flag} must be declared on SealedSpecBase`);
       expect(d.get, 'must be a getter').to.be.a('function');
       expect(d.set, 'and must have no setter').to.equal(undefined);
     });

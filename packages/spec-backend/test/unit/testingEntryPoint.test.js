@@ -43,13 +43,14 @@ describe('the /testing entry point', () => {
       instances: 3, contacts: [], geolocation: [], expire: 88000, nodes: [], staticip: false,
     }, { chain: Chain.MAIN });
 
+    /** @param {typeof InsecureLegacyTestCryptoProvider | typeof InsecureTestCryptoProvider} Provider */
     const roundTrip = async (Provider) => {
       const stored = (await spec.seal(new Provider())).serialize();
       return SealedSpecV8.deserialize(stored, { chain: Chain.MAIN }).decrypt(new Provider());
     };
 
     const decrypted = await roundTrip(InsecureLegacyTestCryptoProvider);
-    expect(decrypted.getComponent('web').name).to.equal('web');
+    expect(decrypted.getComponent('web')?.name).to.equal('web');
 
     // And the v9-style provider does NOT survive it — which is the whole reason
     // the legacy one exists, so it is asserted rather than described.

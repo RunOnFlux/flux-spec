@@ -7,14 +7,16 @@ import { customDomainsFromLegacy } from '../../src/conversion/domains.js';
 // default — so this helper must never return one.
 describe('customDomainsFromLegacy', () => {
   describe('yields null when the port has no custom domain', () => {
-    for (const [label, input] of [
+    /** @type {Array<[string, string|null|undefined]>} */
+    const cases = [
       ['an empty string — the legacy "no domain on this port" value', ''],
       ['undefined (port index absent from the domains array)', undefined],
       ['null', null],
       ['a string of only separators', ',,'],
       ['a string of only whitespace', '   '],
       ['whitespace around empty entries', ' , , '],
-    ]) {
+    ];
+    for (const [label, input] of cases) {
       it(label, () => {
         expect(customDomainsFromLegacy(input)).to.be.null;
       });
@@ -45,6 +47,7 @@ describe('customDomainsFromLegacy', () => {
 
   it('never returns an empty array', () => {
     for (const input of ['', ' ', ',', ',,', ' , ', null, undefined, 0, false]) {
+      // @ts-expect-error a caller in plain JavaScript can pass a number or a boolean
       const result = customDomainsFromLegacy(input);
       expect(result, `input ${JSON.stringify(input)}`).to.not.deep.equal([]);
     }

@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
   Chain, FluxAppSpecV9, OpenedSpec, VIEW_MECHANISM,
@@ -29,10 +29,11 @@ const v9Document = () => ({
     },
   },
 });
-const v8Document = () => ({
-  ...messages.v8.find((m) => !m.appSpecifications.enterprise).appSpecifications,
-  nodes: ['1.2.3.4'],
-});
+const v8Document = () => {
+  const message = messages.v8.find((m) => !m.appSpecifications.enterprise);
+  assert.exists(message, 'the corpus holds a cleartext v8 message');
+  return { ...message.appSpecifications, nodes: ['1.2.3.4'] };
+};
 
 describe('a private spec, from its owner', () => {
   it('is an encrypted app, readable, with no wire form', () => {
@@ -40,9 +41,9 @@ describe('a private spec, from its owner', () => {
     expect(spec.isEncrypted).to.equal(true);
     expect(spec.sealed).to.equal(false);
     expect(spec.viewMechanism).to.equal(VIEW_MECHANISM.HPKE_VIEW);
-    expect(spec.serialize).to.equal(undefined);
-    expect(spec.allSerializations).to.equal(undefined);
-    expect(spec.getComponent('web').imageAuth).to.equal('registryuser:hunter2');
+    expect(Reflect.get(spec, 'serialize')).to.equal(undefined);
+    expect(Reflect.get(spec, 'allSerializations')).to.equal(undefined);
+    expect(spec.getComponent('web')?.imageAuth).to.equal('registryuser:hunter2');
   });
 
   it('is the only door to the private rules, for v8 as for v9', () => {
@@ -57,7 +58,7 @@ describe('a private spec, from its owner', () => {
     const cancelled = FluxAppSpecV9.fromPrivateSubmission(v9Document()).cancellation();
     expect(cancelled).to.be.instanceOf(OpenedSpec);
     expect(cancelled.ttl).to.equal(0);
-    expect(cancelled.serialize).to.equal(undefined);
+    expect(Reflect.get(cancelled, 'serialize')).to.equal(undefined);
   });
 
   it('checks its contents and hands no spec back', () => {

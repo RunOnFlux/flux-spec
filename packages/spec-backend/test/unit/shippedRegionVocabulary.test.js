@@ -15,6 +15,7 @@ import { FluxAppSpecV8 } from '../../src/index.js';
 describe('the shipped region vocabulary', () => {
   const backend = fileURLToPath(new URL('../../src/index.js', import.meta.url));
 
+  /** @param {string} body */
   const inFreshProcess = (body) => JSON.parse(execFileSync(
     process.execPath,
     ['--input-type=module', '-e', `
@@ -60,6 +61,7 @@ describe('the shipped region vocabulary', () => {
  * ES|Canary Islands`), and widening it cancels its own allow.
  */
 describe('a legacy placement with an unreadable region', () => {
+  /** @param {string[]} geolocation */
   const docWith = (geolocation) => ({
     version: 8,
     name: 'regionprobe',

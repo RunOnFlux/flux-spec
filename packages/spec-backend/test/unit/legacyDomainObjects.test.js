@@ -12,8 +12,11 @@ const corpus = JSON.parse(fs.readFileSync(path.join(here, '../../../spec/test/fi
  * Every getter a value's class chain declares, below Object, except `chain`: the
  * chain a spec was checked against says where its heights are, and is not part
  * of the document the spec is built of.
+ * @param {object} value
+ * @returns {string[]}
  */
 function getterNames(value) {
+  /** @type {Set<string>} */
   const names = new Set();
   for (let proto = Object.getPrototypeOf(value); proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
     for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
@@ -23,10 +26,17 @@ function getterNames(value) {
   return [...names];
 }
 
+/** @param {object} value */
 const isPlain = (value) => Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
+/**
+ * @param {unknown} root
+ * @returns {object[]}
+ */
 function reachableObjects(root) {
+  /** @type {Set<object>} */
   const found = new Set();
+  /** @param {unknown} value */
   const visit = (value) => {
     if (value === null || typeof value !== 'object' || found.has(value)) return;
     if (isPlain(value)) {
@@ -36,7 +46,7 @@ function reachableObjects(root) {
     found.add(value);
     for (const name of getterNames(value)) {
       let member;
-      try { member = value[name]; } catch { continue; }
+      try { member = Reflect.get(value, name); } catch { continue; }
       visit(member);
     }
   };

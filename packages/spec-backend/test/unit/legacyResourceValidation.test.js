@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { CODES, ValidationError, decimalsOf } from '@runonflux/flux-spec';
 import {
   TIER_CAPS,
@@ -29,21 +29,30 @@ import {
 // ──────────────────────────────────────────────────────────────────────────
 // Minimal component fake — matches the surface the validators actually
 // touch (component.cpu, component.memory, and the private _field('_*') bag
-// for hdd and tiered sub-fields).
+// for hdd and tiered sub-fields), so it stands in for the component class.
 // ──────────────────────────────────────────────────────────────────────────
+/** @typedef {Parameters<typeof validateComposeResources>[0]} Components */
+
+/**
+ * @param {string} name
+ * @param {Record<string, unknown>} bag
+ * @returns {Components[string]}
+ */
 function fakeComponent(name, bag) {
-  return {
+  return /** @type {Components[string]} */ ({
     name,
-    get cpu() { return bag.cpu; },
-    get memory() { return bag.ram; },
+    get cpu() { return bag['cpu']; },
+    get memory() { return bag['ram']; },
+    /** @param {string} key */
     _field(key) {
       const stripped = key.startsWith('_') ? key.slice(1) : key;
       return bag[stripped];
     },
-  };
+  });
 }
 
 // A compose document addressed in its own order.
+/** @param {Components} components */
 const compose = (components) => validateComposeResources(components, composeComponentPath);
 
 describe('legacy tierResourceModel', () => {
@@ -137,6 +146,10 @@ describe('validateResourceTriple', () => {
   });
 
   describe('says what is wrong with the value', () => {
+    /**
+     * @param {Record<string, unknown>} triple
+     * @param {Parameters<typeof validateResourceTriple>[3]} [options]
+     */
     const messageFor = (triple, options = {}) => validateResourceTriple('web', { cpu: 1, ram: 500, hdd: 10, ...triple }, 'stratus', options)
       .map((e) => e.message);
 
@@ -165,39 +178,39 @@ describe('validateResourceTriple', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 0.05, ram: 500, hdd: 10 }, 'stratus', { quantized: true });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpu']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-    expect(errors[0].message).to.equal('CPU 0.05 cores for myapp is below the minimum of 0.1 cores');
+    expect(errors[0]?.path).to.deep.equal(['cpu']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.message).to.equal('CPU 0.05 cores for myapp is below the minimum of 0.1 cores');
     // The bounds the predicate checked, structurally — a consumer must never
     // have to read the cap back out of the prose.
-    expect(errors[0].meta).to.deep.equal({
+    expect(errors[0]?.meta).to.deep.equal({
       minimum: 0.1, maximum: 15, step: 0.1, decimals: 3, tier: 'stratus',
     });
-    expect(errors[0].value).to.equal(0.05);
+    expect(errors[0]?.value).to.equal(0.05);
   });
 
   it('rejects cpu below the minimum on a component held to no step', () => {
     const errors = validateResourceTriple('myapp', { cpu: 0.05, ram: 500, hdd: 10 });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpu']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.path).to.deep.equal(['cpu']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('rejects cpu above the stratus cap', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 16.5, ram: 500, hdd: 10 }, 'stratus');
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpu']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.path).to.deep.equal(['cpu']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('rejects cpu not quantized to 0.1 when held to the step', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 1.25, ram: 500, hdd: 10 }, 'stratus', { quantized: true });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpu']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-    expect(errors[0].meta.step).to.equal(0.1);
+    expect(errors[0]?.path).to.deep.equal(['cpu']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.meta?.['step']).to.equal(0.1);
   });
 
   it('accepts every field off its step when held to none', () => {
@@ -209,14 +222,14 @@ describe('validateResourceTriple', () => {
     for (const quantized of [false, true]) {
       const errors = validateResourceTriple('myapp', { cpu: 0.1235, ram: 512.5, hdd: 10.5 }, 'stratus', { quantized });
       expect(errors.map((e) => e.path), `quantized ${quantized}`).to.deep.equal([['cpu'], ['ram'], ['hdd']]);
-      expect(errors.map((e) => e.meta.decimals)).to.deep.equal([3, 0, 0]);
+      expect(errors.map((e) => e.meta?.['decimals'])).to.deep.equal([3, 0, 0]);
       expect(errors.every((e) => e.code === CODES.OUT_OF_RANGE)).to.be.true;
     }
   });
 
   it('reports no step where none is held', () => {
     const errors = validateResourceTriple('myapp', { cpu: 0.05, ram: 500, hdd: 10 });
-    expect(errors[0].meta).to.deep.equal({
+    expect(errors[0]?.meta).to.deep.equal({
       minimum: 0.1, maximum: 15, decimals: 3, tier: 'stratus',
     });
   });
@@ -228,7 +241,7 @@ describe('validateResourceTriple', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 0.300000001, ram: 500, hdd: 10 }, 'stratus', { quantized: true });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpu']);
+    expect(errors[0]?.path).to.deep.equal(['cpu']);
   });
 
   it('rejects a cpu that is not a number at all as a type failure', () => {
@@ -237,67 +250,68 @@ describe('validateResourceTriple', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: '2', ram: 500, hdd: 10 });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpu']);
-    expect(errors[0].code).to.equal(CODES.WRONG_TYPE);
-    expect(errors[0].meta).to.include({ expected: 'number' });
-    expect(errors[0].value).to.equal('2');
+    expect(errors[0]?.path).to.deep.equal(['cpu']);
+    expect(errors[0]?.code).to.equal(CODES.WRONG_TYPE);
+    expect(errors[0]?.meta).to.include({ expected: 'number' });
+    expect(errors[0]?.value).to.equal('2');
   });
 
   it('rejects a missing resource as a type failure', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave a resource out
     const errors = validateResourceTriple('myapp', { cpu: 1, ram: 500 });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['hdd']);
-    expect(errors[0].code).to.equal(CODES.WRONG_TYPE);
+    expect(errors[0]?.path).to.deep.equal(['hdd']);
+    expect(errors[0]?.code).to.equal(CODES.WRONG_TYPE);
   });
 
   it('rejects ram below the minimum', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 1, ram: 50, hdd: 10 }, 'stratus', { quantized: true });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['ram']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-    expect(errors[0].meta).to.include({ minimum: RAM_MIN_MB, step: RAM_STEP_MB });
+    expect(errors[0]?.path).to.deep.equal(['ram']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.meta).to.include({ minimum: RAM_MIN_MB, step: RAM_STEP_MB });
   });
 
   it('rejects ram not quantized to 100 when held to the step', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 1, ram: 150, hdd: 10 }, 'stratus', { quantized: true });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['ram']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.path).to.deep.equal(['ram']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('rejects ram above the stratus cap', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 1, ram: 60000, hdd: 10 }, 'stratus');
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['ram']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.path).to.deep.equal(['ram']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('rejects hdd below the minimum', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 1, ram: 500, hdd: 0 }, 'stratus', { quantized: true });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['hdd']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-    expect(errors[0].meta).to.include({ minimum: HDD_MIN_GB, step: HDD_STEP_GB });
+    expect(errors[0]?.path).to.deep.equal(['hdd']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.meta).to.include({ minimum: HDD_MIN_GB, step: HDD_STEP_GB });
   });
 
   it('rejects a non-integer hdd when held to the step', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 1, ram: 500, hdd: 10.5 }, 'stratus', { quantized: true });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['hdd']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.path).to.deep.equal(['hdd']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('rejects hdd above the stratus cap', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 1, ram: 500, hdd: 1000 }, 'stratus');
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['hdd']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.path).to.deep.equal(['hdd']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('enforces cumulus tier caps when tier is cumulus', () => {
@@ -305,9 +319,9 @@ describe('validateResourceTriple', () => {
     const errors = validateResourceTriple('myapp',
       { cpu: 4, ram: 500, hdd: 10 }, 'cumulus');
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpu']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-    expect(errors[0].meta).to.include({ tier: 'cumulus', maximum: 3 });
+    expect(errors[0]?.path).to.deep.equal(['cpu']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.meta).to.include({ tier: 'cumulus', maximum: 3 });
   });
 
   it('accumulates all three field errors at once', () => {
@@ -326,7 +340,7 @@ describe('validateResourceTriple', () => {
       { cpu: 999, ram: 500, hdd: 10 }, 'stratus',
       { fields: { cpu: 'cpubamf', ram: 'rambamf', hdd: 'hddbamf' } });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['cpubamf']);
+    expect(errors[0]?.path).to.deep.equal(['cpubamf']);
   });
 
   it('places its entries under the prefix it was given', () => {
@@ -334,7 +348,7 @@ describe('validateResourceTriple', () => {
       { cpu: 999, ram: 500, hdd: 10 }, 'stratus',
       { pathPrefix: ['compose', 2] });
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['compose', 2, 'cpu']);
+    expect(errors[0]?.path).to.deep.equal(['compose', 2, 'cpu']);
   });
 
   it('renders a prefixed path as a field a human can read', () => {
@@ -343,7 +357,7 @@ describe('validateResourceTriple', () => {
       { pathPrefix: ['compose', 0] });
     // `field` is materialised by the error class, never set by the validator.
     expect(errors[0]).to.not.have.property('field');
-    expect(new ValidationError(errors).errors[0].field).to.equal('compose[0].cpu');
+    expect(new ValidationError(errors).errors[0]?.field).to.equal('compose[0].cpu');
   });
 });
 
@@ -353,7 +367,7 @@ describe('validateFlatResources', () => {
     const errors = validateFlatResources(components);
     const perComponent = errors.filter((e) => e.code === CODES.OUT_OF_RANGE);
     expect(perComponent).to.have.length(1);
-    expect(perComponent[0].path).to.deep.equal(['cpu']);
+    expect(perComponent[0]?.path).to.deep.equal(['cpu']);
   });
 
   it('holds every field to its step', () => {
@@ -409,8 +423,8 @@ describe('validateComposeResources — non-tiered', () => {
     };
     const errors = compose(components);
     expect(errors).to.have.length(1);
-    expect(errors[0].path).to.deep.equal(['compose', 'web', 'cpu']);
-    expect(errors[0].code).to.equal(CODES.OUT_OF_RANGE);
+    expect(errors[0]?.path).to.deep.equal(['compose', 'web', 'cpu']);
+    expect(errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('rejects a single component with an invalid field', () => {
@@ -436,7 +450,7 @@ describe('validateComposeResources — non-tiered', () => {
 
     const bad = compose(components).filter((e) => e.code === CODES.OUT_OF_RANGE);
     expect(bad).to.have.length(1);
-    expect(bad[0].path).to.deep.equal(['compose', 'alpha', 'cpu']);
+    expect(bad[0]?.path).to.deep.equal(['compose', 'alpha', 'cpu']);
   });
 
   it('addresses each component by its name', () => {
@@ -447,7 +461,7 @@ describe('validateComposeResources — non-tiered', () => {
     };
     const perComponent = compose(components).filter((e) => e.code === CODES.OUT_OF_RANGE);
     expect(perComponent).to.have.length(1);
-    expect(perComponent[0].path).to.deep.equal(['compose', 'b', 'cpu']);
+    expect(perComponent[0]?.path).to.deep.equal(['compose', 'b', 'cpu']);
   });
 
   it('rejects a multi-component app whose CPU total exceeds stratus', () => {
@@ -458,13 +472,13 @@ describe('validateComposeResources — non-tiered', () => {
       c: fakeComponent('c', { cpu: 6, ram: 1000, hdd: 10 }),
     };
     const total = compose(components).find((e) => e.code === CODES.RESOURCE_TOTAL_EXCEEDED);
-    expect(total, 'no aggregate entry').to.exist;
-    expect(total.path).to.deep.equal(['cpu']);
-    expect(total.meta).to.include({
+    assert.exists(total, 'no aggregate entry');
+    expect(total?.path).to.deep.equal(['cpu']);
+    expect(total?.meta).to.include({
       resource: 'cpu', tier: 'stratus', app: 'a', total: 18, maximum: 15,
     });
-    expect(total.value).to.equal(18);
-    expect(total.message).to.match(/Too much CPU/);
+    expect(total?.value).to.equal(18);
+    expect(total?.message).to.match(/Too much CPU/);
   });
 
   it('accepts three components that fill the CPU budget to the last tenth', () => {
@@ -495,9 +509,9 @@ describe('validateComposeResources — non-tiered', () => {
       c: fakeComponent('c', { cpu: 14.73, ram: 1000, hdd: 10 }),
     };
     const total = compose(components).find((e) => e.code === CODES.RESOURCE_TOTAL_EXCEEDED);
-    expect(total, 'no aggregate entry').to.exist;
-    expect(total.meta).to.include({ resource: 'cpu', total: 15.01, maximum: 15 });
-    expect(total.value).to.equal(15.01);
+    assert.exists(total, 'no aggregate entry');
+    expect(total?.meta).to.include({ resource: 'cpu', total: 15.01, maximum: 15 });
+    expect(total?.value).to.equal(15.01);
   });
 
   it('refuses three components a tenth over the CPU budget, reporting the total in cores', () => {
@@ -507,9 +521,9 @@ describe('validateComposeResources — non-tiered', () => {
       c: fakeComponent('c', { cpu: 6.0, ram: 1000, hdd: 10 }),
     };
     const total = compose(components).find((e) => e.code === CODES.RESOURCE_TOTAL_EXCEEDED);
-    expect(total, 'no aggregate entry').to.exist;
-    expect(total.meta).to.include({ resource: 'cpu', total: 15.1, maximum: 15 });
-    expect(total.value).to.equal(15.1);
+    assert.exists(total, 'no aggregate entry');
+    expect(total?.meta).to.include({ resource: 'cpu', total: 15.1, maximum: 15 });
+    expect(total?.value).to.equal(15.1);
   });
 
   it('rejects a multi-component app whose RAM total exceeds stratus', () => {
@@ -518,10 +532,10 @@ describe('validateComposeResources — non-tiered', () => {
       b: fakeComponent('b', { cpu: 1, ram: 30000, hdd: 10 }),
     };
     const total = compose(components).find((e) => e.code === CODES.RESOURCE_TOTAL_EXCEEDED);
-    expect(total, 'no aggregate entry').to.exist;
-    expect(total.path).to.deep.equal(['ram']);
-    expect(total.meta).to.include({ resource: 'ram', tier: 'stratus' });
-    expect(total.message).to.match(/Too much RAM/);
+    assert.exists(total, 'no aggregate entry');
+    expect(total?.path).to.deep.equal(['ram']);
+    expect(total?.meta).to.include({ resource: 'ram', tier: 'stratus' });
+    expect(total?.message).to.match(/Too much RAM/);
   });
 
   it('rejects a multi-component app whose HDD total exceeds stratus', () => {
@@ -530,10 +544,10 @@ describe('validateComposeResources — non-tiered', () => {
       b: fakeComponent('b', { cpu: 1, ram: 1000, hdd: 500 }),
     };
     const total = compose(components).find((e) => e.code === CODES.RESOURCE_TOTAL_EXCEEDED);
-    expect(total, 'no aggregate entry').to.exist;
-    expect(total.path).to.deep.equal(['hdd']);
-    expect(total.meta).to.include({ resource: 'hdd', tier: 'stratus' });
-    expect(total.message).to.match(/Too much SSD/);
+    assert.exists(total, 'no aggregate entry');
+    expect(total?.path).to.deep.equal(['hdd']);
+    expect(total?.meta).to.include({ resource: 'hdd', tier: 'stratus' });
+    expect(total?.message).to.match(/Too much SSD/);
   });
 
   it('accepts an empty component map as a no-op (nothing to check)', () => {
@@ -554,9 +568,9 @@ describe('validateComposeResources — tiered', () => {
     };
     const errors = compose(components);
     expect(errors.some((e) => e.message.includes('Cumulus'))).to.be.true;
-    const cumulus = errors.find((e) => e.meta && e.meta.tier === 'cumulus');
-    expect(cumulus.path).to.deep.equal(['compose', 'web', 'cpubasic']);
-    expect(cumulus.code).to.equal(CODES.OUT_OF_RANGE);
+    const cumulus = errors.find((e) => e.meta && e.meta['tier'] === 'cumulus');
+    expect(cumulus?.path).to.deep.equal(['compose', 'web', 'cpubasic']);
+    expect(cumulus?.code).to.equal(CODES.OUT_OF_RANGE);
   });
 
   it('blames the tier sub-field that failed, not the base field that did not', () => {
@@ -574,7 +588,7 @@ describe('validateComposeResources — tiered', () => {
     const errors = compose(components);
     const perComponent = errors.filter((e) => e.code === CODES.OUT_OF_RANGE);
     expect(perComponent).to.have.length(1);
-    expect(perComponent[0].path).to.deep.equal(['compose', 'web', 'cpubamf']);
+    expect(perComponent[0]?.path).to.deep.equal(['compose', 'web', 'cpubamf']);
     expect(errors.every((e) => e.path.at(-1) !== 'cpu'
       || e.code === CODES.RESOURCE_TOTAL_EXCEEDED)).to.be.true;
   });
@@ -593,6 +607,7 @@ describe('validateComposeResources — tiered', () => {
 
   it('sums tiered totals per tier independently against each tier cap', () => {
     // 3 components × cpubamf=6 → 18 on stratus (cap 15)
+    /** @param {string} n */
     const mkComp = (n) => fakeComponent(n, {
       cpu: 1, ram: 500, hdd: 10, tiered: true,
       cpubasic: 1, rambasic: 500, hddbasic: 10,
@@ -605,8 +620,8 @@ describe('validateComposeResources — tiered', () => {
       errors.some((e) => /Too much CPU/.test(e.message) && /Stratus/.test(e.message)),
     ).to.be.true;
     const total = errors.find((e) => e.code === CODES.RESOURCE_TOTAL_EXCEEDED);
-    expect(total.path).to.deep.equal(['cpu']);
-    expect(total.meta).to.include({ tier: 'stratus', resource: 'cpu', total: 18 });
+    expect(total?.path).to.deep.equal(['cpu']);
+    expect(total?.meta).to.include({ tier: 'stratus', resource: 'cpu', total: 18 });
   });
 
   it('falls back to cpu/ram/hdd when a tiered component lacks sub-fields', () => {
@@ -621,7 +636,7 @@ describe('validateComposeResources — tiered', () => {
     expect(errors.some((e) => e.message.includes('Cumulus'))).to.be.true;
     // And the fallback names the field it actually read: there is no
     // `cpubasic` in this document to point at.
-    const cumulus = errors.find((e) => e.meta && e.meta.tier === 'cumulus');
-    expect(cumulus.path).to.deep.equal(['compose', 'web', 'cpu']);
+    const cumulus = errors.find((e) => e.meta && e.meta['tier'] === 'cumulus');
+    expect(cumulus?.path).to.deep.equal(['compose', 'web', 'cpu']);
   });
 });
