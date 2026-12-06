@@ -1,7 +1,7 @@
 // The types this area's public API hands out, declared here so the package entry
 // re-exports them whole and a consumer can name them.
 
-/** @import { V9Document, PlacementData, DependencyEdge, V9Activation, V9Contacts, V9Content, V9Grants, V9Marketplace, V9Network } from '../v9Types.js' */
+/** @import { V9Document, PlacementData, DependencyEdge, V9Activation, V9Contacts, V9Content, V9Grants, V9Marketplace, V9Network, V9Submission } from '../v9Types.js' */
 
 /**
  * A spec document as plain JSON: any object until the version's schema has
@@ -108,14 +108,42 @@
  */
 
 /**
- * The sealed spec a private spec was opened from: a SealedSpecV8 or SealedSpecV9,
- * which flux-spec-backend defines.
- * @typedef {{reencryptFrom(spec: import('./FluxAppSpecBase.js').FluxAppSpecBase, cryptoProvider: import('../provider/CryptoProvider.js').CryptoProvider, doc?: SpecBlob): Promise<SealedSpec>}} SealedSpec
+ * Builds the crypto provider that opens and seals an app's specs, registered
+ * on a sealed spec class at startup.
+ * @typedef {(name: string, owner: string) => import('../provider/CryptoProvider.js').CryptoProvider
+ *   | Promise<import('../provider/CryptoProvider.js').CryptoProvider>} CryptoProviderFactory
  */
 
 /**
- * The sealed class a private channel stores a spec as.
- * @typedef {{fromSpec(spec: import('./FluxAppSpecBase.js').FluxAppSpecBase, cryptoProvider: import('../provider/CryptoProvider.js').CryptoProvider): Promise<SealedSpec>}} SealedForm
+ * The cleartext metadata every sealed spec carries, readable without the key.
+ * @typedef {Object} SealedMetadata
+ * @property {number} version
+ * @property {string} name
+ * @property {string} description
+ * @property {string} owner
+ * @property {number} instances
+ * @property {number} [ttl] - v9: seconds the app is paid to live for
+ * @property {number} [expire] - v8: the subscription length in blocks
+ * @property {?import('../v9Types.js').V9Grants} [grants] - v9: the owner
+ *   generation records the spec stands on
+ */
+
+/**
+ * A sealed v9 spec's cleartext metadata (METADATA_KEYS): the fields the wire
+ * form always carries, and those it leaves out at their default.
+ * @typedef {SealedMetadata
+ *   & Pick<V9Document, 'version'|'name'|'description'|'owner'|'instances'|'ttl'>
+ *   & Pick<V9Submission, 'placement'|'grants'>} SealedV9Metadata
+ */
+
+/**
+ * A feature summary as a sealed v9 spec holds it, frozen.
+ * @typedef {Readonly<Omit<import('../types.js').FeatureSummary, 'flags'> & {flags: readonly string[]}>} FrozenFeatureSummary
+ */
+
+/**
+ * The sealed half of a v9 container: exactly these four fields.
+ * @typedef {{algorithm: 'AES-256-GCM', ciphertext: string, nonce: string, tag: string}} SealedV9Payload
  */
 
 /**

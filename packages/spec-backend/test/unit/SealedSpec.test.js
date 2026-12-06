@@ -6,12 +6,10 @@ import {
   CODES, FluxAppSpecV9, ValidationError, SpecConstraintsV9, Placement, canonicalJson, PricingModel,
   Chain,
 } from '@runonflux/flux-spec';
-import { SealedSpecBase, VIEW_MECHANISM } from '../../src/domain/SealedSpecBase.js';
+import { SealedSpecBase, SealedSpecV9, VIEW_MECHANISM } from '@runonflux/flux-spec';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
-import {
-  SealedSpecV9, METADATA_KEYS, PAYLOAD_KEYS, AAD_DIGEST_KEY,
-} from '../../src/domain/SealedSpecV9.js';
+import { METADATA_KEYS, PAYLOAD_KEYS, AAD_DIGEST_KEY } from '@runonflux/flux-spec/internal';
 import { expiresAtHeightFor, subscriptionSeconds } from '@runonflux/flux-spec';
 import { RegisteredSpec, REGISTERED_FIELDS } from '../../src/domain/RegisteredSpec.js';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
@@ -24,7 +22,7 @@ import { firstOf, isRecord, present } from './helpers/spec-test-helpers.js';
  * @typedef {import('@runonflux/flux-spec').EncryptedPayload} EncryptedPayload
  * @typedef {import('@runonflux/flux-spec').StoredResourceTotals} StoredResourceTotals
  * @typedef {import('@runonflux/flux-spec').FeatureSummary} FeatureSummary
- * @typedef {import('../../src/domain/types.js').SealedV9Metadata} SealedV9Metadata
+ * @typedef {import('@runonflux/flux-spec').SealedV9Metadata} SealedV9Metadata
  */
 
 // Mock crypto provider — extends CryptoProvider, simple base64 encoding
@@ -1617,7 +1615,7 @@ describe('OpenedSpec', () => {
     const reenc = await dec.seal(mockCryptoProvider);
     expect(reenc).to.be.an.instanceOf(SealedSpecV9);
     expect(reenc.name).to.equal('encrypted-v9-test');
-    expect(reenc.resources.cpu).to.equal(0.5);
+    expect(reenc.resourceTotals()?.cpu).to.equal(0.5);
   });
 
   it('proxies the pricing-read fields through to the underlying spec', async () => {

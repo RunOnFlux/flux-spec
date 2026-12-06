@@ -3,7 +3,7 @@ import { Chain } from '@runonflux/flux-spec';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'chai';
-import { SealedSpecV9 } from '../../src/domain/SealedSpecV9.js';
+import { SealedSpecV9 } from '@runonflux/flux-spec';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
 
 const fixtures = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'sealed-v9-specs.json'), 'utf8'));

@@ -546,7 +546,7 @@ describe('a cleartext v8 registration states enterprise as the empty string and 
 
 describe('an unstated height is the current era', () => {
   // Nothing here re-encrypts, so the sealed spec the opened one came from is a stand-in.
-  const SEALED_STAND_IN = /** @type {import('@runonflux/flux-spec').SealedSpec} */ ({});
+  const SEALED_STAND_IN = /** @type {import('@runonflux/flux-spec').SealedSpecBase} */ ({});
   const singleInstance = () => ({ ...minimal(8), instances: 1 });
 
   it('a submission with no height is judged by the rules in force now', () => {

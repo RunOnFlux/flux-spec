@@ -1,35 +1,28 @@
-import {
-  canonicalJson,
-  assertWireBounds,
-  SpecConstraintsV9,
-  Placement,
-  storedResourceTotals,
-  resourceTotalsFromStored,
-  resourceTotalsMismatch,
-  STORED_RESOURCE_KEYS,
-  featureSummaryMismatch,
-  featureSummaryShapeError,
-  isExpiredByTtl,
-  expiryByTtl,
-  remainingSecondsByTtl,
-  termEndTimeByTtl,
-  ValidationError,
-  validateSchema,
-  requireChain,
-} from '@runonflux/flux-spec';
-import { v9FieldsSchema } from '@runonflux/flux-spec/internal';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { SealedSpecBase, VIEW_MECHANISM } from './SealedSpecBase.js';
-import { CryptoProvider, FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec';
+import { canonicalJson } from '../canonicalJson.js';
+import { assertWireBounds } from '../inputGuards.js';
+import { SpecConstraintsV9 } from '../constraints/SpecConstraintsV9.js';
+import {
+  storedResourceTotals, resourceTotalsFromStored, resourceTotalsMismatch, STORED_RESOURCE_KEYS,
+} from '../resourceTotals.js';
+import { featureSummaryMismatch, featureSummaryShapeError } from '../featureSummary.js';
+import {
+  isExpiredByTtl, expiryByTtl, remainingSecondsByTtl, termEndTimeByTtl,
+} from '../expiry.js';
+import { ValidationError } from '../ValidationError.js';
+import { validateSchema } from '../schema.js';
+import { requireChain } from '../Chain.js';
+import { Placement } from '../placement/Placement.js';
+import { CryptoProvider } from '../provider/CryptoProvider.js';
+import { v9FieldsSchema } from './v9Fields.js';
+import { FluxAppSpecV9 } from './FluxAppSpecV9.js';
+import { OpenedSpec } from './OpenedSpec.js';
+import { SealedSpecBase } from './SealedSpecBase.js';
 
-/** @import { SpecBlob, TermExpiry } from '@runonflux/flux-spec' */
-/** @import { StoredResourceTotals } from '@runonflux/flux-spec' */
-/** @import { FeatureSummary } from '@runonflux/flux-spec' */
-/** @import { SealedV9Metadata } from './types.js' */
-/** @import { SealedV9Payload } from './types.js' */
-/** @import { FrozenFeatureSummary } from './types.js' */
-/** @import { Chain, ChainClock, ExpiryClock } from '@runonflux/flux-spec' */
+/** @import { Chain } from '../Chain.js' */
+/** @import { TermExpiry, ChainClock, ExpiryClock, StoredResourceTotals, FeatureSummary, ResourceTotals, EncryptedPayload } from '../types.js' */
+/** @import { SpecBlob, SealedV9Metadata, SealedV9Payload, FrozenFeatureSummary } from './types.js' */
 
 /**
  * The closed cleartext-metadata set — the AAD surface. fromSpec seals exactly
@@ -161,7 +154,7 @@ function assertWireEncrypted(value) {
  * provider that sealed with something else would produce a container whose tag covers
  * a label the document does not carry — an unseal failure much later, naming nothing.
  *
- * @param {import('@runonflux/flux-spec').EncryptedPayload} encrypted - what the provider returned
+ * @param {EncryptedPayload} encrypted - what the provider returned
  * @returns {SealedV9Payload} its fields, the algorithm the one that was bound
  * @throws {Error} when the provider's algorithm is not the one that was bound, or it
  *   returned no nonce or no tag
@@ -206,15 +199,12 @@ function assertSealedWithExpectedAlgorithm(encrypted) {
  * @param {?StoredResourceTotals} resources - the cleartext resource summary, or null
  * @param {?FrozenFeatureSummary} features - the cleartext feature summary, or null
  * @param {string} algorithm - the cipher label the container carries
- * @returns {Buffer}
+ * @returns {Uint8Array<ArrayBuffer>}
  */
 function computeAad(metadata, resources, features, algorithm) {
-  return Buffer.from(
-    canonicalJson({
-      algorithm, metadata, resources: resources ?? null, features: features ?? null,
-    }),
-    'utf8',
-  );
+  return new TextEncoder().encode(canonicalJson({
+    algorithm, metadata, resources: resources ?? null, features: features ?? null,
+  }));
 }
 
 /**
@@ -229,7 +219,7 @@ export const AAD_DIGEST_KEY = '$aad';
 
 /**
  * The digest sealed under AAD_DIGEST_KEY.
- * @param {Buffer} aad
+ * @param {Uint8Array} aad
  * @returns {string}
  */
 const aadDigest = (aad) => bytesToHex(sha256(aad));
@@ -243,14 +233,14 @@ const aadDigest = (aad) => bytesToHex(sha256(aad));
  * and here the disagreement would be a container that refuses to open.
  *
  * @param {object} doc - the sparse serialized spec
- * @param {Buffer} aad - the AAD this container is sealed under
- * @returns {Buffer<ArrayBuffer>}
+ * @param {Uint8Array} aad - the AAD this container is sealed under
+ * @returns {Uint8Array<ArrayBuffer>}
  */
 function sealedPlaintext(doc, aad) {
-  return Buffer.from(JSON.stringify({
+  return new TextEncoder().encode(JSON.stringify({
     ...pick(doc, PAYLOAD_KEYS),
     [AAD_DIGEST_KEY]: aadDigest(aad),
-  }), 'utf8');
+  }));
 }
 
 /**
@@ -271,7 +261,7 @@ function sealedPlaintext(doc, aad) {
  * ciphertext or a corrupted tag.
  *
  * @param {?Record<string, unknown>} decryptedFields - the opened payload
- * @param {Buffer} aad - the AAD this container's cleartext half produces now
+ * @param {Uint8Array} aad - the AAD this container's cleartext half produces now
  * @returns {asserts decryptedFields is Record<string, unknown>}
  * @throws {Error} when the seal describes different cleartext
  */
@@ -534,7 +524,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * summing components — same shape, same units, so a caller holding either
    * vantage asks one question. Null only if the container carries no summary.
    *
-   * @returns {import('@runonflux/flux-spec').ResourceTotals|null}
+   * @returns {ResourceTotals|null}
    * @override
    */
   resourceTotals() {
@@ -551,7 +541,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * its components — same shape, so the pricer asks one question of either.
    * Null only if the container carries no summary.
    *
-   * @returns {import('@runonflux/flux-spec').FeatureSummary|null}
+   * @returns {FeatureSummary|null}
    * @override
    */
   featureSummary() {
@@ -568,7 +558,7 @@ export class SealedSpecV9 extends SealedSpecBase {
 
   /**
    * The canonical AAD bytes for this container — see computeAad.
-   * @returns {Buffer}
+   * @returns {Uint8Array<ArrayBuffer>}
    */
   #computeAAD() {
     return computeAad(this.metadata, this.#resources, this.#features, this.#encrypted.algorithm);
@@ -579,9 +569,10 @@ export class SealedSpecV9 extends SealedSpecBase {
    * This is the initial encryption path — called when a node first seals a v9
    * spec for storage and broadcast.
    *
-   * @param {import('@runonflux/flux-spec').FluxAppSpecV9} spec - The cleartext spec
+   * @param {FluxAppSpecV9} spec - The cleartext spec
    * @param {CryptoProvider} cryptoProvider
    * @returns {Promise<SealedSpecV9>}
+   * @override
    */
   static async fromSpec(spec, cryptoProvider) {
     if (!(cryptoProvider instanceof CryptoProvider)) {
@@ -746,7 +737,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * Re-encrypt from a decrypted FluxAppSpecV9 instance.
    * v9: encrypt the PAYLOAD_KEYS fields with canonicalized AAD.
    *
-   * @param {import('@runonflux/flux-spec').FluxAppSpecV9} spec
+   * @param {FluxAppSpecV9} spec
    * @param {CryptoProvider} cryptoProvider
    * @param {object} [doc] - the spec's sparse wire form
    * @returns {Promise<SealedSpecV9>}
@@ -777,5 +768,3 @@ export class SealedSpecV9 extends SealedSpecBase {
     });
   }
 }
-
-OpenedSpec.registerSealedForm(VIEW_MECHANISM.HPKE_VIEW, SealedSpecV9);

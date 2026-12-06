@@ -38,9 +38,10 @@ describe('a v8 enterprise spec sealed by a client', () => {
 
   /**
    * What a node recovers from the blob.
-   * @param {string} enterprise
+   * @param {unknown} enterprise - the sealed wire form's `enterprise`
    */
   async function openAsANode(enterprise) {
+    if (typeof enterprise !== 'string') throw new TypeError('the sealed form carries no enterprise blob');
     const blob = Buffer.from(enterprise, 'base64');
     const keyText = new TextDecoder().decode(await subtle.decrypt({ name: 'RSA-OAEP' }, node, blob.subarray(0, 256)));
     const aesKey = await subtle.importKey('raw', Buffer.from(keyText, 'base64'), 'AES-GCM', false, ['decrypt']);

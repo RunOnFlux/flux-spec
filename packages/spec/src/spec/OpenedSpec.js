@@ -34,17 +34,8 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * @typedef {HeldSpec & Pick<FluxAppSpecV9, 'matchesTemplate'|'arcaneRequiredFeatures'>} V9HeldSpec
  */
 
-/** @import { SealedSpec } from './types.js' */
-
-/** @import { SealedForm } from './types.js' */
+/** @import { SealedSpecBase } from './SealedSpecBase.js' */
 /** @import { ChainClock, ExpiryClock, TermEndClock } from '../types.js' */
-
-/**
- * The sealed class each private channel stores a spec as, registered by the package that holds it.
- * Asked with a version's viewMechanism, which is null for a version with no private form.
- * @type {Map<?string, SealedForm>}
- */
-const sealedForms = new Map();
 
 /**
  * OpenedSpec — a private app's spec, readable: `isEncrypted`, not `sealed`.
@@ -73,24 +64,13 @@ const sealedForms = new Map();
 export class OpenedSpec {
   /** @type {HeldSpec} */
   #spec;
-  /** @type {?SealedSpec} */
+  /** @type {?SealedSpecBase} */
   #sealedSpec;
-
-  /**
-   * Register the sealed class a private channel stores a spec as. Called by
-   * each sealed class at module load, as spec versions register theirs.
-   *
-   * @param {string} viewMechanism - one of VIEW_MECHANISM
-   * @param {SealedForm} SealedClass
-   */
-  static registerSealedForm(viewMechanism, SealedClass) {
-    if (!sealedForms.has(viewMechanism)) sealedForms.set(viewMechanism, SealedClass);
-  }
 
   /**
    * @param {Object} opts
    * @param {import('./FluxAppSpecBase.js').FluxAppSpecBase} opts.spec - Real spec instance (V8 or V9)
-   * @param {?SealedSpec} opts.sealedSpec - the sealed spec it was opened from; null for a new private spec
+   * @param {?SealedSpecBase} opts.sealedSpec - the sealed spec it was opened from; null for a new private spec
    */
   constructor({ spec, sealedSpec }) {
     this.#spec = spec;
@@ -394,19 +374,19 @@ export class OpenedSpec {
   /**
    * This spec sealed for storage: by the sealed spec it was opened from,
    * keeping that spec's metadata, or for a new private spec by the sealed class
-   * its channel stores it as. A route from the contents to bytes that produces
+   * its version stores it as. A route from the contents to bytes that produces
    * ciphertext by construction.
    *
    * @param {CryptoProvider} cryptoProvider - the storage crypto provider for the spec's version
-   * @returns {Promise<SealedSpec>} a SealedSpecV8 or SealedSpecV9
+   * @returns {Promise<SealedSpecBase>} a SealedSpecV8 or SealedSpecV9
    */
   async seal(cryptoProvider) {
     if (this.#sealedSpec) {
       return this.#sealedSpec.reencryptFrom(this.#spec, cryptoProvider, this.#spec.serialize());
     }
-    const SealedClass = sealedForms.get(this.#spec.viewMechanism);
+    const SealedClass = this.#spec._versionClass().sealedForm;
     if (!SealedClass) {
-      throw new Error(`OpenedSpec.seal: no sealed form registered for ${this.#spec.viewMechanism}; import @runonflux/flux-spec-backend`);
+      throw new Error(`OpenedSpec.seal: a version ${this.#spec.version} spec has no sealed form`);
     }
     return SealedClass.fromSpec(this.#spec, cryptoProvider);
   }

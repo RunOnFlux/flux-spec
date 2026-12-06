@@ -11,7 +11,6 @@ import {
   SealedSpecV9,
   CryptoProvider,
 } from '../../src/index.js';
-import { asSealedSpec } from '../../src/domain/SealedSpecBase.js';
 
 // The worst-case wire form of each spec shape: every field pushed to its
 // ceiling, built through the real doors, measured in bytes. It is the evidence
@@ -690,7 +689,7 @@ describe('the worst-case spec sizes', () => {
       expect(measure(blob), 'the submission blob').to.be.at.most(SpecConstraintsV9.maxSerializedBytes);
       if (encrypted) {
         const opened = FluxAppSpecV9.fromPrivateSubmission(blob, { chain: Chain.MAIN });
-        const sealed = asSealedSpec(await opened.seal(crypto), 'maxSpecSize');
+        const sealed = await opened.seal(crypto);
         expect(measure(sealed.serialize()), 'the sealed envelope').to.be.at.most(SpecConstraintsV9.maxEncryptedSpecBytes);
       } else {
         const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN });

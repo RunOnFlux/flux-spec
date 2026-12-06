@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import {
   FluxAppSpecV9, ValidationError, Chain, ValidationPurpose,
 } from '@runonflux/flux-spec';
-import { SealedSpecV9, METADATA_KEYS, PAYLOAD_KEYS } from '../../src/domain/SealedSpecV9.js';
+import { SealedSpecV9 } from '@runonflux/flux-spec';
+import { METADATA_KEYS, PAYLOAD_KEYS } from '@runonflux/flux-spec/internal';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { buildFixtures, buildEventFixtures } from '../scripts/generate-sealed-v9-fixtures.js';

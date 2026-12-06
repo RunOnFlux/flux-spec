@@ -1,8 +1,8 @@
 import {
   buildSignaturePayload, canonicalJson, RenewalVerdict, UpdatePolicy,
+  SealedSpecBase,
 } from '@runonflux/flux-spec';
 import { computeMessageHash } from '../signature/signaturePayload.js';
-import { SealedSpecBase } from '../domain/SealedSpecBase.js';
 import { deserializeSpec } from '../domain/deserializeSpec.js';
 import { assertLegacyMessageBounds } from './eventBounds.js';
 

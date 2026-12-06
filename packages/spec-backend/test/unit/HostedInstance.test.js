@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { createRequire } from 'module';
 import { HostedInstance, HOSTED_FIELDS } from '../../src/domain/HostedInstance.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
-import { METADATA_KEYS, PAYLOAD_KEYS } from '../../src/domain/SealedSpecV9.js';
+import { METADATA_KEYS, PAYLOAD_KEYS } from '@runonflux/flux-spec/internal';
 import { versionClassFor } from '../../src/index.js';
 import { Chain } from '@runonflux/flux-spec';
 import { isRecord, present } from './helpers/spec-test-helpers.js';

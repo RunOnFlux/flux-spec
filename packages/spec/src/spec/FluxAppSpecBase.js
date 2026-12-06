@@ -752,6 +752,16 @@ export class FluxAppSpecBase extends DomainObject {
     return null;
   }
 
+  /**
+   * The sealed class a private spec of this version is stored as. null here:
+   * a version with no private form. v8 and v9 declare theirs.
+   *
+   * @returns {?Pick<typeof import('./SealedSpecBase.js').SealedSpecBase, 'fromSpec'>}
+   */
+  static get sealedForm() {
+    return null;
+  }
+
   /** @returns {?string} the VIEW_MECHANISM of this spec's version */
   get viewMechanism() {
     return this._versionClass().viewMechanism;

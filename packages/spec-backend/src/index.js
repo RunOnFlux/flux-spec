@@ -111,10 +111,10 @@ export {
 } from './decision/decisionRule.js';
 export { ContentManifest, MANIFEST_RECORD_FIELDS } from './domain/ContentManifest.js';
 export { ContentManifests } from './domain/ContentManifests.js';
-export { SealedSpecBase, VIEW_MECHANISM } from './domain/SealedSpecBase.js';
 export { SealedSpecV8 } from './domain/SealedSpecV8.js';
-export { SealedSpecV9 } from './domain/SealedSpecV9.js';
-export { OpenedSpec } from '@runonflux/flux-spec';
+export {
+  OpenedSpec, SealedSpecBase, SealedSpecV9, VIEW_MECHANISM,
+} from '@runonflux/flux-spec';
 export { DeploymentComponent } from './domain/DeploymentComponent.js';
 export { DeploymentSpec } from './domain/DeploymentSpec.js';
 export {

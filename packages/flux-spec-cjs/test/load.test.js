@@ -37,11 +37,11 @@ describe('flux-spec-cjs bridge', () => {
     ]);
 
     // -backend and -policy both throw the errors, and -backend's domain classes take a
-    // CryptoProvider, open into an OpenedSpec and answer a VIEW_MECHANISM, so each
-    // re-exports them from -spec. Same binding, so the spread order cannot change what
-    // a caller gets.
+    // CryptoProvider, open into an OpenedSpec, answer a VIEW_MECHANISM and seal as
+    // SealedSpecBase's subclasses, so each re-exports them from -spec. Same binding, so
+    // the spread order cannot change what a caller gets.
     const DELIBERATE_REEXPORTS = [
-      'CanonicalInvariantError', 'CryptoProvider', 'OpenedSpec', 'VIEW_MECHANISM', 'ValidationError', 'assertBindsAad',
+      'CanonicalInvariantError', 'CryptoProvider', 'OpenedSpec', 'SealedSpecBase', 'SealedSpecV9', 'VIEW_MECHANISM', 'ValidationError', 'assertBindsAad',
     ];
 
     const owner = new Map();

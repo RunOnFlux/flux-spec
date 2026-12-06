@@ -164,49 +164,10 @@
  */
 
 /**
- * Builds the crypto provider that opens and seals an app's specs, registered
- * on a sealed spec class at startup.
- * @typedef {(name: string, owner: string) => import('@runonflux/flux-spec').CryptoProvider
- *   | Promise<import('@runonflux/flux-spec').CryptoProvider>} CryptoProviderFactory
- */
-
-/**
- * The cleartext metadata every sealed spec carries, readable without the key.
- * @typedef {Object} SealedMetadata
- * @property {number} version
- * @property {string} name
- * @property {string} description
- * @property {string} owner
- * @property {number} instances
- * @property {number} [ttl] - v9: seconds the app is paid to live for
- * @property {number} [expire] - v8: the subscription length in blocks
- * @property {?import('@runonflux/flux-spec').V9Grants} [grants] - v9: the owner
- *   generation records the spec stands on
- */
-
-/**
  * A sealed v8 spec's cleartext metadata: the raw v8 fields outside the enterprise blob.
- * @typedef {SealedMetadata & {version: 8, description: string, instances: number,
+ * @typedef {import('@runonflux/flux-spec').SealedMetadata & {version: 8, description: string, instances: number,
  *   geolocation: string[], expire: number, nodes: string[], staticip: boolean,
  *   datacenter?: boolean}} SealedV8Metadata
- */
-
-/**
- * A sealed v9 spec's cleartext metadata (METADATA_KEYS): the fields the wire
- * form always carries, and those it leaves out at their default.
- * @typedef {SealedMetadata
- *   & Pick<import('@runonflux/flux-spec').V9Document, 'version'|'name'|'description'|'owner'|'instances'|'ttl'>
- *   & Pick<import('@runonflux/flux-spec').V9Submission, 'placement'|'grants'>} SealedV9Metadata
- */
-
-/**
- * A feature summary as a sealed v9 spec holds it, frozen.
- * @typedef {Readonly<Omit<import('@runonflux/flux-spec').FeatureSummary, 'flags'> & {flags: readonly string[]}>} FrozenFeatureSummary
- */
-
-/**
- * The sealed half of a v9 container: exactly these four fields.
- * @typedef {{algorithm: 'AES-256-GCM', ciphertext: string, nonce: string, tag: string}} SealedV9Payload
  */
 
 /**

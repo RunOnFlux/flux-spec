@@ -1,7 +1,7 @@
 import {
   UpdatePolicy, ValidationError, appUuid, registrationIdentity, isAppIdentity, v7SecretsRefusal, v7RepoauthRefusal,
+  SealedSpecBase,
 } from '@runonflux/flux-spec';
-import { SealedSpecBase } from '../domain/SealedSpecBase.js';
 import { AppDecision } from '../domain/AppDecision.js';
 import { authorizeAppEvent } from '../event/authorizeAppEvent.js';
 import { verifierFromRecovered } from '../signature/verify.js';

@@ -121,6 +121,8 @@ export { RenewalVerdict } from './RenewalVerdict.js';
 export { PricingModel } from './PricingModel.js';
 export { VIEW_MECHANISM } from './viewMechanism.js';
 export { OpenedSpec } from './spec/OpenedSpec.js';
+export { SealedSpecBase } from './spec/SealedSpecBase.js';
+export { SealedSpecV9 } from './spec/SealedSpecV9.js';
 export { SpecDraft, OpenedSpecDraft } from './spec/SpecDraft.js';
 export { AppEvent } from './event/AppEvent.js';
 export { appEventFor } from './event/appEventFor.js';

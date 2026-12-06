@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 import { CODES, ValidationError, Chain } from '@runonflux/flux-spec';
 import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
-import { SealedSpecBase } from '../../src/domain/SealedSpecBase.js';
+import { SealedSpecBase } from '@runonflux/flux-spec';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
 import { entryOf, firstOf, present } from './helpers/spec-test-helpers.js';
 

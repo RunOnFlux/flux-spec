@@ -1,9 +1,9 @@
 import {
   assertContentHashDigest, buildSignaturePayloadV2, ValidationError, CODES, validateContentManifest,
+  SealedSpecBase,
 } from '@runonflux/flux-spec';
 import { computeMessageHashV2 } from '../signature/signaturePayload.js';
 import { buildArcaneAttestMessage, envelopeHash, verifyArcaneAttestationSignature } from '../signature/arcaneAttestation.js';
-import { SealedSpecBase } from '../domain/SealedSpecBase.js';
 import { deserializeSpec } from '../domain/deserializeSpec.js';
 import { assessV2Renewal } from './renewal.js';
 import { assertMessageBounds } from './eventBounds.js';

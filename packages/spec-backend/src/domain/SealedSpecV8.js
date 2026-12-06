@@ -3,9 +3,10 @@ import {
   Placement,
   ValidationError,
   requireChain,
+  SealedSpecBase,
+  CryptoProvider,
+  OpenedSpec,
 } from '@runonflux/flux-spec';
-import { SealedSpecBase, VIEW_MECHANISM } from './SealedSpecBase.js';
-import { CryptoProvider, OpenedSpec } from '@runonflux/flux-spec';
 import { FluxAppSpecV8 } from '../spec/FluxAppSpecV8.js';
 import { convertGeolocation } from '../conversion/geolocation.js';
 import { convertNodes } from '../conversion/nodes.js';
@@ -336,6 +337,7 @@ export class SealedSpecV8 extends SealedSpecBase {
    * @param {import('../spec/FluxAppSpecV8.js').FluxAppSpecV8} spec
    * @param {CryptoProvider} cryptoProvider
    * @returns {Promise<SealedSpecV8>}
+   * @override
    */
   static async fromSpec(spec, cryptoProvider) {
     if (!(cryptoProvider instanceof CryptoProvider)) {
@@ -478,8 +480,6 @@ export class SealedSpecV8 extends SealedSpecBase {
     });
   }
 }
-
-OpenedSpec.registerSealedForm(VIEW_MECHANISM.ENTERPRISE_KEY, SealedSpecV8);
 
 /**
  * Extract the v8 cleartext metadata from a wire-form blob/doc into the

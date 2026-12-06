@@ -1,15 +1,18 @@
+import { DomainObject } from '../DomainObject.js';
+import { requireChain } from '../Chain.js';
+import { brandClass } from '../identity.js';
 import {
-  Placement, isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, brandClass, expiryByHeight, termEndTimeByHeight, DomainObject,
-  requireChain, VIEW_MECHANISM,
-} from '@runonflux/flux-spec';
+  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight, termEndTimeByHeight,
+} from '../expiry.js';
 
-export { VIEW_MECHANISM };
-
-/** @import { Chain, TermExpiry } from '@runonflux/flux-spec' */
-/** @import { CryptoProvider } from '@runonflux/flux-spec' */
-/** @import { SealedMetadata } from './types.js' */
-/** @import { CryptoProviderFactory } from './types.js' */
-/** @import { ChainClock, ExpiryClock, TermEndClock } from '@runonflux/flux-spec' */
+/** @import { Chain } from '../Chain.js' */
+/** @import { Placement } from '../placement/Placement.js' */
+/** @import { CryptoProvider } from '../provider/CryptoProvider.js' */
+/** @import { OpenedSpec } from './OpenedSpec.js' */
+/** @import { FluxAppSpecBase } from './FluxAppSpecBase.js' */
+/** @import { TermExpiry, ChainClock, ExpiryClock, TermEndClock, AppSpecClass } from '../types.js' */
+/** @import { ResourceTotals, FeatureSummary, ErrorEntry, SpecBlob, EncryptedPayload, V9Grants } from '../types.js' */
+/** @import { SealedMetadata, CryptoProviderFactory } from './types.js' */
 
 /**
  * Abstract base for encrypted app specs.
@@ -88,7 +91,7 @@ export class SealedSpecBase extends DomainObject {
 
   /**
    * The version class of the spec it seals, for the statics it answers.
-   * @returns {import('@runonflux/flux-spec').AppSpecClass}
+   * @returns {AppSpecClass}
    */
   // eslint-disable-next-line class-methods-use-this
   _versionClass() { throw new Error('Not implemented: _versionClass'); }
@@ -102,7 +105,7 @@ export class SealedSpecBase extends DomainObject {
    * The owner generation records the spec stands on, by role, or null: in the
    * clear on a sealed v9 spec so that every node, Arcane or not, reads which
    * record each role's committee is drawn from.
-   * @returns {?import('@runonflux/flux-spec').V9Grants}
+   * @returns {?V9Grants}
    */
   get grants() { return this.#metadata.grants ?? null; }
 
@@ -206,7 +209,7 @@ export class SealedSpecBase extends DomainObject {
    * base returns null and a caller branches on "I cannot tell" rather than on
    * the spec version.
    *
-   * @returns {import('@runonflux/flux-spec').ResourceTotals|null}
+   * @returns {ResourceTotals|null}
    */
   // eslint-disable-next-line class-methods-use-this
   resourceTotals() { return null; }
@@ -216,7 +219,7 @@ export class SealedSpecBase extends DomainObject {
    * formats that carry a cleartext feature summary can answer; v8 has none,
    * so the base returns null.
    *
-   * @returns {import('@runonflux/flux-spec').FeatureSummary|null}
+   * @returns {FeatureSummary|null}
    */
   // eslint-disable-next-line class-methods-use-this
   featureSummary() { return null; }
@@ -234,7 +237,7 @@ export class SealedSpecBase extends DomainObject {
    * The content this spec shows in the clear: none, since a sealed spec shows
    * nothing but its metadata.
    *
-   * @returns {import('@runonflux/flux-spec').ErrorEntry[]}
+   * @returns {ErrorEntry[]}
    */
   // eslint-disable-next-line class-methods-use-this
   clearContentErrors() { return []; }
@@ -257,7 +260,7 @@ export class SealedSpecBase extends DomainObject {
    * returns null above — a caller branches on "I cannot" instead of on the spec
    * version.
    *
-   * @returns {?import('@runonflux/flux-spec').SpecBlob}
+   * @returns {?SpecBlob}
    */
   // eslint-disable-next-line class-methods-use-this
   toCanonical() { return null; }
@@ -289,7 +292,7 @@ export class SealedSpecBase extends DomainObject {
 
   /**
    * The structured encrypted payload.
-   * @returns {Readonly<import('@runonflux/flux-spec').EncryptedPayload>}
+   * @returns {Readonly<EncryptedPayload>}
    */
   get encrypted() {
     throw new Error('Not implemented: encrypted');
@@ -308,7 +311,7 @@ export class SealedSpecBase extends DomainObject {
 
   /**
    * The wire/storage form: the cleartext metadata and the sealed payload.
-   * @returns {import('@runonflux/flux-spec').SpecBlob}
+   * @returns {SpecBlob}
    */
   serialize() {
     throw new Error('Not implemented: serialize');
@@ -357,10 +360,21 @@ export class SealedSpecBase extends DomainObject {
   // ── Abstract ────────────────────────────────────────────────────────
 
   /**
+   * Seal a readable spec of this version for storage.
+   *
+   * @param {FluxAppSpecBase} spec - the readable spec
+   * @param {CryptoProvider} cryptoProvider - the storage crypto provider for the spec's version
+   * @returns {Promise<SealedSpecBase>}
+   */
+  static async fromSpec(spec, cryptoProvider) {
+    throw new Error(`Not implemented: ${this.name}.fromSpec`);
+  }
+
+  /**
    * Decrypt the encrypted payload using the provided crypto provider.
    *
    * @param {CryptoProvider} cryptoProvider - Version-specific decrypt interface
-   * @returns {Promise<import('@runonflux/flux-spec').OpenedSpec>}
+   * @returns {Promise<OpenedSpec>}
    */
   async decrypt(cryptoProvider) {
     throw new Error('Not implemented: decrypt');
@@ -371,29 +385,14 @@ export class SealedSpecBase extends DomainObject {
    * OpenedSpec.seal() — the version-specific encryption
    * logic lives here, not in OpenedSpec.
    *
-   * @param {import('@runonflux/flux-spec').FluxAppSpecBase} spec - The decrypted spec instance
+   * @param {FluxAppSpecBase} spec - The decrypted spec instance
    * @param {CryptoProvider} cryptoProvider - Version-specific encrypt interface
+   * @param {SpecBlob} [doc] - the spec's sparse wire form
    * @returns {Promise<SealedSpecBase>}
    */
-  async reencryptFrom(spec, cryptoProvider) {
+  async reencryptFrom(spec, cryptoProvider, doc) {
     throw new Error('Not implemented: reencryptFrom');
   }
 }
 
 brandClass(SealedSpecBase, 'SealedSpecBase');
-
-/**
- * What an OpenedSpec's `seal()` produced, as the sealed spec this package
- * defines: the spec package seals through the form registered here and can
- * name only its shape.
- *
- * @param {unknown} sealed
- * @param {string} where - the caller, for the refusal
- * @returns {SealedSpecBase}
- */
-export function asSealedSpec(sealed, where) {
-  if (!(sealed instanceof SealedSpecBase)) {
-    throw new TypeError(`${where}: sealing produced no SealedSpec of @runonflux/flux-spec-backend`);
-  }
-  return sealed;
-}

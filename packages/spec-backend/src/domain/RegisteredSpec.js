@@ -1,4 +1,4 @@
-import { SealedSpecBase } from './SealedSpecBase.js';
+import { SealedSpecBase } from '@runonflux/flux-spec';
 import { deserializeSpec } from './deserializeSpec.js';
 import {
   readFields, required, optional, orNull, isString, isText, isInteger, isNumber,

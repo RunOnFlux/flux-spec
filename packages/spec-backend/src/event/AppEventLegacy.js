@@ -1,7 +1,6 @@
 import {
   assertSignature, buildSignaturePayload, CryptoProvider, OpenedSpec,
 } from '@runonflux/flux-spec';
-import { asSealedSpec } from '../domain/SealedSpecBase.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
 /** @import { MessageBuilder } from '@runonflux/flux-spec' */
@@ -126,6 +125,6 @@ export const V8_MESSAGE = Object.freeze({
     if (!(provider instanceof CryptoProvider)) {
       throw new TypeError('V8_MESSAGE.seal: a v8 private spec is sealed by the enterprise key\'s CryptoProvider');
     }
-    return new AppEventLegacy({ type, spec: asSealedSpec(await spec.seal(provider), 'V8_MESSAGE.seal'), timestamp });
+    return new AppEventLegacy({ type, spec: await spec.seal(provider), timestamp });
   },
 });

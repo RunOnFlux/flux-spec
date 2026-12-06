@@ -33,6 +33,7 @@ import { AppEvent } from '../event/AppEvent.js';
 import { TransportCryptoProvider } from '../transport/TransportCryptoProvider.js';
 import { AttestedTransportKey } from '../transport/recipient.js';
 import { present } from '../present.js';
+import { SealedSpecV9 } from './SealedSpecV9.js';
 import { given } from '../given.js';
 import { requireChain } from '../Chain.js';
 import { telemetryWithDefaults, telemetryFrom } from '../telemetry/variants.js';
@@ -792,6 +793,15 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   static get viewMechanism() {
     return VIEW_MECHANISM.HPKE_VIEW;
+  }
+
+  /**
+   * A private v9 spec is stored as a SealedSpecV9.
+   * @returns {typeof SealedSpecV9}
+   * @override
+   */
+  static get sealedForm() {
+    return SealedSpecV9;
   }
 
   // ── App-level dependencies — collection accessors ───────────────────────

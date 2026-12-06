@@ -20,6 +20,7 @@ import { convertNodes } from '../conversion/nodes.js';
 import { cancellationExpire } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { V8_MESSAGE } from '../event/AppEventLegacy.js';
+import { SealedSpecV8 } from '../domain/SealedSpecV8.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
 /** @import { ValidationContext } from '@runonflux/flux-spec' */
@@ -267,6 +268,13 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * @override
    */
   static get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
+
+  /**
+   * A private v8 spec is stored as a SealedSpecV8.
+   * @returns {typeof SealedSpecV8}
+   * @override
+   */
+  static get sealedForm() { return SealedSpecV8; }
   /**
    * @returns {number}
    * @override

@@ -1,5 +1,5 @@
 import { SealedSpecV8 } from './SealedSpecV8.js';
-import { SealedSpecV9 } from './SealedSpecV9.js';
+import { SealedSpecV9 } from '@runonflux/flux-spec';
 import { versionClassFor } from '../spec/versionClassFor.js';
 
 /**
