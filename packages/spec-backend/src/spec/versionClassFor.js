@@ -8,13 +8,7 @@ import { FluxAppSpecV6 } from './FluxAppSpecV6.js';
 import { FluxAppSpecV7 } from './FluxAppSpecV7.js';
 import { FluxAppSpecV8 } from './FluxAppSpecV8.js';
 
-/** @import { AppSpecClass } from '@runonflux/flux-spec' */
-
-/**
- * A v1-v8 spec class.
- * @typedef {typeof FluxAppSpecV1 | typeof FluxAppSpecV2 | typeof FluxAppSpecV3 | typeof FluxAppSpecV4
- *   | typeof FluxAppSpecV5 | typeof FluxAppSpecV6 | typeof FluxAppSpecV7 | typeof FluxAppSpecV8} LegacySpecClass
- */
+/** @import { LegacySpecClass, SpecVersionClass } from '../types.js' */
 
 /** @type {ReadonlyMap<number, LegacySpecClass>} */
 const LEGACY_CLASSES = new Map([
@@ -26,9 +20,9 @@ const LEGACY_CLASSES = new Map([
   return entry;
 }));
 
-/** @type {Array<[number, LegacySpecClass|typeof FluxAppSpecV9]>} */
+/** @type {Array<[number, SpecVersionClass]>} */
 const VERSION_ENTRIES = [...LEGACY_CLASSES, [FluxAppSpecV9.specVersion, FluxAppSpecV9]];
-/** @type {ReadonlyMap<number, LegacySpecClass|typeof FluxAppSpecV9>} */
+/** @type {ReadonlyMap<number, SpecVersionClass>} */
 const VERSION_CLASSES = new Map(VERSION_ENTRIES);
 
 /**
@@ -45,7 +39,7 @@ export function legacyVersionClassFor(version) {
  * The class of a spec version, for its doors and statics: v1-v9.
  *
  * @param {unknown} version - any value; one that is not a spec version answers undefined
- * @returns {LegacySpecClass|typeof FluxAppSpecV9|undefined}
+ * @returns {SpecVersionClass|undefined}
  */
 export function versionClassFor(version) {
   return typeof version === 'number' ? VERSION_CLASSES.get(version) : undefined;

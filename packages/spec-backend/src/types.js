@@ -9,6 +9,19 @@
  * @typedef {import('./spec/LegacySpecBase.js').LegacySpecBase | import('./domain/SealedSpecV8.js').SealedSpecV8} StoredLegacySpec
  */
 
+/**
+ * A v1-v8 spec class.
+ * @typedef {typeof import('./spec/FluxAppSpecV1.js').FluxAppSpecV1 | typeof import('./spec/FluxAppSpecV2.js').FluxAppSpecV2
+ *   | typeof import('./spec/FluxAppSpecV3.js').FluxAppSpecV3 | typeof import('./spec/FluxAppSpecV4.js').FluxAppSpecV4
+ *   | typeof import('./spec/FluxAppSpecV5.js').FluxAppSpecV5 | typeof import('./spec/FluxAppSpecV6.js').FluxAppSpecV6
+ *   | typeof import('./spec/FluxAppSpecV7.js').FluxAppSpecV7 | typeof import('./spec/FluxAppSpecV8.js').FluxAppSpecV8} LegacySpecClass
+ */
+
+/**
+ * A spec version's class, v1-v9.
+ * @typedef {LegacySpecClass | typeof import('@runonflux/flux-spec').FluxAppSpecV9} SpecVersionClass
+ */
+
 export {};
 
 export * from './component/types.js';
