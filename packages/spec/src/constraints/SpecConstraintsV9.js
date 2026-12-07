@@ -110,19 +110,6 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
   }
 
   /**
-   * The hostPorts an app cannot claim: FluxOS's own services and the host's
-   * management ports. The schema's `hostPort` refuses them; this is the list
-   * it states, for a reader outside the schema.
-   * @returns {{ranges: Array<[number, number]>, individual: number[]}} each range inclusive at both ends
-   */
-  static get bannedPorts() {
-    return {
-      ranges: [[16100, 16299], [26100, 26299], [30000, 30099]],
-      individual: [8384, 27017, 22, 23, 25, 3389, 5900, 5800, 161, 512, 513, 5901, 3388, 4444, 123, 53, 2375, 2376],
-    };
-  }
-
-  /**
    * Premium hostPorts — the privileged/scarce numeric ranges that carry
    * a higher commodity rate than standard ports. Includes the Unix
    * privileged range (0-1023) and a small set of individually-named
@@ -138,17 +125,6 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
       ranges: [[0, 1023]],
       individual: [8080, 8081, 8443, 6667],
     };
-  }
-
-  /**
-   * Check whether a hostPort is banned.
-   * @param {number} port
-   * @returns {boolean}
-   */
-  static isBannedPort(port) {
-    const { ranges, individual } = this.bannedPorts;
-    if (individual.includes(port)) return true;
-    return ranges.some(([lo, hi]) => port >= lo && port <= hi);
   }
 
   /**

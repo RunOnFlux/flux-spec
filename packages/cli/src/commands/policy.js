@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { SpecConstraintsV9 } from '@runonflux/flux-spec';
+import { isBannedHostPort } from '@runonflux/flux-spec';
 import {
   OP_RETURN_LIMIT,
   PricingEngine,
@@ -209,15 +209,12 @@ export function policyClassifyPort(portStr, opts, w) {
     throw new CliError(`port must be an integer in [0, 65535], got "${portStr}"`);
   }
   let tier;
-  let banned = false;
   try {
     tier = classifyPort(port);
   } catch (e) {
     throw asCliError(e);
   }
-  if (typeof SpecConstraintsV9.isBannedPort === 'function') {
-    banned = SpecConstraintsV9.isBannedPort(port);
-  }
+  const banned = isBannedHostPort(port);
   if (opts.json) {
     w.json({ port, tier, banned });
     return;

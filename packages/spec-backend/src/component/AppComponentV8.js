@@ -1,11 +1,11 @@
-import { LegacyHttpRoute, AppComponentBase, ComponentPersistentStorage, ShutdownSettings } from '@runonflux/flux-spec';
+import { LegacyHttpRoute, AppComponentBase, ComponentPersistentStorage, ShutdownSettings, isBannedHostPort } from '@runonflux/flux-spec';
 import { legacyPorts, listedPortPairs } from './legacyPorts.js';
 import { LegacyComponentPersistentStorage } from './LegacyComponentPersistentStorage.js';
 import { customDomainsFromLegacy } from '../conversion/domains.js';
 import {
   lengthEntry, countEntry, pairedCountEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort,
 } from '../validation/documentValidator.js';
-import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
+import { hostPortRangeAt } from '../legacy/consensusFacts.js';
 
 /** @import { Port } from '@runonflux/flux-spec' */
 /** @import { Chain } from '@runonflux/flux-spec' */

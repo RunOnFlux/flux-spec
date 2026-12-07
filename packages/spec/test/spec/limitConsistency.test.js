@@ -3,6 +3,7 @@ import submissionSchema from '../../schemas/v9/submission.schema.js';
 import canonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { SpecConstraintsV9 } from '../../src/constraints/SpecConstraintsV9.js';
 import { RESERVED_PLATFORM_TLS_PREFIX } from '../../src/spec/FluxAppSpecV9.js';
+import { isBannedHostPort } from '../../src/bannedHostPorts.js';
 import {
   PLATFORM_VOLUME_ENTRIES, LEGACY_STAGING_ENTRY_PATTERN, isPlatformVolumeEntry,
 } from '../../src/platformVolumeEntries.js';
@@ -101,14 +102,14 @@ describe('limit consistency — schema is the published contract', () => {
       return (/** @type {unknown} */ value) => validateSchema(value, wrapper).length === 0;
     };
 
-    it('banned host ports — every port 1-65535 agrees with isBannedPort', () => {
+    it('banned host ports — every port 1-65535 agrees with isBannedHostPort', () => {
       for (const schema of SCHEMAS) {
         const accepts = probe(schema.$defs.hostPort);
         const disagree = [];
         for (let port = 1; port <= 65535; port += 1) {
-          if (accepts(port) === SpecConstraintsV9.isBannedPort(port)) disagree.push(port);
+          if (accepts(port) === isBannedHostPort(port)) disagree.push(port);
         }
-        expect(disagree, 'ports the schema and isBannedPort disagree about').to.deep.equal([]);
+        expect(disagree, 'ports the schema and isBannedHostPort disagree about').to.deep.equal([]);
       }
     });
 

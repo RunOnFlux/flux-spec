@@ -462,7 +462,7 @@ export default /** @type {const} */ ({
           { "minimum": 16100, "maximum": 16299 },
           { "minimum": 26100, "maximum": 26299 },
           { "minimum": 30000, "maximum": 30099 },
-          { "enum": [22, 23, 25, 53, 123, 161, 512, 513, 2375, 2376, 3388, 3389, 4444, 5800, 5900, 5901, 8384, 27017] }
+          { "enum": [22, 23, 25, 53, 123, 161, 512, 513, 3388, 3389, 4444, 5800, 5900, 5901, 8384, 27017] }
         ]
       },
       "description": "A port bound on the node's host interface. The excluded ranges and numbers are what FluxOS itself listens on — its own API and syncthing, the daemon and benchmark ports, and the remote-administration services a node must never hand to an app."

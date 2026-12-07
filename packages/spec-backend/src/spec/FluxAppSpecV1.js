@@ -1,8 +1,8 @@
-import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
+import { FluxAppSpecBase, Placement, requireChain, isBannedHostPort } from '@runonflux/flux-spec';
 import { AppComponentFlatV1 } from '../component/AppComponentFlatV1.js';
 import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
 import { parseFlatDocument } from '../validation/legacyDocument.js';
-import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
+import { hostPortRangeAt } from '../legacy/consensusFacts.js';
 import { validateFlatResources, flatComponentPath } from '../legacy/resourceValidation.js';
 import { validateMountLayout } from '../legacy/mountValidation.js';
 import { cannotCancel } from '../legacy/cancellation.js';
