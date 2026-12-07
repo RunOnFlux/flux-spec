@@ -47,7 +47,7 @@ export const platformEnvTokenRe = () => /\$\{(FLUX_[A-Za-z0-9_]+)\}/g;
  * `FLUX_PORT_<name>` for each port the owner named (carrying its effective
  * hostPort).
  *
- * @param {{namedPorts?: ?Record<string, unknown>}} component - a component view exposing `namedPorts`
+ * @param {{namedPorts?: Record<string, unknown>|null|undefined}} component - a component view exposing `namedPorts`
  * @param {object} [opts]
  * @param {boolean} [opts.namedReplica] - whether the app declares named replicas
  * @returns {Set<string>}

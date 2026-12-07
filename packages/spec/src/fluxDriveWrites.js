@@ -78,7 +78,7 @@ export function keptLocatorsHash(locators) {
  * absent for a content update with no spec change.
  *
  * @param {{identity: string, ownedFrom: number, version: number, timestamp: number,
- *   keptLocators: string[], pendingMessageHash?: ?string}} params
+ *   keptLocators: string[], pendingMessageHash?: string|null|undefined}} params
  * @returns {string} lowercase hex SHA-256
  */
 export function manifestPutDigest({

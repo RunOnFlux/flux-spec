@@ -23,7 +23,7 @@
  * @property {string} message - prose derived from the code; not contract
  * @property {Record<string, unknown>} [meta] - every runtime value the message interpolates, by name
  * @property {unknown} [value] - the offending input; withheld unless a scalar
- * @property {boolean} [redacted] - the value is a credential and is withheld
+ * @property {boolean|undefined} [redacted] - the value is a credential and is withheld
  */
 
 /**
@@ -94,9 +94,9 @@ export * from './placement/types.js';
  * What the edges are read from on one component: a component instance or a
  * plain component object.
  * @typedef {object} DependencySource
- * @property {?Record<string, unknown>} [dependsOn] - the components it starts after, by name
- * @property {?{referencedComponents?: () => Iterable<string>,
- *   crossComponentMounts?: ?Record<string, {sourceComponent: string}>}} [persistentStorage]
+ * @property {?Record<string, unknown>|undefined} [dependsOn] - the components it starts after, by name
+ * @property {?{referencedComponents?: (() => Iterable<string>)|undefined,
+ *   crossComponentMounts?: Record<string, {sourceComponent: string}>|null|undefined}|undefined} [persistentStorage]
  */
 
 /**
@@ -135,8 +135,8 @@ export * from './placement/types.js';
  * A component as port counting reads it: a constructed component, or any
  * component-shaped object.
  * @typedef {object} PortedComponent
- * @property {?Record<string, ?{hostPort?: unknown}>} [ports] - the declared ports, by name
- * @property {(replicaName: string) => PortedComponent} [effectiveForReplica] - a constructed
+ * @property {?Record<string, ?{hostPort?: unknown}>|undefined} [ports] - the declared ports, by name
+ * @property {((replicaName: string) => PortedComponent)|undefined} [effectiveForReplica] - a constructed
  *   component's view for one named replica
  */
 
@@ -148,12 +148,12 @@ export * from './placement/types.js';
 /**
  * A message a signature base is built from (see the module comment).
  * @typedef {object} HttpMessage
- * @property {string} [method] - a request's method, as sent
- * @property {string} [scheme] - 'http' or 'https'
- * @property {string} [authority] - host[:port] the request was addressed to
- * @property {string} [target] - the origin-form request target: path and query, undecoded
- * @property {number} [status] - a response's status code
- * @property {Record<string, string | string[]>} [headers] - field values, by field name
+ * @property {string|undefined} [method] - a request's method, as sent
+ * @property {string|undefined} [scheme] - 'http' or 'https'
+ * @property {string|undefined} [authority] - host[:port] the request was addressed to
+ * @property {string|undefined} [target] - the origin-form request target: path and query, undecoded
+ * @property {number|undefined} [status] - a response's status code
+ * @property {Record<string, string | string[]>|undefined} [headers] - field values, by field name
  */
 
 /**
@@ -228,7 +228,7 @@ export * from './placement/types.js';
  * @property {unknown} [rootFsGb]
  * @property {unknown} [swapGb]
  * @property {unknown} [storage] - a deployment component's persistent storage, GB
- * @property {?{sizeGb?: unknown}} [persistentStorage] - a spec component's persistent storage
+ * @property {?{sizeGb?: unknown}|undefined} [persistentStorage] - a spec component's persistent storage
  */
 
 /**
@@ -313,20 +313,20 @@ export * from './placement/types.js';
  * The parts of an update's spec these rules read, of any spec version.
  * @typedef {object} StandingSpec
  * @property {number} version
- * @property {string} [owner]
- * @property {?Record<string, {persistentStorage?: ?{getMountsWithContentSlot?: () => Array<{contentSlot: string}>}}>} [components]
- * @property {?{manifest?: ?string}} [content]
- * @property {?Record<string, string>} [grants] - generation record hash by role
+ * @property {string|undefined} [owner]
+ * @property {?Record<string, {persistentStorage?: {getMountsWithContentSlot?: (() => Array<{contentSlot: string}>)|undefined}|null|undefined}>|undefined} [components]
+ * @property {?{manifest?: string|null|undefined}|undefined} [content]
+ * @property {?Record<string, string>|undefined} [grants] - generation record hash by role
  */
 
 /**
  * What stands for the app, as the node knows it.
  * @typedef {object} Standing
- * @property {?{owner: string, from: number, original: boolean}} [listed] - the owner the app's
+ * @property {?{owner: string, from: number, original: boolean}|undefined} [listed] - the owner the app's
  *   row names and the ownership they hold
- * @property {?(StandingSigned & {slots?: string[]})} [manifest] - the manifest the update stands on,
+ * @property {?(StandingSigned & {slots?: string[]|undefined})|undefined} [manifest] - the manifest the update stands on,
  *   `slots` the names of the slots it holds
- * @property {Record<string, ?StandingSigned>} [records] - the standing generation record of each role, by role
+ * @property {Record<string, ?StandingSigned>|undefined} [records] - the standing generation record of each role, by role
  */
 
 /**
@@ -337,10 +337,10 @@ export * from './placement/types.js';
 /**
  * A use of a sealed field by an app: what the app carries, or carried.
  * @typedef {object} SealedFieldUse
- * @property {string} [appName] - the app carrying it; every live use names one
+ * @property {string|undefined} [appName] - the app carrying it; every live use names one
  * @property {string} owner - the owner of that app when it carried it
- * @property {string} [secrets]
- * @property {string} [repoauth]
+ * @property {string|undefined} [secrets]
+ * @property {string|undefined} [repoauth]
  */
 
 /**
@@ -348,10 +348,10 @@ export * from './placement/types.js';
  * @typedef {object} SealedFieldSubmission
  * @property {string} appName
  * @property {string} owner - the owner the submission names
- * @property {string} [componentName]
+ * @property {string|undefined} [componentName]
  * @property {boolean} isRegistration
- * @property {string} [secrets]
- * @property {string} [repoauth]
+ * @property {string|undefined} [secrets]
+ * @property {string|undefined} [repoauth]
  */
 export * from './component/types.js';
 export * from './constraints/types.js';
@@ -366,9 +366,9 @@ export * from './v9Types.js';
 
 /** @typedef {Map<string, BareItem>} Params */
 
-/** @typedef {{value: BareItem, params?: ?Params}} Item */
+/** @typedef {{value: BareItem, params?: Params|null|undefined}} Item */
 
-/** @typedef {{value: Item[], params?: ?Params}} InnerList */
+/** @typedef {{value: Item[], params?: Params|null|undefined}} InnerList */
 
 /** @typedef {{value: BareItem, params: Params}} ParsedItem */
 

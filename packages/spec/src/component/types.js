@@ -45,9 +45,9 @@
  * form, an absent map read as empty and an absent sync as none.
  * @typedef {Object} PersistentStorageInit
  * @property {number} sizeGb
- * @property {Record<string, MountData>} [mounts]
- * @property {Record<string, CrossComponentMountData>} [crossComponentMounts]
- * @property {{mode: import('../types.js').SyncModeName, exclude: string[]}|null} [sync]
+ * @property {Record<string, MountData>|undefined} [mounts]
+ * @property {Record<string, CrossComponentMountData>|undefined} [crossComponentMounts]
+ * @property {{mode: import('../types.js').SyncModeName, exclude: string[]}|null|undefined} [sync]
  */
 
 /**

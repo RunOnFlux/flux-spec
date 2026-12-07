@@ -24,7 +24,7 @@ export const SESSION_KEY_ALG = Object.freeze({ Ed25519: 'ed25519', 'P-256': 'ecd
 /**
  * The canonical JWK text of a public key (RFC 7638 §3.2).
  *
- * @param {{crv: string, x: Uint8Array, y?: Uint8Array}} key - raw coordinates
+ * @param {{crv: string, x: Uint8Array, y?: Uint8Array|undefined}} key - raw coordinates
  * @returns {string}
  * @throws {TypeError} when the key is not an Ed25519 or P-256 public key
  */
@@ -104,7 +104,7 @@ export function parseSessionKey(encoded) {
 /**
  * The base64url text a session key travels as.
  *
- * @param {{crv: string, x: Uint8Array, y?: Uint8Array}} key
+ * @param {{crv: string, x: Uint8Array, y?: Uint8Array|undefined}} key
  * @returns {string}
  */
 export function encodeSessionKey(key) {

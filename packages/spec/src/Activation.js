@@ -54,7 +54,7 @@ export class Activation {
 
   /**
    * @param {Record<string, ?number>} heights - fluxd chain name → activation height, null while unscheduled
-   * @param {{name?: ?string, notBefore?: ?Activation}} [options] - `name`: the name a test chain sets this
+   * @param {{name?: string|null|undefined, notBefore?: Activation|null|undefined}} [options] - `name`: the name a test chain sets this
    *   height by; `notBefore`: the activation this one is never in force before
    */
   constructor(heights, { name = null, notBefore = null } = {}) {

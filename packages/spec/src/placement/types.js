@@ -6,7 +6,7 @@
 /**
  * Where a node is, as far as is known: a region or country it cannot be
  * proven to be in is absent.
- * @typedef {{continent: string, country?: string, region?: string}} GeoLocation
+ * @typedef {{continent: string, country?: string|undefined, region?: string|undefined}} GeoLocation
  */
 
 /**
@@ -25,9 +25,9 @@
 /**
  * The identities a node is known by; each absent when unknown.
  * @typedef {Object} NodeIdentity
- * @property {string} [ip] - Node IP or socket address
- * @property {string} [outpoint] - Collateral outpoint (txid:vout)
- * @property {string} [operator] - Operator public key
+ * @property {string|undefined} [ip] - Node IP or socket address
+ * @property {string|undefined} [outpoint] - Collateral outpoint (txid:vout)
+ * @property {string|undefined} [operator] - Operator public key
  */
 
 /** @typedef {'none'|'candidate'|'pinned'} PlacementMode */

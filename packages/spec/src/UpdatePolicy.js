@@ -209,7 +209,7 @@ export const UpdatePolicy = {
  * The fallback covers a plain object — a decrypted blob, a `deepMerge` product —
  * that carries the fields but no methods, and reads the same formula off it.
  *
- * @param {import('./types.js').ComponentResources & {reservableHostDiskGb?: () => number}} comp
+ * @param {import('./types.js').ComponentResources & {reservableHostDiskGb?: (() => number)|undefined}} comp
  * @returns {number}
  */
 function totalStorage(comp) {

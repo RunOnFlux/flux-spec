@@ -12,7 +12,7 @@
  * already sealed is what a message carries, not what one is built from, and is
  * refused.
  *
- * @param {import('../spec/types.js').MessageFields & {seal?: import('../spec/types.js').MessageSeal}} fields -
+ * @param {import('../spec/types.js').MessageFields & {seal?: import('../spec/types.js').MessageSeal|undefined}} fields -
  *   the message's fields, and `seal`: for a private
  *   spec, the seal its channel takes: under the RSA wrap a
  *   RsaWrapProvider for the node key the app is sealed to; under the

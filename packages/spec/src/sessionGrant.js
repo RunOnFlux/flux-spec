@@ -513,7 +513,7 @@ function profileComponents(form) {
 /**
  * The signature base of a session request (RFC 9421 §2.5).
  *
- * @param {{method: string, target: string, headers?: Record<string, string | string[]>}} request - for the
+ * @param {{method: string, target: string, headers?: Record<string, string | string[]>|undefined}} request - for the
  *   header form, `headers` holds `flux-target` and `content-digest`; for the URL
  *   form, `target` is the URL's path and query without the credential parameters
  * @param {RequestSignatureParams} params

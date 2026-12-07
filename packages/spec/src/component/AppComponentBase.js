@@ -12,7 +12,7 @@ import { DomainObject } from '../DomainObject.js';
  * class methods: the docker layer derives these from a container's identity LABELS
  * when it reattaches one, and both paths must spell them identically.
  *
- * @param {{component: string, appName: string, replica?: string|null}} parts
+ * @param {{component: string, appName: string, replica?: string|null|undefined}} parts
  * @returns {string[]}
  */
 export function networkAliasesFor({ component, appName, replica = null }) {
@@ -23,7 +23,7 @@ export function networkAliasesFor({ component, appName, replica = null }) {
 /**
  * The names it answers to on ANOTHER app's network — app-qualified only.
  *
- * @param {{component: string, appName: string, replica?: string|null}} parts
+ * @param {{component: string, appName: string, replica?: string|null|undefined}} parts
  * @returns {string[]}
  */
 export function qualifiedNetworkAliasesFor({ component, appName, replica = null }) {
@@ -40,7 +40,7 @@ export function qualifiedNetworkAliasesFor({ component, appName, replica = null 
  * no identity, which is what an app registered before identities were minted has, and
  * keeps that app's existing network exactly as it is.
  *
- * @param {{identity?: string|null, appName: string}} parts
+ * @param {{identity?: string|null|undefined, appName: string}} parts
  * @returns {string}
  */
 export function appNetworkNameFor({ identity = null, appName }) {
@@ -51,7 +51,7 @@ export function appNetworkNameFor({ identity = null, appName }) {
  * What the container calls itself. Undotted — docker reads a dot in a hostname as a
  * domain split.
  *
- * @param {{component: string, replica?: string|null}} parts
+ * @param {{component: string, replica?: string|null|undefined}} parts
  * @returns {string}
  */
 export function containerHostnameFor({ component, replica = null }) {
