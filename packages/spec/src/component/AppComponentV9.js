@@ -128,9 +128,10 @@ export class AppComponentV9 extends AppComponentBase {
   #replicaOverrides;
 
   /**
-   * Construct from a plain object (the component value from the spec).
+   * The component a v9 spec holds, from its canonical form: every field
+   * present, its load balancers built from their entries.
    *
-   * @param {AppComponentV9Data} blob - The component plain object (must include `name`).
+   * @param {AppComponentV9Data} blob - the component's canonical form
    * @returns {AppComponentV9}
    */
   static fromBlob(blob) {

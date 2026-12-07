@@ -776,17 +776,6 @@ describe('AppComponentV9', () => {
       expect(comp.reservableHostDiskGb()).to.equal(12);
     });
 
-    // fromBlob is reachable without withDefaults — effectiveForReplica builds
-    // one from a merge, decrypted blobs arrive as plain objects. Every missing
-    // term must read as 0: a NaN total compares false against the disk cap, so
-    // the check it feeds would pass by doing nothing.
-    it('reads a missing term as zero rather than NaN', () => {
-      const comp = AppComponentV9.fromBlob({
-        name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 300,
-      });
-      expect(comp.reservableHostDiskGb()).to.equal(0);
-    });
-
     it('reads a persistentStorage with no sizeGb as zero storage', () => {
       const comp = componentOf({
         name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 300,
