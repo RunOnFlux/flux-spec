@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { TransportEnvelope } from '../../src/transport/TransportEnvelope.js';
 import { TRANSPORT_ALGORITHM } from '../../src/transport/constants.js';
 
@@ -98,7 +98,8 @@ describe('TransportEnvelope', () => {
       const roundtripped = TransportEnvelope.fromJSON(orig.toJSON());
       expect(roundtripped.algorithm).to.equal(orig.algorithm);
       expect([...roundtripped.encapsulatedKey]).to.deep.equal([...orig.encapsulatedKey]);
-      expect([...roundtripped.nonce]).to.deep.equal([...orig.nonce]);
+      assert.instanceOf(orig.nonce, Uint8Array, 'the export leg carries a nonce');
+      expect(roundtripped.nonce).to.deep.equal(orig.nonce);
       expect([...roundtripped.ciphertext]).to.deep.equal([...orig.ciphertext]);
     });
 

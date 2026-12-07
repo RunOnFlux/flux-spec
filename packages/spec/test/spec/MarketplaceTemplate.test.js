@@ -134,10 +134,11 @@ describe('MarketplaceTemplate', () => {
     });
 
     it('keeps its own copy: changing the document afterwards changes nothing', () => {
-      const document = tiered();
+      const overrides = { instances: 5, components: { web: { cpu: 2 } } };
+      const document = tiered({ configs: [{ id: TIER, overrides }, { id: OTHER_TIER, overrides: {} }] });
       const template = MarketplaceTemplate.from(document);
       document.spec.instances = 9;
-      document.configs[0].overrides.instances = 9;
+      overrides.instances = 9;
       document.userConfigurable.push('instances');
       expect(template.specFor(TIER, DEPLOYER).instances).to.equal(5);
       expect(template.specFor(OTHER_TIER, DEPLOYER).instances).to.equal(3);
