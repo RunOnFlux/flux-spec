@@ -245,11 +245,12 @@ export class AppComponentV4 extends AppComponentBase {
    * before this runs.
    *
    * @param {number} height - a finite chain height
-   * @param {{chain?: Chain|null}} [facts] - the chain the height is on, which the
-   *   port range is read from and without which it is refused
+   * @param {{chain: Chain}} facts - the chain the height is on, which the
+   *   port range is read from
    * @returns {ErrorEntryInput[]} error entries
    */
-  validateRestrictions(height, { chain } = {}) {
+  validateRestrictions(height, facts) {
+    const chain = facts?.chain;
     const { limits } = AppComponentV4;
     /** @type {ErrorEntryInput[]} */
     const errors = [];

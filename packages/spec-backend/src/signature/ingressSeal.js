@@ -158,14 +158,15 @@ export function assertSealedEnvelope(sealed) {
  *
  * @param {string|Uint8Array} plaintext - the bytes to protect (JSON string in practice)
  * @param {Uint8Array} recipientPublicKey - 32-byte x25519 public key
- * @param {Object} [opts]
- * @param {string} [opts.kid] - identifier of the recipient key, carried in the envelope; required
- * @param {SealPurpose} [opts.purpose] - bound into the authenticated data; required
- * @param {SealProvider} [opts.provider] - seals `x25519-xchacha20poly1305`; required
+ * @param {Object} opts
+ * @param {string} opts.kid - identifier of the recipient key, carried in the envelope
+ * @param {SealPurpose} opts.purpose - bound into the authenticated data
+ * @param {SealProvider} opts.provider - seals `x25519-xchacha20poly1305`
  * @returns {Promise<SealedEnvelope>}
  */
-export async function seal(plaintext, recipientPublicKey, { kid, purpose, provider } = {}) {
-  assertProvider(provider);
+export async function seal(plaintext, recipientPublicKey, opts) {
+  assertProvider(opts?.provider);
+  const { kid, purpose, provider } = opts;
   if (!(recipientPublicKey instanceof Uint8Array) || recipientPublicKey.length !== X25519_KEY_LEN) {
     throw new Error(`ingress seal: recipientPublicKey must be a ${X25519_KEY_LEN}-byte Uint8Array`);
   }
@@ -203,12 +204,13 @@ export async function seal(plaintext, recipientPublicKey, { kid, purpose, provid
  *
  * @param {SealedEnvelope} sealed - the envelope produced by seal(); its shape is checked
  * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
- * @param {{purpose?: SealPurpose|undefined, provider?: SealProvider|undefined}} [opts] - the purpose the
- *   envelope must have been sealed for, and the provider that opens it; both required
+ * @param {{purpose: SealPurpose, provider: SealProvider}} opts - the purpose the
+ *   envelope must have been sealed for, and the provider that opens it
  * @returns {Promise<Uint8Array>} the recovered plaintext bytes
  */
-export async function unseal(sealed, recipientPrivateKey, { purpose, provider } = {}) {
-  assertProvider(provider);
+export async function unseal(sealed, recipientPrivateKey, opts) {
+  assertProvider(opts?.provider);
+  const { purpose, provider } = opts;
   assertPurpose(purpose);
   assertSealedEnvelope(sealed);
   if (!(recipientPrivateKey instanceof Uint8Array) || recipientPrivateKey.length !== X25519_KEY_LEN) {

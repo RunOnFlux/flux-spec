@@ -129,11 +129,11 @@ export function ingressNote(value) {
  *
  * @param {IngressNote} note - the note (checked; see ingressNote)
  * @param {Uint8Array} recipientPublicKey - 32-byte x25519 public key
- * @param {{kid?: string, provider?: import('@runonflux/flux-spec').SealProvider}} [opts] - both required
+ * @param {{kid: string, provider: import('@runonflux/flux-spec').SealProvider}} opts
  * @returns {Promise<import('./types.js').SealedEnvelope>}
  */
-export async function sealIngressNote(note, recipientPublicKey, { kid, provider } = {}) {
-  return seal(JSON.stringify(ingressNote(note)), recipientPublicKey, { kid, purpose: SEAL_PURPOSE.INGRESS_NOTE, provider });
+export async function sealIngressNote(note, recipientPublicKey, opts) {
+  return seal(JSON.stringify(ingressNote(note)), recipientPublicKey, { kid: opts?.kid, purpose: SEAL_PURPOSE.INGRESS_NOTE, provider: opts?.provider });
 }
 
 /**
@@ -141,13 +141,13 @@ export async function sealIngressNote(note, recipientPublicKey, { kid, provider 
  *
  * @param {import('./types.js').SealedEnvelope} sealed - the envelope sealIngressNote produced
  * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
- * @param {{provider?: import('@runonflux/flux-spec').SealProvider|undefined}} [opts] - the provider is required
+ * @param {{provider: import('@runonflux/flux-spec').SealProvider}} opts
  * @returns {Promise<Readonly<IngressNote>>}
  * @throws {Error} when the envelope does not open under this key as an ingress note
  * @throws {ValidationError} when what it holds is not an ingress note
  */
-export async function openIngressNote(sealed, recipientPrivateKey, { provider } = {}) {
-  const bytes = await unseal(sealed, recipientPrivateKey, { purpose: SEAL_PURPOSE.INGRESS_NOTE, provider });
+export async function openIngressNote(sealed, recipientPrivateKey, opts) {
+  const bytes = await unseal(sealed, recipientPrivateKey, { purpose: SEAL_PURPOSE.INGRESS_NOTE, provider: opts?.provider });
   const text = new TextDecoder().decode(bytes);
   let parsed;
   try {

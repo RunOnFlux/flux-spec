@@ -257,12 +257,13 @@ export class AppComponentV7 extends AppComponentBase {
    * component may carry neither, with some it is bounded on each.
    *
    * @param {number} height - a finite chain height
-   * @param {{nodesSelected?: boolean, chain?: Chain|null}} [facts] - what the owning spec
-   *   knows, and the chain the height is on, which the port range is read from and
-   *   without which it is refused
+   * @param {{nodesSelected?: boolean|undefined, chain: Chain}} facts - what the owning spec
+   *   knows, and the chain the height is on, which the port range is read from
    * @returns {ErrorEntryInput[]} error entries
    */
-  validateRestrictions(height, { nodesSelected = false, chain } = {}) {
+  validateRestrictions(height, facts) {
+    const nodesSelected = facts?.nodesSelected ?? false;
+    const chain = facts?.chain;
     const { limits } = AppComponentV7;
     /** @type {ErrorEntryInput[]} */
     const errors = [];

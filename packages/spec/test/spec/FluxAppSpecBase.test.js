@@ -827,7 +827,7 @@ describe('the byte cap applies at both doors', () => {
   it('leaves a version that declares no cap uncapped', () => {
     class Frozen extends FluxAppSpecBase {}
     expect(Frozen.maxInputBytes).to.equal(null);
-    const err = catching(() => Frozen.fromCanonical(oversized()));
+    const err = catching(() => Frozen.fromCanonical(oversized(), { chain: Chain.MAIN }));
     expect(err instanceof ValidationError || err instanceof CanonicalInvariantError ? err.errors[0]?.code : undefined)
       .to.not.equal(CODES.DOCUMENT_TOO_LARGE);
   });

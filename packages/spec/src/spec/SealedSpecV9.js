@@ -686,11 +686,11 @@ export class SealedSpecV9 extends SealedSpecBase {
    * Construct from a plain object that has the v9 encrypted shape.
    *
    * @param {SpecBlob} doc - Plain object (e.g. from storage)
-   * @param {{chain?: Chain|null|undefined}} [context] - the chain, which this door requires
+   * @param {{chain: Chain}} context - the chain the spec is on
    * @returns {SealedSpecV9}
    */
-  static deserialize(doc, context = {}) {
-    const chain = requireChain(context.chain, 'SealedSpecV9.deserialize');
+  static deserialize(doc, context) {
+    const chain = requireChain(context?.chain, 'SealedSpecV9.deserialize');
     // The metadata becomes the GCM AAD, which means canonicalizing it — a
     // recursive walk. An over-deep doc would overflow the stack there, well
     // after the key-set check below has declared the shape acceptable. That

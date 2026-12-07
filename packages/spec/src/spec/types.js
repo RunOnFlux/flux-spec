@@ -162,17 +162,21 @@
  */
 
 /**
- * The context a spec door and `validateSemantics` take.
+ * The context `validateSemantics` takes, and a spec door with its chain.
  *
  * - `purpose`: a ValidationPurpose value; REGISTRATION when absent.
  * - `encrypted`: whether the spec will be broadcast sealed; set only by a door,
  *   from PRIVATE_SUBMISSION.
  * - `height`: the chain height a submission is judged at; the frozen versions
  *   gate some rules by it.
- * - `chain`: the chain a frozen version reads heights against.
  * - a symbol key: a flag internal to this package, which no caller outside it can name.
- * @typedef {{purpose?: string|undefined, encrypted?: boolean|undefined, height?: number|undefined,
- *   chain?: import('../Chain.js').Chain|null|undefined} & {[internal: symbol]: boolean|undefined}} ValidationContext
+ * @typedef {{purpose?: string|undefined, encrypted?: boolean|undefined, height?: number|undefined}
+ *   & {[internal: symbol]: boolean|undefined}} ValidationContext
+ */
+
+/**
+ * The context a spec door takes: the chain the spec is on, and the validation context.
+ * @typedef {ValidationContext & {chain: import('../Chain.js').Chain}} DoorContext
  */
 
 /**

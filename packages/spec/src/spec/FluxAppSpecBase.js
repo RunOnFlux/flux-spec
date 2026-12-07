@@ -26,7 +26,7 @@ import { finishDraft } from './SpecDraft.js';
 import { OpenedSpec } from './OpenedSpec.js';
 
 /** @import { AppComponent, TermExpiry } from '../types.js' */
-/** @import { ValidationContext } from './types.js' */
+/** @import { DoorContext, ValidationContext } from './types.js' */
 /** @import { UnresolvedRegion } from './types.js' */
 
 /** @import { SpecBlob } from './types.js' */
@@ -264,12 +264,12 @@ export class FluxAppSpecBase extends DomainObject {
    * its seals.
    *
    * @param {SpecBlob} blob - the spec as its owner wrote it
-   * @param {ValidationContext} [context] - as fromSubmission takes it
+   * @param {DoorContext} context - as fromSubmission takes it
    * @returns {OpenedSpec}
    * @throws {ValidationError} as this version's own door does
    * @throws {Error} for a version with no private form
    */
-  static fromPrivateSubmission(blob, context = {}) {
+  static fromPrivateSubmission(blob, context) {
     if (this.viewMechanism === null) {
       throw new Error(`fromPrivateSubmission: a version ${this.specVersion} spec has no private form`);
     }
@@ -311,14 +311,14 @@ export class FluxAppSpecBase extends DomainObject {
    * it; v9 builds through `buildFromSubmission`.
    *
    * @param {unknown} blob - raw user input
-   * @param {ValidationContext} [context] - `purpose` names which question is
+   * @param {DoorContext} context - `purpose` names which question is
    *   asked (a `ValidationPurpose` value; default REGISTRATION, the strict one),
    *   and an unknown purpose is refused; `height` is the chain height it is
    *   judged at, read by the frozen versions' height-gated rules
    * @returns {FluxAppSpecBase}
    * @throws {ValidationError}
    */
-  static fromSubmission(blob, context = {}) {
+  static fromSubmission(blob, context) {
     return versionProvides('fromSubmission');
   }
 
@@ -327,11 +327,11 @@ export class FluxAppSpecBase extends DomainObject {
    * Each version that has one provides it.
    *
    * @param {unknown} blob - a canonical document
-   * @param {ValidationContext} [context] - `purpose` defaults to INSPECTION
+   * @param {DoorContext} context - `purpose` defaults to INSPECTION
    * @returns {FluxAppSpecBase}
    * @throws {ValidationError}
    */
-  static fromCanonical(blob, context = {}) {
+  static fromCanonical(blob, context) {
     return versionProvides('fromCanonical');
   }
 

@@ -115,6 +115,7 @@ describe('ingressSeal', () => {
     });
 
     it('rejects a missing kid', async () => {
+      // @ts-expect-error a caller in plain JavaScript can leave an option out
       const err = await rejectionOf(() => seal('x', keypair().pub, { purpose: P, provider }));
       expect(err.message).to.match(/kid/);
     });
@@ -196,10 +197,12 @@ describe('ingressSeal', () => {
   describe('purpose', () => {
     it('refuses to seal or open without a known purpose', async () => {
       const { pub, priv } = keypair();
+      // @ts-expect-error a caller in plain JavaScript can leave an option out
       expect((await rejectionOf(() => seal('x', pub, { kid: 'k', provider }))).message).to.match(/purpose/);
       // @ts-expect-error a caller in plain JavaScript can name an unknown purpose
       expect((await rejectionOf(() => seal('x', pub, { kid: 'k', purpose: 'other', provider }))).message).to.match(/purpose/);
       const env = await seal('x', pub, { kid: 'k', purpose: P, provider });
+      // @ts-expect-error a caller in plain JavaScript can leave an option out
       expect((await rejectionOf(() => unseal(env, priv, { provider }))).message).to.match(/purpose/);
       // @ts-expect-error a caller in plain JavaScript can name an unknown purpose
       expect((await rejectionOf(() => unseal(env, priv, { purpose: 'other', provider }))).message).to.match(/purpose/);

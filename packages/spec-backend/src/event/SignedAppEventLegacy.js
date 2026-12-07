@@ -67,17 +67,17 @@ function signedForms(spec) {
  * on the chain given.
  *
  * @param {StoredLegacyMessage} doc
- * @param {LegacyReadContext} [context] - `chain` is required
+ * @param {LegacyReadContext} context
  * @returns {SignedLegacyFields}
  */
-export function signedLegacyFields(doc, context = {}) {
+export function signedLegacyFields(doc, context) {
   const specBlob = doc.appSpecifications || doc.zelAppSpecifications;
 
   if (!specBlob || typeof specBlob.version !== 'number') {
     throw new Error('SignedAppEventLegacy: missing or invalid appSpecifications');
   }
 
-  const spec = deserializeSpec(specBlob, { chain: context.chain, height: doc.height });
+  const spec = deserializeSpec(specBlob, { chain: context?.chain, height: doc.height });
   signedForms(spec);
 
   return {
@@ -120,10 +120,10 @@ export class SignedAppEventLegacy {
    * Construct from a network message or a stored document.
    *
    * @param {StoredLegacyMessage} doc - the message document
-   * @param {LegacyReadContext} [context] - the chain the message is on, required
+   * @param {LegacyReadContext} context - the chain the message is on
    * @returns {SignedAppEventLegacy}
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     assertLegacyMessageBounds(doc);
     return new SignedAppEventLegacy(signedLegacyFields(doc, context));
   }

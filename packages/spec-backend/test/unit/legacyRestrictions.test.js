@@ -36,9 +36,9 @@ const NOW = 2_500_000;
 /**
  * A legacy spec class, read for its three doors.
  * @typedef {{
- *   deserialize(doc: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): unknown,
- *   fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain, height?: number}): unknown,
- *   fromPrivateSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain, height?: number}): unknown,
+ *   deserialize(doc: import('@runonflux/flux-spec').SpecBlob, context: {chain: Chain}): unknown,
+ *   fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context: {chain: Chain, height?: number}): unknown,
+ *   fromPrivateSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context: {chain: Chain, height?: number}): unknown,
  * }} LegacyDoors
  */
 

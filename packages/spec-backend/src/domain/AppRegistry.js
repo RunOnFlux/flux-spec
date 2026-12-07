@@ -105,25 +105,20 @@ export class AppRegistry {
   #chain;
 
   /**
-   * @overload
    * @param {StorageProvider} provider
    * @param {{ chain: Chain, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} options
-   *   `chain` is the chain every record held is on;
+   *   `chain` is the chain every record held is on; `onUnreadable` is
    *   told of each stored record that cannot be read; the record is left out
    */
-  /**
-   * @param {StorageProvider} provider
-   * @param {{ chain?: Chain|undefined, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
-   *   absent only from an untyped caller, whose missing chain is refused below
-   */
-  constructor(provider, { chain, onUnreadable = () => {} } = {}) {
+  constructor(provider, options) {
+    const onUnreadable = options?.onUnreadable ?? (() => {});
     if (!(provider instanceof StorageProvider)) {
       throw new Error('AppRegistry requires a StorageProvider instance');
     }
     this.#provider = provider;
     this.#records = new RecordStore(provider, AppRegistry.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
-    this.#chain = requireChain(chain, 'AppRegistry');
+    this.#chain = requireChain(options?.chain, 'AppRegistry');
   }
 
   /**

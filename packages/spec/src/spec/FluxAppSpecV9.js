@@ -43,7 +43,7 @@ import { assertSchema, buildFromSubmission, buildFromCanonical } from './buildSp
 /** @import { ErrorEntryInput, TermExpiry } from '../types.js' */
 /** @import { DependencyEdge } from '../v9Types.js' */
 /** @import { GeoEntry } from '../v9Types.js' */
-/** @import { ValidationContext } from './types.js' */
+/** @import { DoorContext, ValidationContext } from './types.js' */
 
 /** @import { V9Network } from '../v9Types.js' */
 
@@ -483,24 +483,24 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * @param {unknown} blob - raw user input
-   * @param {ValidationContext} [context] - `chain` is required; `purpose` defaults to REGISTRATION
+   * @param {DoorContext} context - `purpose` defaults to REGISTRATION
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
    * @override
    */
-  static fromSubmission(blob, context = {}) {
-    return buildFromSubmission(blob, context, v9Steps(this, requireChain(context.chain, `${this.name}.fromSubmission`)));
+  static fromSubmission(blob, context) {
+    return buildFromSubmission(blob, context, v9Steps(this, requireChain(context?.chain, `${this.name}.fromSubmission`)));
   }
 
   /**
    * @param {unknown} blob - a canonical document
-   * @param {ValidationContext} [context] - `chain` is required; `purpose` defaults to INSPECTION
+   * @param {DoorContext} context - `purpose` defaults to INSPECTION
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
    * @override
    */
-  static fromCanonical(blob, context = {}) {
-    return buildFromCanonical(blob, context, v9Steps(this, requireChain(context.chain, `${this.name}.fromCanonical`)));
+  static fromCanonical(blob, context) {
+    return buildFromCanonical(blob, context, v9Steps(this, requireChain(context?.chain, `${this.name}.fromCanonical`)));
   }
 
 
@@ -521,12 +521,12 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * measured at all because this door measures it first.
    *
    * @param {SpecBlob} doc - Plain object (e.g. from storage or deserialization)
-   * @param {ValidationContext} [context] - forwarded to fromSubmission; `chain` is required,
+   * @param {DoorContext} context - forwarded to fromSubmission;
    *   `purpose` defaults to INSPECTION and a caller may override it.
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     assertWireBounds(doc, this.maxInputBytes, 'spec');
 
     /** @type {SpecBlob} */

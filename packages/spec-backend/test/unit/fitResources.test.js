@@ -74,7 +74,7 @@ const v9Doc = ({ cpu, memory, sizeGb }) => ({
 
 const chain = Chain.MAIN;
 /**
- * @param {{fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context: import('@runonflux/flux-spec').ValidationContext): unknown}} Class
+ * @param {{fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context: import('@runonflux/flux-spec').DoorContext): unknown}} Class
  * @param {import('@runonflux/flux-spec').SpecBlob} doc
  */
 const registers = (Class, doc) => Class.fromSubmission(doc, { purpose: ValidationPurpose.REGISTRATION, chain });

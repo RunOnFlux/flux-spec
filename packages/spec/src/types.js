@@ -45,7 +45,7 @@
  * @typedef {{new (fields: never, ...rest: never[]): import('./spec/FluxAppSpecBase.js').FluxAppSpecBase}
  *   & Omit<typeof import('./spec/FluxAppSpecBase.js').FluxAppSpecBase, 'prototype'>
  *   & {prototype: import('./spec/FluxAppSpecBase.js').FluxAppSpecBase,
- *     deserialize(doc: import('./spec/types.js').SpecBlob, context?: import('./spec/types.js').ValidationContext): import('./spec/FluxAppSpecBase.js').FluxAppSpecBase}} AppSpecClass
+ *     deserialize(doc: import('./spec/types.js').SpecBlob, context: import('./spec/types.js').DoorContext): import('./spec/FluxAppSpecBase.js').FluxAppSpecBase}} AppSpecClass
  */
 
 

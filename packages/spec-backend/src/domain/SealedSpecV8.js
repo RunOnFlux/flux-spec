@@ -249,12 +249,12 @@ export class SealedSpecV8 extends SealedSpecBase {
    *   - `contacts`: empty array (sentinel)
    *
    * @param {SpecBlob} blob
-   * @param {{chain?: Chain|null|undefined}} [context] - the chain, which this door requires
+   * @param {{chain: Chain}} context - the chain the spec is on
    * @returns {SealedSpecV8}
    * @throws {ValidationError}
    */
-  static fromSubmission(blob, context = {}) {
-    const chain = requireChain(context.chain, 'SealedSpecV8.fromSubmission');
+  static fromSubmission(blob, context) {
+    const chain = requireChain(context?.chain, 'SealedSpecV8.fromSubmission');
     validateWireDocument(blob);
     // Submission-only, on the line the cleartext twin draws. A document on chain
     // carries whatever it was accepted with and must keep parsing on every
@@ -315,11 +315,11 @@ export class SealedSpecV8 extends SealedSpecBase {
    * carried it.
    *
    * @param {SpecBlob} doc
-   * @param {{chain?: Chain|null|undefined}} [context] - the chain, which this door requires
+   * @param {{chain: Chain}} context - the chain the spec is on
    * @returns {SealedSpecV8}
    */
-  static deserialize(doc, context = {}) {
-    const chain = requireChain(context.chain, 'SealedSpecV8.deserialize');
+  static deserialize(doc, context) {
+    const chain = requireChain(context?.chain, 'SealedSpecV8.deserialize');
     validateWireDocument(doc);
 
     return new SealedSpecV8({

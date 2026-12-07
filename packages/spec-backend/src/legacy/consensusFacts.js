@@ -19,7 +19,7 @@ export const HOST_PORT_RANGE = Object.freeze({ min: 1, max: 65535 });
 
 /**
  * The host port range in force at a height on a chain.
- * @param {import('@runonflux/flux-spec').Chain|null|undefined} chain - refused when absent
+ * @param {import('@runonflux/flux-spec').Chain} chain
  * @param {number} height
  * @returns {{min: number, max: number}}
  */

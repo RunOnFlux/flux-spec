@@ -22,7 +22,7 @@ import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { SealedSpecV8 } from '../domain/SealedSpecV8.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
-/** @import { ValidationContext } from '@runonflux/flux-spec' */
+/** @import { DoorContext, ValidationContext } from '@runonflux/flux-spec' */
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { DependencyEdge } from '@runonflux/flux-spec' */
 /** @import { V9Activation } from '@runonflux/flux-spec' */
@@ -139,13 +139,13 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
 
   /**
    * @param {SpecBlob} blob - the document as its owner wrote it
-   * @param {ValidationContext} [context] - `chain` is required
+   * @param {DoorContext} context
    * @returns {FluxAppSpecV8}
    * @throws {ValidationError}
    * @override
    */
-  static fromSubmission(blob, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV8.fromSubmission');
+  static fromSubmission(blob, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV8.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectEncryptedBlob(blob);
     rejectUnknownKeys(blob, this.knownKeys);
@@ -186,12 +186,12 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
    * else → this).
    *
    * @param {SpecBlob} doc - Raw MongoDB document
-   * @param {LegacyReadContext} [context] - `chain` is required
+   * @param {LegacyReadContext} context
    * @returns {FluxAppSpecV8}
    * @throws {ValidationError}
    */
-  static deserialize(doc, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV8.deserialize');
+  static deserialize(doc, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV8.deserialize');
     assertLegacyWireBounds(doc);
     rejectEncryptedBlob(doc);
     parseComposeDocument(doc, 8, { known: this.knownComponentKeys });

@@ -68,11 +68,11 @@ export class ConfirmedAppEvent {
    * Construct from a permanent MongoDB document (globalAppsMessages).
    *
    * @param {StoredConfirmedMessage} doc
-   * @param {{chain?: import('@runonflux/flux-spec').Chain|undefined}} [context] - the chain the message
+   * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain the message
    *   is on, which its spec is built with
    * @returns {ConfirmedAppEvent}
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     assertMessageBounds(doc);
     const specBlob = doc.appSpecifications;
 
@@ -80,7 +80,7 @@ export class ConfirmedAppEvent {
       throw new Error('ConfirmedAppEvent: requires a v9+ spec');
     }
 
-    const spec = deserializeSpec(specBlob, { chain: context.chain });
+    const spec = deserializeSpec(specBlob, { chain: context?.chain });
 
     return new ConfirmedAppEvent({
       type: doc.type,

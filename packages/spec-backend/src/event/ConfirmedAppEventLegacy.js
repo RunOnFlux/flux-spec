@@ -27,11 +27,11 @@ export class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
    *
    * @param {StoredLegacyMessage & {txid: string, height: number, valueSat: number}} doc - the
    *   message document with its txid, height and valueSat
-   * @param {LegacyReadContext} [context] - the chain the message is on, required
+   * @param {LegacyReadContext} context - the chain the message is on
    * @returns {ConfirmedAppEventLegacy}
    * @override
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     assertLegacyMessageBounds(doc);
     return new ConfirmedAppEventLegacy({
       ...signedLegacyFields(doc, context),

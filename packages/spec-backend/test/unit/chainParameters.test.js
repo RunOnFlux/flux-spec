@@ -72,20 +72,35 @@ describe('a legacy spec is read on a chain, and only on one', () => {
     const canonicalV9 = FluxAppSpecV9.fromSubmission(clone(v9.minimal), { chain: Chain.MAIN }).toCanonical();
     /** @type {Array<[string, () => unknown]>} */
     const doors = [
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['deserializeSpec', () => deserializeSpec(clone(cleartextV8))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['deserializeSpec, sealed', () => deserializeSpec(clone(sealedV8))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['deserializeSpec, v9', () => deserializeSpec(clone(v9.minimal))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['deserializeSpec, sealed v9', () => deserializeSpec(clone(sealedV9.minimal))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['FluxAppSpecV9.fromSubmission', () => FluxAppSpecV9.fromSubmission(clone(v9.minimal))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['FluxAppSpecV9.fromCanonical', () => FluxAppSpecV9.fromCanonical(clone(canonicalV9))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['FluxAppSpecV9.deserialize', () => FluxAppSpecV9.deserialize(clone(v9.minimal))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['SealedSpecV9.deserialize', () => SealedSpecV9.deserialize(clone(sealedV9.minimal))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['SignedAppEvent.deserialize', () => SignedAppEvent.deserialize(clone(sealedV9Events.minimal))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['ConfirmedAppEvent.deserialize', () => ConfirmedAppEvent.deserialize(clone(sealedV9Events.minimal))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['SealedSpecV8.deserialize', () => SealedSpecV8.deserialize(clone(sealedV8))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['SealedSpecV8.fromSubmission', () => SealedSpecV8.fromSubmission(clone(sealedV8))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['RegisteredSpec.deserialize', () => RegisteredSpec.deserialize(clone(record))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['HostedInstance.deserialize', () => HostedInstance.deserialize(clone(record))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['ConfirmedAppEventLegacy.deserialize', () => ConfirmedAppEventLegacy.deserialize(clone(legacyMessage))],
       // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['AppRegistry', () => new AppRegistry(new InMemoryStorageProvider())],
@@ -101,9 +116,13 @@ describe('a legacy spec is read on a chain, and only on one', () => {
     const malformed = { ...clone(sealedV8), name: undefined };
     /** @type {Array<[string, () => unknown]>} */
     const doors = [
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['FluxAppSpecV8.deserialize', () => FluxAppSpecV8.deserialize({ ...clone(cleartextV8), name: undefined })],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['FluxAppSpecV8.fromSubmission', () => FluxAppSpecV8.fromSubmission({ ...clone(cleartextV8), name: undefined })],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['SealedSpecV8.deserialize', () => SealedSpecV8.deserialize(clone(malformed))],
+      // @ts-expect-error a caller in plain JavaScript can leave the chain out
       ['SealedSpecV8.fromSubmission', () => SealedSpecV8.fromSubmission(clone(malformed))],
     ];
     for (const [name, door] of doors) {

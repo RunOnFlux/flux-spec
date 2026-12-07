@@ -105,10 +105,10 @@ export class HostedInstance {
    * record's fields, flat. A store's own fields are the store's to take off
    * before this is called.
    * @param {object} doc
-   * @param {{chain?: Chain|undefined}} [context] - the chain the record is on, which a v1-v8 record's door requires
+   * @param {{chain: Chain}} context - the chain the record is on
    * @returns {HostedInstance}
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     /** @param {string} key */
     const isOwn = (key) => HOSTED_FIELDS.some((known) => known === key);
     const own = readFields(doc, HOSTED_CHECKS, HOSTED_FIELDS, 'HostedInstance: a stored record');

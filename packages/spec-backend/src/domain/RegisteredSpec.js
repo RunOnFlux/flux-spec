@@ -111,16 +111,16 @@ export class RegisteredSpec {
    * The spec is judged at the record's own height, on the chain given.
    *
    * @param {object} doc - A record as serialize() wrote it
-   * @param {{chain?: Chain|undefined}} [context] - the chain the record is on, which a v1-v8 record's door requires
+   * @param {{chain: Chain}} context - the chain the record is on
    * @returns {RegisteredSpec}
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     /** @param {string} key */
     const isOwn = (key) => REGISTERED_FIELDS.some((known) => known === key);
     const own = readFields(doc, REGISTERED_CHECKS, REGISTERED_FIELDS, 'RegisteredSpec: a stored record');
     const specDoc = Object.fromEntries(Object.entries(doc).filter(([key]) => !isOwn(key)));
     return new RegisteredSpec({
-      spec: deserializeSpec(specDoc, { chain: context.chain, height: own.height }),
+      spec: deserializeSpec(specDoc, { chain: context?.chain, height: own.height }),
       hash: own.hash,
       height: own.height,
       registeredAt: own.registeredAt ?? null,

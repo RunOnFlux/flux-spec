@@ -10,7 +10,7 @@ import { upgradeToV9 } from '../conversion/upgradeToV9.js';
 import { LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
-/** @import { ValidationContext } from '@runonflux/flux-spec' */
+/** @import { DoorContext, ValidationContext } from '@runonflux/flux-spec' */
 /** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { LegacyReadContext } from './types.js' */
@@ -92,13 +92,13 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
 
   /**
    * @param {SpecBlob} blob - the document as its owner wrote it
-   * @param {ValidationContext} [context] - `chain` is required
+   * @param {DoorContext} context
    * @returns {FluxAppSpecV1}
    * @throws {ValidationError}
    * @override
    */
-  static fromSubmission(blob, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV1.fromSubmission');
+  static fromSubmission(blob, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV1.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectUnknownKeys(blob, this.knownKeys);
     rejectDeprecatedKeys(blob, this.deprecatedKeys, TIERED_STILL_SIGNED);
@@ -137,12 +137,12 @@ export class FluxAppSpecV1 extends FluxAppSpecBase {
   /**
    * Construct from a stored or gossiped document, judged at its own height.
    * @param {SpecBlob} doc
-   * @param {LegacyReadContext} [context] - `chain` is required
+   * @param {LegacyReadContext} context
    * @returns {FluxAppSpecV1}
    * @throws {ValidationError}
    */
-  static deserialize(doc, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV1.deserialize');
+  static deserialize(doc, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV1.deserialize');
     assertLegacyWireBounds(doc);
     parseFlatDocument(doc, 1);
     const instance = new FluxAppSpecV1({

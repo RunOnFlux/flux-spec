@@ -128,20 +128,14 @@ export class IngressAttestation {
    * only ever the observed source and the asserted headers: the node and the
    * message it attests to are this record's own signed fields.
    *
-   * @overload
    * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
    * @param {{provider: SealProvider}} opts
    * @returns {ReturnType<typeof openIngressNote>}
    * @throws {Error} when the envelope does not open under this key
    * @throws {ValidationError} when what it holds is not an ingress note
    */
-  /**
-   * @param {Uint8Array} recipientPrivateKey
-   * @param {{provider?: SealProvider|undefined}} [opts] - absent only from an untyped caller, refused where it is opened
-   * @returns {ReturnType<typeof openIngressNote>}
-   */
-  async open(recipientPrivateKey, { provider } = {}) {
-    return openIngressNote(this.#sealed, recipientPrivateKey, { provider });
+  async open(recipientPrivateKey, opts) {
+    return openIngressNote(this.#sealed, recipientPrivateKey, opts);
   }
 
   /**
