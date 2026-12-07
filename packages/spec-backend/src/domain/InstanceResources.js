@@ -13,7 +13,10 @@ import {
  *                 name. Fixed once the block exists.
  *   image         { reference, digest | null }
  *   hostPorts     [{ port, opened: ['ufw' | 'upnp'] }]
- *   volume        null | { file, disk, fsUuid, mountDir }; null for a stateless component
+ *   volume        null | { file, disk, fsUuid, mountDir }; null for a stateless component.
+ *                 fsUuid is the filesystem UUID the node stamped the image with, or
+ *                 null while it vouches for none: the image is not formatted yet, or
+ *                 was formatted before the node recorded stamps
  *   mountSources  [{ path, kind: 'file' | 'dir' }]
  *   syncFolder    null | { id, path }
  *   aliases       the network aliases the container was created with
@@ -57,7 +60,7 @@ const isBlock = shapeOf({
   image: shapeOf({ reference: isString, digest: orNull(isString) }),
   hostPorts: listOf(shapeOf({ port: isNumber, opened: listOf(isOpener) })),
   volume: orNull(shapeOf({
-    file: isString, disk: isString, fsUuid: isString, mountDir: isString,
+    file: isString, disk: isString, fsUuid: orNull(isString), mountDir: isString,
   })),
   mountSources: listOf(shapeOf({ path: isString, kind: isSourceKind })),
   syncFolder: orNull(isSyncFolder),

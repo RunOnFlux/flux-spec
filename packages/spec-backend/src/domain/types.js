@@ -293,7 +293,8 @@
  * @property {string} identifier
  * @property {{reference: string, digest: ?string}} image
  * @property {Array<{port: number, opened: Array<'ufw'|'upnp'>}>} hostPorts
- * @property {?{file: string, disk: string, fsUuid: string, mountDir: string}} volume
+ * @property {?{file: string, disk: string, fsUuid: ?string, mountDir: string}} volume - `fsUuid` null while
+ *   the node vouches for no filesystem stamp on the image
  * @property {Array<{path: string, kind: 'file'|'dir'}>} mountSources
  * @property {?SyncFolder} syncFolder
  * @property {string[]} aliases

@@ -184,6 +184,19 @@ describe('InstanceResourceStore', () => {
       await rejects(store.setPlacedAt('consumer', 'r1', new Date('nonsense')), /placedAt is a date/, 'an invalid date');
     });
 
+    it('reads a volume recorded before its image is formatted, then with the stamp the format wrote', async () => {
+      await store.put(new InstanceResources({ name: 'consumer', replica: null }));
+      await store.addComponent('consumer', null, 'web', { identifier: 'web_x', image: 'nginx' });
+      const volume = {
+        file: '/dat/appvolumes/web_xFLUXFSVOL', disk: '/dat', fsUuid: null, mountDir: '/dat/flux-apps/web_x',
+      };
+      await store.setComponent('consumer', null, 'web', 'volume', volume);
+      expect(present(present(await store.byInstance('consumer', null)).component('web')).volume).to.deep.equal(volume);
+      await store.setComponent('consumer', null, 'web', 'volume', { ...volume, fsUuid: 'u1' });
+      expect(present(present(await store.byInstance('consumer', null)).component('web')).volume?.fsUuid).to.equal('u1');
+      expect(unreadable).to.deep.equal([]);
+    });
+
     it('names the network of empty resources, and refuses to name one for an instance with no resources', async () => {
       await store.put(new InstanceResources({ name: 'consumer' }));
       // @ts-expect-error a caller in plain JavaScript can pass fields the network does not keep
