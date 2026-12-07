@@ -233,7 +233,19 @@ async function checkApproval(credential, ctx, grant, key, request, contentDigest
 // ── Delegation ───────────────────────────────────────────────────────
 
 /**
- * @param {{delegation?: string, 'delegation-sig'?: string}} credential
+ * The delegation a request or an instruction carries: its line and its
+ * signature, or null when it carries only one of them.
+ * @param {{delegation?: unknown, 'delegation-sig'?: unknown}} source
+ * @returns {import('./types.js').DelegationCredential|null}
+ */
+function delegationCredentialOf({ delegation, 'delegation-sig': signature }) {
+  return typeof delegation === 'string' && typeof signature === 'string'
+    ? { delegation, 'delegation-sig': signature }
+    : null;
+}
+
+/**
+ * @param {import('./types.js').DelegationCredential} credential
  * @param {DelegationContext} ctx
  * @param {{fluxid: string}} grant - the Flux ID the request's grant is for
  * @returns {Promise<{ok: true, delegation: VerifiedDelegation}|Refusal>}
@@ -324,11 +336,13 @@ async function finish(credential, ctx, grantCheck, extra) {
     ...extra,
   };
   if (credential.delegation !== undefined || credential['delegation-sig'] !== undefined) {
+    const carried = delegationCredentialOf(credential);
+    if (carried === null) return refuse('delegation', 'a delegation travels with its signature');
     if (ctx.deferDelegation) {
-      out.delegationCredential = { delegation: credential.delegation, 'delegation-sig': credential['delegation-sig'] };
+      out.delegationCredential = carried;
       return out;
     }
-    const d = await checkDelegation(credential, ctx, grantCheck.grant);
+    const d = await checkDelegation(carried, ctx, grantCheck.grant);
     if (!d.ok) return d;
     out.delegation = d.delegation;
   }
@@ -340,7 +354,7 @@ async function finish(credential, ctx, grantCheck, extra) {
  * once the app it acts on, the route's scope and the app's current owner are
  * known.
  *
- * @param {{delegation: string, 'delegation-sig': string}} credential - the
+ * @param {import('./types.js').DelegationCredential} credential - the
  *   request's `delegationCredential`
  * @param {string} fluxid - the Flux ID the request's grant is for
  * @param {import('./types.js').DelegationVerifyOptions} options
@@ -596,8 +610,10 @@ export async function verifyAppInstruction(instruction, options) {
   if (sameIdentity(i.fluxid, app.owner)) return { ...out, role: 'owner' };
   if (teamIds.some((id) => sameIdentity(id, i.fluxid))) return { ...out, role: 'team' };
   if (instruction.delegation === undefined) return refuse('instruction-signer', 'the signer is not the app\'s owner, the flux team or a delegate');
+  const carried = delegationCredentialOf(instruction);
+  if (carried === null) return refuse('delegation', 'a delegation travels with its signature');
   // consensus: instruction-delegation-issued-from
-  const d = await checkDelegation(instruction, {
+  const d = await checkDelegation(carried, {
     now, network, limits, curve, isDelegationRevoked, issuedFrom,
     delegable: { app: app.name, scope: INSTRUCTION_SCOPE, owner: app.owner },
   }, { fluxid: i.fluxid });

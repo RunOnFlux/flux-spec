@@ -357,6 +357,8 @@ export async function buildSessionGrantVectors() {
   no('a delegation naming another Flux ID', { ...appStart, headers: await header({ ...appStart, wallet: delegate, extra: delegationFor({ to: stranger }), id: 'r-del-to' }) }, { delegable }, 'delegation');
   no('a delegation lasting longer than 30 days', { ...appStart, headers: await header({ ...appStart, wallet: delegate, extra: delegationFor({ issued: NOW - HOUR, expires: NOW + 30 * 24 * HOUR - HOUR + 1 }), id: 'r-del-life' }) }, { delegable }, 'delegation');
   no('a revoked delegation', { ...appStart, headers: await header({ ...appStart, wallet: delegate, extra: delegationFor(), id: 'r-del-revoked' }) }, { delegable, revokedDelegations: [[ownerEth.address, nonce('delegation')]] }, 'delegation');
+  no('a delegation without its signature', { ...appStart, headers: await header({ ...appStart, wallet: delegate, extra: { delegation: delegationFor().delegation }, id: 'r-del-nosig' }) }, { delegable }, 'delegation');
+  no('a delegation signature without its delegation', { ...appStart, headers: await header({ ...appStart, wallet: delegate, extra: { 'delegation-sig': delegationFor()['delegation-sig'] }, id: 'r-del-noline' }) }, { delegable }, 'delegation');
   no('a delegation on a route that cannot be delegated', { ...restart, headers: await header({ ...restart, wallet: delegate, extra: delegationFor(), id: 'r-del-route' }) }, {}, 'delegation-refused');
 
   // ── Accepted, then refused by the caller's replay table ──
@@ -477,6 +479,7 @@ export async function buildSessionGrantVectors() {
   instructionVector('a delegate whose delegation has expired', signed({}, delegate, delegationFor({ issued: NOW - 2 * HOUR, expires: NOW - HOUR })), refused('delegation'));
   instructionVector('a delegate whose delegation is revoked', signed({}, delegate, delegationFor()), refused('delegation'),
     { revokedDelegations: [[ownerEth.address, nonce('delegation')]] });
+  instructionVector('a delegate whose delegation carries no signature', signed({}, delegate, { delegation: delegationFor().delegation }), refused('delegation'));
   instructionVector('a delegate whose delegation is for another app', signed({}, delegate, delegationFor({ app: 'otherapp' })), refused('delegation'));
   instructionVector('a delegate whose delegation is issued before the session log starts', signed({}, delegate, delegationFor()), refused('delegation'),
     { issuedFrom: NOW - HOUR + 1 });

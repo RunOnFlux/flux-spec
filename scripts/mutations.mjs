@@ -978,8 +978,8 @@ export const MUTATIONS = [
     why: 'a delegation issued before the log, whose revocation no node holds, could change an app everywhere',
     package: 'spec-backend',
     file: 'packages/spec-backend/src/signature/sessionGrant.js',
-    from: "  const d = await checkDelegation(instruction, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom,\n",
-    to: "  const d = await checkDelegation(instruction, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom: null,\n",
+    from: "  const d = await checkDelegation(carried, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom,\n",
+    to: "  const d = await checkDelegation(carried, {\n    now, network, limits, curve, isDelegationRevoked, issuedFrom: null,\n",
   },
   {
     id: 'instruction-remove-whole-app',

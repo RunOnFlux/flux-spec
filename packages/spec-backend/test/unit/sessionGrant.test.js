@@ -323,36 +323,51 @@ describe('session grant verification: a delegation checked once the app is known
     expect(result.delegationCredential?.delegation).to.match(/^flux-delegation v1 /);
   });
 
+  it('refuses half a delegation as the request is accepted, deferred or not', async () => {
+    for (const name of ['a delegation without its signature', 'a delegation signature without its delegation']) {
+      const half = VECTORS.refuse.find((/** @type {{name: string}} */ r) => r.name === name);
+      assert.exists(half, name);
+      for (const deferDelegation of [false, true]) {
+        const result = await verifySessionRequest(half.request, { ...optionsFor(half), deferDelegation });
+        expect(reasonOf(result), `${name}, deferred ${deferDelegation}`).to.equal('delegation');
+      }
+    }
+  });
+
   it('verifyDelegation then answers as the request check would have', async () => {
     const result = await verifySessionRequest(v.request, { ...optionsFor(v), delegable: null, deferDelegation: true });
     assert(result.ok, why(result));
+    const credential = result.delegationCredential;
+    assert.exists(credential, 'the request carries its delegation unchecked');
     const options = { now: context.now, network: context.network };
-    const ok = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable });
+    const ok = await verifyDelegation(credential, result.fluxid, { ...options, delegable });
     assert(ok.ok, why(ok));
     expect(ok.delegation).to.deep.equal(v.expect.delegation);
-    const wrongScope = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable: { ...delegable, scope: 'console' } });
+    const wrongScope = await verifyDelegation(credential, result.fluxid, { ...options, delegable: { ...delegable, scope: 'console' } });
     expect(reasonOf(wrongScope)).to.equal('delegation');
-    const otherOwner = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable: { ...delegable, owner: context.teamIds[0] } });
+    const otherOwner = await verifyDelegation(credential, result.fluxid, { ...options, delegable: { ...delegable, owner: context.teamIds[0] } });
     expect(reasonOf(otherOwner)).to.equal('delegation');
-    const revoked = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable, isDelegationRevoked: () => true });
+    const revoked = await verifyDelegation(credential, result.fluxid, { ...options, delegable, isDelegationRevoked: () => true });
     expect(reasonOf(revoked)).to.equal('delegation');
-    const otherCaller = await verifyDelegation(result.delegationCredential, context.teamIds[0], { ...options, delegable });
+    const otherCaller = await verifyDelegation(credential, context.teamIds[0], { ...options, delegable });
     expect(reasonOf(otherCaller)).to.equal('delegation');
   });
 
   it('refuses a delegation issued before the session log starts, and accepts one issued at its start', async () => {
     const result = await verifySessionRequest(v.request, { ...optionsFor(v), delegable: null, deferDelegation: true });
     assert(result.ok, why(result));
-    const delegation = result.delegationCredential?.delegation;
-    assert.isString(delegation, 'the request carries its delegation unchecked');
+    const credential = result.delegationCredential;
+    assert.exists(credential, 'the request carries its delegation unchecked');
+    const { delegation } = credential;
+    assert.isString(delegation, 'the delegation is a line');
     const delegationLine = parseLine(delegation, DELEGATION_LINE);
     assert.exists(delegationLine, 'the delegation is a delegation line');
     const { issued } = delegationLine.fields;
     const options = { now: context.now, network: context.network, delegable };
-    const before = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, issuedFrom: issued + 1 });
+    const before = await verifyDelegation(credential, result.fluxid, { ...options, issuedFrom: issued + 1 });
     expect(reasonOf(before)).to.equal('delegation');
     expect(why(before)).to.match(/before this network's session log starts/);
-    const at = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, issuedFrom: issued });
+    const at = await verifyDelegation(credential, result.fluxid, { ...options, issuedFrom: issued });
     assert(at.ok, why(at));
   });
 });

@@ -132,8 +132,8 @@
  */
 
 /**
- * A delegation a request carries, left for `verifyDelegation`.
- * @typedef {{delegation: string|undefined, 'delegation-sig': string|undefined}} DelegationCredential
+ * A delegation a request carries, line and signature, left for `verifyDelegation`.
+ * @typedef {{delegation: string, 'delegation-sig': string}} DelegationCredential
  */
 
 /**
