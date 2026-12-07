@@ -98,11 +98,9 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
   #component;
 
   /**
-   * @template {FluxAppSpecBase} T
-   * @this {{new (fields: FluxAppSpecV3Fields, doc: FlatContainerV2Fields & {name: string}, chain: Chain): T & FluxAppSpecV3} & Omit<typeof FluxAppSpecV3, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
-   * @returns {T}
+   * @returns {FluxAppSpecV3}
    * @throws {ValidationError}
    * @override
    */

@@ -93,11 +93,9 @@ export class FluxAppSpecV5 extends FluxAppSpecBase {
   #componentOrder;
 
   /**
-   * @template {FluxAppSpecBase} T
-   * @this {{new (fields: FluxAppSpecV5Fields, compose: ComposeComponentV4Stored[], chain: Chain): T & FluxAppSpecV5} & Omit<typeof FluxAppSpecV5, 'prototype'>}
    * @param {SpecBlob} blob - the document as its owner wrote it
    * @param {ValidationContext} [context] - `chain` is required
-   * @returns {T}
+   * @returns {FluxAppSpecV5}
    * @throws {ValidationError}
    * @override
    */
