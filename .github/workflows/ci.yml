@@ -34,8 +34,9 @@ jobs:
       - name: Type declarations
         run: npm run build:types
 
-      # The declarations are as true as the JSDoc they come from: the JavaScript is
-      # type-checked against its JSDoc, and what ships may not hand a consumer `any`.
+      # The declarations are as true as the JSDoc they come from: the JavaScript, its
+      # tests included, is type-checked against its JSDoc, and what ships may not hand
+      # a consumer `any`.
       - name: JavaScript matches its JSDoc
         run: npm run check:types
 
