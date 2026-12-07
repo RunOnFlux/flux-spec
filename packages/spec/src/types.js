@@ -116,12 +116,18 @@ export * from './placement/types.js';
  * A null answer means "I cannot tell from here" — a sealed v8 spec, whose
  * format carries no summary — and is not an answer of nothing used.
  *
- * @typedef {object} FeatureSummary
- * @property {number} stdPortCount      - standard-tier host ports bound, across instances
- * @property {number} premPortCount     - premium-tier host ports bound, across instances
- * @property {number} customDomainCount - custom domain names across every load balancer
- * @property {number} managedCertCount  - load balancers with managed certificates
- * @property {string[]} flags           - the FEATURE_FLAGS the app uses, sorted, each once
+ * Its fields: the standard-tier and premium-tier host ports bound across
+ * instances, the custom domain names across every load balancer, the load
+ * balancers with managed certificates, and the FEATURE_FLAGS the app uses,
+ * sorted, each once.
+ *
+ * @typedef {Readonly<{
+ *   stdPortCount: number,
+ *   premPortCount: number,
+ *   customDomainCount: number,
+ *   managedCertCount: number,
+ *   flags: readonly string[],
+ * }>} FeatureSummary
  */
 
 /**

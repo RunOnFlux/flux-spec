@@ -44,6 +44,11 @@ describe('featureSummary', () => {
     expect(featureSummary(app())).to.deep.equal(NOTHING);
   });
 
+  it('is frozen, flags included', () => {
+    const summary = featureSummary(app());
+    expect(Object.isFrozen(summary) && Object.isFrozen(summary.flags)).to.equal(true);
+  });
+
   describe('ports', () => {
     it('counts each tier, times instances', () => {
       const summary = featureSummary(app({

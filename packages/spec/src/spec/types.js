@@ -146,11 +146,6 @@
  */
 
 /**
- * A feature summary as a sealed v9 spec holds it, frozen.
- * @typedef {Readonly<Omit<import('../types.js').FeatureSummary, 'flags'> & {flags: readonly string[]}>} FrozenFeatureSummary
- */
-
-/**
  * The sealed half of a v9 container: exactly these four fields.
  * @typedef {{algorithm: 'AES-256-GCM', ciphertext: string, nonce: string, tag: string}} SealedV9Payload
  */

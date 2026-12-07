@@ -6,7 +6,7 @@ import { SpecConstraintsV9 } from '../constraints/SpecConstraintsV9.js';
 import {
   storedResourceTotals, resourceTotalsFromStored, resourceTotalsMismatch, STORED_RESOURCE_KEYS,
 } from '../resourceTotals.js';
-import { featureSummaryMismatch, featureSummaryShapeError } from '../featureSummary.js';
+import { featureSummaryMismatch, featureSummaryShapeError, frozenFeatureSummary } from '../featureSummary.js';
 import {
   isExpiredByTtl, expiryByTtl, remainingSecondsByTtl, termEndTimeByTtl,
 } from '../expiry.js';
@@ -22,7 +22,7 @@ import { SealedSpecBase } from './SealedSpecBase.js';
 
 /** @import { Chain } from '../Chain.js' */
 /** @import { TermExpiry, ChainClock, ExpiryClock, StoredResourceTotals, FeatureSummary, ResourceTotals, EncryptedPayload } from '../types.js' */
-/** @import { SpecBlob, SealedV9Metadata, SealedV9Payload, FrozenFeatureSummary } from './types.js' */
+/** @import { SpecBlob, SealedV9Metadata, SealedV9Payload } from './types.js' */
 
 /**
  * The closed cleartext-metadata set — the AAD surface. fromSpec seals exactly
@@ -197,7 +197,7 @@ function assertSealedWithExpectedAlgorithm(encrypted) {
  *
  * @param {SealedV9Metadata} metadata - the cleartext metadata set
  * @param {?StoredResourceTotals} resources - the cleartext resource summary, or null
- * @param {?FrozenFeatureSummary} features - the cleartext feature summary, or null
+ * @param {?FeatureSummary} features - the cleartext feature summary, or null
  * @param {string} algorithm - the cipher label the container carries
  * @returns {Uint8Array<ArrayBuffer>}
  */
@@ -381,7 +381,7 @@ export class SealedSpecV9 extends SealedSpecBase {
   #encrypted;
   /** @type {?Readonly<StoredResourceTotals>} */
   #resources;
-  /** @type {?FrozenFeatureSummary} */
+  /** @type {?FeatureSummary} */
   #features;
 
   /**
@@ -430,9 +430,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     super(metadata, chain);
     this.#encrypted = Object.freeze({ ...encrypted });
     this.#resources = resources ? Object.freeze({ ...resources }) : null;
-    this.#features = features
-      ? Object.freeze({ ...features, flags: Object.freeze([...features.flags]) })
-      : null;
+    this.#features = features ? frozenFeatureSummary(features) : null;
     Object.freeze(this);
   }
 
@@ -531,7 +529,7 @@ export class SealedSpecV9 extends SealedSpecBase {
     return resourceTotalsFromStored(this.#resources);
   }
 
-  /** @returns {?FrozenFeatureSummary} the cleartext feature summary */
+  /** @returns {?FeatureSummary} the cleartext feature summary */
   get features() { return this.#features; }
 
   /**
@@ -545,7 +543,7 @@ export class SealedSpecV9 extends SealedSpecBase {
    * @override
    */
   featureSummary() {
-    return this.#features ? { ...this.#features, flags: [...this.#features.flags] } : null;
+    return this.#features;
   }
 
   /**
@@ -685,7 +683,7 @@ export class SealedSpecV9 extends SealedSpecBase {
       doc.resources = { ...this.#resources };
     }
     if (this.#features) {
-      doc.features = this.featureSummary();
+      doc.features = { ...this.#features, flags: [...this.#features.flags] };
     }
     return doc;
   }

@@ -1963,12 +1963,11 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
     expect(makeSealedSpecV8().expire).to.equal(makeSealedSpecV8().metadata.expire);
   });
 
-  it('featureSummary answers a copy of the stored summary, or null', () => {
+  it('featureSummary answers the stored summary, which cannot be changed, or null', () => {
     const enc = makeSealedSpecV9(V9_RESOURCES, { ...V9_FEATURES, flags: ['mesh'] });
     const answer = present(enc.featureSummary());
-    answer.flags.push('sync');
-    answer.stdPortCount = 9;
-    expect(enc.featureSummary()).to.deep.equal({ ...V9_FEATURES, flags: ['mesh'] });
+    expect(Object.isFrozen(answer) && Object.isFrozen(answer.flags), 'frozen').to.equal(true);
+    expect(answer).to.deep.equal({ ...V9_FEATURES, flags: ['mesh'] });
     expect(makeSealedSpecV9(V9_RESOURCES, null).featureSummary()).to.equal(null);
     expect(makeSealedSpecV8().featureSummary()).to.equal(null);
   });

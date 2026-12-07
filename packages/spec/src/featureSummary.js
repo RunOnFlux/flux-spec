@@ -43,13 +43,22 @@ export const FEATURE_FLAGS = Object.freeze([
 export const FEATURE_SUMMARY_KEYS = Object.freeze([...FEATURE_COUNT_KEYS, 'flags']);
 
 /**
+ * A summary frozen, its flags included.
+ * @param {FeatureSummary} summary
+ * @returns {FeatureSummary}
+ */
+export function frozenFeatureSummary(summary) {
+  return Object.freeze({ ...summary, flags: Object.freeze([...summary.flags]) });
+}
+
+/**
  * The summary of an app that uses nothing this summary counts.
- * @returns {FeatureSummary} a new object on each call
+ * @returns {FeatureSummary}
  */
 export function emptyFeatureSummary() {
-  return {
+  return frozenFeatureSummary({
     stdPortCount: 0, premPortCount: 0, customDomainCount: 0, managedCertCount: 0, flags: [],
-  };
+  });
 }
 
 /**
@@ -181,13 +190,13 @@ export function featureSummary(spec) {
   }
 
   const portInstances = replicaNames.length > 0 ? 1 : instances;
-  return {
+  return frozenFeatureSummary({
     stdPortCount: stdPorts * portInstances,
     premPortCount: premPorts * portInstances,
     customDomainCount,
     managedCertCount,
     flags: FEATURE_FLAGS.filter((flag) => used.has(flag)),
-  };
+  });
 }
 
 /**
@@ -252,7 +261,7 @@ export function featureSummaryMismatch(stored, spec) {
       path: ['features', 'flags'],
       code: CODES.FEATURE_SUMMARY_MISMATCH,
       message: `features.flags declares [${declaredFlags}] but the spec uses [${actualFlags}]`,
-      meta: { declared: [...stored.flags], actual: actual.flags },
+      meta: { declared: [...stored.flags], actual: [...actual.flags] },
     });
   }
   return entries;
