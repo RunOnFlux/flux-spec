@@ -89,7 +89,7 @@ export class Activation {
    */
   heightOn(chain) {
     const known = requireChain(chain, 'Activation');
-    const started = this.#name === null ? undefined : known.activationHeightFor(this.#name);
+    const started = known.activationHeightFor(this);
     const height = started ?? entryFor('Activation', this.#heights, known);
     if (height !== null && this.#notBefore !== null) {
       assertNotBelow(this.#notBefore, known.name, height, this.#notBefore.heightOn(known));

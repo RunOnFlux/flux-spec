@@ -148,11 +148,12 @@ export class Chain {
   }
 
   /**
-   * @param {string} activation - an activation's name
+   * @param {import('./Activation.js').Activation} activation
    * @returns {number|undefined} the height this chain was started with for it, if any
    */
   activationHeightFor(activation) {
-    return Object.hasOwn(this.#activationHeights, activation) ? this.#activationHeights[activation] : undefined;
+    const { name } = activation;
+    return name !== null && Object.hasOwn(this.#activationHeights, name) ? this.#activationHeights[name] : undefined;
   }
 
   /**

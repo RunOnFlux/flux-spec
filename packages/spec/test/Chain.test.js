@@ -388,7 +388,8 @@ describe('a chain\'s attestation keys', () => {
     it('keeps a test chain\'s activation heights', () => {
       const params = { name: 'x', powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2, rulesOf: 'main' };
       const chain = new Chain(params).withActivations([[V9_ACTIVATION, 10]]).withAttestationKeys(supplied);
-      expect(chain.activationHeightFor(V9_ACTIVATION.name)).to.equal(10);
+      expect(chain.activationHeightFor(V9_ACTIVATION)).to.equal(10);
+      expect(chain.activationHeightFor(new Activation({ main: 1, labnet: 1 })), 'an unnamed rule').to.equal(undefined);
       expect(chain.rulesNetwork).to.equal('main');
     });
 
