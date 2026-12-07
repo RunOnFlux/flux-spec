@@ -3,6 +3,7 @@ import path from 'path';
 import {
   SyncMode, deepEqual, omit, mapsEqual, imageFitsRootFs, componentHostDiskGb, brandClass,
 } from '@runonflux/flux-spec';
+import { partsEqual } from '@runonflux/flux-spec/internal';
 import {
   CONTAINER_CERT_PATH, CONTAINER_KEY_PATH, CONTAINER_TLS_DIR,
   TLS_CERT_FILE, TLS_KEY_FILE, requiresBackendTls,
@@ -475,19 +476,21 @@ export class DeploymentComponent {
    * `equals`, every other field as data. A legacy component's sync settings read its layout, so
    * comparing two whose layout cannot be read throws.
    *
-   * @param {unknown} other
+   * @param {DeploymentComponent} other
    * @returns {boolean}
    */
   equals(other) {
     if (!(other instanceof DeploymentComponent)) return false;
-    for (const part of PARTS) {
-      const mine = (this.#fields[part] ?? null);
-      const theirs = other.#fields[part] ?? null;
-      if (mine === null ? theirs !== null : !mine.equals(theirs)) return false;
-    }
-    for (const parts of PART_MAPS) {
-      if (!mapsEqual(this.#fields[parts] ?? {}, other.#fields[parts] ?? {})) return false;
-    }
+    const mine = this.#fields;
+    const theirs = other.#fields;
+    if (!partsEqual(mine.sync ?? null, theirs.sync ?? null)
+      || !partsEqual(mine.shutdown ?? null, theirs.shutdown ?? null)
+      || !partsEqual(mine.preStop ?? null, theirs.preStop ?? null)
+      || !partsEqual(mine.livenessProbe ?? null, theirs.livenessProbe ?? null)) return false;
+    if (!mapsEqual(mine.ports ?? {}, theirs.ports ?? {})
+      || !mapsEqual(mine.namedPorts ?? {}, theirs.namedPorts ?? {})
+      || !mapsEqual(mine.meshPorts ?? {}, theirs.meshPorts ?? {})
+      || !mapsEqual(mine.dependsOn ?? {}, theirs.dependsOn ?? {})) return false;
     const data = [...PARTS, ...PART_MAPS];
     return deepEqual(omit(this.#fields, data), omit(other.#fields, data));
   }

@@ -54,6 +54,17 @@ describe('a private spec, from its owner', () => {
     expect(FluxAppSpecV8.fromPrivateSubmission(v8Document(), { chain: Chain.MAIN }).nodes).to.deep.equal(['1.2.3.4']);
   });
 
+  it('equals a readable spec of the same contents, either way round', () => {
+    const opened = FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN });
+    const readable = FluxAppSpecV9.fromCanonical(opened.toCanonical(), { chain: Chain.MAIN });
+    expect(readable.equals(opened), 'readable to opened').to.equal(true);
+    expect(opened.equals(readable), 'opened to readable').to.equal(true);
+    expect(readable.equalsIgnoring(opened, ['description']), 'ignoring, readable to opened').to.equal(true);
+    const other = FluxAppSpecV9.fromCanonical({ ...opened.toCanonical(), description: 'another' }, { chain: Chain.MAIN });
+    expect(other.equals(opened)).to.equal(false);
+    expect(opened.equals(other)).to.equal(false);
+  });
+
   it('cancels into a spec as private as itself', () => {
     const cancelled = FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN }).cancellation();
     expect(cancelled).to.be.instanceOf(OpenedSpec);

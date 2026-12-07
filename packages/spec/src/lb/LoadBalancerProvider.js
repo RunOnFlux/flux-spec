@@ -142,7 +142,7 @@ export class LoadBalancerProvider extends DomainObject {
    * The same canonical entry, its provider and mode included, which name the
    * variant. The entry is data, so its canonical forms are compared as data.
    *
-   * @param {unknown} other
+   * @param {LoadBalancerProvider} other
    * @returns {boolean}
    */
   equals(other) {

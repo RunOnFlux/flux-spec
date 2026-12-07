@@ -214,7 +214,9 @@ describe('Placement', () => {
     });
 
     it('rejects non-Placement', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Placement.none().equals({})).to.be.false;
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Placement.none().equals(null)).to.be.false;
     });
   });

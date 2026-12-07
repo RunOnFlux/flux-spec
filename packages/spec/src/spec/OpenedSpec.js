@@ -268,15 +268,10 @@ export class OpenedSpec {
   signingPayload() { return this.#spec.signingPayload(); }
 
   /**
-   * Content equality against another spec.
+   * Content equality against any spec flux-spec holds, readable or opened, as
+   * FluxAppSpecBase.equals answers it.
    *
-   * Note the asymmetry, which belongs to FluxAppSpecBase.equals rather than to
-   * this delegation: it returns false for anything that is not a
-   * FluxAppSpecBase, so `decrypted.equals(spec)` compares content while
-   * `spec.equals(decrypted)` is false. Compare in this direction, or compare
-   * `signingPayload()` on both.
-   *
-   * @param {FluxAppSpecBase} other
+   * @param {import('../types.js').AppSpec} other
    * @returns {boolean}
    */
   equals(other) { return this.#spec.equals(other); }
@@ -339,7 +334,7 @@ export class OpenedSpec {
   /** @param {FluxAppSpecBase} otherSpec */
   hasSameComponents(otherSpec) { return this.#spec.hasSameComponents(otherSpec); }
   /**
-   * @param {FluxAppSpecBase} other
+   * @param {import('../types.js').AppSpec} other - any spec flux-spec holds, readable or opened
    * @param {string[]} [ignorePaths] - Top-level fields to remove before compare.
    */
   equalsIgnoring(other, ignorePaths) { return this.#spec.equalsIgnoring(other, ignorePaths); }

@@ -50,7 +50,9 @@ describe('SyncSettings', () => {
     });
 
     it('is false for anything that is not sync settings', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(settings('sync', []).equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(settings('sync', []).equals({ mode: 'sync', exclude: [] })).to.equal(false);
     });
   });

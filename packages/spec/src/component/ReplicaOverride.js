@@ -42,7 +42,7 @@ export class ReplicaOverride extends DomainObject {
 
   /**
    * The same overrides. They are data, so their canonical forms are compared as data.
-   * @param {unknown} other
+   * @param {ReplicaOverride} other
    * @returns {boolean}
    */
   equals(other) {

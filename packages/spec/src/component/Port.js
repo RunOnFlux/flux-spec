@@ -72,7 +72,7 @@ export class Port extends DomainObject {
   get protocol() { return this.#protocol; }
 
   /**
-   * @param {unknown} other
+   * @param {Port} other
    * @returns {boolean}
    */
   equals(other) {
@@ -150,7 +150,7 @@ export class MeshPort extends DomainObject {
   get protocol() { return this.#protocol; }
 
   /**
-   * @param {unknown} other
+   * @param {MeshPort} other
    * @returns {boolean}
    */
   equals(other) {

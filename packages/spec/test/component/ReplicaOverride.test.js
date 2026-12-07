@@ -29,6 +29,7 @@ describe('ReplicaOverride', () => {
     });
 
     it('is false for anything that is not an override', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(ReplicaOverride.from(structuredClone(data)).equals(data)).to.equal(false);
     });
   });

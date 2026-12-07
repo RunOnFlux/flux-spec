@@ -253,7 +253,7 @@ export class Assignment extends DomainObject {
 
   /**
    * Structural equality.
-   * @param {unknown} other
+   * @param {Assignment} other
    * @returns {boolean}
    */
   equals(other) {

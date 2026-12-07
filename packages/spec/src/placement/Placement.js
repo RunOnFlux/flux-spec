@@ -472,7 +472,7 @@ export class Placement extends DomainObject {
 
   /**
    * Structural equality.
-   * @param {unknown} other
+   * @param {Placement} other
    * @returns {boolean}
    */
   equals(other) {

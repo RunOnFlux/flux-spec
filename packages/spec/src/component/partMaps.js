@@ -61,14 +61,31 @@ export function wiresOf(parts) {
 
 /**
  * The same keys and, key by key, parts that are equal.
- * @param {Readonly<Record<string, {equals(other: unknown): boolean}>>} mine
- * @param {Readonly<Record<string, unknown>>} theirs
+ * @template {{equals(other: T): boolean}} T
+ * @param {Readonly<Record<string, T>>} mine
+ * @param {Readonly<Record<string, T>>} theirs
  * @returns {boolean}
  */
 export function mapsEqual(mine, theirs) {
   const keys = Object.keys(mine);
   if (keys.length !== Object.keys(theirs).length) return false;
-  return Object.entries(mine).every(([key, part]) => part.equals(theirs[key]));
+  return Object.entries(mine).every(([key, part]) => {
+    const other = theirs[key];
+    return other !== undefined && part.equals(other);
+  });
+}
+
+/**
+ * Two parts a component may leave out the same: both absent, or both present
+ * and equal.
+ * @template {{equals(other: T): boolean}} T
+ * @param {T|null} mine
+ * @param {T|null} theirs
+ * @returns {boolean}
+ */
+export function partsEqual(mine, theirs) {
+  if (mine === null || theirs === null) return mine === theirs;
+  return mine.equals(theirs);
 }
 
 /**

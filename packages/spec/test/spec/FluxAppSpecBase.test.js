@@ -621,7 +621,9 @@ describe('FluxAppSpecBase', () => {
 
     it('returns false for non-spec', () => {
       const a = TestSpec.fromSubmission({ version: 99, name: 'test' });
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(a.equals({})).to.be.false;
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(a.equals(null)).to.be.false;
     });
   });
@@ -667,7 +669,9 @@ describe('FluxAppSpecBase', () => {
 
     it('returns false for non-spec', () => {
       const a = TestSpec.fromSubmission({ version: 99, name: 'test' });
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(a.equalsIgnoring({}, [])).to.be.false;
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(a.equalsIgnoring(null, [])).to.be.false;
     });
   });

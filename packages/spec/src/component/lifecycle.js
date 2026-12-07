@@ -38,7 +38,7 @@ export class ShutdownSettings extends DomainObject {
   get gracefulTimeout() { return this.#gracefulTimeout; }
 
   /**
-   * @param {unknown} other
+   * @param {ShutdownSettings} other
    * @returns {boolean}
    */
   equals(other) {
@@ -96,7 +96,7 @@ export class PreStopHook extends DomainObject {
   get timeout() { return this.#timeout; }
 
   /**
-   * @param {unknown} other
+   * @param {PreStopHook} other
    * @returns {boolean}
    */
   equals(other) {
@@ -189,7 +189,7 @@ export class LivenessProbe extends DomainObject {
   get startPeriod() { return this.#timings.startPeriod; }
 
   /**
-   * @param {unknown} other
+   * @param {LivenessProbe} other
    * @returns {boolean}
    */
   equals(other) {

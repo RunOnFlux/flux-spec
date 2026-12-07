@@ -2,7 +2,7 @@ import { deepFreeze } from '../deepFreeze.js';
 import { SyncMode } from '../SyncMode.js';
 import { SyncSettings } from './SyncSettings.js';
 import { Mount, CrossComponentMount } from './Mount.js';
-import { mapOf, canonicalsOf, wiresOf, mapsEqual } from './partMaps.js';
+import { mapOf, canonicalsOf, wiresOf, mapsEqual, partsEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
 import { given } from '../given.js';
 
@@ -213,7 +213,7 @@ export class ComponentPersistentStorage extends DomainObject {
    * storage's parts are read from its layout, so comparing two whose layout
    * cannot be read throws.
    *
-   * @param {unknown} other
+   * @param {ComponentPersistentStorage} other
    * @returns {boolean}
    */
   equals(other) {
@@ -221,7 +221,7 @@ export class ComponentPersistentStorage extends DomainObject {
     if (this.sizeGb !== other.sizeGb) return false;
     if (!mapsEqual(this.mounts, other.mounts)) return false;
     if (!mapsEqual(this.crossComponentMounts, other.crossComponentMounts)) return false;
-    return this.sync === null ? other.sync === null : this.sync.equals(other.sync);
+    return partsEqual(this.sync, other.sync);
   }
 
   /**

@@ -44,6 +44,7 @@ describe('Chain', () => {
     expect(copy).to.not.equal(Chain.MAIN);
     expect(copy.equals(Chain.MAIN)).to.equal(true);
     expect(Chain.LABNET.equals(Chain.MAIN)).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(Chain.MAIN.equals({ name: 'main' })).to.equal(false);
   });
 

@@ -947,14 +947,15 @@ export class FluxAppSpecBase extends DomainObject {
   // ── Comparison ──────────────────────────────────────────────────────────
 
   /**
-   * Structural equality — same version, same signing payload.
+   * Structural equality with any spec flux-spec holds, readable or opened: same
+   * version, same signing payload.
    *
-   * @param {FluxAppSpecBase} other
+   * @param {import('../types.js').AppSpec} other
    * @returns {boolean}
    */
   equals(other) {
-    if (!(other instanceof FluxAppSpecBase)) return false;
-    return this.signingPayload() === other.signingPayload();
+    if (!(other instanceof FluxAppSpecBase) && !(other instanceof OpenedSpec)) return false;
+    return this.signingPayload() === canonicalJson(other.toCanonical());
   }
 
   /**
@@ -971,12 +972,12 @@ export class FluxAppSpecBase extends DomainObject {
    * `ignorePaths` are top-level field names. No dot-path / nested support;
    * extend `omit` in compare.js if that's ever needed.
    *
-   * @param {FluxAppSpecBase} other
+   * @param {import('../types.js').AppSpec} other - any spec flux-spec holds, readable or opened
    * @param {string[]} [ignorePaths] - Top-level fields to remove before compare.
    * @returns {boolean}
    */
   equalsIgnoring(other, ignorePaths = []) {
-    if (!(other instanceof FluxAppSpecBase)) return false;
+    if (!(other instanceof FluxAppSpecBase) && !(other instanceof OpenedSpec)) return false;
     const a = omit(this.toCanonical(), ignorePaths);
     const b = omit(other.toCanonical(), ignorePaths);
     return deepEqual(a, b);

@@ -216,7 +216,9 @@ describe('Assignment', () => {
     });
 
     it('rejects non-Assignment', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Assignment.none().equals({})).to.be.false;
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Assignment.none().equals(null)).to.be.false;
     });
   });

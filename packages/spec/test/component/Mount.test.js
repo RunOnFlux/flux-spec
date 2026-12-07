@@ -70,7 +70,9 @@ describe('Mount', () => {
     }
 
     it('is false for anything that is not a mount', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Mount.from(base).equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Mount.from(base).equals(base)).to.equal(false);
     });
   });
@@ -108,6 +110,7 @@ describe('CrossComponentMount', () => {
     for (const [field, value] of Object.entries({ sourceComponent: 'web', source: 'logs', destination: '/x' })) {
       expect(CrossComponentMount.from(data).equals(CrossComponentMount.from({ ...data, [field]: value })), field).to.equal(false);
     }
+    // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(CrossComponentMount.from(data).equals(data)).to.equal(false);
   });
 

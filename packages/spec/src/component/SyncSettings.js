@@ -50,7 +50,7 @@ export class SyncSettings extends DomainObject {
    * The same mode and the same exclusions in the same order: the order is part
    * of the signed form.
    *
-   * @param {unknown} other
+   * @param {SyncSettings} other
    * @returns {boolean}
    */
   equals(other) {

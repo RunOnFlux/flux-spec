@@ -130,7 +130,7 @@ export class Mount extends DomainObject {
 
   /**
    * Every field the same; `contentRef` and `onUpdate` compared as data.
-   * @param {unknown} other
+   * @param {Mount} other
    * @returns {boolean}
    */
   equals(other) {
@@ -214,7 +214,7 @@ export class CrossComponentMount extends DomainObject {
   get destination() { return this.#fields.destination; }
 
   /**
-   * @param {unknown} other
+   * @param {CrossComponentMount} other
    * @returns {boolean}
    */
   equals(other) {

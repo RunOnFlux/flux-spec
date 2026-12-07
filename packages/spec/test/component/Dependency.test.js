@@ -11,6 +11,7 @@ describe('Dependency', () => {
   it('equals by its condition', () => {
     expect(Dependency.from({ condition: 'healthy' }).equals(Dependency.from({ condition: 'healthy' }))).to.equal(true);
     expect(Dependency.from({ condition: 'healthy' }).equals(Dependency.from({ condition: 'started' }))).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(Dependency.from({ condition: 'healthy' }).equals({ condition: 'healthy' })).to.equal(false);
   });
 

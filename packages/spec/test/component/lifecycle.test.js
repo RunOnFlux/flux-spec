@@ -12,6 +12,7 @@ describe('ShutdownSettings', () => {
   it('equals by its field', () => {
     expect(ShutdownSettings.from({ gracefulTimeout: 45 }).equals(ShutdownSettings.from({ gracefulTimeout: 45 }))).to.equal(true);
     expect(ShutdownSettings.from({ gracefulTimeout: 45 }).equals(ShutdownSettings.from({ gracefulTimeout: 46 }))).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(ShutdownSettings.from({ gracefulTimeout: 45 }).equals({ gracefulTimeout: 45 })).to.equal(false);
   });
 
@@ -56,6 +57,7 @@ describe('PreStopHook', () => {
     });
 
     it('is false for anything that is not a pre-stop hook', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(PreStopHook.from(data).equals(data)).to.equal(false);
     });
   });
@@ -93,6 +95,7 @@ describe('LivenessProbe', () => {
     }
 
     it('is false for anything that is not a probe', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(LivenessProbe.from(full).equals(full)).to.equal(false);
     });
   });

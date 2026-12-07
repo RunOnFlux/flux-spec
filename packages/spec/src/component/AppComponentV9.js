@@ -411,7 +411,7 @@ export class AppComponentV9 extends AppComponentBase {
    * The same component: the same canonical form, which each part builds from
    * its own fields, compared as data.
    *
-   * @param {unknown} other
+   * @param {AppComponentV9} other
    * @returns {boolean}
    */
   equals(other) {

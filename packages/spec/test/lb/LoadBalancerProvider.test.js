@@ -101,7 +101,9 @@ describe('LoadBalancerProvider (base + factory)', () => {
     });
 
     it('is false for anything that is not a provider, its own canonical form included', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(lb(http).equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(lb(http).equals(lb(http).toCanonical())).to.equal(false);
     });
   });

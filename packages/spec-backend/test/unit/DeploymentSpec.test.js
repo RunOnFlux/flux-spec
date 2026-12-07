@@ -1577,7 +1577,7 @@ describe('DeploymentSpec', () => {
     it('returns true for identical components from the same spec', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
       const deploy2 = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
-      expect(present(deploy.getComponent('web')).equals(deploy2.getComponent('web'))).to.be.true;
+      expect(present(deploy.getComponent('web')).equals(present(deploy2.getComponent('web')))).to.be.true;
     });
 
     it('returns false when image differs', () => {
@@ -1598,7 +1598,7 @@ describe('DeploymentSpec', () => {
           env: { NODE_ENV: 'production' },
         },
       }), APPS_FOLDER, { replica: null });
-      expect(present(a.getComponent('web')).equals(b.getComponent('web'))).to.be.false;
+      expect(present(a.getComponent('web')).equals(present(b.getComponent('web')))).to.be.false;
     });
 
     it('returns false when storage size differs', () => {
@@ -1619,7 +1619,7 @@ describe('DeploymentSpec', () => {
           env: { NODE_ENV: 'production' },
         },
       }), APPS_FOLDER, { replica: null });
-      expect(present(a.getComponent('web')).equals(b.getComponent('web'))).to.be.false;
+      expect(present(a.getComponent('web')).equals(present(b.getComponent('web')))).to.be.false;
     });
 
     it('returns false when env differs', () => {
@@ -1640,12 +1640,14 @@ describe('DeploymentSpec', () => {
           env: { NODE_ENV: 'staging' },
         },
       }), APPS_FOLDER, { replica: null });
-      expect(present(a.getComponent('web')).equals(b.getComponent('web'))).to.be.false;
+      expect(present(a.getComponent('web')).equals(present(b.getComponent('web')))).to.be.false;
     });
 
     it('returns false for non-DeploymentComponent argument', () => {
       const deploy = DeploymentSpec.fromSpec(buildSpec(), APPS_FOLDER, { replica: null });
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(present(deploy.getComponent('web')).equals({})).to.be.false;
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(present(deploy.getComponent('web')).equals(null)).to.be.false;
     });
 

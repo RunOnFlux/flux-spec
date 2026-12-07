@@ -96,7 +96,7 @@ export class TelemetryProvider extends DomainObject {
    * The same canonical entry, its provider included, which names the variant.
    * The entry is data, so its canonical forms are compared as data.
    *
-   * @param {unknown} other
+   * @param {TelemetryProvider} other
    * @returns {boolean}
    */
   equals(other) {

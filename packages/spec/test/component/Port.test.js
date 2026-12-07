@@ -33,8 +33,11 @@ describe('Port', () => {
     }
 
     it('is false for anything that is not a port, a mesh port included', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Port.from(data).equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Port.from(data).equals(data)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Port.from(data).equals(MeshPort.from({ containerPort: 80, protocol: 'tcp' }))).to.equal(false);
     });
   });
@@ -66,6 +69,7 @@ describe('MeshPort', () => {
     expect(MeshPort.from(data).equals(MeshPort.from({ ...data }))).to.equal(true);
     expect(MeshPort.from(data).equals(MeshPort.from({ ...data, containerPort: 2381 }))).to.equal(false);
     expect(MeshPort.from(data).equals(MeshPort.from({ ...data, protocol: 'udp' }))).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(MeshPort.from(data).equals(data)).to.equal(false);
   });
 

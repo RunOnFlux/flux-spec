@@ -82,7 +82,9 @@ describe('ComponentPersistentStorage', () => {
       const lookalike = {
         sizeGb: ps.sizeGb, mounts: ps.mounts, crossComponentMounts: ps.crossComponentMounts, sync: ps.sync,
       };
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(ps.equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(ps.equals(lookalike)).to.equal(false);
     });
   });

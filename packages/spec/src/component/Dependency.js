@@ -34,7 +34,7 @@ export class Dependency extends DomainObject {
   get condition() { return this.#condition; }
 
   /**
-   * @param {unknown} other
+   * @param {Dependency} other
    * @returns {boolean}
    */
   equals(other) {

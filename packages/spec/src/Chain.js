@@ -344,7 +344,7 @@ export class Chain {
   }
 
   /**
-   * @param {unknown} other
+   * @param {Chain} other
    * @returns {boolean} the same chain, whichever copy of this package built it
    */
   equals(other) {
