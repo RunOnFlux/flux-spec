@@ -483,7 +483,7 @@ export class SealedSpecV9 extends SealedSpecBase {
   /**
    * v9's term is `ttl` seconds. Overrides the base's block-based term.
    *
-   * @param {{registeredAt?: ?number, height: number}} state
+   * @param {{height: number}} state
    * @returns {number}
    * @override
    */

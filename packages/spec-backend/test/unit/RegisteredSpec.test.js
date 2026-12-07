@@ -403,7 +403,7 @@ describe('RegisteredSpec', () => {
       expect(inst.termSeconds()).to.equal(7);
       expect(inst.remainingSeconds(5000, 100)).to.equal(3);
       expect(calls).to.deep.equal([
-        ['term', { registeredAt: 1234, height: 99 }],
+        ['term', { height: 99 }],
         ['remaining', { registeredAt: 1234, height: 99 }, { tipBlockTime: 5000, currentHeight: 100 }],
       ]);
     });

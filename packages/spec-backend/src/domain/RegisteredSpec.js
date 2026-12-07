@@ -251,7 +251,7 @@ export class RegisteredSpec {
    * @returns {number}
    */
   termSeconds() {
-    return this.#spec.termSeconds({ registeredAt: this.#registeredAt, height: this.#height });
+    return this.#spec.termSeconds({ height: this.#height });
   }
 
   /**

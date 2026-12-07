@@ -437,7 +437,7 @@ export class FluxAppSpecBase extends DomainObject {
    * `expire` or `ttl` itself. The default is v1-v8's: `expire` blocks, or the
    * default lifetime, across every block-rate change; v9 overrides it.
    *
-   * @param {{registeredAt?: ?number, height: number}} state
+   * @param {{height: number}} state
    * @returns {number}
    */
   termSeconds(state) {

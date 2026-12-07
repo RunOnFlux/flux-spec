@@ -95,7 +95,7 @@ export class OpenedSpec {
    * the rules a version gates by height, and absent it the current era applies
    * (see `FluxAppSpecBase.fromSubmission`).
    *
-   * @param {{purpose?: 'gossip'|'submission', height?: number}} [options]
+   * @param {{purpose?: 'gossip'|'submission'|undefined, height?: number|undefined}} [options]
    * @throws {ValidationError} when the contents break the version's rules, and
    *   on any other purpose, which would otherwise read as gossip and drop the
    *   submission rules
@@ -240,7 +240,7 @@ export class OpenedSpec {
   /**
    * The paid term's length in seconds, delegated as `isExpired` is.
    *
-   * @param {{registeredAt?: ?number, height: number}} state
+   * @param {{height: number}} state
    * @returns {number}
    */
   termSeconds(state) { return this.#spec.termSeconds(state); }
