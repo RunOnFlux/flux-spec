@@ -8,3 +8,4 @@ export { asError } from './asError.js';
 export { entriesOf, fromKeys, hasOwnKey } from './typedObject.js';
 export { v9FieldsSchema } from './spec/v9Fields.js';
 export { METADATA_KEYS, PAYLOAD_KEYS, AAD_DIGEST_KEY } from './spec/SealedSpecV9.js';
+export { LEGACY_MESSAGE, V8_MESSAGE } from './event/AppEventLegacy.js';

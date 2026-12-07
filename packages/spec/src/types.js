@@ -48,21 +48,6 @@
  *     deserialize(doc: import('./spec/types.js').SpecBlob, context?: import('./spec/types.js').ValidationContext): import('./spec/FluxAppSpecBase.js').FluxAppSpecBase}} AppSpecClass
  */
 
-/**
- * An unsigned app message, of either envelope version: the text its owner signs,
- * what a node verifies before it is signed, and the message a node takes with the
- * owner's signature.
- * @typedef {object} AppMessage
- * @property {string} type - "fluxappregister" or "fluxappupdate"
- * @property {number} version - the envelope version
- * @property {number} timestamp - milliseconds since epoch
- * @property {string} signaturePayload
- * @property {() => Record<string, unknown>} verifyRequest - the body a node's verify route
- *   takes: the envelope fields and the spec for version 2, the canonical spec for version 1
- * @property {(signature: string) => Record<string, unknown>} submission - the body a node's
- *   register or update door takes
- */
-
 
 export {};
 

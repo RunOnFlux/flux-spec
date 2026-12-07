@@ -1,13 +1,13 @@
 import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
-  AppEvent, Chain, FluxAppSpecBase, FluxAppSpecV9, TransportEnvelope, appEventFor,
+  AppEvent, AppEventLegacy, Chain, FluxAppSpecBase, FluxAppSpecV9, TransportEnvelope, appEventFor,
   authorizeViewerKey, buildSignaturePayload, buildSignaturePayloadV2, buildTransportAad,
 } from '@runonflux/flux-spec';
 import { RsaWrapProvider, HpkeTransportProvider } from '@runonflux/flux-spec-crypto';
 import { TestTransportNode } from '@runonflux/flux-spec-crypto/testing';
 import {
-  AppEventLegacy, SignedAppEvent, SignedAppEventLegacy, deserializeSpec,
+  SignedAppEvent, SignedAppEventLegacy, deserializeSpec,
   computeMessageHash, computeMessageHashV2, verifySignature, FluxAppSpecV7, FluxAppSpecV8, SealedSpecV8,
 } from '../../src/index.js';
 import { TestNodeKey } from '../../src/testing/index.js';

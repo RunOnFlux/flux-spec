@@ -1,5 +1,5 @@
 import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
-import { present } from '@runonflux/flux-spec/internal';
+import { present, LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV5 } from '../component/AppComponentV5.js';
 import { buildComposeContext } from '../component/composeContext.js';
 import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
@@ -10,7 +10,6 @@ import { validateMountLayout } from '../legacy/mountValidation.js';
 import { convertGeolocation } from '../conversion/geolocation.js';
 import { cannotCancel } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
-import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
 /** @import { ValidationContext } from '@runonflux/flux-spec' */

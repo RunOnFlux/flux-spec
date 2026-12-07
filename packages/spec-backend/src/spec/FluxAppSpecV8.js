@@ -2,7 +2,7 @@ import {
   CODES, FluxAppSpecBase, Placement, ValidationError, ValidationPurpose, expireAllowanceEntry, isAppIdentity, requireChain, MAX_SUBSCRIPTION_SECONDS,
   VIEW_MECHANISM, submissionContext,
 } from '@runonflux/flux-spec';
-import { present } from '@runonflux/flux-spec/internal';
+import { present, V8_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV8 } from '../component/AppComponentV8.js';
 
 // App-name shape (mixed case allowed through v8). Parsed link names failing
@@ -19,7 +19,6 @@ import { convertGeolocation } from '../conversion/geolocation.js';
 import { convertNodes } from '../conversion/nodes.js';
 import { cancellationExpire } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
-import { V8_MESSAGE } from '../event/AppEventLegacy.js';
 import { SealedSpecV8 } from '../domain/SealedSpecV8.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */

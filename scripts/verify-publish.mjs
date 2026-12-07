@@ -431,7 +431,9 @@ console.log('the published bootstrap schema loads and validates both ways');
  * lines fail the compile when a declaration has fallen back to `any`.
  */
 const TYPESCRIPT_CONSUMER = `
-import { Chain, FluxAppSpecV9, OpenedSpec, appEventFor, type AppMessage, type AppSpec, type AppSpecClass } from '@runonflux/flux-spec';
+import {
+  Chain, FluxAppSpecV9, OpenedSpec, appEventFor, type AppEvent, type AppEventLegacy, type AppSpec, type AppSpecClass,
+} from '@runonflux/flux-spec';
 import { AppComponentV8, computeMessageHash, deserializeSpec, versionClassFor, type StoredSpec } from '@runonflux/flux-spec-backend';
 import { TestNodeKey } from '@runonflux/flux-spec-backend/testing';
 import { RsaWrapProvider, p2pkhAddressOf } from '@runonflux/flux-spec-crypto';
@@ -445,9 +447,11 @@ const versionClass: AppSpecClass | undefined = versionClassFor(8);
 const opened: OpenedSpec | undefined = versionClass?.fromPrivateSubmission({}, { chain });
 const hash: string = computeMessageHash('fluxappregister', 1, {}, 0, 'signature');
 declare const spec: AppSpec;
-declare const message: AppMessage;
+declare const message: AppEvent | AppEventLegacy;
 const payload: string = message.signaturePayload;
-const built: Promise<AppMessage> = appEventFor({ type: 'fluxappregister', spec, timestamp: 0 });
+const built: Promise<AppEvent | AppEventLegacy> = appEventFor({ type: 'fluxappregister', spec, timestamp: 0 });
+declare const legacy: AppEventLegacy;
+const envelope: 1 = legacy.submission('signature').version;
 
 // @ts-expect-error a chain is a Chain, not a number
 deserializeSpec({}, { chain: 5 });
@@ -464,7 +468,7 @@ const notErrors: number[] = validateBootstrapConfig({}).errors;
 const notAKey: string = p2pkhAddressOf('not a key');
 
 export {
-  stored, versionClass, hash, payload, built, notAPayload, notContacts, notStored, notErrors, notAKey,
+  stored, versionClass, hash, payload, built, envelope, notAPayload, notContacts, notStored, notErrors, notAKey,
   TestNodeKey, RsaWrapProvider, InsecureTestCryptoProvider, PricingEngine, regionCodeFor,
 };
 `;

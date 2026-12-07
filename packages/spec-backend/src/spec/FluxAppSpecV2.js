@@ -7,7 +7,7 @@ import { validateFlatResources, flatComponentPath } from '../legacy/resourceVali
 import { validateMountLayout } from '../legacy/mountValidation.js';
 import { cannotCancel } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
-import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
+import { LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
 /** @import { ValidationContext } from '@runonflux/flux-spec' */

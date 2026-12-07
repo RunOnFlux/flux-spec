@@ -1,13 +1,12 @@
-import {
-  assertSignature, buildSignaturePayload, CryptoProvider, OpenedSpec,
-} from '@runonflux/flux-spec';
+import { buildSignaturePayload } from '../signaturePayload.js';
+import { CryptoProvider } from '../provider/CryptoProvider.js';
+import { OpenedSpec } from '../spec/OpenedSpec.js';
+import { assertSignature } from './assertSignature.js';
 
-/** @import { SpecBlob } from '@runonflux/flux-spec' */
-/** @import { MessageBuilder } from '@runonflux/flux-spec' */
-/** @import { LegacyEventFields } from './types.js' */
+/** @import { SpecBlob, MessageBuilder, LegacyEventFields } from '../spec/types.js' */
 
 /** The envelope version a v1-v8 message is carried in. */
-const LEGACY_ENVELOPE_VERSION = 1;
+const LEGACY_ENVELOPE_VERSION = /** @type {const} */ (1);
 
 /**
  * AppEventLegacy — an unsigned v1-v8 message (envelope version 1): what an
@@ -47,7 +46,7 @@ export class AppEventLegacy {
   }
 
   get type() { return this.#type; }
-  /** @returns {number} */
+  /** @returns {1} */
   get version() { return LEGACY_ENVELOPE_VERSION; }
   get spec() { return this.#spec; }
   get timestamp() { return this.#timestamp; }
@@ -79,7 +78,7 @@ export class AppEventLegacy {
    * form the signature covers.
    *
    * @param {string} signature - the owner's signature, base64
-   * @returns {{type: 'fluxappregister'|'fluxappupdate', version: number, appSpecification: SpecBlob,
+   * @returns {{type: 'fluxappregister'|'fluxappupdate', version: 1, appSpecification: SpecBlob,
    *   timestamp: number, signature: string}}
    */
   submission(signature) {

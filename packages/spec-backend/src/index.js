@@ -87,7 +87,6 @@ export {
 
 export { SignedAppEventLegacy } from './event/SignedAppEventLegacy.js';
 export { ConfirmedAppEventLegacy } from './event/ConfirmedAppEventLegacy.js';
-export { AppEventLegacy } from './event/AppEventLegacy.js';
 export { SignedAppEvent } from './event/SignedAppEvent.js';
 export { ConfirmedAppEvent } from './event/ConfirmedAppEvent.js';
 export { IngressAttestation } from './event/IngressAttestation.js';

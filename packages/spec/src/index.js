@@ -130,6 +130,7 @@ export { SealedSpecBase } from './spec/SealedSpecBase.js';
 export { SealedSpecV9 } from './spec/SealedSpecV9.js';
 export { SpecDraft, OpenedSpecDraft } from './spec/SpecDraft.js';
 export { AppEvent } from './event/AppEvent.js';
+export { AppEventLegacy } from './event/AppEventLegacy.js';
 export { appEventFor } from './event/appEventFor.js';
 export * from './types.js';
 export { assertSignature } from './event/assertSignature.js';

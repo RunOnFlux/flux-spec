@@ -34,15 +34,6 @@
  */
 
 /**
- * What an unsigned v1-v8 message is built from.
- * @typedef {Object} LegacyEventFields
- * @property {'fluxappregister'|'fluxappupdate'} type
- * @property {import('@runonflux/flux-spec').AppSpec|import('@runonflux/flux-spec').SealedSpecBase} spec - a
- *   v1-v8 spec, cleartext or sealed by its owner
- * @property {number} timestamp - milliseconds since epoch
- */
-
-/**
  * A v1-v8 message as it is gossiped and stored: the spec, the envelope its owner
  * signed, and the message hash.
  * @typedef {Object} SignedLegacyMessage

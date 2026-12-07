@@ -103,8 +103,17 @@
  * How a version's message is built: `build` for a spec carried as it is,
  * cleartext or already sealed; `seal` for a private spec, absent for a version
  * with no private form.
- * @typedef {{build(fields: MessageFields): import('../types.js').AppMessage,
- *   seal?(fields: MessageFields, seal: MessageSeal): Promise<import('../types.js').AppMessage>}} MessageBuilder
+ * @typedef {{build(fields: MessageFields): import('../event/AppEvent.js').AppEvent | import('../event/AppEventLegacy.js').AppEventLegacy,
+ *   seal?(fields: MessageFields, seal: MessageSeal): Promise<import('../event/AppEvent.js').AppEvent | import('../event/AppEventLegacy.js').AppEventLegacy>}} MessageBuilder
+ */
+
+/**
+ * What an unsigned v1-v8 message is built from.
+ * @typedef {Object} LegacyEventFields
+ * @property {'fluxappregister'|'fluxappupdate'} type
+ * @property {import('../types.js').AppSpec|import('./SealedSpecBase.js').SealedSpecBase} spec - a
+ *   v1-v8 spec, cleartext or sealed by its owner
+ * @property {number} timestamp - milliseconds since epoch
  */
 
 /**
