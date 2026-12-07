@@ -459,7 +459,7 @@
  *   container: on a co-located node
  *   the declared view carries a sibling's ports and unqualified identifiers.
  *   Callers state which they mean.
- * @property {string} [identity] - The app-identity segment container
+ * @property {string|undefined} [identity] - The app-identity segment container
  *   identifiers are built from, defaulting to the app's name.
  *
  *   A name is a LEASE: it says which app holds it right now, and it can be
