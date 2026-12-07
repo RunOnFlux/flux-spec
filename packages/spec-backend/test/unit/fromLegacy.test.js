@@ -1,7 +1,7 @@
 import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
-  FluxAppSpecV9, Chain, UpdatePolicy, OpenedSpec,
+  FluxAppSpecV9, Chain, UpdatePolicy,
 } from '@runonflux/flux-spec';
 import { fromLegacy } from '../../src/conversion/fromLegacy.js';
 import { REGION_NAME_COUNT } from '../helpers/regionResolver.js';
@@ -1176,18 +1176,9 @@ describe('fromLegacy output passes fromSubmission', () => {
   });
 });
 
-// ── Converting a decrypted app ──────────────────────────────────────────────
+// ── Placement ───────────────────────────────────────────────────────────────
 
-/**
- * An encrypted legacy app is converted from its decrypted view.
- *
- * `OpenedSpec` delegates the whole public surface of the spec it holds and
- * withholds the internals, so spec-level fields are read through getters.
- * Component fields stay on `_field`: `_hdd`, `_ports`, `_secrets` are legacy raw
- * values with no public equivalent, and components pass through the wrapper
- * unchanged.
- */
-describe('fromLegacy converts the class it is given, not its insides', () => {
+describe('fromLegacy carries a v8 spec\'s placement', () => {
   const legacyDoc = () => ({
     version: 8,
     name: 'geoapp',
@@ -1200,17 +1191,6 @@ describe('fromLegacy converts the class it is given, not its insides', () => {
     }],
     instances: 3, contacts: [], geolocation: ['ac_EU_GB'], expire: 22000,
     nodes: [], staticip: false,
-  });
-
-  it('accepts an OpenedSpec and produces what the inner spec would', async () => {
-    const spec = FluxAppSpecV8.deserialize(legacyDoc(), { chain: Chain.MAIN });
-    const wrapper = new OpenedSpec({ spec, sealedSpec: null });
-
-    const viaInner = fromLegacy(spec, { confirmationHeight: 1000 });
-    const viaWrapper = fromLegacy(wrapper, { confirmationHeight: 1000 });
-
-    expect(viaWrapper.spec).to.deep.equal(viaInner.spec);
-    expect(viaWrapper.warnings).to.deep.equal(viaInner.warnings);
   });
 
   it('carries the geolocation through, so the read is not vacuously equal', () => {

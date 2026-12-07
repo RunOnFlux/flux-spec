@@ -18,15 +18,11 @@ import { customDomainsFromLegacy } from './domains.js';
  */
 
 /**
- * A readable v1-v8 spec: a legacy class instance, or an OpenedSpec holding one.
- * Each field a version does not state reads undefined; every version holds an
- * instance count (v1 and v2, which state none, hold 3).
- * @typedef {import('@runonflux/flux-spec').FluxAppSpecBase & {
- *   instances: number,
- *   components: Record<string, LegacyComponent>,
- *   nodes?: string[]|undefined, geolocation?: string[]|undefined, contacts?: string[]|undefined,
- *   staticip?: boolean|undefined, datacenter?: boolean|undefined, expire?: number|null|undefined,
- *   activation?: import('@runonflux/flux-spec').V9Activation|null|undefined}} LegacySpec
+ * A readable v1-v8 spec: an instance of its version's class.
+ * @typedef {import('../spec/FluxAppSpecV1.js').FluxAppSpecV1 | import('../spec/FluxAppSpecV2.js').FluxAppSpecV2
+ *   | import('../spec/FluxAppSpecV3.js').FluxAppSpecV3 | import('../spec/FluxAppSpecV4.js').FluxAppSpecV4
+ *   | import('../spec/FluxAppSpecV5.js').FluxAppSpecV5 | import('../spec/FluxAppSpecV6.js').FluxAppSpecV6
+ *   | import('../spec/FluxAppSpecV7.js').FluxAppSpecV7 | import('../spec/FluxAppSpecV8.js').FluxAppSpecV8} LegacySpec
  */
 
 /**
@@ -52,7 +48,7 @@ const MAX_V9_DEPENDENCIES = 5;
  * Convert a v1-v8 spec to a v9 document: the body of the v1-v8 upgrade
  * (upgradeToV9.js), reached through `upgradeDraft()`.
  *
- * @param {LegacySpec} oldSpec - a readable v1-v8 spec: a legacy class instance, or an OpenedSpec holding one
+ * @param {LegacySpec} oldSpec - a readable v1-v8 spec
  * @param {{ confirmationHeight?: number|undefined }} options - confirmationHeight: blockchain height when this spec was last confirmed (needed for TTL conversion)
  * @returns {{ spec: V9Draft, warnings: string[], unresolvedRegions: UnresolvedRegion[] }}
  *   v9 canonical spec blob, warnings, and any region name the vocabulary could
@@ -170,7 +166,7 @@ export function fromLegacy(oldSpec, options = {}) {
     // still read through `_field`: their legacy raw values (`_hdd`, `_ports`,
     // `_secrets`) have no public equivalent, and components pass through the
     // wrapper unchanged.
-    const rawGeo = oldSpec.geolocation || [];
+    const rawGeo = ('geolocation' in oldSpec && oldSpec.geolocation) || [];
     if (rawGeo.length > 0) {
       const geoResult = convertGeolocation(rawGeo);
       geoAllow = geoResult.geoAllow;
@@ -254,8 +250,8 @@ export function fromLegacy(oldSpec, options = {}) {
   };
 
   // Placement — only include if non-default values exist
-  const staticIp = oldSpec.staticip || false;
-  const dataCenter = oldSpec.datacenter || false;
+  const staticIp = ('staticip' in oldSpec && oldSpec.staticip) || false;
+  const dataCenter = ('datacenter' in oldSpec && oldSpec.datacenter) || false;
   if (staticIp || dataCenter || geoAllow || geoDeny) {
     /** @type {Partial<import('@runonflux/flux-spec').PlacementData>} */
     const placement = {};
@@ -278,7 +274,7 @@ export function fromLegacy(oldSpec, options = {}) {
   // v8 has no fields for inter-app linking, dependency-only life or a graceful
   // stop window, so owners write them as tokens in description text. Each is
   // carried into v9's own field, or the owner would sign a draft without it.
-  if (version === 8) {
+  if (version === 8 && 'activation' in oldSpec) {
     const activation = oldSpec.activation;
     if (activation) v9Spec.activation = activation;
 
