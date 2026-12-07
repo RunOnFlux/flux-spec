@@ -36,10 +36,13 @@ const IDENTITY_PATTERN = /^b[a-z2-7]{51}[aq]$/;
  *
  * @param {string} name - the app name as the registration spells it
  * @param {string} registrationHash - the registration message's hash
- * @returns {?string} 64 lower-case hex characters, or null when either input is missing
+ * @returns {string} 64 lower-case hex characters
+ * @throws {TypeError} when either is not a non-empty string
  */
 export function appUuid(name, registrationHash) {
-  if (!name || !registrationHash) return null;
+  if (typeof name !== 'string' || name === '' || typeof registrationHash !== 'string' || registrationHash === '') {
+    throw new TypeError('appUuid: a registration has a name and a message hash');
+  }
   return bytesToHex(sha256(utf8ToBytes(`${UUID_TAG}\n${name}\n${registrationHash}`)));
 }
 
@@ -51,11 +54,12 @@ export function appUuid(name, registrationHash) {
  * it. The leading letter is the multibase code for this encoding, the form
  * IPFS uses for content identifiers in DNS names.
  *
- * @param {?string} uuid - from appUuid
- * @returns {?string}
+ * @param {string} uuid - from appUuid
+ * @returns {string}
+ * @throws {TypeError} when the uuid is not a non-empty string
  */
 export function appIdentityFromUuid(uuid) {
-  if (!uuid) return null;
+  if (typeof uuid !== 'string' || uuid === '') throw new TypeError('appIdentityFromUuid: an identity is built from a uuid');
   return `b${base32Encode(hexToBytes(uuid))}`;
 }
 
@@ -76,7 +80,7 @@ export function isAppIdentity(value) {
  * deployment view fixes by the registration's version.
  *
  * @param {string} uuid - from appUuid
- * @returns {?string}
+ * @returns {string}
  */
 export function registrationIdentity(uuid) {
   return appIdentityFromUuid(uuid);

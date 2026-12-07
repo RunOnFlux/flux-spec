@@ -410,7 +410,6 @@ async function decideOne(entries, i, name, chain) {
     if (await chain.entitlementRefusal(spec, record.height)) return refused(entry, name, 'not-entitled', fee);
 
     const uuid = appUuid(spec.name, entry.hash);
-    if (uuid === null) throw new Error('decisionRule: a parsed spec states a name and a stored message has a hash');
     return decisionFor(entry, name, {
       decision: APPLIED,
       fee: String(fee),
