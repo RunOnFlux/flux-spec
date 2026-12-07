@@ -169,7 +169,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Subclasses must override. Subclasses that don't use JSON Schema (legacy
    * v1-v8) override to return null explicitly.
    *
-   * @returns {?Record<string, unknown>} a JSON Schema document
+   * @returns {?import('../types.js').JsonSchema}
    */
   static get submissionSchema() {
     throw new Error('Not implemented: submissionSchema');
@@ -185,7 +185,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Subclasses must override. Subclasses that don't use JSON Schema (legacy
    * v1-v8) override to return null explicitly.
    *
-   * @returns {?Record<string, unknown>} a JSON Schema document
+   * @returns {?import('../types.js').JsonSchema}
    */
   static get canonicalSchema() {
     throw new Error('Not implemented: canonicalSchema');

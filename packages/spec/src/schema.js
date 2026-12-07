@@ -7,6 +7,8 @@ import { describeValue } from './errorEntry.js';
 import { KEYWORD_CODES, DEFAULT_KEYWORD_CODE, CODES } from './errorCodes.js';
 import { utf8ByteLength } from './bytes.js';
 
+/** @import { JsonSchema } from './types.js' */
+
 /**
  * Schema validation engine for Flux app specs, backed by ajv with
  * JSON Schema 2020-12.
@@ -206,7 +208,7 @@ function lookup(table, path) {
 /**
  * Get or compile both validators for a JSON Schema.
  *
- * @param {object} schema - JSON Schema 2020-12 document.
+ * @param {JsonSchema} schema - JSON Schema 2020-12 document.
  * @returns {CompiledSchema}
  */
 function getValidator(schema) {
@@ -375,7 +377,7 @@ const COMPLEX_BRANCH_KEYWORDS = new Set([
  * Validate a plain object against a JSON Schema 2020-12 document.
  *
  * @param {unknown} blob - The object to validate.
- * @param {{$id?: string}} schema - JSON Schema 2020-12 document.
+ * @param {JsonSchema} schema - JSON Schema 2020-12 document.
  * @param {import('./types.js').PathSegment[]} [prefix=[]] - Path segments to prepend, for a
  *   caller validating a sub-document that knows where it sits in the whole.
  *   Segments, not a dotted string, for the same reason `path` is: a string

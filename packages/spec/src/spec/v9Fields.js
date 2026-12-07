@@ -9,7 +9,7 @@ import v9SubmissionSchema from '../../schemas/v9/submission.schema.js';
  *
  * @param {readonly V9FieldName[]} fields - the fields it describes
  * @param {readonly V9FieldName[]} required - those of them a document must hold
- * @returns {object}
+ * @returns {import('../types.js').JsonSchema}
  */
 export function v9FieldsSchema(fields, required) {
   return Object.freeze({

@@ -19,7 +19,7 @@ import { submissionContext } from './privateSubmission.js';
  * @typedef {object} SpecSteps
  * @property {string} name - the version class's name, for errors
  * @property {?number} maxInputBytes - the largest document the version reads; null for no cap
- * @property {?object} canonicalSchema - null for a version without one, which skips the invariant check
+ * @property {?import('../types.js').JsonSchema} canonicalSchema - null for a version without one, which skips the invariant check
  * @property {(blob: unknown, knownBytes?: number) => asserts blob is W} assertSubmission - refuses what the
  *   submission schema refuses
  * @property {(blob: unknown) => asserts blob is D} assertCanonical - refuses what the canonical schema refuses
@@ -32,7 +32,7 @@ import { submissionContext } from './privateSubmission.js';
  * Refuse a document a schema refuses.
  *
  * @param {unknown} blob
- * @param {object} schema
+ * @param {import('../types.js').JsonSchema} schema
  * @param {number} [knownBytes] - the document's UTF-8 JSON size, when measured
  * @throws {ValidationError} naming every rule it breaks
  */

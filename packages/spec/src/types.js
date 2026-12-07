@@ -140,6 +140,11 @@ export * from './placement/types.js';
  */
 
 /**
+ * A JSON Schema 2020-12 document: its keywords, `$id` among them when it has one.
+ * @typedef {{$id?: string, [keyword: string]: unknown}} JsonSchema
+ */
+
+/**
  * A message a signature base is built from (see the module comment).
  * @typedef {object} HttpMessage
  * @property {string} [method] - a request's method, as sent
