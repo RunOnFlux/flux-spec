@@ -22,7 +22,7 @@ import { SealedSpecBase } from './SealedSpecBase.js';
 
 /** @import { Chain } from '../Chain.js' */
 /** @import { TermExpiry, ChainClock, ExpiryClock, StoredResourceTotals, FeatureSummary, ResourceTotals, EncryptedPayload } from '../types.js' */
-/** @import { SpecBlob, SealedV9Metadata, SealedV9Payload } from './types.js' */
+/** @import { SpecBlob, SpecDocument, SealedV9Metadata, SealedV9Payload } from './types.js' */
 
 /**
  * The closed cleartext-metadata set — the AAD surface. fromSpec seals exactly
@@ -664,11 +664,11 @@ export class SealedSpecV9 extends SealedSpecBase {
   /**
    * Produce a plain object for storage. v9 encrypted shape:
    * metadata fields at top level + encrypted object + resources.
-   * @returns {SpecBlob}
+   * @returns {SpecDocument}
    * @override
    */
   serialize() {
-    /** @type {SpecBlob & {resources?: StoredResourceTotals, features?: ?FeatureSummary}} */
+    /** @type {SpecDocument & {resources?: StoredResourceTotals, features?: ?FeatureSummary}} */
     const doc = {
       ...this.metadata,
       encrypted: { ...this.#encrypted },

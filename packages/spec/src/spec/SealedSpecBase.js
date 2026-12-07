@@ -11,7 +11,7 @@ import {
 /** @import { OpenedSpec } from './OpenedSpec.js' */
 /** @import { FluxAppSpecBase } from './FluxAppSpecBase.js' */
 /** @import { TermExpiry, ChainClock, ExpiryClock, TermEndClock, AppSpecClass } from '../types.js' */
-/** @import { ResourceTotals, FeatureSummary, ErrorEntry, SpecBlob, EncryptedPayload, V9Grants } from '../types.js' */
+/** @import { ResourceTotals, FeatureSummary, ErrorEntry, SpecBlob, SpecDocument, EncryptedPayload, V9Grants } from '../types.js' */
 /** @import { SealedMetadata, CryptoProviderFactory } from './types.js' */
 
 /**
@@ -256,7 +256,7 @@ export class SealedSpecBase extends DomainObject {
    * returns null above — a caller branches on "I cannot" instead of on the spec
    * version.
    *
-   * @returns {?SpecBlob}
+   * @returns {?SpecDocument}
    */
   // eslint-disable-next-line class-methods-use-this
   toCanonical() { return null; }
@@ -310,7 +310,7 @@ export class SealedSpecBase extends DomainObject {
 
   /**
    * The wire/storage form: the cleartext metadata and the sealed payload.
-   * @returns {SpecBlob}
+   * @returns {SpecDocument}
    */
   serialize() {
     throw new Error('Not implemented: serialize');

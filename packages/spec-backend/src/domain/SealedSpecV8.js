@@ -19,7 +19,7 @@ import {
 import { parseLegacyHeader } from '../validation/legacyDocument.js';
 
 /** @import { Chain } from '@runonflux/flux-spec' */
-/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { SpecBlob, SpecDocument } from '@runonflux/flux-spec' */
 /** @import { EncryptedPayload } from '@runonflux/flux-spec' */
 /** @import { SealedV8Metadata } from './types.js' */
 
@@ -417,12 +417,12 @@ export class SealedSpecV8 extends SealedSpecBase {
    * signature validity. Do not change the order without a coordinated
    * consensus change.
    *
-   * @returns {SpecBlob}
+   * @returns {SpecDocument}
    * @override
    */
   serialize() {
     const m = this.metadata;
-    /** @type {SpecBlob} */
+    /** @type {SpecDocument} */
     const doc = {
       version: m.version,
       name: m.name,
@@ -443,7 +443,7 @@ export class SealedSpecV8 extends SealedSpecBase {
 
   /**
    * v8 uses explicit insertion order — canonical form IS the serialized form.
-   * @returns {SpecBlob}
+   * @returns {SpecDocument}
    * @override
    */
   toCanonical() {

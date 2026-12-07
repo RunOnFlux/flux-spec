@@ -3,7 +3,7 @@ import { CryptoProvider } from '../provider/CryptoProvider.js';
 import { OpenedSpec } from '../spec/OpenedSpec.js';
 import { assertSignature } from './assertSignature.js';
 
-/** @import { SpecBlob, MessageBuilder, LegacyEventFields } from '../spec/types.js' */
+/** @import { SpecDocument, MessageBuilder, LegacyEventFields } from '../spec/types.js' */
 
 /** The envelope version a v1-v8 message is carried in. */
 const LEGACY_ENVELOPE_VERSION = /** @type {const} */ (1);
@@ -64,7 +64,7 @@ export class AppEventLegacy {
 
   /**
    * The spec's canonical form, which the constructor has seen is there.
-   * @returns {SpecBlob}
+   * @returns {SpecDocument}
    */
   #canonical() {
     const canonical = this.#spec.toCanonical();
@@ -78,7 +78,7 @@ export class AppEventLegacy {
    * form the signature covers.
    *
    * @param {string} signature - the owner's signature, base64
-   * @returns {{type: 'fluxappregister'|'fluxappupdate', version: 1, appSpecification: SpecBlob,
+   * @returns {{type: 'fluxappregister'|'fluxappupdate', version: 1, appSpecification: SpecDocument,
    *   timestamp: number, signature: string}}
    */
   submission(signature) {
@@ -96,7 +96,7 @@ export class AppEventLegacy {
    * What a node's verify route takes to check this message before it is
    * signed: the spec, in the canonical form the signature will cover.
    *
-   * @returns {SpecBlob}
+   * @returns {SpecDocument}
    */
   verifyRequest() {
     return this.#canonical();
