@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { assert, expect } from 'chai';
 import {
-  GENERATION_RECORD_DOMAIN, GENERATION_ROLES, generationRecordText, generationRecordHash, generationRecordWellFormed,
+  GENERATION_RECORD_DOMAIN, GENERATION_ROLES, OwnerGenerationRecord,
 } from '../src/ownerGenerationRecord.js';
+import { ValidationError } from '../src/ValidationError.js';
 import {
   compareOwnerSigned, outranks, manifestRank, generationRecordRank,
 } from '../src/ownerSignedOrder.js';
@@ -10,64 +11,64 @@ import { ownerSignedIsValid, signedInOwnership } from '../src/ownerSignedValidit
 
 const IDENTITY = `b${'a'.repeat(51)}q`;
 /**
- * @param {Partial<import('../src/types.js').OwnerGenerationRecord>} [overrides]
- * @returns {import('../src/types.js').OwnerGenerationRecord}
+ * @param {Record<string, unknown>} [overrides]
+ * @returns {Record<string, unknown>}
  */
-function record(overrides = {}) {
+function fields(overrides = {}) {
   return {
     identity: IDENTITY, role: 'master', generation: 2, height: 2_900_000, at: 1_700_000_000, ownedFrom: 2_800_000, ...overrides,
   };
 }
+/** @param {Record<string, unknown>} [overrides] */
+const record = (overrides = {}) => OwnerGenerationRecord.from(fields(overrides));
 
 describe('the owner generation record', () => {
   it('signs identity, role, generation, height, signing time and ownership height, in that order', () => {
-    expect(generationRecordText(record())).to.equal(
-      `${GENERATION_RECORD_DOMAIN}:${IDENTITY}|master|2|2900000|1700000000|2800000`,
-    );
+    expect(record().text).to.equal(`${GENERATION_RECORD_DOMAIN}:${IDENTITY}|master|2|2900000|1700000000|2800000`);
     expect(GENERATION_ROLES).to.deep.equal({ MASTER: 'master', FOUNDER: 'founder' });
   });
 
-  it('has no text when a field is missing, of another type, or would corrupt the framing', () => {
-    const absent = record();
-    // @ts-expect-error a caller in plain JavaScript can leave out a field
-    delete absent.ownedFrom;
-    expect(generationRecordText(absent)).to.equal(null);
-    expect(generationRecordText({ ...record(), generation: '2' })).to.not.equal(null);
-    // @ts-expect-error a caller in plain JavaScript can pass a field of another type
-    expect(generationRecordText(record({ generation: null }))).to.equal(null);
-    expect(generationRecordText(record({ role: 'mas|ter' }))).to.equal(null);
-    // @ts-expect-error a caller in plain JavaScript can pass no record
-    expect(generationRecordText(null)).to.equal(null);
-  });
-
   it('hashes the signed text as sha256 and 64 hex, and differs when any field does', () => {
-    const r = record();
-    const text = generationRecordText(r);
-    assert.isNotNull(text);
-    const expected = `sha256:${createHash('sha256').update(text).digest('hex')}`;
-    expect(generationRecordHash(r)).to.equal(expected);
-    /** @type {[string, Partial<import('../src/types.js').OwnerGenerationRecord>][]} */
+    const expected = `sha256:${createHash('sha256').update(record().text).digest('hex')}`;
+    expect(record().hash).to.equal(expected);
+    /** @type {[string, Record<string, unknown>][]} */
     const changes = [['generation', { generation: 3 }], ['ownedFrom', { ownedFrom: 1 }], ['role', { role: 'founder' }],
       ['height', { height: 1 }], ['at', { at: 1 }], ['identity', { identity: 'myapp' }]];
     for (const [field, change] of changes) {
-      expect(generationRecordHash(record(change)), field).to.not.equal(expected);
+      expect(record(change).hash, field).to.not.equal(expected);
     }
-    expect(generationRecordHash(record({ role: 'a|b' }))).to.equal(null);
   });
 
-  it('is well formed with a name or an identity, a role, a generation from 1, heights from 1, and an ownership height from 1', () => {
-    expect(generationRecordWellFormed(record())).to.equal(true);
-    expect(generationRecordWellFormed(record({ identity: 'myapp' }))).to.equal(true);
-    expect(generationRecordWellFormed(record({ role: 'founder', generation: 1 }))).to.equal(true);
-    /** @type {Record<string, unknown>[]} */
+  it('is read with a name or an identity, a role, a generation from 1, heights from 1, and an ownership height from 1', () => {
+    expect(record({ identity: 'myapp' }).identity).to.equal('myapp');
+    expect(record({ role: 'founder', generation: 1 }).generation).to.equal(1);
+    expect(record().serialize()).to.deep.equal(fields());
+  });
+
+  it('refuses a record any field of which is not of its type, naming the field', () => {
+    /** @type {[string, Record<string, unknown>][]} */
     const bad = [
-      { identity: '' }, { identity: '-x' }, { identity: 'a'.repeat(201) }, { role: '' }, { role: 'a b' },
-      { generation: 0 }, { generation: 1.5 }, { height: 0 }, { at: 'now' }, { ownedFrom: 0 }, { ownedFrom: -1 }, { ownedFrom: undefined },
+      ['identity', { identity: '' }], ['identity', { identity: '-x' }], ['identity', { identity: 'a'.repeat(201) }],
+      ['identity', { identity: 'a|b' }], ['role', { role: '' }], ['role', { role: 'a b' }], ['role', { role: 'mas|ter' }],
+      ['generation', { generation: 0 }], ['generation', { generation: 1.5 }], ['generation', { generation: '2' }],
+      ['generation', { generation: null }], ['height', { height: 0 }], ['at', { at: 'now' }], ['ownedFrom', { ownedFrom: 0 }],
+      ['ownedFrom', { ownedFrom: -1 }], ['ownedFrom', { ownedFrom: undefined }],
     ];
-    for (const b of bad) {
-      expect(generationRecordWellFormed({ ...record(), ...b }), JSON.stringify(b)).to.equal(false);
+    for (const [field, change] of bad) {
+      let thrown;
+      try {
+        record(change);
+      } catch (err) {
+        thrown = err;
+      }
+      assert.instanceOf(thrown, ValidationError, JSON.stringify(change));
+      expect(thrown.errors.map((/** @type {{path: unknown[]}} */ e) => e.path[0]), JSON.stringify(change)).to.deep.equal([field]);
     }
-    expect(generationRecordWellFormed(null)).to.equal(false);
+    expect(() => OwnerGenerationRecord.from(null)).to.throw(ValidationError);
+  });
+
+  it('ranks by its ownership height and generation', () => {
+    expect(generationRecordRank(record())).to.deep.equal({ ownedFrom: 2_800_000, number: 2 });
   });
 });
 

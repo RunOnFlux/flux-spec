@@ -91,7 +91,7 @@ export {
 } from './spec/FluxAppSpecV9.js';
 export { MarketplaceTemplate } from './spec/MarketplaceTemplate.js';
 export {
-  GENERATION_RECORD_DOMAIN, GENERATION_ROLES, generationRecordText, generationRecordHash, generationRecordWellFormed,
+  GENERATION_RECORD_DOMAIN, GENERATION_ROLES, OwnerGenerationRecord,
 } from './ownerGenerationRecord.js';
 export {
   compareOwnerSigned, outranks, manifestRank, generationRecordRank,

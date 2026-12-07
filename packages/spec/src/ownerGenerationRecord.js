@@ -1,5 +1,9 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { DomainObject } from './DomainObject.js';
+import { ValidationError } from './ValidationError.js';
+import { CODES } from './errorCodes.js';
+import { brandClass } from './identity.js';
 
 /**
  * The owner generation record: the app owner's signed statement that re-rolls
@@ -16,11 +20,11 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
  * earlier owner signed, however large its generation.
  */
 
-/** @import { OwnerGenerationRecord } from './types.js' */
+/** @import { OwnerGenerationRecordFields } from './types.js' */
 
 export const GENERATION_RECORD_DOMAIN = 'fluxgrantgeneration';
 const FIELD_SEPARATOR = '|';
-/** @type {ReadonlyArray<keyof OwnerGenerationRecord>} */
+/** @type {ReadonlyArray<keyof OwnerGenerationRecordFields>} */
 const FIELDS = ['identity', 'role', 'generation', 'height', 'at', 'ownedFrom'];
 
 /** An app identity: a v1-v8 app's name, or a v9 app's minted identity. */
@@ -31,54 +35,113 @@ const ROLE_PATTERN = /^[a-zA-Z0-9-]{1,64}$/;
 export const GENERATION_ROLES = Object.freeze({ MASTER: 'master', FOUNDER: 'founder' });
 
 /**
- * The exact text the owner signs, or null when a field would corrupt the
- * framing.
- *
- * @param {OwnerGenerationRecord} record
- * @returns {?string}
+ * A generation record as its owner signs it, read through `from`: every field
+ * of its type, so its signed text and hash are defined. Immutable.
  */
-export function generationRecordText(record) {
-  const texts = [];
-  for (const field of FIELDS) {
-    const part = record?.[field];
-    if (typeof part !== 'string' && typeof part !== 'number') return null;
-    const text = String(part);
-    if (text.includes(FIELD_SEPARATOR)) return null;
-    texts.push(text);
+export class OwnerGenerationRecord extends DomainObject {
+  /**
+   * Read a record, refusing one any field of which is not of its type.
+   *
+   * @param {unknown} data - a record as relayed or stored; fields beyond the six are not read
+   * @returns {OwnerGenerationRecord}
+   * @throws {ValidationError} naming each field that is not of its type
+   */
+  static from(data) {
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      throw new ValidationError([{
+        path: [], code: CODES.WRONG_TYPE, message: 'a generation record is an object', value: data,
+      }]);
+    }
+    /** @type {import('./types.js').ErrorEntryInput[]} */
+    const errors = [];
+    /**
+     * @param {string} field
+     * @param {boolean} ok
+     * @param {string} rule
+     */
+    const check = (field, ok, rule) => {
+      if (!ok) errors.push({ path: [field], code: CODES.INVALID_VALUE, message: `${field} ${rule}`, value: Reflect.get(data, field) });
+    };
+    const field = (/** @type {string} */ name) => Reflect.get(data, name);
+    const identity = field('identity');
+    const role = field('role');
+    check('identity', typeof identity === 'string' && RECORD_IDENTITY_PATTERN.test(identity), 'is an app identity');
+    check('role', typeof role === 'string' && ROLE_PATTERN.test(role), 'is a role name');
+    check('generation', isIntegerFrom(field('generation'), 1), 'is an integer from 1');
+    check('height', isIntegerFrom(field('height'), 1), 'is a height from 1');
+    check('at', Number.isSafeInteger(field('at')), 'is an integer time');
+    check('ownedFrom', isIntegerFrom(field('ownedFrom'), 1), 'is a height from 1');
+    if (errors.length > 0) throw new ValidationError(errors);
+    return new OwnerGenerationRecord(/** @type {OwnerGenerationRecordFields} */ (data));
   }
-  return `${GENERATION_RECORD_DOMAIN}:${texts.join(FIELD_SEPARATOR)}`;
+
+  /** @type {OwnerGenerationRecordFields} */
+  #fields;
+
+  /** @param {OwnerGenerationRecordFields} fields - as `from` has read them */
+  constructor(fields) {
+    super();
+    this.#fields = Object.freeze({
+      identity: fields.identity,
+      role: fields.role,
+      generation: fields.generation,
+      height: fields.height,
+      at: fields.at,
+      ownedFrom: fields.ownedFrom,
+    });
+    Object.freeze(this);
+  }
+
+  /** @returns {string} the app's identity: a v1-v8 app's name, or a v9 app's minted identity */
+  get identity() { return this.#fields.identity; }
+
+  /** @returns {string} the role whose committee it re-rolls */
+  get role() { return this.#fields.role; }
+
+  /** @returns {number} from 1 */
+  get generation() { return this.#fields.generation; }
+
+  /** @returns {number} the draw height */
+  get height() { return this.#fields.height; }
+
+  /** @returns {number} when it was signed */
+  get at() { return this.#fields.at; }
+
+  /** @returns {number} the height at which its signer took the app */
+  get ownedFrom() { return this.#fields.ownedFrom; }
+
+  /** @returns {string} the exact text the owner signs */
+  get text() {
+    return `${GENERATION_RECORD_DOMAIN}:${FIELDS.map((name) => String(this.#fields[name])).join(FIELD_SEPARATOR)}`;
+  }
+
+  /** @returns {string} what a spec's `grants` block names it by: SHA-256 of `text`, as `sha256:<64 hex>` */
+  get hash() {
+    return `sha256:${bytesToHex(sha256(utf8ToBytes(this.text)))}`;
+  }
+
+  /** @returns {OwnerGenerationRecordFields} the six fields */
+  toCanonical() { return { ...this.#fields }; }
+
+  /** @returns {OwnerGenerationRecordFields} the six fields */
+  serialize() { return { ...this.#fields }; }
+
+  /**
+   * @param {OwnerGenerationRecord} other
+   * @returns {boolean}
+   */
+  equals(other) {
+    return other instanceof OwnerGenerationRecord && this.text === other.text;
+  }
 }
 
 /**
- * The hash a spec's `grants` block names a record by: SHA-256 of the signed
- * text, as `sha256:<64 hex>`. Null when the record has no signable text.
- *
- * @param {OwnerGenerationRecord} record
- * @returns {?string}
+ * @param {unknown} value
+ * @param {number} least
+ * @returns {boolean}
  */
-export function generationRecordHash(record) {
-  const text = generationRecordText(record);
-  if (text === null) return null;
-  return `sha256:${bytesToHex(sha256(utf8ToBytes(text)))}`;
+function isIntegerFrom(value, least) {
+  return Number.isSafeInteger(value) && /** @type {number} */ (value) >= least;
 }
 
-/**
- * Shape validation, shared by every intake: an identity, a role, a generation
- * from 1 (generation 0 is the registration itself and has no record), the
- * draw height and the signing time as safe integers, and an ownership height
- * from 1: a record is signed by an owner the chain already lists.
- *
- * @param {any} record - any value; its shape is what this checks
- * @returns {record is OwnerGenerationRecord}
- */
-export function generationRecordWellFormed(record) {
-  return Boolean(
-    record
-    && typeof record.identity === 'string' && RECORD_IDENTITY_PATTERN.test(record.identity)
-    && typeof record.role === 'string' && ROLE_PATTERN.test(record.role)
-    && Number.isSafeInteger(record.generation) && record.generation >= 1
-    && Number.isSafeInteger(record.height) && record.height >= 1
-    && Number.isSafeInteger(record.at)
-    && Number.isSafeInteger(record.ownedFrom) && record.ownedFrom >= 1,
-  );
-}
+brandClass(OwnerGenerationRecord, 'OwnerGenerationRecord');

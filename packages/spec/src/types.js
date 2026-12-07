@@ -161,8 +161,8 @@ export * from './placement/types.js';
  */
 
 /**
- * An owner generation record.
- * @typedef {object} OwnerGenerationRecord
+ * An owner generation record's fields, as an OwnerGenerationRecord holds them.
+ * @typedef {object} OwnerGenerationRecordFields
  * @property {string} identity - the app's identity: a v1-v8 app's name, or a v9 app's minted identity
  * @property {string} role - the role whose committee it re-rolls
  * @property {number} generation - from 1
