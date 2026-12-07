@@ -476,6 +476,21 @@ describe('decisionRule', () => {
       expect(verdicts(await decide([await sealed(), other(endHeight + HOLD_BLOCKS + 100)]))).to.deep.equal(['applied', 'applied']);
     });
 
+    it('holds a cancelled v9 app\'s name for 30 days from the cancellation', async () => {
+      const cancelledAt = H + 1000;
+      const registered = v9Spec();
+      // a cancellation is priced free, so it keeps the term it ends
+      const { chain } = makeChain({ updateFee: async (spec) => (spec.isCancellation ? 0n : 10n) });
+      /** @param {number} height */
+      const at = (height) => decide([
+        entry({ label: 'first', height: H, spec: registered }),
+        entry({ label: 'cancel', type: 'update', height: cancelledAt, spec: registered.cancellation() }),
+        entry({ label: 'again', height, signers: [OTHER], spec: v8Spec({ owner: OTHER }) }),
+      ], chain);
+      expect(verdicts(await at(cancelledAt + HOLD_BLOCKS - 100))).to.deep.equal(['applied', 'applied', 'name-reserved']);
+      expect(verdicts(await at(cancelledAt + HOLD_BLOCKS + 100))).to.deep.equal(['applied', 'applied', 'applied']);
+    });
+
     it('judges nothing below the v9 height, and reads a v1-v8 term\'s end as its end height\'s block time', async () => {
       const again = () => entry({ label: 'again', height: legacyEnd() + 100, signers: [OTHER], spec: v8Spec({ owner: OTHER }) });
       const { chain } = makeChain({ activationHeight: (version) => new Map([[7, 0], [8, 0], [9, legacyEnd() + 200]]).get(version) });

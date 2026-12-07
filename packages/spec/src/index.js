@@ -17,7 +17,7 @@ export {
   BLOCKS_ALLOWANCE_INTERVAL, EXPIRE_INTERVAL_DROPPED, MIN_SUBSCRIPTION_BLOCKS,
   CURRENT_ERA_HEIGHT, expireAllowanceEntry, assertExpireWithinAllowance,
   expiresAtHeightFor, isExpiredByHeight, isExpiredByTtl, remainingSecondsByHeight, remainingSecondsByTtl, remainingSecondsAtTime,
-  expiryByHeight, expiryByTtl, isPastExpiry, termEndTimeByHeight, termEndTimeByTtl,
+  expiryByHeight, expiryByTtl, isPastExpiry, termEndTime,
 } from './expiry.js';
 export {
   APP_PAYMENT_ADDRESSES, APP_PAYMENTS_FROM, appPaymentAddress, appPaymentOutputs,

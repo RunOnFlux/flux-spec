@@ -255,24 +255,6 @@ export class RegisteredSpec {
   }
 
   /**
-   * When this app's paid term ends, as a time in seconds: a v9 term from its
-   * `registeredAt` and ttl, a v1-v8 term at its end height's block time, read
-   * through `blockTimeAt` once that height is mined and projected from the tip
-   * before.
-   *
-   * @param {number} tipBlockTime
-   * @param {number} currentHeight
-   * @param {function(number): (number|Promise<number>)} [blockTimeAt]
-   * @returns {number|Promise<number>} a promise when the end height's block time is read through `blockTimeAt`
-   */
-  termEndTime(tipBlockTime, currentHeight, blockTimeAt) {
-    return this.#spec.termEndTime(
-      { registeredAt: this.#registeredAt, height: this.#height },
-      { tipBlockTime, currentHeight, blockTimeAt },
-    );
-  }
-
-  /**
    * Seconds of this app's current term left; 0 once it has expired. Takes both
    * clocks, as `isExpired` does.
    *

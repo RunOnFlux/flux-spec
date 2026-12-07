@@ -280,17 +280,19 @@ export function expiryByTtl({ registeredAt, ttl }) {
 }
 
 /**
- * When a v1-v8 term ends, in block time (seconds): the block time of its end
- * height once that block is mined, projected from the tip at the block rate
- * before it is.
+ * When a term that ends at `expiry` ends, in block time (seconds): a time as it
+ * is; a height as its block's time once that block is mined, projected from
+ * the tip at the chain's block rate before it is.
  *
- * @param {{height: number, expire: number|null|undefined, chain: import('./Chain.js').Chain}} state
+ * @param {TermExpiry} expiry - as a spec's `expiresAt` answers it
  * @param {TermEndClock} clock
- * @returns {number|Promise<number>}
+ * @param {import('./Chain.js').Chain} chain - the chain the height is on
+ * @returns {number|Promise<number>} a promise when the end height's block time is read through `clock.blockTimeAt`
  */
-export function termEndTimeByHeight({ height, expire, chain }, clock) {
-  requireChain(chain, 'termEndTimeByHeight');
-  const endHeight = expiresAtHeightFor({ height, expire, chain });
+export function termEndTime(expiry, clock, chain) {
+  if (expiry.height === undefined) return expiry.time;
+  requireChain(chain, 'termEndTime');
+  const endHeight = expiry.height;
   if (endHeight <= clock.currentHeight) {
     if (typeof clock.blockTimeAt !== 'function') {
       throw new Error(`termEndTime: the term ended at height ${endHeight}, and the clock has no blockTimeAt to read its block time`);
@@ -301,20 +303,6 @@ export function termEndTimeByHeight({ height, expire, chain }, clock) {
     throw new Error(`termEndTime: the term ends at height ${endHeight}, after the tip, and the clock has no block time to project it from`);
   }
   return clock.tipBlockTime + chain.secondsBetween(clock.currentHeight, endHeight);
-}
-
-/**
- * When a v9 term ends, in block time (seconds): `ttl` seconds after the time the
- * app was registered or renewed at.
- *
- * @param {{registeredAt: ?number, ttl: number}} state
- * @returns {number}
- */
-export function termEndTimeByTtl({ registeredAt, ttl }) {
-  if (!isFiniteNumber(registeredAt)) {
-    throw new Error('termEndTime: a v9 term is counted from registeredAt, which this state lacks');
-  }
-  return registeredAt + ttl;
 }
 
 /**

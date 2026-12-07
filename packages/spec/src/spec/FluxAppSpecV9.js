@@ -1,7 +1,7 @@
 import { FluxAppSpecBase } from './FluxAppSpecBase.js';
 import { ValidationPurpose, assertKnownPurpose } from '../ValidationPurpose.js';
 import {
-  isExpiredByTtl, remainingSecondsByTtl, expiryByTtl, termEndTimeByTtl,
+  isExpiredByTtl, remainingSecondsByTtl, expiryByTtl,
 } from '../expiry.js';
 import { AppComponentV9 } from '../component/AppComponentV9.js';
 import { LoadBalancerProvider } from '../lb/LoadBalancerProvider.js';
@@ -691,6 +691,12 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * @override
    */
   get ttl() { return this._field('ttl'); }
+
+  /**
+   * @returns {boolean}
+   * @override
+   */
+  get isCancellation() { return this.ttl === 0; }
   /**
    * @returns {Placement}
    * @override
@@ -925,18 +931,6 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   expiresAt(state) {
     return expiryByTtl({ registeredAt: state.registeredAt, ttl: this.ttl });
-  }
-
-  /**
-   * v9's term ends `ttl` seconds after the time the app was registered or
-   * renewed at. Overrides the base's height-based end.
-   *
-   * @param {{registeredAt: ?number, height: number}} state
-   * @returns {number}
-   * @override
-   */
-  termEndTime(state) {
-    return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: this.ttl });
   }
 
   /**

@@ -8,7 +8,7 @@ import {
 } from '../resourceTotals.js';
 import { featureSummaryMismatch, featureSummaryShapeError, frozenFeatureSummary } from '../featureSummary.js';
 import {
-  isExpiredByTtl, expiryByTtl, remainingSecondsByTtl, termEndTimeByTtl,
+  isExpiredByTtl, expiryByTtl, remainingSecondsByTtl,
 } from '../expiry.js';
 import { ValidationError } from '../ValidationError.js';
 import { validateSchema } from '../schema.js';
@@ -444,6 +444,12 @@ export class SealedSpecV9 extends SealedSpecBase {
    */
   get ttl() { return this.metadata.ttl; }
 
+  /**
+   * @returns {boolean}
+   * @override
+   */
+  get isCancellation() { return this.ttl === 0; }
+
   /** @override */
   get encrypted() { return this.#encrypted; }
 
@@ -472,18 +478,6 @@ export class SealedSpecV9 extends SealedSpecBase {
    */
   expiresAt(state) {
     return expiryByTtl({ registeredAt: state.registeredAt, ttl: this.ttl });
-  }
-
-  /**
-   * When this app's paid term ends, in block time (seconds): `ttl` seconds after
-   * the time it was registered or renewed at. Overrides the base's height-based end.
-   *
-   * @param {{registeredAt: ?number, height: number}} state
-   * @returns {number}
-   * @override
-   */
-  termEndTime(state) {
-    return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: this.ttl });
   }
 
   /**

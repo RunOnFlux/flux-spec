@@ -143,6 +143,9 @@ export class OpenedSpec {
    */
   get sealed() { return false; }
 
+  /** @returns {boolean} */
+  get isCancellation() { return this.#spec.isCancellation; }
+
   /**
    * The content this app showed in the clear: none. NOT delegated to #spec:
    * the inner spec is the decrypted form, and its contents were published
@@ -259,15 +262,6 @@ export class OpenedSpec {
    * @returns {number}
    */
   remainingSecondsAt(state, time) { return this.#spec.remainingSecondsAt(state, time); }
-
-  /**
-   * When the paid term ends, as a time, delegated as `isExpired` is.
-   *
-   * @param {{registeredAt: ?number, height: number}} state
-   * @param {TermEndClock} clock
-   * @returns {number|Promise<number>}
-   */
-  termEndTime(state, clock) { return this.#spec.termEndTime(state, clock); }
 
   /** The canonical bytes an owner signs. `toCanonical()` is open here, so the
    * string built from it has no reason not to be. */

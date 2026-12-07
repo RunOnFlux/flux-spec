@@ -6,7 +6,7 @@ import {
   CODES, FluxAppSpecV9, ValidationError, SpecConstraintsV9, Placement, canonicalJson, PricingModel,
   Chain,
 } from '@runonflux/flux-spec';
-import { SealedSpecBase, SealedSpecV9, VIEW_MECHANISM } from '@runonflux/flux-spec';
+import { SealedSpecBase, SealedSpecV9, VIEW_MECHANISM, termEndTime } from '@runonflux/flux-spec';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
 import { METADATA_KEYS, PAYLOAD_KEYS, AAD_DIGEST_KEY } from '@runonflux/flux-spec/internal';
@@ -218,20 +218,20 @@ describe('termEndTime from cleartext metadata', () => {
     const endHeight = expiresAtHeightFor({ height, expire: 88000, chain: Chain.MAIN });
     /** @type {number[]} */
     const asked = [];
-    const ended = sealed.termEndTime({ registeredAt: null, height }, {
+    const ended = termEndTime(sealed.expiresAt({ registeredAt: null, height }), {
       tipBlockTime: 1_800_000_000, currentHeight: endHeight + 5, blockTimeAt: (h) => { asked.push(h); return 1_750_000_000; },
-    });
+    }, Chain.MAIN);
     expect(ended).to.equal(1_750_000_000);
     expect(asked).to.deep.equal([endHeight]);
-    const running = sealed.termEndTime({ registeredAt: null, height }, { tipBlockTime: 1_800_000_000, currentHeight: endHeight - 10 });
+    const running = termEndTime(sealed.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1_800_000_000, currentHeight: endHeight - 10 }, Chain.MAIN);
     expect(running).to.equal(1_800_000_000 + Chain.MAIN.secondsBetween(endHeight - 10, endHeight));
-    expect(() => sealed.termEndTime({ registeredAt: null, height }, { tipBlockTime: 1, currentHeight: endHeight })).to.throw(/blockTimeAt/);
+    expect(() => termEndTime(sealed.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1, currentHeight: endHeight }, Chain.MAIN)).to.throw(/blockTimeAt/);
   });
 
   it('ends a sealed v9 term ttl seconds after registeredAt, whatever the chain says', () => {
     const sealed = makeSealedSpecV9();
-    expect(sealed.termEndTime({ registeredAt: 1_700_000_000, height: 1 }, { tipBlockTime: 1, currentHeight: 1 })).to.equal(1_700_000_000 + sealed.ttl);
-    expect(() => sealed.termEndTime({ registeredAt: null, height: 1 })).to.throw(/registeredAt/);
+    expect(termEndTime(sealed.expiresAt({ registeredAt: 1_700_000_000, height: 1 }), { tipBlockTime: 1, currentHeight: 1 }, Chain.MAIN)).to.equal(1_700_000_000 + sealed.ttl);
+    expect(() => sealed.expiresAt({ registeredAt: null, height: 1 })).to.throw(/registeredAt/);
   });
 });
 

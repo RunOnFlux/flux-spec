@@ -16,7 +16,7 @@ import { PricingModel } from '../PricingModel.js';
 import { submissionContext, PRIVATE_SUBMISSION } from './privateSubmission.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
 import {
-  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight, termEndTimeByHeight,
+  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight,
 } from '../expiry.js';
 import { requireChain } from '../Chain.js';
 import { brandClass } from '../identity.js';
@@ -122,6 +122,12 @@ export class FluxAppSpecBase extends DomainObject {
    * isEncrypted && !sealed — the two questions differ exactly there.
    * @returns {false} */
   get sealed() { return false; }
+
+  /**
+   * Whether this spec ends its app's term at once: v9's cancellation, `ttl: 0`.
+   * @returns {boolean}
+   */
+  get isCancellation() { return false; }
 
   /** @type {Readonly<F>} */
   #fields;
@@ -423,22 +429,6 @@ export class FluxAppSpecBase extends DomainObject {
    */
   expiresAt(state) {
     return expiryByHeight({ height: state.height, expire: this.expire, chain: this.#chain });
-  }
-
-  /**
-   * When this app's paid term ends, as a time in seconds. The default is
-   * v1-v8's: the term ends at a height, and its time is that height's block
-   * time, read from the caller's chain once the height has been mined
-   * (`clock.blockTimeAt`) and projected from the tip at the block rate while
-   * it has not. v9 overrides it with its time-based term.
-   *
-   * @param {{registeredAt: ?number, height: number}} state
-   * @param {TermEndClock} clock
-   * @returns {number|Promise<number>} a promise when the term has ended and
-   *   `clock.blockTimeAt` answers with one
-   */
-  termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this.expire, chain: this.#chain }, clock);
   }
 
   /**

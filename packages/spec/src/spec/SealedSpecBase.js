@@ -2,7 +2,7 @@ import { DomainObject } from '../DomainObject.js';
 import { requireChain } from '../Chain.js';
 import { brandClass } from '../identity.js';
 import {
-  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight, termEndTimeByHeight,
+  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight,
 } from '../expiry.js';
 
 /** @import { Chain } from '../Chain.js' */
@@ -51,6 +51,12 @@ export class SealedSpecBase extends DomainObject {
    * @returns {true}
    */
   get sealed() { return true; }
+
+  /**
+   * Whether this spec ends its app's term at once, read from its cleartext.
+   * @returns {boolean}
+   */
+  get isCancellation() { return false; }
 
   /** @type {Readonly<M>} */
   #metadata;
@@ -139,19 +145,6 @@ export class SealedSpecBase extends DomainObject {
    */
   expiresAt(state) {
     return expiryByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#chain });
-  }
-
-  /**
-   * When this app's paid term ends, in block time (seconds), from cleartext
-   * metadata alone: the block time of its end height once mined, projected from
-   * the tip before. v9 overrides it with its time-based term.
-   *
-   * @param {{registeredAt: ?number, height: number}} state
-   * @param {TermEndClock} clock
-   * @returns {number|Promise<number>}
-   */
-  termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#chain }, clock);
   }
 
   /**

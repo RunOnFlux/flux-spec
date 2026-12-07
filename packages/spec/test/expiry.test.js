@@ -3,7 +3,7 @@ import {
   isExpiredByTtl, isExpiredByHeight, expiresAtHeightFor,
   assertExpireWithinAllowance, expireAllowanceEntry, BLOCKS_ALLOWANCE_INTERVAL, CURRENT_ERA_HEIGHT,
   MIN_SUBSCRIPTION_BLOCKS, MAX_SUBSCRIPTION_SECONDS, DEFAULT_LIFETIME_SECONDS, subscriptionSeconds,
-  remainingSecondsByHeight, remainingSecondsByTtl, remainingSecondsAtTime,
+  remainingSecondsByHeight, remainingSecondsByTtl, remainingSecondsAtTime, termEndTime,
 } from '../src/expiry.js';
 import { Chain } from '../src/Chain.js';
 import { ValidationError } from '../src/ValidationError.js';
@@ -519,17 +519,29 @@ describe('remainingSecondsAtTime', () => {
   });
 });
 
+describe('isCancellation', () => {
+  it('is a v9 spec of ttl 0, and no other', () => {
+    const spec = FluxAppSpecV9.fromSubmission({
+      version: 9, name: 'app', description: 'd', owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', instances: 3, ttl: 2592000,
+      contacts: { email: ['a@b.c'] },
+      components: { web: { name: 'web', description: 'w', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2, ports: { tcp_80: { containerPort: 80, hostPort: 31000 } } } },
+    }, { chain: Chain.MAIN });
+    expect(spec.isCancellation).to.equal(false);
+    expect(spec.cancellation().isCancellation).to.equal(true);
+    expect(new HeightTerm(termFields(22000), MAIN).isCancellation).to.equal(false);
+  });
+});
+
 describe('termEndTime: when a term ends, as a time', () => {
-  // FluxAppSpecV9 and the base class are exercised through a v9 spec and a
-  // bare base instance carrying `expire`.
+  // A spec answers where its term ends (expiresAt); termEndTime turns that into a time.
   it('a v9 term ends ttl seconds after registeredAt, whatever the chain says', () => {
     const spec = FluxAppSpecV9.fromSubmission({
       version: 9, name: 'app', description: 'd', owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', instances: 3, ttl: 2592000,
       contacts: { email: ['a@b.c'] },
       components: { web: { name: 'web', description: 'w', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2, ports: { tcp_80: { containerPort: 80, hostPort: 31000 } } } },
     }, { chain: Chain.MAIN });
-    expect(spec.termEndTime({ registeredAt: 1_700_000_000, height: 2_900_000 }, { tipBlockTime: 1, currentHeight: 1 })).to.equal(1_700_000_000 + 2592000);
-    expect(() => spec.termEndTime({ registeredAt: null, height: 2_900_000 }, {})).to.throw(/registeredAt/);
+    expect(termEndTime(spec.expiresAt({ registeredAt: 1_700_000_000, height: 2_900_000 }), { tipBlockTime: 1, currentHeight: 1 }, Chain.MAIN)).to.equal(1_700_000_000 + 2592000);
+    expect(() => termEndTime(spec.expiresAt({ registeredAt: null, height: 2_900_000 }), { tipBlockTime: 1, currentHeight: 1 }, Chain.MAIN)).to.throw(/registeredAt/);
   });
 
   it('a v1-v8 term ends at its end height: that block\'s time once mined, a projection from the tip before', () => {
@@ -538,13 +550,13 @@ describe('termEndTime: when a term ends, as a time', () => {
     const endHeight = expiresAtHeightFor({ chain: MAIN, height, expire: 22000 });
     /** @type {number[]} */
     const seen = [];
-    const ended = spec.termEndTime({ registeredAt: null, height }, {
+    const ended = termEndTime(spec.expiresAt({ registeredAt: null, height }), {
       tipBlockTime: 1_800_000_000, currentHeight: endHeight + 5, blockTimeAt: (h) => { seen.push(h); return 1_750_000_000; },
-    });
+    }, MAIN);
     expect(ended).to.equal(1_750_000_000);
     expect(seen).to.deep.equal([endHeight]);
-    const running = spec.termEndTime({ registeredAt: null, height }, { tipBlockTime: 1_800_000_000, currentHeight: endHeight - 10 });
+    const running = termEndTime(spec.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1_800_000_000, currentHeight: endHeight - 10 }, MAIN);
     expect(running).to.equal(1_800_000_000 + MAIN.secondsBetween(endHeight - 10, endHeight));
-    expect(() => spec.termEndTime({ registeredAt: null, height }, { tipBlockTime: 1, currentHeight: endHeight })).to.throw(/blockTimeAt/);
+    expect(() => termEndTime(spec.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1, currentHeight: endHeight }, MAIN)).to.throw(/blockTimeAt/);
   });
 });

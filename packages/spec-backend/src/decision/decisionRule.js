@@ -1,6 +1,6 @@
 import {
   UpdatePolicy, ValidationError, appUuid, registrationIdentity, isAppIdentity, v7SecretsRefusal, v7RepoauthRefusal,
-  SealedSpecBase,
+  SealedSpecBase, termEndTime,
 } from '@runonflux/flux-spec';
 import { AppDecision } from '../domain/AppDecision.js';
 import { authorizeAppEvent } from '../event/authorizeAppEvent.js';
@@ -389,13 +389,16 @@ async function decideOne(entries, i, name, chain) {
       if (!standing.spec.isExpired(standingState(standing), clock)) return refused(entry, name, 'name-held');
       // For 30 days after the term ended only the app's last owner may take the
       // name again, judged at this block's time against the term's end, from
-      // the v9 height on so that it never judges history.
+      // the v9 height on so that it never judges history. A cancelled term
+      // ended at the cancellation's block.
       const v9From = chain.activationHeight(9);
       if (v9From !== undefined && record.height >= v9From && !entry.signers.includes(standing.spec.owner)) {
         const now = clock.tipBlockTime ?? await chain.blockTime(entry);
-        const ended = await standing.spec.termEndTime(standingState(standing), {
-          currentHeight: clock.currentHeight, tipBlockTime: now, blockTimeAt: (/** @type {number} */ height) => chain.blockTimeAtHeight(height),
-        });
+        const ended = standing.spec.isCancellation
+          ? standing.record.blockTime ?? await chain.blockTime(standing)
+          : await termEndTime(standing.spec.expiresAt(standingState(standing)), {
+            currentHeight: clock.currentHeight, tipBlockTime: now, blockTimeAt: (/** @type {number} */ height) => chain.blockTimeAtHeight(height),
+          }, standing.spec.chain);
         if (now - ended < NAME_HOLD_SECONDS) return refused(entry, name, 'name-reserved');
       }
     }
