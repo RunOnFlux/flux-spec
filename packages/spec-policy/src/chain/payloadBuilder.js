@@ -379,68 +379,94 @@ export function verifyPayload(input) {
     bytes = unwrapOpReturnScript(bytes);
   }
   const result = dispatch(bytes);
+  const base = { firstByte: result.firstByte, byteLength: bytes.length, warnings: warnings(bytes) };
 
-  /** @type {VerifiedPayload} */
-  const out = {
-    kind: result.kind,
-    firstByte: result.firstByte,
-    byteLength: bytes.length,
-    warnings: warnings(bytes),
-  };
-
-  if (result.kind === 'price' && result.message) {
-    out.fields = result.message.fields;
-    out.annotations = annotateFields(result.message.fields, (name, value) => {
-      if (name === 'minPriceFluxSats') return `${value} satoshi (${(value / 1e8).toFixed(8)} FLUX)`;
-      if (name === 'standardPeriodSeconds') return `${value}s (${(value / 86400).toFixed(2)} days, the priced period)`;
-      return `${value} microdollars (${microdollarsToUsd(value)})`;
-    });
-    if (result.message.unknown.size > 0) {
-      out.unknownTags = Object.fromEntries(result.message.unknown);
+  switch (result.kind) {
+    case 'price': {
+      const { fields, unknown } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        fields,
+        annotations: annotateFields(fields, (name, value) => {
+          if (name === 'minPriceFluxSats') return `${value} satoshi (${(value / 1e8).toFixed(8)} FLUX)`;
+          if (name === 'standardPeriodSeconds') return `${value}s (${(value / 86400).toFixed(2)} days, the priced period)`;
+          return `${value} microdollars (${microdollarsToUsd(value)})`;
+        }),
+        ...(unknown.size > 0 ? { unknownTags: Object.fromEntries(unknown) } : {}),
+      };
     }
-  } else if (result.kind === 'price-modifier' && result.message) {
-    out.fields = result.message.fields;
-    out.annotations = annotateFields(result.message.fields, (name, value) => {
-      if (name.endsWith('SurchargeBp')) return `${value / 100}% surcharge`;
-      if (name.endsWith('Bp')) return `${value / 100}%`;
-      if (name.endsWith('MinSeconds')) return `${value}s (${Math.round(value / 86400)} days)`;
-      if (name.endsWith('Breakpoint')) return `${value} instances`;
-      return String(value);
-    });
-    if (result.message.unknown.size > 0) {
-      out.unknownTags = Object.fromEntries(result.message.unknown);
+    case 'price-modifier': {
+      const { fields, unknown } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        fields,
+        annotations: annotateFields(fields, (name, value) => {
+          if (name.endsWith('SurchargeBp')) return `${value / 100}% surcharge`;
+          if (name.endsWith('Bp')) return `${value / 100}%`;
+          if (name.endsWith('MinSeconds')) return `${value}s (${Math.round(value / 86400)} days)`;
+          if (name.endsWith('Breakpoint')) return `${value} instances`;
+          return String(value);
+        }),
+        ...(unknown.size > 0 ? { unknownTags: Object.fromEntries(unknown) } : {}),
+      };
     }
-  } else if (result.kind === 'rate' && result.message) {
-    out.timestamp = result.message.timestamp;
-    out.fluxUsdPriceE4 = result.message.fluxUsdPriceE4;
-    out.usdPerFlux = `$${(result.message.fluxUsdPriceE4 / 10000).toFixed(4)}`;
-    out.timestampIso = new Date(result.message.timestamp * 1000).toISOString();
-  } else if (result.kind === 'oracle-key' && result.message) {
-    out.role = OracleKeyMessage.ROLE_NAME[result.message.role];
-    out.pubkeyHex = bytesToHex(result.message.pubkey);
-    out.pubkeyPrefix = result.message.pubkey[0] === 0x02 ? 'even' : 'odd';
-  } else if (result.kind === 'unclaimed-payment' && result.message) {
-    out.hashHex = result.message.hashHex;
-  } else if (result.kind === 'policy-group' && result.message) {
-    out.subtype = result.message.subtype;
-    out.groupId = result.message.groupId;
-    out.action = result.message.action;
-    if (result.message.subtype === 'definition') {
-      out.bitmap = result.message.bitmap;
-      out.bitmapHex = `0x${(result.message.bitmap >>> 0).toString(16).padStart(8, '0')}`;
-      const decoded = decodeGrantBitmap(result.message.bitmap);
-      out.features = Object.keys(decoded.features);
-      out.unknownBits = decoded.unknownBits;
-    } else if (result.message.subtype === 'membership') {
-      out.fluxids = result.message.fluxids.map((z) => ({
-        type: z.addrTypeName || 'unknown',
-        hex: bytesToHex(z.bytes),
-      }));
-      out.fluxidCount = result.message.fluxids.length;
+    case 'rate': {
+      const { timestamp, fluxUsdPriceE4 } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        timestamp,
+        fluxUsdPriceE4,
+        usdPerFlux: `$${(fluxUsdPriceE4 / 10000).toFixed(4)}`,
+        timestampIso: new Date(timestamp * 1000).toISOString(),
+      };
     }
+    case 'oracle-key': {
+      const { role, pubkey } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        role: OracleKeyMessage.ROLE_NAME[role],
+        pubkeyHex: bytesToHex(pubkey),
+        pubkeyPrefix: pubkey[0] === 0x02 ? 'even' : 'odd',
+      };
+    }
+    case 'unclaimed-payment':
+      return { kind: result.kind, ...base, hashHex: result.message.hashHex };
+    case 'policy-group': {
+      const { message } = result;
+      if (message.subtype === 'definition') {
+        const decoded = decodeGrantBitmap(message.bitmap);
+        return {
+          kind: result.kind,
+          ...base,
+          subtype: message.subtype,
+          groupId: message.groupId,
+          action: message.action,
+          bitmap: message.bitmap,
+          bitmapHex: `0x${(message.bitmap >>> 0).toString(16).padStart(8, '0')}`,
+          features: Object.keys(decoded.features),
+          unknownBits: decoded.unknownBits,
+        };
+      }
+      return {
+        kind: result.kind,
+        ...base,
+        subtype: message.subtype,
+        groupId: message.groupId,
+        action: message.action,
+        fluxids: message.fluxids.map((z) => ({
+          type: z.addrTypeName || 'unknown',
+          hex: bytesToHex(z.bytes),
+        })),
+        fluxidCount: message.fluxids.length,
+      };
+    }
+    default:
+      return { kind: result.kind, ...base };
   }
-
-  return out;
 }
 
 // ── Config-driven batch builder ───────────────────────────────────────

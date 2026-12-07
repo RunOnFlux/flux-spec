@@ -1064,46 +1064,52 @@ export function policyDecode(hex, opts, w) {
   w.label('Kind', verified.kind);
   w.label('First byte', `0x${verified.firstByte.toString(16).padStart(2, '0')}`);
   w.label('Bytes', String(verified.byteLength));
-  if (verified.fields) {
-    w.hr('Fields');
-    for (const [name, value] of Object.entries(verified.fields)) {
-      const annotation = verified.annotations?.[name];
-      w.label(name, annotation ? `${value}  ${dim(annotation)}` : String(value));
-    }
-  }
-  if (verified.unknownTags && Object.keys(verified.unknownTags).length > 0) {
-    w.hr('Unknown Tags');
-    for (const [tag, value] of Object.entries(verified.unknownTags)) {
-      w.label(`tag ${tag}`, String(value));
-    }
-  }
-  if (verified.timestamp !== undefined) {
-    w.label('Timestamp', `${verified.timestamp}  ${dim(verified.timestampIso)}`);
-    w.label('fluxUsdPriceE4', `${verified.fluxUsdPriceE4}  ${dim(verified.usdPerFlux)}`);
-  }
-  if (verified.pubkeyHex) {
-    w.label('Pubkey', verified.pubkeyHex);
-    w.label('Prefix', verified.pubkeyPrefix);
-  }
-  if (verified.subtype) {
-    w.label('Subtype', verified.subtype);
-    w.label('Group ID', String(verified.groupId));
-    w.label('Action', verified.action ?? dim('(unknown)'));
-    if (verified.subtype === 'definition') {
-      w.label('Bitmap', verified.bitmapHex);
-      if (verified.features?.length > 0) w.label('Features', verified.features.join(', '));
-      if (verified.unknownBits?.length > 0) w.label('Unknown bits', verified.unknownBits.join(', '));
-    } else if (verified.subtype === 'membership') {
-      w.label('Fluxid count', String(verified.fluxidCount));
-      for (const z of verified.fluxids) {
-        w.label(`  ${z.type}`, z.hex);
+  switch (verified.kind) {
+    case 'price':
+    case 'price-modifier':
+      w.hr('Fields');
+      for (const [name, value] of Object.entries(verified.fields)) {
+        const annotation = verified.annotations[name];
+        w.label(name, annotation ? `${value}  ${dim(annotation)}` : String(value));
       }
-    }
-  }
-  if (verified.kind === 'legacy-price') {
-    w.out(`  ${dim('Legacy p_ underscore-string format. spec-policy does not parse these.')}`);
-  } else if (verified.kind === 'unknown') {
-    w.out(`  ${dim('Unknown first byte. Forward-compatible ignore — no parser applies.')}`);
+      if (verified.unknownTags && Object.keys(verified.unknownTags).length > 0) {
+        w.hr('Unknown Tags');
+        for (const [tag, value] of Object.entries(verified.unknownTags)) {
+          w.label(`tag ${tag}`, String(value));
+        }
+      }
+      break;
+    case 'rate':
+      w.label('Timestamp', `${verified.timestamp}  ${dim(verified.timestampIso)}`);
+      w.label('fluxUsdPriceE4', `${verified.fluxUsdPriceE4}  ${dim(verified.usdPerFlux)}`);
+      break;
+    case 'oracle-key':
+      w.label('Pubkey', verified.pubkeyHex);
+      w.label('Prefix', verified.pubkeyPrefix);
+      break;
+    case 'policy-group':
+      w.label('Subtype', verified.subtype);
+      w.label('Group ID', String(verified.groupId));
+      w.label('Action', verified.action ?? dim('(unknown)'));
+      if (verified.subtype === 'definition') {
+        w.label('Bitmap', verified.bitmapHex);
+        if (verified.features.length > 0) w.label('Features', verified.features.join(', '));
+        if (verified.unknownBits.length > 0) w.label('Unknown bits', verified.unknownBits.join(', '));
+      } else {
+        w.label('Fluxid count', String(verified.fluxidCount));
+        for (const z of verified.fluxids) {
+          w.label(`  ${z.type}`, z.hex);
+        }
+      }
+      break;
+    case 'legacy-price':
+      w.out(`  ${dim('Legacy p_ underscore-string format. spec-policy does not parse these.')}`);
+      break;
+    case 'unknown':
+      w.out(`  ${dim('Unknown first byte. Forward-compatible ignore — no parser applies.')}`);
+      break;
+    default:
+      break;
   }
   for (const warning of verified.warnings) {
     w.out(`  ${red('WARNING')}: ${warning}`);

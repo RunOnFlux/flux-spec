@@ -392,33 +392,43 @@
  */
 
 /**
- * What a payload decodes to, for a reader checking it before broadcast. The
- * fields past `warnings` are those of the payload's kind.
- * @typedef {object} VerifiedPayload
- * @property {DispatchResult['kind']} kind
+ * What every decoded payload reports, whatever its kind.
+ * @typedef {object} VerifiedPayloadBase
  * @property {number} firstByte
  * @property {number} byteLength
  * @property {string[]} warnings
- * @property {PriceFields | ModifierFields} [fields]
- * @property {Record<string, string>} [annotations]
- * @property {Record<string, number>} [unknownTags] - tag number → value, for tags this version does not name
- * @property {number} [timestamp]
- * @property {number} [fluxUsdPriceE4]
- * @property {string} [usdPerFlux]
- * @property {string} [timestampIso]
- * @property {RoleName} [role]
- * @property {string} [pubkeyHex]
- * @property {'even' | 'odd'} [pubkeyPrefix]
- * @property {string} [hashHex]
- * @property {'definition' | 'membership'} [subtype]
- * @property {number} [groupId]
- * @property {GroupActionName | null} [action]
- * @property {number} [bitmap]
- * @property {string} [bitmapHex]
- * @property {string[]} [features]
- * @property {number[]} [unknownBits]
- * @property {Array<{type: AddrTypeName | 'unknown', hex: string}>} [fluxids]
- * @property {number} [fluxidCount]
+ */
+
+/**
+ * A decoded fee schedule, or price modifier: its fields, each in words, and any
+ * tag this version does not name (tag number → value).
+ * @template {'price' | 'price-modifier'} K
+ * @template F
+ * @typedef {VerifiedPayloadBase & {
+ *   kind: K,
+ *   fields: F,
+ *   annotations: Record<string, string>,
+ *   unknownTags?: Record<string, number>,
+ * }} VerifiedFieldsPayload
+ */
+
+/**
+ * What a payload decodes to, for a reader checking it before broadcast: the
+ * fields of the kind its first byte names.
+ * @typedef {VerifiedFieldsPayload<'price', PriceFields>
+ *   | VerifiedFieldsPayload<'price-modifier', ModifierFields>
+ *   | VerifiedPayloadBase & {kind: 'rate', timestamp: number, fluxUsdPriceE4: number,
+ *       usdPerFlux: string, timestampIso: string}
+ *   | VerifiedPayloadBase & {kind: 'oracle-key', role: RoleName, pubkeyHex: string,
+ *       pubkeyPrefix: 'even' | 'odd'}
+ *   | VerifiedPayloadBase & {kind: 'unclaimed-payment', hashHex: string}
+ *   | VerifiedPayloadBase & {kind: 'policy-group', subtype: 'definition', groupId: number,
+ *       action: GroupActionName | null, bitmap: number, bitmapHex: string, features: string[],
+ *       unknownBits: number[]}
+ *   | VerifiedPayloadBase & {kind: 'policy-group', subtype: 'membership', groupId: number,
+ *       action: GroupActionName | null, fluxids: Array<{type: AddrTypeName | 'unknown', hex: string}>,
+ *       fluxidCount: number}
+ *   | VerifiedPayloadBase & {kind: 'legacy-price' | 'unknown'}} VerifiedPayload
  */
 
 export {};

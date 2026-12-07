@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { ValidationError, CODES } from '@runonflux/flux-spec';
 import {
   buildPriceMessage,
@@ -84,7 +84,8 @@ describe('payloadBuilder', () => {
       // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => unwrapOpReturnScript(built.scriptHex)).to.throw(TypeError, /Uint8Array/);
       const viaVerify = verifyPayload(built.scriptHex);
-      expect(viaVerify.fields?.cpuRate).to.equal(143000);
+      assert(viaVerify.kind === 'price', viaVerify.kind);
+      expect(viaVerify.fields.cpuRate).to.equal(143000);
       expect(viaVerify.byteLength).to.equal(built.bytes.length);
     });
 
@@ -194,7 +195,9 @@ describe('payloadBuilder', () => {
 
     it('each batch decodes back to its own fields (round-trip)', () => {
       for (const b of encodePriceBatched(FULL_FEES)) {
-        expect(verifyPayload(b.bytes).fields).to.deep.equal(b.summary.fields);
+        const verified = verifyPayload(b.bytes);
+        assert(verified.kind === 'price', verified.kind);
+        expect(verified.fields).to.deep.equal(b.summary.fields);
       }
     });
 
@@ -307,7 +310,7 @@ describe('payloadBuilder', () => {
     it('round-trips through verifyPayload', () => {
       const hex = 'cd'.repeat(32);
       const verified = verifyPayload(buildUnclaimedPaymentMessage({ hash: hex }).bytes);
-      expect(verified.kind).to.equal('unclaimed-payment');
+      assert(verified.kind === 'unclaimed-payment', verified.kind);
       expect(verified.hashHex).to.equal(hex);
     });
   });
@@ -378,24 +381,24 @@ describe('payloadBuilder', () => {
     it('round-trips a PriceMessage', () => {
       const built = buildPriceMessage({ cpuRate: 143000, storageRate: 19000 });
       const verified = verifyPayload(built.bytes);
-      expect(verified.kind).to.equal('price');
-      expect(verified.fields?.cpuRate).to.equal(143000);
-      expect(verified.fields?.storageRate).to.equal(19000);
-      expect(verified.annotations?.['cpuRate']).to.include('$0.143000');
+      assert(verified.kind === 'price', verified.kind);
+      expect(verified.fields.cpuRate).to.equal(143000);
+      expect(verified.fields.storageRate).to.equal(19000);
+      expect(verified.annotations['cpuRate']).to.include('$0.143000');
     });
 
     it('round-trips a PriceModifierMessage', () => {
       const built = buildModifierMessage({ fiatMarkupBp: 500 });
       const verified = verifyPayload(built.bytes);
-      expect(verified.kind).to.equal('price-modifier');
-      expect(verified.fields?.fiatMarkupBp).to.equal(500);
-      expect(verified.annotations?.['fiatMarkupBp']).to.equal('5%');
+      assert(verified.kind === 'price-modifier', verified.kind);
+      expect(verified.fields.fiatMarkupBp).to.equal(500);
+      expect(verified.annotations['fiatMarkupBp']).to.equal('5%');
     });
 
     it('round-trips a RateMessage', () => {
       const built = buildRateMessage({ fluxUsdPriceE4: 653, timestamp: 1700000000 });
       const verified = verifyPayload(built.bytes);
-      expect(verified.kind).to.equal('rate');
+      assert(verified.kind === 'rate', verified.kind);
       expect(verified.fluxUsdPriceE4).to.equal(653);
       expect(verified.usdPerFlux).to.equal('$0.0653');
       expect(verified.timestampIso).to.include('2023-11-14');
@@ -407,7 +410,7 @@ describe('payloadBuilder', () => {
       pubkey.fill(0xcd, 1);
       const built = buildOracleKeyMessage({ pubkey, role: 'availability' });
       const verified = verifyPayload(built.bytes);
-      expect(verified.kind).to.equal('oracle-key');
+      assert(verified.kind === 'oracle-key', verified.kind);
       expect(verified.role).to.equal('availability');
       expect(verified.pubkeyPrefix).to.equal('odd');
     });
@@ -415,8 +418,8 @@ describe('payloadBuilder', () => {
     it('round-trips a PolicyGroupMessage definition', () => {
       const built = buildGroupDefinition({ groupId: 0, grants: { telemetry: true } });
       const verified = verifyPayload(built.bytes);
-      expect(verified.kind).to.equal('policy-group');
-      expect(verified.subtype).to.equal('definition');
+      assert(verified.kind === 'policy-group', verified.kind);
+      assert(verified.subtype === 'definition', verified.subtype);
       expect(verified.features).to.include('telemetry');
     });
 
@@ -426,8 +429,8 @@ describe('payloadBuilder', () => {
         fluxids: ['0xdeadbeef00112233445566778899aabbccddeeff'],
       });
       const verified = verifyPayload(built.bytes);
-      expect(verified.kind).to.equal('policy-group');
-      expect(verified.subtype).to.equal('membership');
+      assert(verified.kind === 'policy-group', verified.kind);
+      assert(verified.subtype === 'membership', verified.subtype);
       expect(verified.fluxidCount).to.equal(1);
     });
 
@@ -436,7 +439,7 @@ describe('payloadBuilder', () => {
       let hex = '';
       for (const b of built.bytes) hex += b.toString(16).padStart(2, '0');
       const verified = verifyPayload(hex);
-      expect(verified.kind).to.equal('rate');
+      assert(verified.kind === 'rate', verified.kind);
       expect(verified.fluxUsdPriceE4).to.equal(577);
     });
 
@@ -453,9 +456,7 @@ describe('payloadBuilder', () => {
       for (const b of built) {
         const fromScript = verifyPayload(b.scriptHex);
         const fromPayload = verifyPayload(b.bytes);
-        expect(fromScript.kind).to.equal(fromPayload.kind);
-        expect(fromScript.byteLength).to.equal(fromPayload.byteLength);
-        expect(fromScript.fields).to.deep.equal(fromPayload.fields);
+        expect(fromScript).to.deep.equal(fromPayload);
       }
     });
   });
