@@ -1655,9 +1655,9 @@ describe('OpenedSpec', () => {
 
     expect(dec.contentHash()).to.equal(dec.contentHash());
     expect(dec.toCanonical()).to.deep.equal(dec.toCanonical());
-    // The wrapper on both sides. matchesTemplate reads toCanonical() off what
-    // it is handed, which the wrapper answers.
-    expect(dec.matchesTemplate(dec).matches, 'a spec matches itself')
+    // A marketplace template is a public v9 spec; this one holds the same contents.
+    const template = FluxAppSpecV9.fromCanonical(dec.toCanonical(), { chain: dec.chain });
+    expect(dec.matchesTemplate(template).matches, 'a spec matches a template of its own contents')
       .to.equal(true);
   });
 
