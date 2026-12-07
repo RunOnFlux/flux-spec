@@ -175,3 +175,46 @@ describe('checkLegacyFreeUpdate — pinned nodes are one count', () => {
     expect(verdict({ targetIps: ['203.0.113.7'] }, {}).free).to.equal(false);
   });
 });
+
+describe('checkLegacyFreeUpdate — components', () => {
+  const HEIGHT = 2_900_000;
+  const PREV_HEIGHT = HEIGHT - 10_000;
+  const expiresAtHeight = PREV_HEIGHT + 88_000;
+
+  /**
+   * A v8 spec of the named components, each as one component of legacySpecOf.
+   * @param {number} expire
+   * @param {string[]} names
+   * @returns {import('../../../src/pricing/types.js').ReadableLegacySpec}
+   */
+  const specOf = (expire, names) => {
+    const base = legacySpecOf(expire);
+    /** @type {Map<string, LegacyComponent>} */
+    const components = new Map(names.map((name) => [name, { name, cpu: 1, memory: 1000, hostPorts: () => [] }]));
+    return {
+      ...base,
+      componentEntries: () => [...components.entries()],
+      getComponent: (/** @type {string} */ name) => components.get(name),
+    };
+  };
+
+  /**
+   * @param {string[]} before
+   * @param {string[]} after
+   */
+  const verdict = (before, after) => checkLegacyFreeUpdate({
+    oldSpec: specOf(88_000, before),
+    newSpec: specOf(88_000 - (HEIGHT - PREV_HEIGHT), after),
+    expiresAtHeight,
+    recentEvents: [],
+    height: HEIGHT,
+  });
+
+  it('is free when a component is removed', () => {
+    expect(verdict(['web', 'db'], ['web']).free).to.equal(true);
+  });
+
+  it('is not free when a component is added', () => {
+    expect(verdict(['web'], ['web', 'db']).free).to.equal(false);
+  });
+});
