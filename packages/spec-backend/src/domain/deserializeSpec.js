@@ -1,6 +1,6 @@
 import { SealedSpecV8 } from './SealedSpecV8.js';
 import { SealedSpecV9 } from '@runonflux/flux-spec';
-import { versionClassFor } from '../spec/versionClassFor.js';
+import { versionClassFor, legacyVersionClassFor } from '../spec/versionClassFor.js';
 
 /**
  * Deserialize a wire-form spec document into the correct spec class.
@@ -35,5 +35,23 @@ export function deserializeSpec(doc, context) {
   // door only. The encrypted classes above take a sealed wire document and
   // answer the encryption question themselves, from the envelope they are
   // holding.
+  return VersionClass.deserialize(doc, context);
+}
+
+/**
+ * Deserialize a wire-form v1-v8 spec document: the reader of a legacy
+ * message, whose spec only a v1-v8 class reads.
+ *
+ * @param {import('@runonflux/flux-spec').SpecBlob} doc - Raw wire-form document
+ * @param {import('../spec/types.js').LegacyReadContext} context - as `deserializeSpec`
+ * @returns {import('../types.js').StoredLegacySpec}
+ * @throws {Error} for a document no v1-v8 class reads
+ */
+export function deserializeLegacySpec(doc, context) {
+  if (SealedSpecV8.matchesWire(doc)) return SealedSpecV8.deserialize(doc, context);
+  const VersionClass = legacyVersionClassFor(doc.version);
+  if (!VersionClass) {
+    throw new Error(`deserializeLegacySpec: no v1-v8 spec reads a version ${doc.version} document`);
+  }
   return VersionClass.deserialize(doc, context);
 }

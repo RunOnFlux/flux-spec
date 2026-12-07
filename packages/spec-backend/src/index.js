@@ -121,7 +121,7 @@ export {
   CONTAINER_TLS_DIR, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH,
   TLS_CERT_FILE, TLS_KEY_FILE, requiresBackendTls, hostTlsDir,
 } from './domain/platformTls.js';
-export { deserializeSpec } from './domain/deserializeSpec.js';
+export { deserializeSpec, deserializeLegacySpec } from './domain/deserializeSpec.js';
 export { fitResources } from './domain/fitResources.js';
 export { readAppPayment } from './domain/readAppPayment.js';
 export { sealForStorage } from './domain/sealForStorage.js';

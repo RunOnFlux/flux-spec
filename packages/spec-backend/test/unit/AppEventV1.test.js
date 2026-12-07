@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { expect } from 'chai';
 import { createRequire } from 'module';
-import { RenewalVerdict, UpdatePolicy, Chain } from '@runonflux/flux-spec';
+import { RenewalVerdict, UpdatePolicy, Chain, FluxAppSpecV9, ValidationPurpose } from '@runonflux/flux-spec';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { SignedAppEventLegacy } from '../../src/event/SignedAppEventLegacy.js';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
@@ -47,14 +47,23 @@ describe('ConfirmedAppEventLegacy', () => {
       }
     });
 
-    it('refuses a spec with no canonical form to sign over, and carries a sealed v8 spec', () => {
-      const sealedV9 = firstOf(Object.values(sealedV9Specs));
-      const envelope = {
-        type: 'fluxappregister', version: 1, appSpecifications: sealedV9,
-        hash: 'a'.repeat(64), timestamp: 1700000000000, signature: 'sig',
-      };
-      // @ts-expect-error a caller in plain JavaScript can pass a message with no payment and a v9 spec
-      expect(() => ConfirmedAppEventLegacy.deserialize(envelope, { chain: Chain.MAIN })).to.throw(/no canonical form/);
+    it('reads its spec with the v1-v8 classes alone, so a v9 spec, sealed or cleartext, is refused', () => {
+      const cleartextV9 = FluxAppSpecV9.fromSubmission({
+        version: 9, name: 'app', description: 'd', owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', instances: 3, ttl: 2592000,
+        contacts: { email: ['a@b.c'] },
+        components: { web: { name: 'web', description: 'w', image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2, ports: { tcp_80: { containerPort: 80, hostPort: 31000 } } } },
+      }, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION }).serialize();
+      for (const spec of [firstOf(Object.values(sealedV9Specs)), cleartextV9]) {
+        const envelope = {
+          type: 'fluxappregister', version: 1, appSpecifications: spec,
+          hash: 'a'.repeat(64), timestamp: 1700000000000, signature: 'sig',
+        };
+        expect(() => SignedAppEventLegacy.deserialize(envelope, { chain: Chain.MAIN }))
+          .to.throw(/no v1-v8 spec reads a version 9 document/);
+      }
+    });
+
+    it('carries a sealed v8 spec', () => {
 
       const sealedV8 = present(messages.v8.find((m) => m.appSpecifications.enterprise));
       expect(ConfirmedAppEventLegacy.deserialize(sealedV8, { chain: Chain.MAIN }).verifyHash().valid).to.equal(true);
@@ -63,6 +72,7 @@ describe('ConfirmedAppEventLegacy', () => {
     it('refuses to sign over a spec with no canonical form when built around one directly', () => {
       const event = new SignedAppEventLegacy({
         originalType: 'fluxappregister',
+        // @ts-expect-error a caller in plain JavaScript can build a legacy message around a v9 spec
         spec: deserializeSpec(firstOf(Object.values(sealedV9Specs)), { chain: Chain.MAIN }),
         version: 1,
         hash: 'a'.repeat(64),
@@ -272,7 +282,7 @@ describe('ConfirmedAppEventLegacy', () => {
       async decrypt() { throw new Error('decryptRSAMessage RPC rejected: no key for this app'); }
     }
 
-    /** @param {import('../../src/types.js').StoredSpec} spec */
+    /** @param {import('../../src/types.js').StoredLegacySpec} spec */
     const updateOf = (spec) => new SignedAppEventLegacy({
       originalType: 'fluxappupdate',
       spec,

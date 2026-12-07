@@ -7,7 +7,7 @@ import {
 } from '@runonflux/flux-spec';
 import { SealedSpecV9 } from '@runonflux/flux-spec';
 import { METADATA_KEYS, PAYLOAD_KEYS } from '@runonflux/flux-spec/internal';
-import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
+import { deserializeSpec, deserializeLegacySpec } from '../../src/domain/deserializeSpec.js';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { buildFixtures, buildEventFixtures } from '../scripts/generate-sealed-v9-fixtures.js';
 import { sourceSpecs } from '../scripts/sealedV9Sources.js';
@@ -252,7 +252,7 @@ describe('sealed v9 fixtures', () => {
       const sealedV8 = productionSpecs.v8
         .find((/** @type {{enterprise?: unknown}} */ doc) => typeof doc.enterprise === 'string' && doc.enterprise !== '');
       expect(sealedV8, 'no sealed v8 in the corpus').to.not.equal(undefined);
-      const spec = deserializeSpec(sealedV8, { chain: Chain.MAIN });
+      const spec = deserializeLegacySpec(sealedV8, { chain: Chain.MAIN });
       expect(spec.toCanonical()).to.be.an('object');
       expect(spec.toCanonical()?.['enterprise']).to.equal(sealedV8.enterprise);
       expect(spec.contentHash()).to.equal(null);

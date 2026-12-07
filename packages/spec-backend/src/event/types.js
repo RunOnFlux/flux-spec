@@ -61,7 +61,7 @@
  * The fields of a signed v1-v8 message.
  * @typedef {Object} SignedLegacyFields
  * @property {string} originalType - the type as signed, zel* or flux*
- * @property {import('../types.js').StoredSpec} spec
+ * @property {import('../types.js').StoredLegacySpec} spec
  * @property {number} version - the envelope version
  * @property {string} hash
  * @property {number} timestamp - milliseconds since epoch

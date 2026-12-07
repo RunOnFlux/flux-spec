@@ -1,14 +1,14 @@
 import {
   buildSignaturePayload, canonicalJson, RenewalVerdict, UpdatePolicy,
-  SealedSpecBase,
+  SealedSpecBase, omit,
 } from '@runonflux/flux-spec';
 import { computeMessageHash } from '../signature/signaturePayload.js';
-import { deserializeSpec } from '../domain/deserializeSpec.js';
+import { deserializeLegacySpec } from '../domain/deserializeSpec.js';
 import { assertLegacyMessageBounds } from './eventBounds.js';
 
 /** @import { SpecBlob } from '@runonflux/flux-spec' */
 /** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
-/** @import { StoredSpec } from '../types.js' */
+/** @import { StoredSpec, StoredLegacySpec } from '../types.js' */
 /** @import { LegacyReadContext } from '../spec/types.js' */
 /** @import { StoredLegacyMessage } from './types.js' */
 /** @import { SignedLegacyMessage } from './types.js' */
@@ -22,7 +22,7 @@ import { assertLegacyMessageBounds } from './eventBounds.js';
 /**
  * A spec as a legacy message carries it: one whose field order changed over
  * time answers every historical form.
- * @typedef {StoredSpec & {allSerializations?: (() => SpecBlob[])|undefined}} SignedSpec
+ * @typedef {StoredLegacySpec & {allSerializations?: (() => SpecBlob[])|undefined}} SignedSpec
  */
 
 /**
@@ -32,13 +32,11 @@ import { assertLegacyMessageBounds } from './eventBounds.js';
  * and a cleartext one always differ.
  *
  * @param {StoredSpec} priorSpec
- * @param {StoredSpec} newSpec
+ * @param {StoredLegacySpec} newSpec
  * @returns {boolean}
  */
 function wireUnchangedButExpire(priorSpec, newSpec) {
-  const { expire: priorExpire, ...prior } = priorSpec.serialize();
-  const { expire: newExpire, ...next } = newSpec.serialize();
-  return canonicalJson(prior) === canonicalJson(next);
+  return canonicalJson(omit(priorSpec.serialize(), ['expire'])) === canonicalJson(omit(newSpec.serialize(), ['expire']));
 }
 
 /**
@@ -77,7 +75,7 @@ export function signedLegacyFields(doc, context) {
     throw new Error('SignedAppEventLegacy: missing or invalid appSpecifications');
   }
 
-  const spec = deserializeSpec(specBlob, { chain: context?.chain, height: doc.height });
+  const spec = deserializeLegacySpec(specBlob, { chain: context?.chain, height: doc.height });
   signedForms(spec);
 
   return {
@@ -154,7 +152,7 @@ export class SignedAppEventLegacy {
 
   /** AppEvent version — always 1 for v1-v8 specs */
   get version() { return this.#version; }
-  /** @returns {StoredSpec} */
+  /** @returns {StoredLegacySpec} */
   get spec() { return this.#spec; }
   get hash() { return this.#hash; }
   get timestamp() { return this.#timestamp; }

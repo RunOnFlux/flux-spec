@@ -1,7 +1,12 @@
 /**
  * A spec as the network stores it: cleartext, or sealed by its owner.
- * @typedef {import('@runonflux/flux-spec').FluxAppSpecBase | import('./domain/SealedSpecV8.js').SealedSpecV8
- *   | import('@runonflux/flux-spec').SealedSpecV9} StoredSpec
+ * @typedef {import('./spec/LegacySpecBase.js').LegacySpecBase | import('@runonflux/flux-spec').FluxAppSpecV9
+ *   | import('./domain/SealedSpecV8.js').SealedSpecV8 | import('@runonflux/flux-spec').SealedSpecV9} StoredSpec
+ */
+
+/**
+ * A v1-v8 spec as the network stores it: cleartext, or sealed by its owner.
+ * @typedef {import('./spec/LegacySpecBase.js').LegacySpecBase | import('./domain/SealedSpecV8.js').SealedSpecV8} StoredLegacySpec
  */
 
 export {};
