@@ -211,7 +211,11 @@ export class SealedSpecV8 extends SealedSpecBase {
   /** @override */
   get encrypted() { return this.#encrypted; }
 
-  /** The subscription length in blocks, cleartext on v8 so a node can price and expire the app. */
+  /**
+   * The subscription length in blocks, cleartext on v8 so a node can price and expire the app.
+   * @returns {number}
+   * @override
+   */
   get expire() { return this.metadata.expire; }
 
   /**

@@ -58,6 +58,9 @@ export class SealedSpecBase extends DomainObject {
    */
   get isCancellation() { return false; }
 
+  /** @returns {number|null} the term in blocks; null when the spec states none, the default lifetime */
+  get expire() { return this.#heightTerm(); }
+
   /** @type {Readonly<M>} */
   #metadata;
 

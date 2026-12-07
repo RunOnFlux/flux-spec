@@ -40,6 +40,13 @@ describe('a private v9 spec seals with only the spec package loaded', () => {
     expect(reopened.toCanonical()).to.deep.equal(opened.toCanonical());
   });
 
+  it('answers its term as its readable form does: no stated term is null', async () => {
+    const opened = FluxAppSpecV9.fromPrivateSubmission(privateDocument(), { chain: Chain.MAIN });
+    const sealed = await opened.seal(provider);
+    expect(sealed.expire).to.equal(null);
+    expect(sealed.expire).to.equal(opened.expire);
+  });
+
   it('reseals an opened spec by the sealed spec it came from', async () => {
     const opened = FluxAppSpecV9.fromPrivateSubmission(privateDocument(), { chain: Chain.MAIN });
     const resealed = await (await (await opened.seal(provider)).decrypt(provider)).seal(provider);
