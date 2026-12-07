@@ -549,7 +549,7 @@ const FOUNDATION_SENDER = 'Foundation multisig (messageAuthorityAddress)';
  * @param {string} message
  * @param {string} versionByte
  * @param {import('./types.js').BuiltPayload<S>} built
- * @param {{dependsOn?: string[], note?: string}} [opts]
+ * @param {{dependsOn?: string[]|undefined, note?: string|undefined}} [opts]
  * @returns {import('./types.js').BroadcastStepOf<K, S>}
  */
 function planStep(step, id, kind, message, versionByte, built, { dependsOn = [], note } = {}) {

@@ -226,7 +226,7 @@
  * The rate a RateMessage is built from; the timestamp defaults to now.
  * @typedef {object} RateConfig
  * @property {number} fluxUsdPriceE4 - FLUX/USD × 10000, uint32
- * @property {number} [timestamp] - unix seconds, uint32
+ * @property {number|undefined} [timestamp] - unix seconds, uint32
  */
 
 /**
@@ -234,7 +234,7 @@
  * @typedef {object} GroupDefinitionInput
  * @property {number} groupId - 0-255
  * @property {number | Record<string, boolean>} grants - a 32-bit bitmap, or feature name → granted
- * @property {GroupActionName | number} [action] - upsert when absent
+ * @property {GroupActionName | number | undefined} [action] - upsert when absent
  */
 
 /**
@@ -242,7 +242,7 @@
  * @typedef {object} GroupMembershipInput
  * @property {number} groupId - 0-255
  * @property {Array<string | EncodedFluxid>} fluxids - addresses, or their encoded form
- * @property {GroupActionName | number} [action] - upsert when absent
+ * @property {GroupActionName | number | undefined} [action] - upsert when absent
  */
 
 /**

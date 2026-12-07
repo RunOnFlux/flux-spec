@@ -80,8 +80,8 @@ export function networkDiscounts(duration, modifiers) {
  *
  * @param {import('./types.js').PriceableSpec} oldSpec
  * @param {import('./types.js').PriceableSpec} newSpec
- * @param {{oldTermSeconds: number, newTermSeconds: number, oldMetered?: Map<string, number>,
- *   newMetered: Map<string, number>, recentEvents?: import('./types.js').AppEvent[], asOf?: number}} ctx
+ * @param {{oldTermSeconds: number, newTermSeconds: number, oldMetered?: Map<string, number>|undefined,
+ *   newMetered: Map<string, number>, recentEvents?: import('./types.js').AppEvent[]|undefined, asOf?: number|undefined}} ctx
  * @returns {import('./types.js').FreeUpdateCheckResult | null}
  */
 export function networkFreeUpdate(oldSpec, newSpec, ctx) {

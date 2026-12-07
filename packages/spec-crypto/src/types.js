@@ -34,7 +34,7 @@
 
 /**
  * A Flux ID's wallet key, signing Bitcoin messages.
- * @typedef {{kind: 'btc', privateKey: Uint8Array, compressed?: boolean}} BtcWallet
+ * @typedef {{kind: 'btc', privateKey: Uint8Array, compressed?: boolean|undefined}} BtcWallet
  */
 
 /**

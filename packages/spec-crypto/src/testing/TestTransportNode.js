@@ -46,7 +46,7 @@ export class TestTransportNode {
   #chain;
 
   /**
-   * @param {{name?: string}} [options] - the test chain's name
+   * @param {{name?: string|undefined}} [options] - the test chain's name
    * @returns {Promise<TestTransportNode>}
    */
   static async create({ name = 'transport-test' } = {}) {
@@ -93,7 +93,7 @@ export class TestTransportNode {
    * The transport key for an app and owner, as a node's
    * `GET /apps/transportpubkey/:appname?fluxid=` answers it.
    *
-   * @param {{appName: string, fluxID: string, timestamp?: number}} fields -
+   * @param {{appName: string, fluxID: string, timestamp?: number|undefined}} fields -
    *   `timestamp` in unix seconds, now when absent
    * @returns {TransportKeyOffer}
    */

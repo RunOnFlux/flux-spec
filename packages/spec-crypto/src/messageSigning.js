@@ -49,7 +49,7 @@ export function privateKeyFromWif(wif) {
  *
  * @param {string} message - the text signed, as every node hashes it
  * @param {Uint8Array} privateKey - 32 bytes
- * @param {{compressed?: boolean}} [options] - whether the signer's address is of
+ * @param {{compressed?: boolean|undefined}} [options] - whether the signer's address is of
  *   the compressed public key; true for a key whose WIF says so
  * @returns {string} base64
  * @throws {Error} on a text with an unpaired surrogate, or a key that is not a
@@ -114,7 +114,7 @@ export function ethAddressOf(privateKey) {
  * The P2PKH address (a Flux ID) of a private key.
  *
  * @param {Uint8Array} privateKey
- * @param {{compressed?: boolean}} [options]
+ * @param {{compressed?: boolean|undefined}} [options]
  * @returns {string}
  */
 export function p2pkhAddressOf(privateKey, { compressed = true } = {}) {

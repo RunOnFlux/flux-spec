@@ -127,7 +127,7 @@ export async function signSessionRequest(request, { signer, created, nonce, cred
  * Sign a download URL with a session key: the request target with
  * `flux-target` and the five credential parameters added.
  *
- * @param {{method?: string, target: string, fluxTarget: string}} request - `target` is the path and query
+ * @param {{method?: string|undefined, target: string, fluxTarget: string}} request - `target` is the path and query
  * @param {{signer: SessionSigner, created: number, nonce: string, credential: GrantCredential}} signing
  * @returns {Promise<string>} the signed request target
  */

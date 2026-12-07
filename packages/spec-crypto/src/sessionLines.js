@@ -45,7 +45,7 @@ function assertLifetime(lifetimeMs, cap, what) {
 /**
  * A grant: key K is this Flux ID until `now + lifetimeMs`.
  *
- * @param {{network: SessionNetwork, fluxid: string, keyid: string, lifetimeMs: number, now?: number}} options -
+ * @param {{network: SessionNetwork, fluxid: string, keyid: string, lifetimeMs: number, now?: number|undefined}} options -
  *   `keyid` is K's thumbprint (a signer's `keyid`)
  * @returns {GrantLine}
  */
@@ -58,7 +58,7 @@ export function buildGrant({ network, fluxid, keyid, lifetimeMs, now = Date.now(
 /**
  * "Log out everywhere": every grant this Flux ID issued before now is refused.
  *
- * @param {{network: SessionNetwork, fluxid: string, now?: number}} options
+ * @param {{network: SessionNetwork, fluxid: string, now?: number|undefined}} options
  * @returns {string}
  */
 export function buildGrantRevocation({ network, fluxid, now = Date.now() }) {
@@ -69,7 +69,7 @@ export function buildGrantRevocation({ network, fluxid, now = Date.now() }) {
  * A delegation: `to` may act on `app` within `scopes` until `now + lifetimeMs`.
  *
  * @param {{network: SessionNetwork, fluxid: string, to: string, app: string, scopes: DelegationScope[],
- *   lifetimeMs: number, now?: number, id?: string}} options - `fluxid` is the app's owner
+ *   lifetimeMs: number, now?: number|undefined, id?: string|undefined}} options - `fluxid` is the app's owner
  * @returns {DelegationLine}
  */
 export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, now = Date.now(), id = newNonce() }) {
@@ -116,7 +116,7 @@ export function instructionDate(nodeTime, latestDate) {
  * who sends the owner's delegation beside it.
  *
  * @param {{network: SessionNetwork, fluxid: string, app: string, registration: string,
- *   component?: string, change: AppChange, force?: boolean,
+ *   component?: string|undefined, change: AppChange, force?: boolean|undefined,
  *   date: number}} options - `fluxid` is the signer; `registration` the hash of
  *   the app's registration message; no `component` addresses the whole app;
  *   `date` from instructionDate
@@ -134,8 +134,8 @@ export function buildAppInstruction({
  * A team approval: one request, sent by K, on each of a set of nodes, once each.
  *
  * @param {{network: SessionNetwork, fluxid: string, keyid: string, method: string, target: string,
- *   body?: Uint8Array, contentDigest?: string, targets: string[], lifetimeMs?: number,
- *   now?: number, id?: string}} options - `target` is the request's path and query;
+ *   body?: Uint8Array|undefined, contentDigest?: string|undefined, targets: string[], lifetimeMs?: number|undefined,
+ *   now?: number|undefined, id?: string|undefined}} options - `target` is the request's path and query;
  *   `targets` the canonical addresses of the nodes it is sent to
  * @returns {ApprovalLine} the line to sign, and each node's encoded inclusion proof
  */

@@ -179,7 +179,7 @@ export class SessionClient {
    * The socket.io handshake `auth` payload for a namespace on one node.
    *
    * @param {string} namespace
-   * @param {{target: string, delegation?: DelegationCredential}} options
+   * @param {{target: string, delegation?: DelegationCredential|undefined}} options
    * @returns {Promise<SocketAuth>}
    */
   async socketAuth(namespace, { target, delegation }) {

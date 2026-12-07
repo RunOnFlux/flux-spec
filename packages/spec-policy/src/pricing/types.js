@@ -213,11 +213,11 @@
  * The chain histories the prices in force are resolved from; one that is null
  * contributes nothing.
  * @typedef {object} PriceHistories
- * @property {?{resolveAt: (at: import('../chain/types.js').PriceMoment) => import('../chain/types.js').PriceFields}} [prices]
+ * @property {?{resolveAt: (at: import('../chain/types.js').PriceMoment) => import('../chain/types.js').PriceFields}|undefined} [prices]
  *   PriceMessageHistory
- * @property {?{resolveAt: (at: import('../chain/types.js').PriceMoment) => ?{fluxUsdPriceE4: number}}} [rates]
+ * @property {?{resolveAt: (at: import('../chain/types.js').PriceMoment) => ?{fluxUsdPriceE4: number}}|undefined} [rates]
  *   RateMessageHistory
- * @property {?{resolveAt: (at: import('../chain/types.js').PriceMoment) => import('../chain/types.js').ModifierFields}} [modifiers]
+ * @property {?{resolveAt: (at: import('../chain/types.js').PriceMoment) => import('../chain/types.js').ModifierFields}|undefined} [modifiers]
  *   PriceModifierHistory
  */
 
@@ -236,7 +236,7 @@
  *   The price-modifier values in force (PriceModifierHistory.resolveAt):
  *   the network's surcharges, discounts, update discount and fiat markup
  *   are read from them. `{}` applies none.
- * @property {number | null} [fluxUsdPriceE4]
+ * @property {number | null | undefined} [fluxUsdPriceE4]
  *   Current FLUX/USD rate in E4-scaled form (price × 10000), resolved
  *   from RateMessageHistory.resolveAt(at).fluxUsdPriceE4. Required
  *   for converting the USD-denominated subtotals to FLUX satoshis.
@@ -246,25 +246,25 @@
 
 /**
  * @typedef {object} PricingContext
- * @property {number} [height] - the height the price is computed at
+ * @property {number|undefined} [height] - the height the price is computed at
  * @property {number} duration - the term in seconds (a v9 spec's ttl)
- * @property {number} [asOf] - the confirming block's time in ms; the free-update
+ * @property {number|undefined} [asOf] - the confirming block's time in ms; the free-update
  *   rate-limit windows end here, never at the reading node's clock
  * @property {boolean} isEncrypted - whether the spec was submitted encrypted,
  *   a fact the decrypted shape cannot show; drives the encryptedSpec fee
- * @property {Map<string, number>} [oldMetered] - update only: every quantity the
+ * @property {Map<string, number>|undefined} [oldMetered] - update only: every quantity the
  *   pricer meters for the prior spec (meteredQuantities of its breakdown)
- * @property {AppEvent[]} [recentEvents] - update only: the app's recent applied
+ * @property {AppEvent[]|undefined} [recentEvents] - update only: the app's recent applied
  *   updates, which the free-update rate limit counts
- * @property {boolean} [extend] - update only: the event's signed `extend` flag;
+ * @property {boolean|undefined} [extend] - update only: the event's signed `extend` flag;
  *   a renewal is never free
- * @property {number | null} [oldScaledPriceMicrodollars] - update only: a v9 old spec
+ * @property {number | null | undefined} [oldScaledPriceMicrodollars] - update only: a v9 old spec
  *   priced at prevHeight rates, scaled to its own ttl (pre-minPrice-floor microdollars)
- * @property {number | null} [oldTermPriceFluxSats] - update only: a v1-v8 old spec's term
+ * @property {number | null | undefined} [oldTermPriceFluxSats] - update only: a v1-v8 old spec's term
  *   priced in FLUX by the legacy engine at prevHeight (LegacyPricingEngine.termPrice)
- * @property {number | null} [remainingSeconds] - update only: unused seconds left on the
+ * @property {number | null | undefined} [remainingSeconds] - update only: unused seconds left on the
  *   prior term (spec.remainingSeconds)
- * @property {number | null} [oldTtl] - update only: the prior term's length in seconds
+ * @property {number | null | undefined} [oldTtl] - update only: the prior term's length in seconds
  *   (spec.termSeconds)
  * @property {undefined} [updateDiscountBp] - refused: the update discount is a price
  *   modifier, read from the modifiers in force
@@ -371,7 +371,7 @@
  * @property {string} name
  * @property {number} cpu
  * @property {number} memory
- * @property {?{sizeGb?: number}} [persistentStorage]
+ * @property {?{sizeGb?: number}|undefined} [persistentStorage]
  * @property {() => number[]} hostPorts
  */
 
@@ -383,7 +383,7 @@
  * @property {string} name
  * @property {number} version
  * @property {number} instances
- * @property {number} [expire] - the subscription in blocks
+ * @property {number|null} expire - the subscription in blocks; null for the default lifetime
  * @property {boolean} isEncrypted
  * @property {boolean} pricesFlatPerApp
  * @property {import('@runonflux/flux-spec').Chain} chain
@@ -458,7 +458,7 @@
  * @property {LegacySpec | null} oldSpec
  * @property {LegacySpec} newSpec
  * @property {number} expiresAtHeight
- * @property {number[]} [recentEvents]
+ * @property {number[]|undefined} [recentEvents]
  * @property {number} height
  */
 

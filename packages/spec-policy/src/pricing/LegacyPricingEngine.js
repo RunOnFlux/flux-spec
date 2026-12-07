@@ -129,7 +129,7 @@ export function unusedSubscriptionFraction(chain, registeredHeight, expire, heig
 /**
  * Discounts the app itself earns. Compose multiplicatively in order.
  * @param {LegacySpec} spec
- * @param {{includeResourceTier?: boolean}} [opts]
+ * @param {{includeResourceTier?: boolean|undefined}} [opts]
  * @returns {AdjustmentEntry[]}
  */
 export function legacyDiscounts(spec, { includeResourceTier = true } = {}) {
@@ -454,7 +454,7 @@ export class LegacyPricingEngine {
    * owner is charged. A fixed-2 string.
    *
    * @param {LegacySpec} spec
-   * @param {{height: number, previous?: LegacyPrevious | null}} ctx
+   * @param {{height: number, previous?: LegacyPrevious | null | undefined}} ctx
    * @returns {string}
    */
   chainFloorPrice(spec, ctx) {
@@ -503,8 +503,8 @@ export class LegacyPricingEngine {
    * quoted at what it owes.
    *
    * @param {LegacySpec} spec
-   * @param {{height: number, previous?: LegacyPrevious | null,
-   *   priceUSD?: number|null, free?: boolean}} ctx - `previous` is the message
+   * @param {{height: number, previous?: LegacyPrevious | null | undefined,
+   *   priceUSD?: number|null|undefined, free?: boolean|undefined}} ctx - `previous` is the message
    *   the update supersedes and the height it was mined at. `free` is the
    *   caller's answer from checkLegacyFreeUpdate; it is not re-derived here
    *   because the rule needs the app's message history, which is fetched.
