@@ -13,10 +13,8 @@
  * refused.
  *
  * @param {import('../spec/types.js').MessageFields & {seal?: import('../spec/types.js').MessageSeal|undefined}} fields -
- *   the message's fields, and `seal`: for a private
- *   spec, the seal its channel takes: under the RSA wrap a
- *   RsaWrapProvider for the node key the app is sealed to; under the
- *   HPKE view a TransportCryptoProvider and the AttestedTransportKey it seals to
+ *   the message's fields, and `seal`: for a private spec, the seal its view
+ *   mechanism takes
  * @returns {Promise<import('./AppEvent.js').AppEvent | import('./AppEventLegacy.js').AppEventLegacy>} the
  *   version's unsigned message
  */

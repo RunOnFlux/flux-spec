@@ -2215,7 +2215,9 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 /** @type {import('./types.js').MessageBuilder} */
 const V9_MESSAGE = {
   build: (fields) => AppEvent.of(fields),
-  seal: (fields, { provider, recipient }) => {
+  seal: (fields, seal) => {
+    const { provider } = seal;
+    const recipient = 'recipient' in seal ? seal.recipient : null;
     if (!(provider instanceof TransportCryptoProvider)) {
       throw new TypeError('a v9 private spec is sealed for transport by a TransportCryptoProvider');
     }

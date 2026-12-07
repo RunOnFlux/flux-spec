@@ -288,6 +288,7 @@ describe('appEventFor', () => {
       const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       const provider = await HpkeTransportProvider.create();
       const error = await refusal(() => appEventFor({
+        // @ts-expect-error a caller in plain JavaScript can pass anything
         type: 'fluxappregister', spec, timestamp: TIMESTAMP, seal: { provider },
       }));
       expect(messageOf(error)).to.match(/sealed by the enterprise key's CryptoProvider/);
@@ -337,6 +338,7 @@ describe('appEventFor', () => {
       }));
       expect(messageOf(await sealWith({ provider: (await enterpriseNodeKey()).sealer, recipient: node.recipient })))
         .to.match(/sealed for transport by a TransportCryptoProvider/);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(messageOf(await sealWith({ provider: await HpkeTransportProvider.create(), recipient: viewer })))
         .to.match(/sealed for transport to an AttestedTransportKey/);
     });

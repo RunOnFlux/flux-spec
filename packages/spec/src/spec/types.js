@@ -93,10 +93,21 @@
  */
 
 /**
- * The seal a private spec's channel takes: under the RSA wrap a
- * RsaWrapProvider, under the HPKE view a TransportCryptoProvider and
- * the AttestedTransportKey it seals to.
- * @typedef {{provider: object, recipient?: object}} MessageSeal
+ * A private v8 spec's seal: the CryptoProvider of the node key the app is
+ * sealed to (spec-crypto's RsaWrapProvider).
+ * @typedef {{provider: import('../provider/CryptoProvider.js').CryptoProvider}} RsaWrapSeal
+ */
+
+/**
+ * A private v9 spec's seal: a TransportCryptoProvider and the attested node
+ * key it seals to.
+ * @typedef {{provider: import('../transport/TransportCryptoProvider.js').TransportCryptoProvider,
+ *   recipient: import('../transport/recipient.js').AttestedTransportKey}} HpkeViewSeal
+ */
+
+/**
+ * The seal a private spec's channel takes, by its view mechanism.
+ * @typedef {RsaWrapSeal | HpkeViewSeal} MessageSeal
  */
 
 /**

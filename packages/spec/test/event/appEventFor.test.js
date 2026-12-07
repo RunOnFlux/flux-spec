@@ -76,6 +76,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
   it('seals only a private spec', async () => {
     const spec = FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
     expect((await rejection(appEventFor({
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true, seal: { provider: {}, recipient: {} },
     })))?.message).to.equal('appEventFor: only a private spec is sealed');
   });
