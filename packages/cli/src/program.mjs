@@ -121,6 +121,7 @@ export function buildProgram(writer) {
     .description('Compare two specs: classify update type and free-update eligibility')
     .argument('<old>', 'Old spec JSON file')
     .argument('<new>', 'New spec JSON file')
+    .option('--height <number>', 'Block height the two terms are measured at', '0')
     .option('--json', 'Machine-readable JSON output')
     .action(run('spec', 'specCompare'));
 
@@ -176,6 +177,7 @@ export function buildProgram(writer) {
     .description('Show event info, spec, hash verification, and signature verification')
     .argument('[file]', 'JSON event file (or pipe to stdin)')
     .option('--previous-owner <address>', 'The owner on record, which authorises an update')
+    .option('--height <number>', 'The height an update is judged at, for the signers in force there (a confirmed message\'s own height by default)')
     .option('--json', 'Machine-readable JSON output')
     .action(run('event', 'eventInspect'));
 
@@ -184,6 +186,7 @@ export function buildProgram(writer) {
     .description('Verify hash and signature')
     .argument('[file]', 'JSON event file (or pipe to stdin)')
     .option('--previous-owner <address>', 'The owner on record, which authorises an update (required for an update)')
+    .option('--height <number>', 'The height an update is judged at, for the signers in force there (a confirmed message\'s own height by default)')
     .option('--signer <address...>', 'Additional signer addresses to try')
     .option('--json', 'Machine-readable JSON output')
     .action(run('event', 'eventVerify'));

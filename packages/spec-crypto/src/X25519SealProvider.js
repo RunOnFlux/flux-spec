@@ -5,6 +5,9 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { randomBytes } from '@noble/hashes/utils.js';
 import { SealProvider } from '@runonflux/flux-spec';
 
+/** @import { SealKeypair } from './types.js' */
+/** @import { SealedBox } from './types.js' */
+
 const KEY_BYTES = 32;
 const NONCE_BYTES = 24;
 
@@ -18,18 +21,40 @@ const NONCE_BYTES = 24;
  * seal means one message's key leaking says nothing about another's.
  */
 export class X25519SealProvider extends SealProvider {
+  /**
+   * @returns {'x25519-xchacha20poly1305'}
+   * @override
+   */
   get alg() { return 'x25519-xchacha20poly1305'; }
 
+  /**
+   * @returns {Promise<SealKeypair>}
+   * @override
+   */
   async generateKeypair() {
     const privateKey = x25519.utils.randomSecretKey();
     return { publicKey: x25519.getPublicKey(privateKey), privateKey };
   }
 
+  /**
+   * @param {Uint8Array} privateKey
+   * @returns {Promise<Uint8Array>}
+   * @override
+   */
   async publicKeyFor(privateKey) {
     assertKey('privateKey', privateKey);
     return x25519.getPublicKey(privateKey);
   }
 
+  /**
+   * @param {Object} args
+   * @param {Uint8Array} args.plaintext
+   * @param {Uint8Array} args.recipientPublicKey
+   * @param {Uint8Array} args.info
+   * @param {Uint8Array} args.aad
+   * @returns {Promise<SealedBox>}
+   * @override
+   */
   async seal({ plaintext, recipientPublicKey, info, aad }) {
     assertKey('recipientPublicKey', recipientPublicKey);
     assertBytes({ plaintext, info, aad });
@@ -42,6 +67,11 @@ export class X25519SealProvider extends SealProvider {
     return { epk, n, ct };
   }
 
+  /**
+   * @param {SealedBox & {recipientPrivateKey: Uint8Array, info: Uint8Array, aad: Uint8Array}} args
+   * @returns {Promise<Uint8Array>}
+   * @override
+   */
   async open({ epk, n, ct, recipientPrivateKey, info, aad }) {
     assertKey('recipientPrivateKey', recipientPrivateKey);
     assertKey('epk', epk);
@@ -54,12 +84,17 @@ export class X25519SealProvider extends SealProvider {
   }
 }
 
+/**
+ * @param {string} name
+ * @param {unknown} key
+ */
 function assertKey(name, key) {
   if (!(key instanceof Uint8Array) || key.length !== KEY_BYTES) {
     throw new Error(`X25519SealProvider: ${name} must be a ${KEY_BYTES}-byte Uint8Array`);
   }
 }
 
+/** @param {Record<string, unknown>} fields */
 function assertBytes(fields) {
   for (const [name, value] of Object.entries(fields)) {
     if (!(value instanceof Uint8Array)) throw new Error(`X25519SealProvider: ${name} must be a Uint8Array`);

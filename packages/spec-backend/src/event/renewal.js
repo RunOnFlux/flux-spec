@@ -1,5 +1,7 @@
 import { RenewalVerdict } from '@runonflux/flux-spec';
 
+/** @import { RenewalVerdictName } from './types.js' */
+
 /**
  * Renewal assessment for v9 (envelope version 2) events — shared by
  * SignedAppEvent and ConfirmedAppEvent.
@@ -11,8 +13,8 @@ import { RenewalVerdict } from '@runonflux/flux-spec';
  *
  * @param {boolean} extend - the event's extend flag
  * @param {string} contentHash - the event's contentHash
- * @param {string} priorContentHash - contentHash of the prior confirmed spec
- * @returns {string} a RenewalVerdict
+ * @param {?string} [priorContentHash] - contentHash of the prior confirmed spec, if there is one
+ * @returns {RenewalVerdictName}
  */
 export function assessV2Renewal(extend, contentHash, priorContentHash) {
   if (extend === true && priorContentHash && contentHash === priorContentHash) {

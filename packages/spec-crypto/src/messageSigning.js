@@ -6,6 +6,7 @@ import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import {
   assertPairedSurrogates, base58CheckDecode, base58CheckEncode, btcMagicHash,
 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 
 /**
  * Signing a message as an app owner or a node does: a Bitcoin-format message
@@ -16,6 +17,8 @@ import {
  * the signature is the canonical encoding a node accepts.
  */
 
+/** @import { WifPrivateKey } from './types.js' */
+
 /** The WIF version byte of a mainnet private key, the one Flux owner keys use. */
 const WIF_VERSION = 0x80;
 
@@ -24,7 +27,7 @@ const WIF_VERSION = 0x80;
  * public key.
  *
  * @param {string} wif
- * @returns {{privateKey: Uint8Array, compressed: boolean}}
+ * @returns {WifPrivateKey}
  * @throws {Error} when the string is not a mainnet WIF private key
  */
 export function privateKeyFromWif(wif) {
@@ -46,7 +49,7 @@ export function privateKeyFromWif(wif) {
  *
  * @param {string} message - the text signed, as every node hashes it
  * @param {Uint8Array} privateKey - 32 bytes
- * @param {{compressed?: boolean}} [options] - whether the signer's address is of
+ * @param {{compressed?: boolean|undefined}} [options] - whether the signer's address is of
  *   the compressed public key; true for a key whose WIF says so
  * @returns {string} base64
  * @throws {Error} on a text with an unpaired surrogate, or a key that is not a
@@ -62,7 +65,7 @@ export function signBtcMessage(message, privateKey, { compressed = true } = {}) 
     format: 'recovered',
   });
   const signature = new Uint8Array(65);
-  signature[0] = 27 + recovered[0] + (compressed ? 4 : 0);
+  signature[0] = 27 + present(recovered[0], 'the recovery byte of a recovered signature') + (compressed ? 4 : 0);
   signature.set(recovered.subarray(1), 1);
   let binary = '';
   for (const byte of signature) binary += String.fromCharCode(byte);
@@ -91,7 +94,7 @@ export function signEthMessage(message, privateKey) {
   const recovered = secp256k1.sign(digest, privateKey, { prehash: false, lowS: true, format: 'recovered' });
   const out = new Uint8Array(65);
   out.set(recovered.subarray(1), 0);
-  out[64] = 27 + recovered[0];
+  out[64] = 27 + present(recovered[0], 'the recovery byte of a recovered signature');
   return `0x${Array.from(out, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
@@ -111,7 +114,7 @@ export function ethAddressOf(privateKey) {
  * The P2PKH address (a Flux ID) of a private key.
  *
  * @param {Uint8Array} privateKey
- * @param {{compressed?: boolean}} [options]
+ * @param {{compressed?: boolean|undefined}} [options]
  * @returns {string}
  */
 export function p2pkhAddressOf(privateKey, { compressed = true } = {}) {

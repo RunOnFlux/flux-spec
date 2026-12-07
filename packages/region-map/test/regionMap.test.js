@@ -15,7 +15,9 @@ describe('@runonflux/flux-region-map', () => {
   });
 
   it('answers null rather than throwing on a non-string', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a non-string
     expect(regionCodeFor(null, 'Uusimaa')).to.equal(null);
+    // @ts-expect-error as above
     expect(regionCodeFor('FI', undefined)).to.equal(null);
   });
 

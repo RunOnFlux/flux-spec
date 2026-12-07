@@ -10,26 +10,80 @@ import {
   ethAddressOf, instructionDate, buildAppInstruction,
 } from '../src/index.js';
 
+/** @import { SessionNetwork } from '@runonflux/flux-spec' */
+/** @import { Refusal, SessionAcceptance, SessionVerifyOptions } from '@runonflux/flux-spec-backend' */
+/** @import { BtcWallet, EthWallet, GrantCredential, Wallet } from '../src/index.js' */
+
+/** @typedef {Wallet & {address: string}} AddressedWallet */
+/** @typedef {{url: string, init: Omit<RequestInit, 'method' | 'headers'> & {method: string, headers: Headers}}} RecordedCall */
+
+/** @type {SessionNetwork} */
 const NETWORK = 'mainnet';
 const NODE = '203.0.113.7:16127';
-const OWNER = { kind: 'btc', privateKey: new Uint8Array(32).fill(3) };
-OWNER.address = p2pkhAddressOf(OWNER.privateKey);
-const OWNER_ETH = { kind: 'eth', privateKey: new Uint8Array(32).fill(4) };
-OWNER_ETH.address = ethAddressOf(OWNER_ETH.privateKey);
-const TEAM = { kind: 'btc', privateKey: new Uint8Array(32).fill(5) };
-TEAM.address = p2pkhAddressOf(TEAM.privateKey);
+const ownerKey = new Uint8Array(32).fill(3);
+/** @type {BtcWallet & {address: string}} */
+const OWNER = { kind: 'btc', privateKey: ownerKey, address: p2pkhAddressOf(ownerKey) };
+const ownerEthKey = new Uint8Array(32).fill(4);
+/** @type {EthWallet & {address: string}} */
+const OWNER_ETH = { kind: 'eth', privateKey: ownerEthKey, address: ethAddressOf(ownerEthKey) };
+const teamKey = new Uint8Array(32).fill(5);
+/** @type {BtcWallet & {address: string}} */
+const TEAM = { kind: 'btc', privateKey: teamKey, address: p2pkhAddressOf(teamKey) };
 
 /** A fetch that answers 200 and keeps what it was asked. */
 function recorder() {
+  /** @type {RecordedCall[]} */
   const calls = [];
+  /** @type {typeof fetch} */
   const fetchImpl = async (url, init) => {
-    calls.push({ url, init });
+    const method = init?.method;
+    const headers = init?.headers;
+    if (typeof url !== 'string' || typeof method !== 'string' || !(headers instanceof Headers)) {
+      throw new TypeError('a session client fetches a URL string, naming its method, with its headers as Headers');
+    }
+    calls.push({ url, init: { ...init, method, headers } });
     return new Response('ok');
   };
   return { calls, fetchImpl };
 }
 
-/** What verifySessionRequest reads from a recorded call. */
+/**
+ * The call recorded at `index`.
+ * @param {RecordedCall[]} calls
+ * @param {number} index
+ * @returns {RecordedCall}
+ */
+function callAt(calls, index) {
+  const call = calls[index];
+  if (!call) expect.fail(`no call ${index} was recorded`);
+  return call;
+}
+
+/**
+ * A verifier's acceptance; a refusal fails the test with its message.
+ * @param {SessionAcceptance | Refusal} result
+ * @param {string} [context]
+ * @returns {SessionAcceptance}
+ */
+function accepted(result, context) {
+  if (!result.ok) expect.fail(context === undefined ? result.message : `${context}: ${result.message}`);
+  return result;
+}
+
+/**
+ * A verifier's refusal; an acceptance fails the test.
+ * @param {SessionAcceptance | Refusal} result
+ * @returns {Refusal}
+ */
+function refused(result) {
+  if (result.ok) expect.fail(`accepted as ${result.fluxid}`);
+  return result;
+}
+
+/**
+ * What verifySessionRequest reads from a recorded call.
+ * @param {RecordedCall} call
+ */
 function asReceived({ url, init }) {
   const u = new URL(url);
   return {
@@ -39,10 +93,18 @@ function asReceived({ url, init }) {
   };
 }
 
+/**
+ * @param {RecordedCall} call
+ * @param {Partial<SessionVerifyOptions>} [options]
+ */
 const verifyOn = (call, options = {}) => verifySessionRequest(asReceived(call), {
   now: Date.now(), network: NETWORK, ownTarget: NODE, teamIds: [TEAM.address], ...options,
 });
 
+/**
+ * @param {AddressedWallet} wallet
+ * @param {{lifetimeMs?: number, subtle?: SubtleCrypto, renew?: () => Promise<GrantCredential>}} [options] - `renew` goes to the client
+ */
 async function clientFor(wallet, { lifetimeMs = 3_600_000, subtle, ...rest } = {}) {
   const keyPair = await generateSessionKey({ subtle });
   const signer = await webCryptoSessionSigner(keyPair, { subtle });
@@ -52,14 +114,17 @@ async function clientFor(wallet, { lifetimeMs = 3_600_000, subtle, ...rest } = {
   return { client, signer, keyPair, rec };
 }
 
-/** WebCrypto that refuses to make an Ed25519 key, as a browser without it does. */
-const noEd25519 = {
-  generateKey: (alg, ...rest) => (alg.name === 'Ed25519'
+/**
+ * WebCrypto that refuses to make an Ed25519 key, as a browser without it does. A test
+ * double: it implements only the SubtleCrypto methods a session key calls.
+ */
+const noEd25519 = /** @type {SubtleCrypto} */ ({
+  generateKey: (/** @type {Algorithm} */ alg, /** @type {[boolean, KeyUsage[]]} */ ...rest) => (alg.name === 'Ed25519'
     ? Promise.reject(new DOMException('Unrecognized name', 'NotSupportedError'))
     : crypto.webcrypto.subtle.generateKey(alg, ...rest)),
-  exportKey: (...args) => crypto.webcrypto.subtle.exportKey(...args),
-  sign: (...args) => crypto.webcrypto.subtle.sign(...args),
-};
+  exportKey: (/** @type {['jwk', CryptoKey]} */ ...args) => crypto.webcrypto.subtle.exportKey(...args),
+  sign: (/** @type {[EcdsaParams, CryptoKey, Uint8Array<ArrayBuffer>]} */ ...args) => crypto.webcrypto.subtle.sign(...args),
+});
 
 describe('session key and client', () => {
   it('makes a non-extractable Ed25519 key, whose requests a node accepts', async () => {
@@ -69,10 +134,9 @@ describe('session key and client', () => {
     await crypto.webcrypto.subtle.exportKey('jwk', keyPair.privateKey).catch(() => { exported = false; });
     expect(exported).to.equal(false);
     await client.fetch('https://203-0-113-7-16127.node.api.runonflux.io/flux/infolog?lines=10', {}, { target: NODE });
-    const result = await verifyOn(rec.calls[0]);
-    expect(result.ok, result.message).to.equal(true);
+    const result = accepted(await verifyOn(callAt(rec.calls, 0)));
     expect(result.fluxid).to.equal(OWNER.address);
-    expect(rec.calls[0].init.headers.get('flux-target')).to.equal(NODE);
+    expect(callAt(rec.calls, 0).init.headers.get('flux-target')).to.equal(NODE);
   });
 
   it('makes a P-256 key where Ed25519 is refused, and every signature it sends is low-S', async () => {
@@ -82,8 +146,7 @@ describe('session key and client', () => {
       await client.fetch(`https://n.example/apps/appexec?i=${i}`, { method: 'post', body: `{"i":${i}}` }, { target: NODE });
     }
     for (const call of rec.calls) {
-      const result = await verifyOn(call);
-      expect(result.ok, result.message).to.equal(true);
+      const result = accepted(await verifyOn(call));
       expect(result.fluxid).to.equal(OWNER_ETH.address);
     }
   });
@@ -113,8 +176,7 @@ describe('session key and client', () => {
     expect(renewals).to.equal(1);
     expect(client.expires).to.equal(now + 3_600_000);
     for (const call of rec.calls) {
-      const result = await verifyOn(call, { now });
-      expect(result.ok, result.message).to.equal(true);
+      const result = accepted(await verifyOn(call, { now }));
       expect(result.grant.issued).to.equal(now);
     }
   });
@@ -128,9 +190,10 @@ describe('session key and client', () => {
         return { grant: next.line, sig: signLine(next.line, OWNER) };
       },
     });
+    /** @type {unknown} */
     let error;
     await client.fetch('https://n.example/a', {}, { target: NODE }).catch((e) => { error = e; });
-    expect(error?.message).to.match(/another session key/);
+    expect(error instanceof Error ? error.message : error).to.match(/another session key/);
   });
 
   it('a body hashed in pieces by the caller is signed as the same digest as the body held whole', async () => {
@@ -141,9 +204,11 @@ describe('session key and client', () => {
     const digest = contentDigestFromHash(new Uint8Array(hash.digest()));
     await client.fetch('https://n.example/ioutils/fileupload/volume/myapp', { method: 'POST', body: new Blob([content]) }, { target: NODE, contentDigest: digest });
     await client.fetch('https://n.example/ioutils/fileupload/volume/myapp', { method: 'POST', body: new Uint8Array(content) }, { target: NODE });
-    expect(rec.calls[0].init.headers.get('content-digest')).to.equal(rec.calls[1].init.headers.get('content-digest'));
-    const result = await verifyOn(rec.calls[0]);
-    expect(Buffer.from(result.contentDigest).equals(crypto.createHash('sha256').update(content).digest())).to.equal(true);
+    expect(callAt(rec.calls, 0).init.headers.get('content-digest')).to.equal(callAt(rec.calls, 1).init.headers.get('content-digest'));
+    const { contentDigest } = accepted(await verifyOn(callAt(rec.calls, 0)));
+    if (!contentDigest) expect.fail('the acceptance carries no content digest');
+    expect(Buffer.from(contentDigest).equals(crypto.createHash('sha256').update(content).digest())).to.equal(true);
+    /** @type {unknown} */
     let error;
     await client.fetch('https://n.example/x', { method: 'POST', body: new Blob([content]) }, { target: NODE }).catch((e) => { error = e; });
     expect(error).to.be.instanceOf(TypeError);
@@ -153,13 +218,14 @@ describe('session key and client', () => {
     const delegate = walletFromWif('KwdMAjGmerYanjeui5SHS7JkmpZvVipYvB2LJGU1ZxJwYvP98617');
     const { client, rec } = await clientFor(delegate);
     const delegation = buildDelegation({ network: NETWORK, fluxid: OWNER_ETH.address, to: delegate.address, app: 'myapp', scopes: ['control', 'view'], lifetimeMs: 86_400_000 });
-    expect(parseLine(delegation.line).fields.scope).to.equal('view,control');
+    const parsedDelegation = parseLine(delegation.line, 'flux-delegation');
+    if (!parsedDelegation) expect.fail('the delegation line does not parse');
+    expect(parsedDelegation.fields.scope).to.equal('view,control');
     const credential = { delegation: delegation.line, 'delegation-sig': signLine(delegation.line, OWNER_ETH) };
     await client.fetch('https://n.example/apps/apprestart/myapp', {}, { target: NODE, delegation: credential });
-    const result = await verifyOn(rec.calls[0], { delegable: { app: 'myapp', scope: 'control', owner: OWNER_ETH.address } });
-    expect(result.ok, result.message).to.equal(true);
-    expect(result.delegation.id).to.equal(delegation.id);
-    const outside = await verifyOn(rec.calls[0], { delegable: { app: 'myapp', scope: 'console', owner: OWNER_ETH.address } });
+    const result = accepted(await verifyOn(callAt(rec.calls, 0), { delegable: { app: 'myapp', scope: 'control', owner: OWNER_ETH.address } }));
+    expect(result.delegation?.id).to.equal(delegation.id);
+    const outside = refused(await verifyOn(callAt(rec.calls, 0), { delegable: { app: 'myapp', scope: 'console', owner: OWNER_ETH.address } }));
     expect(outside.reason).to.equal('delegation');
   });
 
@@ -172,11 +238,10 @@ describe('session key and client', () => {
       await client.fetch('https://n.example/flux/restart', {}, { target: node, approval: approvalFor(approval, sig, node) });
     }
     for (const [i, node] of nodes.entries()) {
-      const result = await verifyOn(rec.calls[i], { ownTarget: node, requireApproval: true });
-      expect(result.ok, `${node}: ${result.message}`).to.equal(true);
-      expect(result.approvalKey.id).to.equal(approval.id);
+      const result = accepted(await verifyOn(callAt(rec.calls, i), { ownTarget: node, requireApproval: true }), node);
+      expect(result.approvalKey?.id).to.equal(approval.id);
     }
-    const elsewhere = await verifyOn(rec.calls[0], { ownTarget: '203.0.113.9:16127', requireApproval: true });
+    const elsewhere = refused(await verifyOn(callAt(rec.calls, 0), { ownTarget: '203.0.113.9:16127', requireApproval: true }));
     expect(elsewhere.reason).to.equal('target');
     expect(() => approvalFor(approval, sig, '203.0.113.9:16127')).to.throw(RangeError);
   });
@@ -184,17 +249,16 @@ describe('session key and client', () => {
   it('a signed download URL and a socket handshake are accepted on the node they name', async () => {
     const { client } = await clientFor(OWNER);
     const target = await client.signedUrl('/apps/downloadfile/myapp/web/report.csv', { target: NODE });
-    const url = await verifySessionRequest({ method: 'GET', target, headers: {} }, { now: Date.now(), network: NETWORK, ownTarget: NODE, form: 'url' });
-    expect(url.ok, url.message).to.equal(true);
+    accepted(await verifySessionRequest({ method: 'GET', target, headers: {} }, { now: Date.now(), network: NETWORK, ownTarget: NODE, form: 'url' }));
     const auth = await client.socketAuth('/terminal', { target: NODE });
-    const socket = await verifySocketConnect(auth, '/terminal', { now: Date.now(), network: NETWORK, ownTarget: NODE });
-    expect(socket.ok, socket.message).to.equal(true);
+    const socket = accepted(await verifySocketConnect(auth, '/terminal', { now: Date.now(), network: NETWORK, ownTarget: NODE }));
     expect(socket.fluxid).to.equal(OWNER.address);
   });
 
   it('builds within the limits, and revocations a node verifies', async () => {
     expect(() => buildGrant({ network: NETWORK, fluxid: OWNER.address, keyid: 'kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k', lifetimeMs: 86_400_001 })).to.throw(RangeError);
     expect(() => buildDelegation({ network: NETWORK, fluxid: OWNER.address, to: TEAM.address, app: 'a', scopes: ['view'], lifetimeMs: 30 * 86_400_000 + 1 })).to.throw(RangeError);
+    // @ts-expect-error a caller in plain JavaScript can name a scope that does not exist
     expect(() => buildDelegation({ network: NETWORK, fluxid: OWNER.address, to: TEAM.address, app: 'a', scopes: ['admin'], lifetimeMs: 1 })).to.throw(TypeError);
     const now = Date.now();
     const revoke = buildGrantRevocation({ network: NETWORK, fluxid: OWNER.address, now });
@@ -210,6 +274,7 @@ describe('session key and client', () => {
     expect(instructionDate(1000, 1000)).to.equal(1001);
     expect(instructionDate(1000, 5000)).to.equal(5001);
     expect(() => instructionDate(1000.5, null)).to.throw(TypeError);
+    // @ts-expect-error a caller in plain JavaScript can pass a non-number
     expect(() => instructionDate(1000, '400')).to.throw(TypeError);
   });
 

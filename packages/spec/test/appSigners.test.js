@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { Chain } from '../src/Chain.js';
-import { APP_SUPPORT_SIGNERS, APP_EXTEND_SIGNERS } from '../src/appSigners.js';
+import { APP_SUPPORT_SIGNERS, APP_EXTEND_SIGNERS, isLegacyMarketplaceName } from '../src/appSigners.js';
 import { APP_PAYMENT_ADDRESSES } from '../src/appPayment.js';
 import { V9_ACTIVATION } from '../src/v9Activation.js';
 
@@ -78,5 +78,14 @@ describe('a deployment supplying a schedule', () => {
     for (const entries of bad) {
       expect(() => Chain.LABNET.withSchedules({ appSupportSigners: entries }), JSON.stringify(entries)).to.throw(TypeError);
     }
+  });
+});
+
+describe('a v1-v8 marketplace name', () => {
+  it('holds a run of digits above 2020-01-01 in milliseconds', () => {
+    expect(isLegacyMarketplaceName('app1577836800000'), 'exactly 2020-01-01').to.equal(false);
+    expect(isLegacyMarketplaceName('app1577836800001')).to.equal(true);
+    expect(isLegacyMarketplaceName('a1b1735018430692c')).to.equal(true);
+    expect(isLegacyMarketplaceName('myapp')).to.equal(false);
   });
 });

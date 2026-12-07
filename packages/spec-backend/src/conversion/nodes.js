@@ -24,11 +24,15 @@
  * are untouched by this, so no stored spec's hash or signature moves.
  *
  * @param {string[]|undefined|null} nodes - The legacy `nodes` array.
- * @returns {{ targetIps: string[], targetOutpoints: string[], targetOperators: string[], mode: string }}
+ * @returns {{ targetIps: string[], targetOutpoints: string[], targetOperators: string[],
+ *   mode: import('@runonflux/flux-spec').PlacementMode }}
  */
 export function convertNodes(nodes) {
+  /** @type {string[]} */
   const targetIps = [];
+  /** @type {string[]} */
   const targetOutpoints = [];
+  /** @type {string[]} */
   const targetOperators = [];
 
   for (const entry of nodes || []) {

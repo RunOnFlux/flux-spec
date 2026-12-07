@@ -34,11 +34,12 @@ import { MAX_DOCUMENT_DEPTH } from './depth.js';
  * Keeping the two separate is what makes a tampered document fail signature
  * verification rather than get quietly cleaned up on the way to the hash.
  *
- * @param {*} value - Any JSON-representable value.
+ * @param {unknown} value - Any JSON-representable value.
  * @returns {string} Canonical JSON text.
  * @throws {TypeError} If the value is not representable as JSON.
  */
 export function canonicalJson(value) {
+  /** @type {string[]} */
   const parts = [];
   write(value, parts, '', 0);
   return parts.join('');
@@ -58,6 +59,10 @@ export function canonicalJson(value) {
  * sorts by its leading surrogate (U+1F600 begins 0xD83D, so it precedes
  * U+FFFD). An implementation that sorts UTF-8 byte strings gets the opposite
  * answer and must convert first.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
  */
 function byCodeUnit(a, b) {
   if (a < b) return -1;
@@ -68,9 +73,10 @@ function byCodeUnit(a, b) {
 /**
  * Append the canonical text of `value` to `parts`.
  *
- * @param {*} value
+ * @param {any} value - any value; what JSON cannot represent is refused
  * @param {string[]} parts
  * @param {string} path - JSON path of `value`, for error messages.
+ * @param {number} depth - how deep `value` nests in the document
  */
 function write(value, parts, path, depth) {
   const at = path || '<root>';
@@ -160,8 +166,7 @@ function write(value, parts, path, depth) {
 
   const keys = Object.keys(value).sort(byCodeUnit);
   parts.push('{');
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i];
+  for (const [i, key] of keys.entries()) {
     if (i > 0) parts.push(',');
     parts.push(JSON.stringify(key), ':');
     write(value[key], parts, path ? `${path}.${key}` : key, depth + 1);

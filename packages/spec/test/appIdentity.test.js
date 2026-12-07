@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { base32Encode } from '../src/base32.js';
 import {
   appUuid, appIdentityFromUuid, isAppIdentity, registrationIdentity,
@@ -44,9 +44,10 @@ describe('appUuid', () => {
     expect(appUuid('MyApp', HASH)).to.not.equal(appUuid('myapp', HASH));
   });
 
-  it('is null when an input is missing', () => {
-    expect(appUuid('', HASH)).to.equal(null);
-    expect(appUuid('myapp', undefined)).to.equal(null);
+  it('refuses a missing input', () => {
+    expect(() => appUuid('', HASH)).to.throw(TypeError, /name and a message hash/);
+    // @ts-expect-error a caller in plain JavaScript can leave out the registration hash
+    expect(() => appUuid('myapp', undefined)).to.throw(TypeError, /name and a message hash/);
   });
 });
 
@@ -59,7 +60,8 @@ describe('appIdentityFromUuid', () => {
   });
 
   it('is a DNS label for any uuid', () => {
-    for (const uuid of ['0'.repeat(64), 'f'.repeat(64), appUuid('myapp', HASH)]) {
+    const hashed = appUuid('myapp', HASH);
+    for (const uuid of ['0'.repeat(64), 'f'.repeat(64), hashed]) {
       expect(appIdentityFromUuid(uuid), uuid).to.match(DNS_LABEL);
     }
   });
@@ -68,8 +70,10 @@ describe('appIdentityFromUuid', () => {
     expect(appIdentityFromUuid(`${'0'.repeat(63)}0`)).to.not.equal(appIdentityFromUuid(`${'0'.repeat(63)}1`));
   });
 
-  it('is null without a uuid', () => {
-    expect(appIdentityFromUuid(null)).to.equal(null);
+  it('refuses a missing uuid', () => {
+    expect(() => appIdentityFromUuid('')).to.throw(TypeError, /built from a uuid/);
+    // @ts-expect-error a caller in plain JavaScript can pass null
+    expect(() => appIdentityFromUuid(null)).to.throw(TypeError, /built from a uuid/);
   });
 });
 
@@ -89,6 +93,7 @@ describe('isAppIdentity', () => {
     const seen = new Set();
     for (let i = 0; i < 1000; i += 1) {
       const identity = appIdentityFromUuid(appUuid(`app${i}`, HASH));
+      assert.isNotNull(identity);
       const last = identity[52];
       seen.add(last);
       expect(last, identity).to.be.oneOf(['a', 'q']);

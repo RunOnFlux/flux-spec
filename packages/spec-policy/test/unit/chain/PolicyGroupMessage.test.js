@@ -23,7 +23,34 @@ const FIXTURE_ETH_FLUXID = new Uint8Array([
   0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
 ]);
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {import('../../../src/chain/types.js').ParsedDefinition}
+ */
+function parseDefinition(bytes) {
+  const parsed = parse(bytes);
+  if (parsed.subtype !== 'definition') throw new Error(`expected a definition, got ${parsed.subtype}`);
+  return parsed;
+}
+
+/**
+ * @param {Uint8Array} bytes
+ * @returns {import('../../../src/chain/types.js').ParsedMembership}
+ */
+function parseMembership(bytes) {
+  const parsed = parse(bytes);
+  if (parsed.subtype !== 'membership') throw new Error(`expected a membership, got ${parsed.subtype}`);
+  return parsed;
+}
+
 describe('PolicyGroupMessage', () => {
+  it('refuses an action named for something every object carries, as any unknown action', () => {
+    for (const action of ['toString', 'constructor', '__proto__']) {
+      // @ts-expect-error a caller in plain JavaScript can pass any action name
+      expect(() => encodeDefinition({ groupId: 1, bitmap: 0, action }), action).to.throw(/unknown action name/);
+    }
+  });
+
   describe('definition round-trip', () => {
     it('encodes and parses a group definition', () => {
       // bits 18 (contentBlobs) + 19 (telemetry) — parentless features, so the
@@ -33,7 +60,7 @@ describe('PolicyGroupMessage', () => {
       expect(bytes[0]).to.equal(POLICY_GROUP_VERSION_BYTE);
       expect(bytes[1]).to.equal(SUBTYPE.definition);
 
-      const parsed = parse(bytes);
+      const parsed = parseDefinition(bytes);
       expect(parsed.subtype).to.equal('definition');
       expect(parsed.groupId).to.equal(1);
       expect(parsed.bitmap).to.equal(0x000C0000);
@@ -61,7 +88,7 @@ describe('PolicyGroupMessage', () => {
       bytes[2] = 0;
       new DataView(bytes.buffer).setUint32(3, 0xffffffff, true);
       bytes[7] = GROUP_ACTION.upsert;
-      const parsed = parse(bytes);
+      const parsed = parseDefinition(bytes);
       expect(parsed.bitmap).to.equal(0xffffffff);
     });
 
@@ -117,14 +144,14 @@ describe('PolicyGroupMessage', () => {
       expect(bytes[0]).to.equal(POLICY_GROUP_VERSION_BYTE);
       expect(bytes[1]).to.equal(SUBTYPE.membership);
 
-      const parsed = parse(bytes);
+      const parsed = parseMembership(bytes);
       expect(parsed.subtype).to.equal('membership');
       expect(parsed.groupId).to.equal(1);
       expect(parsed.action).to.equal('upsert');
       expect(parsed.fluxids).to.have.length(1);
-      expect(parsed.fluxids[0].addrType).to.equal(ADDR_TYPE.bitcoin);
-      expect(parsed.fluxids[0].addrTypeName).to.equal('bitcoin');
-      expect(parsed.fluxids[0].bytes).to.deep.equal(FIXTURE_BTC_FLUXID);
+      expect(parsed.fluxids[0]?.addrType).to.equal(ADDR_TYPE.bitcoin);
+      expect(parsed.fluxids[0]?.addrTypeName).to.equal('bitcoin');
+      expect(parsed.fluxids[0]?.bytes).to.deep.equal(FIXTURE_BTC_FLUXID);
     });
 
     it('encodes and parses a single Ethereum fluxid', () => {
@@ -133,10 +160,10 @@ describe('PolicyGroupMessage', () => {
         fluxids: [{ type: ADDR_TYPE.ethereum, bytes: FIXTURE_ETH_FLUXID }],
         action: 'delete',
       });
-      const parsed = parse(bytes);
+      const parsed = parseMembership(bytes);
       expect(parsed.fluxids).to.have.length(1);
-      expect(parsed.fluxids[0].addrType).to.equal(ADDR_TYPE.ethereum);
-      expect(parsed.fluxids[0].bytes).to.deep.equal(FIXTURE_ETH_FLUXID);
+      expect(parsed.fluxids[0]?.addrType).to.equal(ADDR_TYPE.ethereum);
+      expect(parsed.fluxids[0]?.bytes).to.deep.equal(FIXTURE_ETH_FLUXID);
       expect(parsed.action).to.equal('delete');
     });
 
@@ -156,7 +183,7 @@ describe('PolicyGroupMessage', () => {
       expect(bytes.length).to.equal(70);
       expect(bytes.length).to.be.at.most(80);
 
-      const parsed = parse(bytes);
+      const parsed = parseMembership(bytes);
       expect(parsed.fluxids).to.have.length(3);
     });
 
@@ -169,10 +196,10 @@ describe('PolicyGroupMessage', () => {
         ],
         action: 'upsert',
       });
-      const parsed = parse(bytes);
+      const parsed = parseMembership(bytes);
       expect(parsed.fluxids).to.have.length(2);
-      expect(parsed.fluxids[0].addrTypeName).to.equal('bitcoin');
-      expect(parsed.fluxids[1].addrTypeName).to.equal('ethereum');
+      expect(parsed.fluxids[0]?.addrTypeName).to.equal('bitcoin');
+      expect(parsed.fluxids[1]?.addrTypeName).to.equal('ethereum');
     });
 
     it('rejects empty fluxids array', () => {
@@ -274,13 +301,20 @@ describe('PolicyGroupMessage', () => {
   // and — where a position is meaningful — the index of the offending fluxid.
   // Encode is handed values by the CLI and our bootstrap tooling, so it stays bare.
   describe('error class, codes and paths', () => {
+    /**
+     * @param {Uint8Array} bytes
+     * @returns {import('@runonflux/flux-spec').ErrorEntry}
+     */
     function entryOf(bytes) {
       try {
         parse(bytes);
       } catch (err) {
         expect(err, `expected a ValidationError, got ${err}`).to.be.instanceOf(ValidationError);
+        if (!(err instanceof ValidationError)) throw err;
         expect(err.errors).to.have.lengthOf(1);
-        return err.errors[0];
+        const [only] = err.errors;
+        if (only === undefined) throw new Error('expected one entry');
+        return only;
       }
       throw new Error('expected parse to throw, but it returned');
     }

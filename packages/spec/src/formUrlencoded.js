@@ -6,16 +6,26 @@
 
 import { utf8ToBytes } from './bytes.js';
 
+/**
+ * @param {number} b - a byte
+ * @returns {boolean}
+ */
 function isHex(b) {
   return (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66);
 }
 
+/**
+ * @param {string} text
+ * @returns {string}
+ */
 function percentDecode(text) {
   const bytes = utf8ToBytes(text);
   const out = [];
   for (let i = 0; i < bytes.length; i += 1) {
-    if (bytes[i] === 0x25 && i + 2 < bytes.length && isHex(bytes[i + 1]) && isHex(bytes[i + 2])) {
-      out.push(parseInt(String.fromCharCode(bytes[i + 1], bytes[i + 2]), 16));
+    const high = bytes[i + 1];
+    const low = bytes[i + 2];
+    if (bytes[i] === 0x25 && high !== undefined && low !== undefined && isHex(high) && isHex(low)) {
+      out.push(parseInt(String.fromCharCode(high, low), 16));
       i += 2;
     } else {
       out.push(bytes[i]);

@@ -3,6 +3,9 @@ import { RenewalVerdict } from './RenewalVerdict.js';
 import { componentHostDiskGb } from './resourceTotals.js';
 import { mapsEqual } from './component/partMaps.js';
 
+/** @import { FluxAppSpecBase } from './spec/FluxAppSpecBase.js' */
+/** @import { SealedSpecIdentity } from './types.js' */
+
 /**
  * Top-level fields to ignore when asking "did everything except the
  * expiry-clock change?" — the v9 TTL field, its v1-v8 cousin `expire`,
@@ -50,9 +53,9 @@ export const UpdatePolicy = {
       if (oldNames[i] !== newNames[i]) return false;
     }
 
-    for (const name of oldNames) {
-      const oldComp = oldComponents[name];
+    for (const [name, oldComp] of Object.entries(oldComponents)) {
       const newComp = newComponents[name];
+      if (newComp === undefined) return false;
 
       if (oldComp.image !== newComp.image) return false;
       if (oldComp.cpu !== newComp.cpu) return false;
@@ -69,14 +72,13 @@ export const UpdatePolicy = {
   },
 
   /**
-   * Returns true if the spec represents a cancellation (ttl === 0).
-   * Only valid for v9 specs.
+   * Whether the spec ends its app's term at once, as the spec answers it.
    *
    * @param {FluxAppSpecBase} newSpec
    * @returns {boolean}
    */
   isCancellation(newSpec) {
-    return newSpec.version === 9 && newSpec.ttl === 0;
+    return newSpec.isCancellation;
   },
 
   /**
@@ -122,8 +124,8 @@ export const UpdatePolicy = {
    * The component rule reads only v4-7 specs, which are never encrypted, so
    * it holds on any node.
    *
-   * @param {FluxAppSpecBase} oldSpec - currently registered spec
-   * @param {FluxAppSpecBase} newSpec - proposed update
+   * @param {FluxAppSpecBase | SealedSpecIdentity} oldSpec - currently registered spec
+   * @param {FluxAppSpecBase | SealedSpecIdentity} newSpec - proposed update
    * @throws {Error} if the update is structurally incompatible
    */
   assertCompatible(oldSpec, newSpec) {
@@ -133,6 +135,9 @@ export const UpdatePolicy = {
         + 'An update never moves an app to an earlier version.',
       );
     }
+
+    // A sealed spec is v8 or later, past every component rule below.
+    if (oldSpec.sealed || newSpec.sealed) return;
 
     if (newSpec.version < 4 && oldSpec.version < 4) {
       const oldImage = oldSpec.firstComponent()?.image;
@@ -202,6 +207,9 @@ export const UpdatePolicy = {
  *
  * The fallback covers a plain object — a decrypted blob, a `deepMerge` product —
  * that carries the fields but no methods, and reads the same formula off it.
+ *
+ * @param {import('./types.js').ComponentResources & {reservableHostDiskGb?: (() => number)|undefined}} comp
+ * @returns {number}
  */
 function totalStorage(comp) {
   if (typeof comp.reservableHostDiskGb === 'function') return comp.reservableHostDiskGb();

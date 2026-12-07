@@ -1,4 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
+import { present } from './present.js';
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const ALPHABET_MAP = new Uint8Array(128).fill(0xff);
@@ -25,10 +26,10 @@ export function base58Encode(bytes) {
   const size = Math.ceil(bytes.length * 1366 / 1000) + 1;
   const digits = new Uint8Array(size);
 
-  for (let i = leadingZeros; i < bytes.length; i += 1) {
-    let carry = bytes[i];
+  for (const byte of bytes.slice(leadingZeros)) {
+    let carry = byte;
     for (let j = size - 1; j >= 0; j -= 1) {
-      carry += 256 * digits[j];
+      carry += 256 * present(digits[j], 'a base58 digit');
       digits[j] = carry % 58;
       carry = Math.floor(carry / 58);
     }
@@ -40,8 +41,8 @@ export function base58Encode(bytes) {
   }
 
   let encoded = '1'.repeat(leadingZeros);
-  for (let i = start; i < size; i += 1) {
-    encoded += ALPHABET[digits[i]];
+  for (const digit of digits.subarray(start)) {
+    encoded += ALPHABET[digit];
   }
   return encoded;
 }
@@ -70,12 +71,13 @@ export function base58Decode(str) {
 
   for (let i = leadingZeros; i < str.length; i += 1) {
     const charCode = str.charCodeAt(i);
-    if (charCode >= 128 || ALPHABET_MAP[charCode] === 0xff) {
+    const digit = ALPHABET_MAP[charCode];
+    if (digit === undefined || digit === 0xff) {
       throw new Error(`base58Decode: invalid character '${str[i]}' at position ${i}`);
     }
-    let carry = ALPHABET_MAP[charCode];
+    let carry = digit;
     for (let j = size - 1; j >= 0; j -= 1) {
-      carry += 58 * buf[j];
+      carry += 58 * present(buf[j], 'a decoded byte');
       buf[j] = carry & 0xff;
       carry >>= 8;
     }

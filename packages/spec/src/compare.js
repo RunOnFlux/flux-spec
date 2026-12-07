@@ -9,8 +9,8 @@ import { canonicalJson } from './canonicalJson.js';
  * comparison that ignored a key the hash covers (or vice versa) would report
  * two materially different specs as identical.
  *
- * @param {*} a
- * @param {*} b
+ * @param {unknown} a - any JSON-representable value
+ * @param {unknown} b - any JSON-representable value
  * @returns {boolean}
  * @throws {TypeError} If either side is not representable as JSON.
  */
@@ -33,16 +33,12 @@ export function deepEqual(a, b) {
  * Top-level only. If nested-path omission is needed later, extend this
  * helper rather than adding a second one.
  *
- * @param {Object} obj
+ * @param {object} obj
  * @param {string[]} keys - Top-level field names to exclude.
- * @returns {Object}
+ * @returns {object} `obj` itself when no key is named
  */
 export function omit(obj, keys) {
   if (!keys || keys.length === 0) return obj;
   const skip = new Set(keys);
-  const out = {};
-  for (const key of Object.keys(obj)) {
-    if (!skip.has(key)) out[key] = obj[key];
-  }
-  return out;
+  return Object.fromEntries(Object.entries(obj).filter(([key]) => !skip.has(key)));
 }

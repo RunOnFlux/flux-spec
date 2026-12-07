@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { isLegacyMarketplaceName } from '../appSigners.js';
 import { validateSchema } from '../schema.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { canonicalJson } from '../canonicalJson.js';
@@ -12,82 +13,52 @@ import { assertWireBounds } from '../inputGuards.js';
 import { CanonicalInvariantError } from '../CanonicalInvariantError.js';
 import { CODES } from '../errorCodes.js';
 import { PricingModel } from '../PricingModel.js';
-import { submissionContext } from './privateSubmission.js';
+import { submissionContext, PRIVATE_SUBMISSION } from './privateSubmission.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
-import {
-  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight, termEndTimeByHeight,
-} from '../expiry.js';
+import { remainingSecondsAtTime } from '../expiry.js';
 import { requireChain } from '../Chain.js';
-import { brandClass, sharedKey, reportDuplicateCopy } from '../identity.js';
+import { brandClass } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
+import { present } from '../present.js';
 import { finishDraft } from './SpecDraft.js';
+import { OpenedSpec } from './OpenedSpec.js';
+
+/** @import { AppComponent, TermExpiry } from '../types.js' */
+/** @import { DoorContext, ValidationContext } from './types.js' */
+/** @import { UnresolvedRegion } from './types.js' */
+
+/** @import { SpecBlob } from './types.js' */
+/** @import { FluxAppSpecBaseFields } from './types.js' */
+
+/** @import { AppSpecClass } from '../types.js' */
+
+/** @import { SpecDocument } from './types.js' */
+
+/** @import { ErrorEntryInput } from '../types.js' */
+
+/** @import { DependencyEdge } from '../v9Types.js' */
+
+/** @import { UpgradeOptions } from './types.js' */
+
+/** @import { Upgrade } from './types.js' */
+
+
+/** @import { MessageFields } from './types.js' */
+
+/** @import { MessageSeal } from './types.js' */
+
+/** @import { MessageBuilder } from './types.js' */
+/** @import { ChainClock, ExpiryClock, TermEndClock } from '../types.js' */
+
 
 /**
- * Registry of version classes. Populated by each version class calling
- * FluxAppSpecBase.registerVersion() at module load time.
+ * A member every version provides; the base has nothing to answer it with.
  *
- * Held on globalThis, not in this module. V1-V8 live in flux-spec-backend and register
- * into whichever copy of this package they resolve; V9 lives here. A nested second copy
- * therefore leaves one registry holding V9 alone, and every legacy version resolves to
- * undefined — v9 traffic works, everything on chain today does not.
- * @type {Map<number, typeof FluxAppSpecBase>}
+ * @param {string} member
+ * @returns {never}
  */
-const REGISTRY_KEY = sharedKey('versionRegistry');
-const versionRegistry = globalThis[REGISTRY_KEY]
-  ?? (globalThis[REGISTRY_KEY] = new Map());
-
-/**
- * The upgrade from each version to the next, registered beside the version
- * classes and held on globalThis for the same reason. Every version but the
- * current one has an entry.
- * @type {Map<number, function(FluxAppSpecBase, {confirmationHeight?: number, resolveStorageRef?: function(string): Promise<*>}):
- *   Promise<{document: Object, warnings: string[], unresolvedRegions: Array<Object>, inlinedSecrets: boolean}>>}
- */
-const MESSAGES_KEY = sharedKey('messageRegistry');
-/**
- * How each version's message is built, registered beside the version classes
- * and held on globalThis for the same reason: v9 here, v1-v8 by
- * flux-spec-backend.
- * @type {Map<number, {build: function(Object): Object, seal?: function(Object, Object): Promise<Object>}>}
- */
-const messageRegistry = globalThis[MESSAGES_KEY]
-  ?? (globalThis[MESSAGES_KEY] = new Map());
-
-/**
- * How a version's message is built, or undefined when nothing loaded has
- * registered it.
- *
- * @param {number} version
- * @returns {{build: function(Object): Object, seal?: function(Object, Object): Promise<Object>}|undefined}
- */
-export function messageBuilderFor(version) {
-  return messageRegistry.get(version);
-}
-
-const UPGRADES_KEY = sharedKey('upgradeRegistry');
-const upgradeRegistry = globalThis[UPGRADES_KEY]
-  ?? (globalThis[UPGRADES_KEY] = new Map());
-
-/**
- * Upgrade a spec to a draft of the current version. The draft is private when
- * the caller says the spec is, or when the upgrade inlined values a legacy spec
- * kept in Flux Storage.
- *
- * @param {FluxAppSpecBase} spec
- * @param {{confirmationHeight?: number, resolveStorageRef?: function(string): Promise<*>}} options
- * @param {boolean} encrypted - whether the spec is a private app's
- * @returns {Promise<import('./SpecDraft.js').SpecDraft|import('./SpecDraft.js').OpenedSpecDraft>}
- */
-export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageRef }, encrypted) {
-  const upgrade = upgradeRegistry.get(spec.version);
-  if (!upgrade) {
-    throw new Error(`upgradeDraft: a version ${spec.version} spec is the current version; there is nothing to upgrade it to`);
-  }
-  const upgraded = await upgrade(spec, { confirmationHeight, resolveStorageRef });
-  return finishDraft(upgraded, {
-    VersionClass: versionRegistry.get(upgraded.document.version),
-    encrypted: encrypted || upgraded.inlinedSecrets,
-  });
+function versionProvides(member) {
+  throw new Error(`Not implemented: ${member} — each spec version provides it`);
 }
 
 /**
@@ -122,6 +93,9 @@ export async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageR
  * schema has run. A spec from outside the library comes through a door.
  */
 
+/**
+ * @template {FluxAppSpecBaseFields} [F=FluxAppSpecBaseFields] - what the version stores
+ */
 export class FluxAppSpecBase extends DomainObject {
   /**
    * Cleartext spec — always false. Encrypted specs use SealedSpecBase,
@@ -137,31 +111,38 @@ export class FluxAppSpecBase extends DomainObject {
    * The wrapper classes derive theirs (OpenedSpec from the spec it
    * holds) because theirs genuinely varies; this one cannot.
    */
+  /** @returns {false} */
   get isEncrypted() { return false; }
 
   /** Contents readable — a cleartext spec is never sealed. `sealed` answers
    * "can you be read right now?" (guards); `isEncrypted` answers "is this an
    * encrypted app?" (routing/fees). An OpenedSpec is
-   * isEncrypted && !sealed — the two questions differ exactly there. */
+   * isEncrypted && !sealed — the two questions differ exactly there.
+   * @returns {false} */
   get sealed() { return false; }
 
-  /** @type {Object} */
+  /**
+   * Whether this spec ends its app's term at once: v9's cancellation, `ttl: 0`.
+   * @returns {boolean}
+   */
+  get isCancellation() { return false; }
+
+  /** @type {Readonly<F>} */
   #fields;
 
-  /** @type {?import('../Chain.js').Chain} */
+  /** @type {import('../Chain.js').Chain} */
   #chain;
 
   /**
-   * @param {Object} fields - Validated, fully-populated field values.
-   * @param {?import('../Chain.js').Chain} [chain] - the chain the spec was
-   *   checked against; every v1-v8 door supplies it, v9 needs none
+   * @param {F} fields - what the version stores, validated
+   * @param {import('../Chain.js').Chain} chain - the network the spec is on
    */
-  constructor(fields, chain = null) {
+  constructor(fields, chain) {
     super();
-    this.#chain = chain === null ? null : requireChain(chain, this.constructor.name);
     if (new.target === FluxAppSpecBase) {
       throw new Error('FluxAppSpecBase is abstract — use a version class');
     }
+    this.#chain = requireChain(chain, this.constructor.name);
     // Deep, not shallow. A shallow freeze locks the bag and leaves everything
     // nested inside it writable — and the nested values are what the signed
     // content hash is taken over.
@@ -169,11 +150,10 @@ export class FluxAppSpecBase extends DomainObject {
   }
 
   /**
-   * The chain this spec was checked against: its heights are positions on it.
-   * Not part of the document, so not in either of its forms or its content hash.
-   * Null for a version whose rules read no height.
+   * The network this spec is on: its heights are positions on it. Not part of
+   * the document, so not in either of its forms or its content hash.
    *
-   * @returns {?import('../Chain.js').Chain}
+   * @returns {import('../Chain.js').Chain}
    */
   get chain() { return this.#chain; }
 
@@ -181,13 +161,13 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Returns the lenient submission schema for this version. Used to validate
-   * raw user input before fillDefaults() runs. Defaultable fields are not
-   * required here — fillDefaults() populates them before construction.
+   * raw user input before withDefaults() runs. Defaultable fields are not
+   * required here — withDefaults() populates them before construction.
    *
    * Subclasses must override. Subclasses that don't use JSON Schema (legacy
    * v1-v8) override to return null explicitly.
    *
-   * @returns {Object|null}
+   * @returns {?import('../types.js').JsonSchema}
    */
   static get submissionSchema() {
     throw new Error('Not implemented: submissionSchema');
@@ -195,7 +175,7 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Returns the strict canonical schema for this version. Every field always
-   * present, no defaults. Used as an invariant check after fillDefaults() to
+   * present, no defaults. Used as an invariant check after withDefaults() to
    * confirm the class-side defaults produce the canonical shape, and by
    * callers (frontend, CLI, tests) to verify arbitrary blobs are already in
    * canonical form.
@@ -203,7 +183,7 @@ export class FluxAppSpecBase extends DomainObject {
    * Subclasses must override. Subclasses that don't use JSON Schema (legacy
    * v1-v8) override to return null explicitly.
    *
-   * @returns {Object|null}
+   * @returns {?import('../types.js').JsonSchema}
    */
   static get canonicalSchema() {
     throw new Error('Not implemented: canonicalSchema');
@@ -232,7 +212,7 @@ export class FluxAppSpecBase extends DomainObject {
    * encrypted, which is needed for the imageAuth-requires-encryption check).
    * `fromSubmission` passes its caller's context; `fromCanonical` reads under
    * INSPECTION unless told otherwise. Through either door `encrypted` is true
-   * only for a spec OpenedSpec.fromSubmission is validating.
+   * only for a spec fromPrivateSubmission is validating.
    *
    * @param {Object} [context]
    * @param {string} [context.purpose] - which question is being asked; see
@@ -241,8 +221,7 @@ export class FluxAppSpecBase extends DomainObject {
    *   spec will be broadcast sealed. Fields that must never travel in the clear
    *   are refused unless this says true, and silence counts as false. The other
    *   purposes do not publish anything, so they never ask.
-   * @returns {Array<{path: Array<string|number>, code: string, message: string,
-   *   meta?: object, value?: *}>} Entries in the shared contract — see
+   * @returns {ErrorEntryInput[]} Entries in the shared contract — see
    *   errorEntry.js. `fromSubmission`/`fromCanonical` hand them to
    *   `ValidationError` unchanged, so an entry missing a `path` or a `code`
    *   fails there rather than reaching a consumer.
@@ -255,104 +234,58 @@ export class FluxAppSpecBase extends DomainObject {
    * The content this spec shows in the clear, one error per occurrence. Only
    * v9 carries content; every other version shows none.
    *
-   * @returns {Array<{path: Array<string|number>, code: string, message: string, meta: object}>}
+   * @returns {ErrorEntryInput[]}
    */
   clearContentErrors() {
     return [];
   }
 
-  // ── Version registry ────────────────────────────────────────────────────
+  // ── Version ────────────────────────────────────────────────────────────
 
   /**
-   * Register a version class in the factory registry.
-   * Called by each version class at module load time.
+   * How this version's message is built: `build` takes `{ type, spec,
+   * timestamp, extend }` for a spec carried as it is, cleartext or already
+   * sealed, and answers its unsigned message; `seal` takes the same fields for
+   * a private spec and the seal its channel takes, and answers its message with
+   * the spec sealed.
    *
-   * @param {typeof FluxAppSpecBase} versionClass
+   * @returns {MessageBuilder}
    */
-  static registerVersion(versionClass) {
-    const existing = versionRegistry.get(versionClass.specVersion);
-    if (existing === versionClass) return;
-    if (existing) {
-      // Same version from a different class object: a second copy of the package. First
-      // registration wins, so the answer is at least stable for the life of the process.
-      reportDuplicateCopy(`version ${versionClass.specVersion} registered twice`);
-      return;
-    }
-    versionRegistry.set(versionClass.specVersion, versionClass);
+  static get message() {
+    throw new Error('Not implemented: message');
   }
 
   /**
-   * Factory — returns the correct version class for a given version number.
+   * Validate a new private spec of this version and hold it readable: the only
+   * door to the private rules, under which fields that must never travel in the
+   * clear are allowed. What comes out has no wire form; its routes to bytes are
+   * its seals.
    *
-   * @param {number} version
-   * @returns {typeof FluxAppSpecBase | undefined}
+   * @param {SpecBlob} blob - the spec as its owner wrote it
+   * @param {DoorContext} context - as fromSubmission takes it
+   * @returns {OpenedSpec}
+   * @throws {ValidationError} as this version's own door does
+   * @throws {Error} for a version with no private form
    */
-  static getVersionClass(version) {
-    return versionRegistry.get(version);
+  static fromPrivateSubmission(blob, context) {
+    if (this.viewMechanism === null) {
+      throw new Error(`fromPrivateSubmission: a version ${this.specVersion} spec has no private form`);
+    }
+    return new OpenedSpec({ spec: this.fromSubmission(blob, { ...context, [PRIVATE_SUBMISSION]: true }), sealedSpec: null });
   }
 
   /**
-   * Register how a version's message is built. Called beside registerVersion
-   * by each version.
+   * This spec's own version class, for the doors and statics it answers.
    *
-   * @param {number} version
-   * @param {Object} builder
-   * @param {function(Object): Object} builder.build - takes `{ type, spec,
-   *   timestamp, extend }` for a spec carried as it is, cleartext or already
-   *   sealed, and answers its unsigned message
-   * @param {function(Object, Object): Promise<Object>} [builder.seal] - takes
-   *   the same fields for a private spec and the seal its channel takes, and
-   *   answers its message with the spec sealed; absent for a version with no
-   *   private form
+   * @returns {AppSpecClass}
    */
-  static registerMessage(version, builder) {
-    const existing = messageRegistry.get(version);
-    if (existing === builder) return;
-    if (existing) {
-      reportDuplicateCopy(`message for version ${version} registered twice`);
-      return;
-    }
-    messageRegistry.set(version, builder);
-  }
-
-  /**
-   * Register the upgrade from a version to the next. Called beside
-   * registerVersion by each version that has a successor.
-   *
-   * @param {number} version
-   * @param {function(FluxAppSpecBase, Object): Promise<Object>} upgrade - takes a
-   *   spec of `version` and `{ confirmationHeight, resolveStorageRef }`, answers
-   *   `{ document, warnings, unresolvedRegions, inlinedSecrets }`
-   */
-  static registerUpgrade(version, upgrade) {
-    const existing = upgradeRegistry.get(version);
-    if (existing === upgrade) return;
-    if (existing) {
-      reportDuplicateCopy(`upgrade from version ${version} registered twice`);
-      return;
-    }
-    upgradeRegistry.set(version, upgrade);
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() {
+    throw new Error('Not implemented: _versionClass');
   }
 
   // ── Construction ────────────────────────────────────────────────────────
 
-  /**
-   * Construct from untrusted user input. No type coercion — rejects
-   * incorrect types. Full schema + structural validation. Returns a valid
-   * instance or throws.
-   *
-   * @param {Object} blob - Raw user input.
-   * @param {Object} [context] - Validation context, forwarded to
-   *   `validateSemantics`. `context.purpose` names WHICH question is being
-   *   asked (a `ValidationPurpose` value; default REGISTRATION, the strict
-   *   one). An unknown purpose is refused here, never treated as a weaker
-   *   question. `context.height` is the chain height the submission is judged
-   *   at. The frozen versions gate some of their rules by height and read an
-   *   unstated height as the current era, the loosest they have ever had; v9
-   *   has no height-gated rule and does not read it.
-   * @returns {FluxAppSpecBase}
-   * @throws {ValidationError}
-   */
   /**
    * Maximum serialized size of raw input, applied by BOTH construction paths
    * immediately after the depth check.
@@ -370,140 +303,71 @@ export class FluxAppSpecBase extends DomainObject {
    */
   static get maxInputBytes() { return null; }
 
-  static fromSubmission(blob, context = {}) {
-    assertKnownPurpose(context.purpose);
-    const blobBytes = assertWireBounds(blob, this.maxInputBytes, 'spec');
-
-    // Validate raw input against the lenient submission schema —
-    // catches unknown properties, type errors, constraint violations.
-    // Legacy versions that opt out of JSON Schema return null and are
-    // validated by their own deserialize/fromSubmission overrides.
-    const submissionSchema = this.submissionSchema;
-    if (submissionSchema) {
-      const inputErrors = validateSchema(blob, submissionSchema, undefined, blobBytes);
-      if (inputErrors.length > 0) {
-        throw new ValidationError(inputErrors);
-      }
-    }
-
-    // Fill defaults for missing optional fields. Schema validates shape,
-    // code fills defaults (per JSON Schema spec — defaults are annotations)
-    const withDefaults = this.fillDefaults(structuredClone(blob));
-    // Derive materialized projections from their source-of-truth fields — e.g.
-    // the cleartext placement identity-set, `mode`, and `instances` from the
-    // (sealed) assignment. Submission-only, on purpose: `fromCanonical` must
-    // VERIFY the signed projections against the source, never recompute them
-    // (recomputing would silently mask tampering). Distinct from fillDefaults,
-    // which only materializes absent fields to their static defaults.
-    const derived = this.derive(withDefaults);
-    const instance = new this(derived);
-
-    // Semantic validation (cross-field + single-field rules beyond schema)
-    const semanticErrors = instance.validateSemantics(submissionContext(context, 'FluxAppSpecBase.fromSubmission'));
-    if (semanticErrors.length > 0) {
-      throw new ValidationError(semanticErrors);
-    }
-
-    // Canonical invariant check — verify fillDefaults() produced the
-    // canonical shape. Failure here indicates a bug in fillDefaults or
-    // the class itself, not a user input error. Skipped for legacy
-    // versions that don't define a canonical schema, and for SESSION
-    // purpose: the canonical form is the wire/storage shape a session spec
-    // never becomes, and its required placement-family fields are the same
-    // requirements the session question exempts. Registration submissions
-    // and every stored-spec path keep the check at full strength.
-    //
-    // Validated against `toCanonical()` (the full-fields view) rather than
-    // `serialize()`, which on v9+ returns the sparse wire form and would
-    // legitimately be missing defaulted fields.
-    const canonicalSchema = context.purpose === ValidationPurpose.SESSION
-      ? null : this.canonicalSchema;
-    if (canonicalSchema) {
-      const canonicalErrors = validateSchema(instance.toCanonical(), canonicalSchema);
-      if (canonicalErrors.length > 0) {
-        throw new CanonicalInvariantError(canonicalErrors);
-      }
-    }
-
-    return instance;
-  }
-
   /**
-   * Construct from a blob that is already in canonical form. Validates
-   * against the strict canonical schema, skips fillDefaults (every field
-   * is expected to be present), still runs structural validation.
+   * This version built from untrusted user input: held to its submission
+   * schema, defaulted, derived, and judged by its rules. Each version provides
+   * it; v9 builds through `buildFromSubmission`.
    *
-   * Use this when ingesting output from a prior `toCanonical()` call — e.g.
-   * roundtrip tests, exports, snapshots. Do NOT use for user-submitted input;
-   * use `fromSubmission` instead.
-   *
-   * @param {Object} blob - Canonical blob.
+   * @param {unknown} blob - raw user input
+   * @param {DoorContext} context - `purpose` names which question is
+   *   asked (a `ValidationPurpose` value; default REGISTRATION, the strict one),
+   *   and an unknown purpose is refused; `height` is the chain height it is
+   *   judged at, read by the frozen versions' height-gated rules
    * @returns {FluxAppSpecBase}
    * @throws {ValidationError}
    */
-  static fromCanonical(blob, context = {}) {
-    const schema = this.canonicalSchema;
-    if (!schema) {
-      throw new Error(`${this.name} does not support canonical ingestion`);
-    }
-
-    assertWireBounds(blob, this.maxInputBytes, 'spec');
-
-    const canonicalErrors = validateSchema(blob, schema);
-    if (canonicalErrors.length > 0) {
-      throw new ValidationError(canonicalErrors);
-    }
-
-    // No fillDefaults — canonical form is already complete. Clone to keep
-    // the caller's blob isolated from internal state.
-    const instance = new this(structuredClone(blob));
-
-    // Semantic validation still applies — rules beyond JSON Schema. Canonical
-    // form is a document that already exists, so it is read under INSPECTION
-    // unless the caller says otherwise: submission-only rules answer a question
-    // nobody is asking here.
-    const semanticErrors = instance.validateSemantics({
-      purpose: ValidationPurpose.INSPECTION, ...submissionContext(context, 'FluxAppSpecBase.fromCanonical'),
-    });
-    if (semanticErrors.length > 0) {
-      throw new ValidationError(semanticErrors);
-    }
-
-    return instance;
+  static fromSubmission(blob, context) {
+    return versionProvides('fromSubmission');
   }
 
   /**
-   * Fill defaults for missing optional fields. Override in version classes
-   * to define version-specific defaults. Returns the mutated blob.
+   * This version built from its canonical form, as `toCanonical()` gives it.
+   * Each version that has one provides it.
    *
-   * @param {Object} blob - Cloned user input.
-   * @returns {Object}
+   * @param {unknown} blob - a canonical document
+   * @param {DoorContext} context - `purpose` defaults to INSPECTION
+   * @returns {FluxAppSpecBase}
+   * @throws {ValidationError}
    */
-  static fillDefaults(blob) {
+  static fromCanonical(blob, context) {
+    return versionProvides('fromCanonical');
+  }
+
+  /**
+   * The spec with each absent field at its default. Override in version
+   * classes to define version-specific defaults; the input is not changed.
+   *
+   * @param {SpecBlob} blob - a submission its schema accepted
+   * @returns {SpecBlob}
+   */
+  static withDefaults(blob) {
     return blob;
   }
 
   /**
    * Derive materialized projections from their source-of-truth fields, on the
-   * post-fillDefaults blob, before construction. Runs on the submission path
+   * defaulted spec, before construction. Runs on the submission path
    * only (see `fromSubmission`) — never on `fromCanonical`, where the signed
    * projections are verified rather than recomputed. A projection is filled
    * only when absent; an authored value is left untouched so `validateSemantics`
    * can reject an inconsistent one. Override in version classes; default no-op.
    *
-   * @param {Object} blob - Cloned, defaulted blob.
-   * @returns {Object}
+   * @param {SpecBlob} blob - the defaulted spec
+   * @param {string} [purpose] - the ValidationPurpose the spec is built for
+   * @returns {SpecBlob}
+   * @throws {ValidationError} when a value the spec must state can be neither read nor derived
    */
-  static derive(blob) {
+  static derive(blob, purpose) {
     return blob;
   }
 
   // ── Field access ────────────────────────────────────────────────────────
 
   /**
-   * Read a field value by name. Used internally by getters.
-   * @param {string} name
-   * @returns {*}
+   * Read a field the version stored. Used internally by getters.
+   * @template {keyof F} K
+   * @param {K} name
+   * @returns {F[K]}
    */
   _field(name) {
     return this.#fields[name];
@@ -511,7 +375,7 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Returns the full internal fields object (shallow copy).
-   * @returns {Object}
+   * @returns {Readonly<F>}
    */
   _fields() {
     return { ...this.#fields };
@@ -521,83 +385,60 @@ export class FluxAppSpecBase extends DomainObject {
   // These provide uniform access across all versions. Version classes may
   // override to map legacy field names (e.g. ram → memory, repotag → image).
 
+  /** @returns {number} */
   get version() { return this._field('version'); }
+  /** @returns {string} */
   get name() { return this._field('name'); }
+  /** @returns {string} */
   get description() { return this._field('description'); }
+  /** @returns {string} */
   get owner() { return this._field('owner'); }
+  /** @returns {F['instances']} as the version stores it */
   get instances() { return this._field('instances'); }
-  get ttl() { return this._field('ttl'); }
 
   /**
    * Has this app reached the end of its paid life?
    *
-   * The DEFAULT is the v1-v8 block-based rule; v9 overrides it with the
-   * time-based one. It lives on the version class rather than behind a
-   * `version >= 9` branch at the call site so that a spec which cannot answer
-   * raises instead of falling into the other version's arithmetic.
+   * Each version answers from the term field it states, so a caller never
+   * reads `expire` or `ttl` itself.
    *
    * @param {{registeredAt: ?number, height: number}} state - RegisteredSpec state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock - chain now
+   * @param {ExpiryClock} clock - chain now
    * @returns {boolean}
    */
-  isExpired(state, clock) {
-    return isExpiredByHeight({
-      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: this.#chain,
-    });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  isExpired(state, clock) { return versionProvides('isExpired'); }
 
   /**
    * Where this app's paid term ends, as a value a store can hold and compare:
    * `{ height }` or `{ time }`, the end `isExpired` measures against.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
-  expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this._field('expire'), chain: this.#chain });
-  }
-
-  /**
-   * When this app's paid term ends, as a time in seconds. The default is
-   * v1-v8's: the term ends at a height, and its time is that height's block
-   * time, read from the caller's chain once the height has been mined
-   * (`clock.blockTimeAt`) and projected from the tip at the block rate while
-   * it has not. v9 overrides it with its time-based term.
-   *
-   * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number, blockTimeAt?: function(number): number}} clock
-   * @returns {number}
-   */
-  termEndTime(state, clock) {
-    return termEndTimeByHeight({ height: state.height, expire: this._field('expire'), chain: this.#chain }, clock);
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  expiresAt(state) { return versionProvides('expiresAt'); }
 
   /**
    * The length of this app's paid term in seconds, from the height it was
-   * mined at. Every version answers in seconds, so a caller never reads
-   * `expire` or `ttl` itself. The default is v1-v8's: `expire` blocks, or the
-   * default lifetime, across every block-rate change; v9 overrides it.
+   * mined at.
    *
-   * @param {{registeredAt: ?number, height: number}} state
+   * @param {{height: number}} state
    * @returns {number}
    */
-  termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this._field('expire'), chain: this.#chain });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  termSeconds(state) { return versionProvides('termSeconds'); }
 
   /**
    * Seconds of this app's paid term left at a chain position; 0 once it has
-   * expired. The default is v1-v8's block-based rule; v9 overrides it.
+   * expired.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ChainClock} clock
    * @returns {number}
    */
-  remainingSeconds(state, clock) {
-    return remainingSecondsByHeight({
-      height: state.height, expire: this._field('expire'), currentHeight: clock.currentHeight, chain: this.#chain,
-    });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  remainingSeconds(state, clock) { return versionProvides('remainingSeconds'); }
 
   /**
    * Seconds of this app's paid term left at `time`, the term read as its start
@@ -635,19 +476,57 @@ export class FluxAppSpecBase extends DomainObject {
    * inlined values the spec kept in Flux Storage: those were kept off chain
    * because they are secret.
    *
-   * @param {Object} [options]
-   * @param {number} [options.confirmationHeight] - the height the spec was last
-   *   confirmed at; required for a spec that states its term in blocks
-   * @param {function(string): Promise<*>} [options.resolveStorageRef] - fetches
-   *   the payload a Flux Storage link holds; required for a spec that has one
+   * @param {UpgradeOptions} [options]
    * @returns {Promise<import('./SpecDraft.js').SpecDraft|import('./SpecDraft.js').OpenedSpecDraft>}
    * @throws {Error} for the current version, and for a spec with no faithful form in the next
    */
-  upgradeDraft(options = {}) {
-    return upgradeDraftOf(this, options, false);
+  async upgradeDraft(options = {}) {
+    const { upgraded, VersionClass } = await this._upgradeDocument(options);
+    return finishDraft(upgraded, VersionClass, this.#chain);
   }
 
-  get placement() { return this._field('placement'); }
+  /**
+   * This spec's document upgraded to the next version, with that version's
+   * class to judge it: the step `upgradeDraft` judges, used internally. Each
+   * version with a successor answers it.
+   *
+   * @param {UpgradeOptions} options
+   * @returns {Promise<Upgrade>}
+   * @throws {Error} for the current version
+   */
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  _upgradeDocument(options) {
+    return Promise.reject(new Error(`upgradeDraft: a version ${this.version} spec is the current version; there is nothing to upgrade it to`));
+  }
+
+  /** @returns {import('../placement/Placement.js').Placement} */
+  get placement() { return versionProvides('placement'); }
+
+  /**
+   * The spec's components by name.
+   * @returns {Readonly<Record<string, AppComponent>>}
+   */
+  get components() { return versionProvides('components'); }
+
+  /**
+   * The referral code the owner names; null on a version without the field.
+   * @returns {?string}
+   */
+  get referral() { return null; }
+
+  /**
+   * The owner generation records the spec stands on, by role; null on a
+   * version without the field.
+   * @returns {?import('../v9Types.js').V9Grants}
+   */
+  get grants() { return null; }
+
+  /**
+   * The features that force this app onto an Arcane node; a version without
+   * such features answers none.
+   * @returns {ErrorEntryInput[]}
+   */
+  arcaneRequiredFeatures() { return []; }
 
   /** @returns {number} */
   get componentCount() {
@@ -659,6 +538,13 @@ export class FluxAppSpecBase extends DomainObject {
     return Object.keys(this.components || {});
   }
 
+  /**
+   * Whether both specs name the same components, in any order.
+   *
+   * @param {FluxAppSpecBase} otherSpec
+   * @returns {boolean}
+   * @throws {Error} for anything that is not a FluxAppSpecBase
+   */
   hasSameComponents(otherSpec) {
     if (!(otherSpec instanceof FluxAppSpecBase)) {
       throw new Error('hasSameComponents requires a FluxAppSpecBase instance');
@@ -681,10 +567,29 @@ export class FluxAppSpecBase extends DomainObject {
     return vals.length > 0 ? vals[0] : undefined;
   }
 
-  /** @returns {AppComponent|undefined} */
+  /**
+   * @param {string} name
+   * @returns {AppComponent|undefined}
+   */
   getComponent(name) {
     return (this.components || {})[name];
   }
+
+  /**
+   * Where the app's telemetry goes, or null when it sends none. v9 declares a
+   * sink; no earlier version has one.
+   * @returns {?import('../telemetry/TelemetryProvider.js').TelemetryProvider}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  get telemetry() { return null; }
+
+  /**
+   * Whether the app's containers join the mesh overlay. v9 states it; no
+   * earlier version has a mesh.
+   * @returns {boolean}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  joinsMesh() { return false; }
 
   /**
    * Names of the apps this app links to for network sharing, normalized.
@@ -710,7 +615,7 @@ export class FluxAppSpecBase extends DomainObject {
   /**
    * The edge to one target app, or undefined when none is declared.
    * @param {string} appName
-   * @returns {Object|undefined}
+   * @returns {DependencyEdge|undefined}
    */
   getDependency(appName) { // eslint-disable-line no-unused-vars
     return undefined;
@@ -721,7 +626,7 @@ export class FluxAppSpecBase extends DomainObject {
     return [];
   }
 
-  /** @returns {Array<[string, Object]>} [appName, edge] pairs */
+  /** @returns {Array<[string, DependencyEdge]>} [appName, edge] pairs */
   dependencyEntries() {
     return [];
   }
@@ -746,14 +651,27 @@ export class FluxAppSpecBase extends DomainObject {
     );
   }
 
+  /**
+   * The host ports the app binds: each component's own, in component order.
+   * Every spec answers; a sealed one, which cannot tell, answers null.
+   *
+   * @returns {number[]|null}
+   */
+  hostPorts() {
+    return Object.values(this.components || {}).flatMap((c) => c.hostPorts());
+  }
+
+  /** @returns {string[]} each component's image */
   allImages() {
     return Object.values(this.components || {}).map((c) => c.image);
   }
 
   // v7 components carry PGP-encrypted secrets and repository credentials that
   // require cross-app conflict checking.
+  /** @returns {import('./types.js').ComponentSecrets[]} none: only a v7 spec carries them */
   getComponentSecrets() { return []; }
 
+  /** @returns {import('./types.js').ComponentRepoauth[]} none: only a v7 spec carries them */
   getComponentRepoauth() { return []; }
 
   /**
@@ -777,7 +695,7 @@ export class FluxAppSpecBase extends DomainObject {
    * caller asks any spec the same question and branches on "I cannot tell"
    * rather than on which kind of spec it happens to be holding.
    *
-   * @returns {import('../resourceTotals.js').ResourceTotals|null}
+   * @returns {import('../types.js').ResourceTotals|null}
    */
   resourceTotals() {
     return sumResourceTotals(this.components || {});
@@ -788,7 +706,7 @@ export class FluxAppSpecBase extends DomainObject {
    * `featureSummary` defines. A v1-v8 spec uses none of them, so it answers the
    * empty summary; v9 counts its own components.
    *
-   * @returns {import('../featureSummary.js').FeatureSummary|null}
+   * @returns {import('../types.js').FeatureSummary|null}
    */
   featureSummary() {
     return emptyFeatureSummary();
@@ -798,13 +716,18 @@ export class FluxAppSpecBase extends DomainObject {
    * The economics this spec is priced under. CHAIN_FLOOR here, the v1-v8
    * answer; v9 declares UNIFIED. See PricingModel.
    *
-   * A spec keeps the model it was born into for life, so this is the spec's
-   * fact to state and nobody else's to derive.
+   * A spec keeps the model it was born into for life, so this is the
+   * version's fact to state and nobody else's to derive.
    *
    * @returns {string} a PricingModel value
    */
-  get pricingModel() {
+  static get pricingModel() {
     return PricingModel.CHAIN_FLOOR;
+  }
+
+  /** @returns {string} the PricingModel of this spec's version */
+  get pricingModel() {
+    return this._versionClass().pricingModel;
   }
 
   /**
@@ -814,8 +737,39 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * @returns {?string}
    */
-  get viewMechanism() {
+  static get viewMechanism() {
     return null;
+  }
+
+  /**
+   * Whether the support addresses may sign updates to an app of this version
+   * with this name. v1-v8: only a marketplace deployment, which its name marks.
+   *
+   * @param {string} name
+   * @returns {boolean}
+   */
+  static supportSignsUpdates(name) {
+    return isLegacyMarketplaceName(name);
+  }
+
+  /**
+   * The sealed class a private spec of this version is stored as. null here:
+   * a version with no private form. v8 and v9 declare theirs.
+   *
+   * @returns {?Pick<typeof import('./SealedSpecBase.js').SealedSpecBase, 'fromSpec'>}
+   */
+  static get sealedForm() {
+    return null;
+  }
+
+  /** @returns {boolean} whether the support addresses may sign updates to this app; see appUpdateSigners */
+  supportMaySignUpdates() {
+    return this._versionClass().supportSignsUpdates(this.name);
+  }
+
+  /** @returns {?string} the VIEW_MECHANISM of this spec's version */
+  get viewMechanism() {
+    return this._versionClass().viewMechanism;
   }
 
   /**
@@ -833,8 +787,13 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * @returns {boolean}
    */
-  get pricesFlatPerApp() {
+  static get pricesFlatPerApp() {
     return false;
+  }
+
+  /** @returns {boolean} whether this spec's version is priced as one flat figure */
+  get pricesFlatPerApp() {
+    return this._versionClass().pricesFlatPerApp;
   }
 
   // ── Validation ──────────────────────────────────────────────────────────
@@ -846,9 +805,8 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * Only available on version classes that define a schema (v9+).
    *
-   * @param {Object} blob - Raw input to validate.
-   * @returns {{ valid: boolean, errors: Array<{path: Array<string|number>,
-   *   field: string, code: string, message: string, meta?: object, value?: *}> }}
+   * @param {SpecBlob} blob - Raw input to validate.
+   * @returns {{valid: boolean, errors: import('../types.js').ErrorEntry[]}}
    */
   static validateSchema(blob) {
     const schema = this.submissionSchema;
@@ -862,14 +820,13 @@ export class FluxAppSpecBase extends DomainObject {
   /**
    * Validate a blob against this version's canonical schema. Every field
    * must be present, no defaults allowed. Use this to confirm a blob is
-   * already in canonical form (e.g. before signing, after fillDefaults,
+   * already in canonical form (e.g. before signing, after withDefaults,
    * in roundtrip tests).
    *
    * Only available on version classes that define a canonical schema (v9+).
    *
-   * @param {Object} blob - Blob to validate.
-   * @returns {{ valid: boolean, errors: Array<{path: Array<string|number>,
-   *   field: string, code: string, message: string, meta?: object, value?: *}> }}
+   * @param {SpecBlob} blob - Blob to validate.
+   * @returns {{valid: boolean, errors: import('../types.js').ErrorEntry[]}}
    */
   static validateCanonical(blob) {
     const schema = this.canonicalSchema;
@@ -890,10 +847,10 @@ export class FluxAppSpecBase extends DomainObject {
   //
   //   serialize()   — wire/storage form. For v1-v8 this equals toCanonical()
   //                   (no sparse↔canonical distinction — those versions
-  //                   don't run fillDefaults and have no defaultable fields
+  //                   don't run withDefaults and have no defaultable fields
   //                   at the class level). For v9+ this is the sparse
   //                   projection: fields equal to their default are omitted,
-  //                   inverse of fillDefaults().
+  //                   inverse of withDefaults().
   //
   // Both are abstract on the base class; the relationship between them
   // differs per version.
@@ -911,7 +868,7 @@ export class FluxAppSpecBase extends DomainObject {
    *
    * Must be implemented by every version class.
    *
-   * @returns {Object}
+   * @returns {SpecDocument}
    */
   toCanonical() {
     throw new Error('Not implemented: toCanonical');
@@ -957,13 +914,13 @@ export class FluxAppSpecBase extends DomainObject {
 
   /**
    * Returns a plain object representation of this spec — the wire/storage
-   * form. For v9+ this is the sparse projection (inverse of fillDefaults);
+   * form. For v9+ this is the sparse projection (inverse of withDefaults);
    * for v1-v8 this equals toCanonical() because legacy versions don't have
    * a defaults layer.
    *
    * Must be implemented by every version class.
    *
-   * @returns {Object}
+   * @returns {SpecDocument}
    */
   serialize() {
     throw new Error('Not implemented: serialize');
@@ -972,14 +929,15 @@ export class FluxAppSpecBase extends DomainObject {
   // ── Comparison ──────────────────────────────────────────────────────────
 
   /**
-   * Structural equality — same version, same signing payload.
+   * Structural equality with any spec flux-spec holds, readable or opened: same
+   * version, same signing payload.
    *
-   * @param {FluxAppSpecBase} other
+   * @param {import('../types.js').AppSpec} other
    * @returns {boolean}
    */
   equals(other) {
-    if (!(other instanceof FluxAppSpecBase)) return false;
-    return this.signingPayload() === other.signingPayload();
+    if (!(other instanceof FluxAppSpecBase) && !(other instanceof OpenedSpec)) return false;
+    return this.signingPayload() === canonicalJson(other.toCanonical());
   }
 
   /**
@@ -996,12 +954,12 @@ export class FluxAppSpecBase extends DomainObject {
    * `ignorePaths` are top-level field names. No dot-path / nested support;
    * extend `omit` in compare.js if that's ever needed.
    *
-   * @param {FluxAppSpecBase} other
-   * @param {string[]} ignorePaths - Top-level fields to remove before compare.
+   * @param {import('../types.js').AppSpec} other - any spec flux-spec holds, readable or opened
+   * @param {string[]} [ignorePaths] - Top-level fields to remove before compare.
    * @returns {boolean}
    */
   equalsIgnoring(other, ignorePaths = []) {
-    if (!(other instanceof FluxAppSpecBase)) return false;
+    if (!(other instanceof FluxAppSpecBase) && !(other instanceof OpenedSpec)) return false;
     const a = omit(this.toCanonical(), ignorePaths);
     const b = omit(other.toCanonical(), ignorePaths);
     return deepEqual(a, b);

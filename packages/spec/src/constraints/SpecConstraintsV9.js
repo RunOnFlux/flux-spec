@@ -3,18 +3,10 @@ import { NodeTierV9 } from './NodeTierV9.js';
 import { parseDuration } from '../duration.js';
 import { utf8ByteLength } from '../bytes.js';
 import { PLATFORM_VOLUME_ENTRIES } from '../platformVolumeEntries.js';
+import { present } from '../present.js';
 
-/**
- * Validation constants for v9 specs.
- *
- * Two kinds: the limits `validateSemantics` enforces, and the published lists
- * behind a schema rule a reader outside the schema needs (banned host ports,
- * reserved mount sources, blocked domains), each held equal to the schema by
- * limitConsistency.test.js. Every other schema limit lives in the schema alone.
- *
- * Bound to FluxAppSpecV9. Changing any value requires a new SpecConstraintsV10
- * + FluxAppSpecV10 — these constants are locked into v9 signatures.
- */
+/** @import { AppComponentV9 } from '../component/AppComponentV9.js' */
+
 /**
  * Whitespace at either end of a line, as Go's unicode.IsSpace reads it and
  * syncthing trims it. The schema's `stignorePattern` states the same class.
@@ -45,12 +37,12 @@ function globRangeError(text) {
     let hi = null;
     let chars = '';
     if (runes[i + 1] === '-') {
-      lo = runes[i];
+      lo = present(runes[i], "a range's low character");
       i += 2;
       if (i >= runes.length) return 'unexpected end of input';
-      hi = runes[i];
+      hi = present(runes[i], "a range's high character");
       i += 1;
-      if (hi.codePointAt(0) < lo.codePointAt(0)) return `hi character '${hi}' should be greater than lo '${lo}'`;
+      if (present(hi.codePointAt(0), "the high character's code point") < present(lo.codePointAt(0), "the low character's code point")) return `hi character '${hi}' should be greater than lo '${lo}'`;
     } else {
       while (i < runes.length && runes[i] !== ']') {
         if (runes[i] === '\\') {
@@ -71,6 +63,17 @@ function globRangeError(text) {
   return null;
 }
 
+/**
+ * Validation constants for v9 specs.
+ *
+ * Two kinds: the limits `validateSemantics` enforces, and the published lists
+ * behind a schema rule a reader outside the schema needs (banned host ports,
+ * reserved mount sources, blocked domains), each held equal to the schema by
+ * limitConsistency.test.js. Every other schema limit lives in the schema alone.
+ *
+ * Bound to FluxAppSpecV9. Changing any value requires a new SpecConstraintsV10
+ * + FluxAppSpecV10 — these constants are locked into v9 signatures.
+ */
 export class SpecConstraintsV9 extends SpecConstraintsBase {
   /**
    * Maximum app resources allowed across all components.
@@ -81,6 +84,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * Used by FluxAppSpecV9.validateSemantics() per-app sum check:
    * the JSON schema enforces per-component caps; this enforces the
    * sum across all components in an app.
+   * @override
    */
   static get resourceLimits() {
     return NodeTierV9.maxAppResources();
@@ -103,61 +107,6 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    */
   static get reservedMountSources() {
     return ['.', '..', ...PLATFORM_VOLUME_ENTRIES];
-  }
-
-  /**
-   * The hostPorts an app cannot claim: FluxOS's own services and the host's
-   * management ports. The schema's `hostPort` refuses them; this is the list
-   * it states, for a reader outside the schema.
-   */
-  static get bannedPorts() {
-    return {
-      ranges: [[16100, 16299], [26100, 26299], [30000, 30099]],
-      individual: [8384, 27017, 22, 23, 25, 3389, 5900, 5800, 161, 512, 513, 5901, 3388, 4444, 123, 53, 2375, 2376],
-    };
-  }
-
-  /**
-   * Premium hostPorts — the privileged/scarce numeric ranges that carry
-   * a higher commodity rate than standard ports. Includes the Unix
-   * privileged range (0-1023) and a small set of individually-named
-   * ports that are memorable or protocol-significant.
-   *
-   * Used by @runonflux/flux-spec-policy for pricing tier classification and
-   * free-update policy checks. NOT used for schema validation —
-   * premium ports are allowed in specs, they just cost more.
-   */
-  static get premiumPorts() {
-    return {
-      ranges: [[0, 1023]],
-      individual: [8080, 8081, 8443, 6667],
-    };
-  }
-
-  /**
-   * Check whether a hostPort is banned.
-   * @param {number} port
-   * @returns {boolean}
-   */
-  static isBannedPort(port) {
-    const { ranges, individual } = this.bannedPorts;
-    if (individual.includes(port)) return true;
-    return ranges.some(([lo, hi]) => port >= lo && port <= hi);
-  }
-
-  /**
-   * Check whether a hostPort is a premium port (privileged or scarce
-   * numeric range). Premium ports carry a higher commodity rate than
-   * standard ports; the distinction is used by @runonflux/flux-spec-policy at
-   * pricing time. Schema validation does not reject premium ports.
-   *
-   * @param {number} port
-   * @returns {boolean}
-   */
-  static isPremiumPort(port) {
-    const { ranges, individual } = this.premiumPorts;
-    if (individual.includes(port)) return true;
-    return ranges.some(([lo, hi]) => port >= lo && port <= hi);
   }
 
   /**
@@ -265,7 +214,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
   /**
    * Maximum serialized size of a v9 submission blob (bytes).
    * Measured as the UTF-8 byte length of `JSON.stringify(blob)` at the entry
-   * of `FluxAppSpecV9.fromSubmission`, before any validation or fillDefaults.
+   * of `FluxAppSpecV9.fromSubmission`, before any validation or withDefaults.
    *
    * Soft cap against pathological / malicious submissions that push every
    * schema field to its ceiling. The schema's per-field limits already
@@ -273,10 +222,9 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * single spec from bloating the permanent-message corpus that every node
    * resyncs on startup.
    *
-   * Set to 2 MB. The largest schema-valid submission measures 1.52 MB, which
-   * leaves room for fields a later v9.x adds. Reproduce with
-   * `node packages/spec-backend/scripts/max-spec-size.mjs`, which reads every
-   * limit from the live schema.
+   * Set to 2 MB. The largest valid submission measures 1.52 MB, which leaves
+   * room for fields a later v9.x adds. spec-backend's `maxSpecSize.test.js`
+   * builds it from every limit in the live schema and holds it under this cap.
    *
    * That figure holds because `replicaOverrideBudgetAppWideBytes` bounds the
    * one v9 field whose limits multiply. A cap must sit above what the schema
@@ -340,6 +288,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * Duration ranges for load balancer config fields (in seconds).
    * Keys match the dot-path within the LB entry (e.g. "healthCheck.interval").
    * Used by FluxAppSpecV9.validateSemantics() LB duration validation.
+   * @returns {Record<string, {min: number, max: number}>}
    */
   static get durationRanges() {
     return {
@@ -440,7 +389,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * directly comparable and a spec cannot pass one by being measured in units
    * the other does not use.
    *
-   * @param {Object} component - v9 component
+   * @param {AppComponentV9} component - v9 component
    * @returns {number} bytes
    */
   static componentReplicaOverrideBytes(component) {
@@ -497,7 +446,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * and the blank line are the schema's alone.
    *
    * @param {string} pattern - one entry from sync.exclude
-   * @returns {{ valid: boolean, error?: string }}
+   * @returns {{valid: true}|{valid: false, error: string}}
    */
   static validateStignorePattern(pattern) {
     // consensus: exclude-no-edge-whitespace
@@ -567,7 +516,7 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
    * Used by FluxAppSpecV9.validateSemantics() to enforce the app-wide
    * sum ≤ shutdownBudgetAppWideS rule.
    *
-   * @param {Object} component - v9 component
+   * @param {AppComponentV9} component - v9 component
    * @returns {number} seconds
    */
   static componentShutdownBudget(component) {

@@ -1,6 +1,7 @@
 import { ValidationError, CODES } from '@runonflux/flux-spec';
 import { USER_AGENT_MAX, FORWARDED_FOR_MAX } from './ingressAttestation.js';
 import { seal, unseal, SEAL_PURPOSE } from './ingressSeal.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The ingress note — what an ingress node seals to fluxteam inside an
@@ -16,14 +17,33 @@ import { seal, unseal, SEAL_PURPOSE } from './ingressSeal.js';
  * the tool that reads one cannot disagree about what it holds.
  */
 
-const NOTE_FIELDS = ['observed', 'asserted'];
-const OBSERVED_FIELDS = ['ip', 'port'];
-const ASSERTED_FIELDS = ['userAgent', 'forwardedFor'];
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { IngressNote } from './types.js' */
+
+const NOTE_FIELDS = /** @type {const} */ (['observed', 'asserted']);
+const OBSERVED_FIELDS = /** @type {const} */ (['ip', 'port']);
+const ASSERTED_FIELDS = /** @type {const} */ (['userAgent', 'forwardedFor']);
 const ASSERTED_CAPS = { userAgent: USER_AGENT_MAX, forwardedFor: FORWARDED_FOR_MAX };
 
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, unknown>}
+ */
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+/**
+ * Report a value that is not an object holding exactly `allowed`.
+ * @template {string} K
+ * @param {unknown} value
+ * @param {readonly K[]} allowed
+ * @param {string[]} path
+ * @param {ErrorEntryInput[]} errors - appended to
+ * @returns {value is Record<string, unknown> & Partial<Record<K, unknown>>} whether it is an
+ *   object, so its fields can be read
+ */
 function checkFields(value, allowed, path, errors) {
+  /** @type {readonly string[]} */
+  const names = allowed;
   if (!isPlainObject(value)) {
     errors.push({
       path, code: CODES.WRONG_TYPE, message: `${path.join('.') || 'note'} must be an object`, value,
@@ -31,7 +51,7 @@ function checkFields(value, allowed, path, errors) {
     return false;
   }
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) {
+    if (!names.includes(key)) {
       errors.push({
         path: [...path, key], code: CODES.UNKNOWN_FIELD, message: `an ingress note never carries ${[...path, key].join('.')}`,
       });
@@ -48,13 +68,14 @@ function checkFields(value, allowed, path, errors) {
 }
 
 /**
- * An ingress note, checked: a frozen copy holding exactly the note's fields.
+ * Refuse a value that is not an ingress note, naming every field that is wrong.
  *
- * @param {*} value
- * @returns {{observed: {ip: string, port: number|null}, asserted: {userAgent: string|null, forwardedFor: string|null}}}
+ * @param {unknown} value - judged whatever its shape
+ * @returns {asserts value is IngressNote}
  * @throws {ValidationError} when value is not an ingress note
  */
-export function ingressNote(value) {
+function assertIngressNote(value) {
+  /** @type {ErrorEntryInput[]} */
   const errors = [];
   if (checkFields(value, NOTE_FIELDS, [], errors)) {
     const { observed, asserted } = value;
@@ -65,7 +86,7 @@ export function ingressNote(value) {
         });
       }
       const { port } = observed;
-      if (port !== null && !(Number.isInteger(port) && port >= 0 && port <= 65535)) {
+      if (port !== null && !(typeof port === 'number' && Number.isInteger(port) && port >= 0 && port <= 65535)) {
         errors.push({
           path: ['observed', 'port'], code: CODES.OUT_OF_RANGE, message: 'observed.port must be null or an integer 0-65535', value: port,
         });
@@ -85,43 +106,55 @@ export function ingressNote(value) {
     }
   }
   if (errors.length > 0) throw new ValidationError(errors);
+}
+
+/**
+ * An ingress note, checked: a frozen copy holding exactly the note's fields.
+ *
+ * @param {unknown} value - judged whatever its shape
+ * @returns {Readonly<IngressNote>}
+ * @throws {ValidationError} when value is not an ingress note
+ */
+export function ingressNote(value) {
+  assertIngressNote(value);
+  const { observed, asserted } = value;
   return Object.freeze({
-    observed: Object.freeze({ ip: value.observed.ip, port: value.observed.port }),
-    asserted: Object.freeze({ userAgent: value.asserted.userAgent, forwardedFor: value.asserted.forwardedFor }),
+    observed: Object.freeze({ ip: observed.ip, port: observed.port }),
+    asserted: Object.freeze({ userAgent: asserted.userAgent, forwardedFor: asserted.forwardedFor }),
   });
 }
 
 /**
  * Seal an ingress note to the fluxteam key.
  *
- * @param {Object} note - the note (checked; see ingressNote)
+ * @param {IngressNote} note - the note (checked; see ingressNote)
  * @param {Uint8Array} recipientPublicKey - 32-byte x25519 public key
  * @param {{kid: string, provider: import('@runonflux/flux-spec').SealProvider}} opts
- * @returns {Promise<{v: number, alg: string, kid: string, epk: string, n: string, ct: string}>}
+ * @returns {Promise<import('./types.js').SealedEnvelope>}
  */
-export async function sealIngressNote(note, recipientPublicKey, { kid, provider } = {}) {
-  return seal(JSON.stringify(ingressNote(note)), recipientPublicKey, { kid, purpose: SEAL_PURPOSE.INGRESS_NOTE, provider });
+export async function sealIngressNote(note, recipientPublicKey, opts) {
+  return seal(JSON.stringify(ingressNote(note)), recipientPublicKey, { kid: opts?.kid, purpose: SEAL_PURPOSE.INGRESS_NOTE, provider: opts?.provider });
 }
 
 /**
  * Open a sealed ingress note.
  *
- * @param {Object} sealed - the envelope sealIngressNote produced
+ * @param {import('./types.js').SealedEnvelope} sealed - the envelope sealIngressNote produced
  * @param {Uint8Array} recipientPrivateKey - 32-byte x25519 private key
  * @param {{provider: import('@runonflux/flux-spec').SealProvider}} opts
- * @returns {Promise<ReturnType<typeof ingressNote>>}
+ * @returns {Promise<Readonly<IngressNote>>}
  * @throws {Error} when the envelope does not open under this key as an ingress note
  * @throws {ValidationError} when what it holds is not an ingress note
  */
-export async function openIngressNote(sealed, recipientPrivateKey, { provider } = {}) {
-  const bytes = await unseal(sealed, recipientPrivateKey, { purpose: SEAL_PURPOSE.INGRESS_NOTE, provider });
+export async function openIngressNote(sealed, recipientPrivateKey, opts) {
+  const bytes = await unseal(sealed, recipientPrivateKey, { purpose: SEAL_PURPOSE.INGRESS_NOTE, provider: opts?.provider });
   const text = new TextDecoder().decode(bytes);
   let parsed;
   try {
     parsed = JSON.parse(text);
   } catch (e) {
     throw new ValidationError([{
-      path: [], code: CODES.MALFORMED_ENCODING, message: `the sealed note is not JSON: ${e.message}`,
+      path: [], code: CODES.MALFORMED_ENCODING, message: `the sealed note is not JSON: ${asError(e).message}`,
     }]);
   }
   return ingressNote(parsed);

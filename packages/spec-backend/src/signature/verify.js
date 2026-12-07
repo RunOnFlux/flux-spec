@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { recoverPublicKeyAsync, Point } from '@noble/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { base58CheckEncode, btcMagicHash, assertPairedSurrogates } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import {
   assertCanonicalRS, assertScalarsInRange, decodeP2pkhHeader, decodeEthV, ethRecoveryId,
   assertCanonicalText,
@@ -22,12 +23,23 @@ import {
  * configuration (uses Web Crypto internally).
  */
 
+/** @import { RecoveryCurve } from './types.js' */
+/** @import { RecoveryOptions } from './types.js' */
+
 // ── Helpers ──────────────────────────────────────────────────────────
 
+/**
+ * @param {Uint8Array} data
+ * @returns {Buffer}
+ */
 function sha256(data) {
   return crypto.createHash('sha256').update(data).digest();
 }
 
+/**
+ * @param {Uint8Array} data
+ * @returns {Buffer}
+ */
 function hash160(data) {
   return crypto.createHash('ripemd160').update(sha256(data)).digest();
 }
@@ -35,22 +47,9 @@ function hash160(data) {
 // ── The curve ────────────────────────────────────────────────────────
 
 /**
- * The elliptic-curve arithmetic recovery runs on.
- *
- * `recoverPublicKey(signature, recovery, digest, compressed)` answers the
- * secp256k1 public key that the 64-byte compact signature `r || s` with
- * recovery id `recovery` (0-3) over the 32-byte `digest` recovers to: 33 bytes
- * when `compressed`, 65 otherwise. It throws, or rejects, when the signature
- * recovers to no key. It may answer synchronously or with a promise.
- *
- * A host with a faster implementation (a native binding) passes its own, which
- * must answer exactly as this one does for every input.
- *
- * @typedef {{recoverPublicKey: (signature: Uint8Array, recovery: number,
- *   digest: Uint8Array, compressed: boolean) => (Uint8Array|Promise<Uint8Array>)}} RecoveryCurve
+ * The curve recovery runs on by default: @noble/secp256k1.
+ * @type {RecoveryCurve}
  */
-
-/** @type {RecoveryCurve} */
 export const nobleCurve = Object.freeze({
   async recoverPublicKey(signature, recovery, digest, compressed) {
     // @noble/secp256k1's recovered format: recovery byte first, then r || s.
@@ -74,6 +73,10 @@ export { btcMagicHash };
  * non-P2PKH header byte, or a high-S twin. See `canonical.js`: a signature
  * with more than one verifying encoding gives one signed message more than one
  * network identity.
+ *
+ * @param {string} signatureBase64
+ * @param {boolean} allowLegacyEncoding
+ * @returns {{recovery: number, compressed: boolean, signature: Buffer}}
  */
 function decodeBtcSignature(signatureBase64, allowLegacyEncoding) {
   const buf = Buffer.from(signatureBase64, 'base64');
@@ -82,7 +85,7 @@ function decodeBtcSignature(signatureBase64, allowLegacyEncoding) {
   // The header decode is not relaxed on the replay door: it names the address
   // TYPE, and reinterpreting a segwit header as its P2PKH counterpart is the
   // one thing `decodeP2pkhHeader` exists to refuse.
-  const { recovery, compressed } = decodeP2pkhHeader(buf[0]);
+  const { recovery, compressed } = decodeP2pkhHeader(present(buf[0], 'the header byte of a 65-byte signature'));
   const r = buf.subarray(1, 33);
   const s = buf.subarray(33, 65);
   if (allowLegacyEncoding) {
@@ -100,6 +103,8 @@ function decodeBtcSignature(signatureBase64, allowLegacyEncoding) {
 
 /**
  * Derive a P2PKH address (1...) from a public key.
+ * @param {Uint8Array} pubkeyBytes - a secp256k1 public key, compressed or not
+ * @returns {string}
  */
 export function pubkeyToP2PKH(pubkeyBytes) {
   const h = hash160(pubkeyBytes);
@@ -116,8 +121,7 @@ export function pubkeyToP2PKH(pubkeyBytes) {
  *
  * @param {string} message - The message that was signed
  * @param {string} signatureBase64 - Base64-encoded 65-byte compact signature
- * @param {{allowLegacyEncoding?: boolean, curve?: RecoveryCurve}} [options] -
- *   `allowLegacyEncoding`: see `verifySignature`
+ * @param {RecoveryOptions} [options] - `allowLegacyEncoding`: see `verifySignature`
  * @returns {Promise<string|null>} null when the signature recovers to no key
  */
 export async function recoverBtcAddress(message, signatureBase64, options = {}) {
@@ -138,7 +142,7 @@ export async function recoverBtcAddress(message, signatureBase64, options = {}) 
  * @param {string} message - The message that was signed
  * @param {string} address - Expected BTC address (P2PKH, starts with 1)
  * @param {string} signatureBase64 - Base64-encoded 65-byte compact signature
- * @param {{allowLegacyEncoding?: boolean, curve?: RecoveryCurve}} [options] - see `verifySignature`
+ * @param {RecoveryOptions} [options] - see `verifySignature`
  * @returns {Promise<boolean>}
  */
 export async function verifyBtcMessage(message, address, signatureBase64, options = {}) {
@@ -161,6 +165,9 @@ export async function verifyBtcMessage(message, address, signatureBase64, option
  *
  * Keccak-256 via @noble/hashes — Node's 'sha3-256' is FIPS SHA3-256
  * (different padding), not the Keccak-256 that Ethereum uses.
+ *
+ * @param {string} message
+ * @returns {Uint8Array}
  */
 function ethMessageHash(message) {
   assertPairedSurrogates(message);
@@ -174,8 +181,7 @@ function ethMessageHash(message) {
  *
  * @param {string} message - The message that was signed
  * @param {string} signatureHex - Hex-encoded 65-byte signature (with or without 0x prefix)
- * @param {{allowLegacyEncoding?: boolean, curve?: RecoveryCurve}} [options] -
- *   `allowLegacyEncoding`: see `verifySignature`
+ * @param {RecoveryOptions} [options] - `allowLegacyEncoding`: see `verifySignature`
  * @returns {Promise<string|null>} null when the signature recovers to no key
  */
 export async function recoverEthAddress(message, signatureHex, options = {}) {
@@ -191,11 +197,13 @@ export async function recoverEthAddress(message, signatureHex, options = {}) {
     const r = sigBuf.subarray(0, 32);
     const s = sigBuf.subarray(32, 64);
     let v;
+    // 65 bytes, checked above.
+    const vByte = present(sigBuf[64], 'the recovery byte of a 65-byte signature');
     if (allowLegacyEncoding) {
-      v = ethRecoveryId(sigBuf[64]);
+      v = ethRecoveryId(vByte);
       assertScalarsInRange(r, s);
     } else {
-      v = decodeEthV(sigBuf[64]);
+      v = decodeEthV(vByte);
       assertCanonicalRS(r, s);
       assertCanonicalText(signatureHex, sigBuf, 'eth');
     }
@@ -218,7 +226,7 @@ export async function recoverEthAddress(message, signatureHex, options = {}) {
  * @param {string} message - The message that was signed
  * @param {string} address - Expected ETH address (0x...)
  * @param {string} signatureHex - Hex-encoded 65-byte signature (with or without 0x prefix)
- * @param {{allowLegacyEncoding?: boolean, curve?: RecoveryCurve}} [options] - see `verifySignature`
+ * @param {RecoveryOptions} [options] - see `verifySignature`
  * @returns {Promise<boolean>}
  */
 export async function verifyEthMessage(message, address, signatureHex, options = {}) {
@@ -253,7 +261,7 @@ export function signerAddress(identity) {
  *
  * @param {string} message - The message that was signed
  * @param {string} signature - Base64 (BTC) or hex (ETH) signature
- * @param {{allowLegacyEncoding?: boolean, curve?: RecoveryCurve}} [options] - see `verifySignature`
+ * @param {RecoveryOptions} [options] - see `verifySignature`
  * @returns {Promise<string[]>}
  */
 export async function recoverSigners(message, signature, options = {}) {
@@ -296,10 +304,10 @@ export function verifierFromRecovered(recovered) {
  * either way — those are validity, not encoding. Leniency has to be asked for
  * by name, so a caller that forgets gets the strict answer.
  *
- * @param {string} message - The message that was signed
+ * @param {string|undefined} message - The message that was signed; false when absent
  * @param {string} address - BTC (1.../3...) or ETH (0x...) address
- * @param {string} signature - Base64 (BTC) or hex (ETH) signature
- * @param {{allowLegacyEncoding?: boolean, curve?: RecoveryCurve}} [options] - replay door when true
+ * @param {string|undefined} signature - Base64 (BTC) or hex (ETH) signature; false when absent
+ * @param {RecoveryOptions} [options] - replay door when true
  * @returns {Promise<boolean>}
  */
 export async function verifySignature(message, address, signature, options = {}) {

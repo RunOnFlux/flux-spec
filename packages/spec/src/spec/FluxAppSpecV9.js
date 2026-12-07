@@ -1,18 +1,12 @@
 import { FluxAppSpecBase } from './FluxAppSpecBase.js';
 import { ValidationPurpose, assertKnownPurpose } from '../ValidationPurpose.js';
 import {
-  isExpiredByTtl, remainingSecondsByTtl, expiryByTtl, termEndTimeByTtl,
+  isExpiredByTtl, remainingSecondsByTtl, expiryByTtl,
 } from '../expiry.js';
 import { AppComponentV9 } from '../component/AppComponentV9.js';
 import { LoadBalancerProvider } from '../lb/LoadBalancerProvider.js';
-// Side-effect imports: register LB provider variants with the factory
-import '../lb/HAProxyHttpLoadBalancer.js';
-import '../lb/HAProxyTcpLoadBalancer.js';
-import '../lb/PowerDnsLoadBalancer.js';
 import { TelemetryProvider } from '../telemetry/TelemetryProvider.js';
-// Side-effect imports: register telemetry provider variants with the factory
-import '../telemetry/DatadogTelemetry.js';
-import '../telemetry/OtlpTelemetry.js';
+import { OtlpTelemetry } from '../telemetry/OtlpTelemetry.js';
 import { Placement } from '../placement/Placement.js';
 import { Assignment } from '../placement/Assignment.js';
 import { SpecConstraintsV9 } from '../constraints/SpecConstraintsV9.js';
@@ -36,6 +30,46 @@ import { isAppIdentity } from '../appIdentity.js';
 import v9SubmissionSchema from '../../schemas/v9/submission.schema.js';
 import v9CanonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { AppEvent } from '../event/AppEvent.js';
+import { TransportCryptoProvider } from '../transport/TransportCryptoProvider.js';
+import { AttestedTransportKey } from '../transport/recipient.js';
+import { present } from '../present.js';
+import { SealedSpecV9 } from './SealedSpecV9.js';
+import { given } from '../given.js';
+import { requireChain } from '../Chain.js';
+import { telemetryWithDefaults, telemetryFrom } from '../telemetry/variants.js';
+import { assertSchema, buildFromSubmission, buildFromCanonical } from './buildSpec.js';
+
+/** @import { SpecBlob } from './types.js' */
+/** @import { ErrorEntryInput, TermExpiry } from '../types.js' */
+/** @import { DependencyEdge } from '../v9Types.js' */
+/** @import { GeoEntry } from '../v9Types.js' */
+/** @import { DoorContext, ValidationContext } from './types.js' */
+
+/** @import { V9Network } from '../v9Types.js' */
+
+/** @import { V9Contacts } from '../v9Types.js' */
+
+/** @import { V9Marketplace } from '../v9Types.js' */
+
+/** @import { V9Activation } from '../v9Types.js' */
+
+/** @import { V9Content } from '../v9Types.js' */
+
+/** @import { V9Grants } from '../v9Types.js' */
+
+/** @import { V9Document } from '../v9Types.js' */
+/** @import { FluxAppSpecV9Fields } from './types.js' */
+/** @import { V9Submission } from '../v9Types.js' */
+/** @import { ChainClock, ExpiryClock } from '../types.js' */
+/** @import { DependencyEdgeWire } from '../v9Types.js' */
+/** @import { V9Defaulted, V9Derived } from './types.js' */
+/** @import { DatadogTelemetry } from '../telemetry/DatadogTelemetry.js' */
+
+/**
+ * A feature a rule is kept for, and the occurrences of it `collect` finds in a
+ * spec, each as the validation entry it would produce.
+ * @typedef {{field: string, reason?: 'secret'|'mechanism', collect: function(FluxAppSpecV9): ErrorEntryInput[]}} FeatureRule
+ */
 
 // The /io.runonflux/tls/ sub-tree is further reserved for platform-injected
 // backend-TLS certificates. Unlike the rest of /io.runonflux/, which owners may
@@ -65,6 +99,7 @@ export const RESERVED_PLATFORM_TLS_PREFIX = '/io.runonflux/tls';
  * @returns {Array<{path: Array<string|number>, kind: 'contentRef'|'contentSlot'}>}
  */
 function collectContentMountOccurrences(spec) {
+  /** @type {Array<{path: Array<string|number>, kind: 'contentRef'|'contentSlot'}>} */
   const occurrences = [];
   for (const [key, comp] of Object.entries(spec.components || {})) {
     const ps = comp.persistentStorage;
@@ -85,8 +120,8 @@ function collectContentMountOccurrences(spec) {
 /**
  * Fields/features whose presence requires the spec to be submitted encrypted: a
  * cleartext spec carrying any of them is rejected by validateSemantics under the
- * REGISTRATION purpose unless it is a private spec, validated by
- * OpenedSpec.fromSubmission. Single source
+ * REGISTRATION purpose unless it is a private spec, validated by its version
+ * class's fromPrivateSubmission. Single source
  * of truth — the
  * flux-spec-policy FEATURE_REGISTRY mirrors these names for its forcesEncryption
  * flag, so the validation rule and the pricing/gating model can't drift.
@@ -102,6 +137,7 @@ function collectContentMountOccurrences(spec) {
  *
  * Each entry's collect(spec) returns the per-occurrence validation errors.
  */
+/** @type {ReadonlyArray<FeatureRule>} */
 const ENCRYPTION_FORCING_FIELDS = Object.freeze([
   {
     field: 'imageAuth',
@@ -165,6 +201,7 @@ const ENCRYPTION_FORCING_FIELDS = Object.freeze([
       // contentRef/contentSlot hashes are plaintext (harmless to expose), but
       // content delivery — locator derivation — operates only on the encrypted
       // path, so any content mount forces encryption.
+      /** @type {ErrorEntryInput[]} */
       const errors = collectContentMountOccurrences(spec).map(({ path, kind }) => ({
         path,
         code: CODES.ENCRYPTION_REQUIRED,
@@ -207,6 +244,7 @@ export const ENCRYPTION_FORCING_FEATURES = Object.freeze(
  *
  * Each entry's collect(spec) returns the per-occurrence [{path, code, message}].
  */
+/** @type {ReadonlyArray<FeatureRule>} */
 const ARCANE_REQUIRING_FIELDS = Object.freeze([
   {
     field: 'telemetry',
@@ -279,7 +317,7 @@ const ARCANE_REQUIRING_FIELDS = Object.freeze([
       const occurrences = [];
       for (const [key, comp] of Object.entries(spec.components || {})) {
         for (const [portName, entry] of Object.entries(comp.loadBalancing || {})) {
-          if (entry && entry.backendTls && entry.backendTls.verify === 'required') {
+          if (entry && 'backendTls' in entry && entry.backendTls && entry.backendTls.verify === 'required') {
             occurrences.push({
               path: ['components', key, 'loadBalancing', portName, 'backendTls'],
               code: CODES.ARCANE_REQUIRED,
@@ -317,9 +355,76 @@ export const ARCANE_REQUIRING_FEATURES = Object.freeze(
 );
 
 
+/**
+ * A dependency edge with each absent field at its default for its strength:
+ * `wants` detaches and need not start after, `boundTo` cascades and starts
+ * after, `requires` (the default strength) states its own removal. An edge that
+ * does not start after waits for `started`.
+ *
+ * @param {DependencyEdgeWire} edge
+ * @returns {DependencyEdge}
+ */
+function edgeWithDefaults(edge) {
+  const network = given(edge.network, false);
+  const strength = edge.strength ?? 'requires';
+  const onRemove = edge.strength === 'wants' ? given(edge.onRemove, 'detach')
+    : edge.strength === 'boundTo' ? given(edge.onRemove, 'cascade')
+    : present(edge.onRemove, "a requires edge's onRemove, which the submission schema requires");
+  const after = given(edge.after, strength === 'boundTo');
+  if (strength === 'boundTo' || after) {
+    const condition = given(edge.condition, 'started');
+    if (strength === 'boundTo') return { ...edge, strength, network, after: true, onRemove: 'cascade', condition };
+    return strength === 'wants'
+      ? { ...edge, strength, network, after: true, onRemove: 'detach', condition }
+      : { ...edge, strength, network, after: true, onRemove, condition };
+  }
+  if (edge.condition === 'healthy') {
+    throw new Error('a dependency edge that does not start after waits for started: the submission schema refuses healthy');
+  }
+  return strength === 'wants'
+    ? { ...edge, strength, network, after: false, onRemove: 'detach', condition: 'started' }
+    : { ...edge, strength, network, after: false, onRemove, condition: 'started' };
+}
+
+/**
+ * A dependency edge's sparse form, the inverse of `withDefaults`: a field is
+ * omitted where it holds what `withDefaults` restores for the edge's strength.
+ * A requires edge's `onRemove` is always written, as it was authored and has
+ * no default.
+ * @param {DependencyEdge} edge
+ * @returns {DependencyEdgeWire}
+ */
+function sparseEdge(edge) {
+  const shared = {
+    ...(edge.condition === 'started' ? {} : { condition: edge.condition }),
+    ...(edge.network === false ? {} : { network: edge.network }),
+  };
+  switch (edge.strength) {
+    case 'wants':
+      return { strength: edge.strength, ...(edge.after === false ? {} : { after: edge.after }), ...shared };
+    case 'boundTo':
+      return { strength: edge.strength, ...shared };
+    default:
+      return { ...(edge.after === false ? {} : { after: edge.after }), ...shared, onRemove: edge.onRemove };
+  }
+}
+
+/**
+ * @extends {FluxAppSpecBase<FluxAppSpecV9Fields>}
+ */
 export class FluxAppSpecV9 extends FluxAppSpecBase {
+  /** @override */
   static get specVersion() { return 9; }
+
+  /** @override */
+  static get message() { return V9_MESSAGE; }
+
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV9; }
+  /** @override */
   static get submissionSchema() { return v9SubmissionSchema; }
+  /** @override */
   static get canonicalSchema() { return v9CanonicalSchema; }
 
   /** @type {Object<string, AppComponentV9>} */
@@ -328,10 +433,14 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   #placement;
   /** @type {Assignment} */
   #assignment;
-  /** @type {TelemetryProvider|null} */
+  /** @type {DatadogTelemetry|OtlpTelemetry|null} */
   #telemetry;
 
-  constructor(fields) {
+  /**
+   * @param {V9Derived} fields - the document, every field present
+   * @param {import('../Chain.js').Chain} chain - the network the spec is on
+   */
+  constructor(fields, chain) {
     // Strip complex fields that V9 promotes into richer wrapper objects.
     // The base #fields bag only needs the scalars that base getters serve
     // (name, owner, ttl, etc.). V9 overrides the getters for components,
@@ -344,9 +453,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       telemetry: rawTelemetry,
       ...scalarFields
     } = fields;
-    super(scalarFields);
+    super(scalarFields, chain);
 
     // Build AppComponentV9 instances from plain component objects
+    /** @type {Object<string, AppComponentV9>} */
     const built = {};
     for (const [key, blob] of Object.entries(rawComponents || {})) {
       built[key] = AppComponentV9.fromBlob(blob);
@@ -354,7 +464,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     this.#components = Object.freeze(built);
     this.#placement = Placement.from(rawPlacement);
     this.#assignment = Assignment.from(rawAssignment);
-    this.#telemetry = TelemetryProvider.from(rawTelemetry);
+    this.#telemetry = telemetryFrom(rawTelemetry);
   }
 
   // ── Construction ─────────────────────────────────────────────────────────
@@ -367,8 +477,31 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * would fork the node applying it off the network.
    *
    * See `SpecConstraintsV9.maxSerializedBytes` for why 2 MB.
+   * @override
    */
   static get maxInputBytes() { return SpecConstraintsV9.maxSerializedBytes; }
+
+  /**
+   * @param {unknown} blob - raw user input
+   * @param {DoorContext} context - `purpose` defaults to REGISTRATION
+   * @returns {FluxAppSpecV9}
+   * @throws {ValidationError}
+   * @override
+   */
+  static fromSubmission(blob, context) {
+    return buildFromSubmission(blob, context, v9Steps(this, requireChain(context?.chain, `${this.name}.fromSubmission`)));
+  }
+
+  /**
+   * @param {unknown} blob - a canonical document
+   * @param {DoorContext} context - `purpose` defaults to INSPECTION
+   * @returns {FluxAppSpecV9}
+   * @throws {ValidationError}
+   * @override
+   */
+  static fromCanonical(blob, context) {
+    return buildFromCanonical(blob, context, v9Steps(this, requireChain(context?.chain, `${this.name}.fromCanonical`)));
+  }
 
 
 
@@ -387,15 +520,16 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * is this method's own output — so a document arriving off the wire is only
    * measured at all because this door measures it first.
    *
-   * @param {Object} doc - Plain object (e.g. from storage or deserialization)
-   * @param {Object} [context] - forwarded to fromSubmission; `purpose` defaults
-   *   to INSPECTION and a caller may override it.
+   * @param {SpecBlob} doc - Plain object (e.g. from storage or deserialization)
+   * @param {DoorContext} context - forwarded to fromSubmission;
+   *   `purpose` defaults to INSPECTION and a caller may override it.
    * @returns {FluxAppSpecV9}
    * @throws {ValidationError}
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     assertWireBounds(doc, this.maxInputBytes, 'spec');
 
+    /** @type {SpecBlob} */
     const specFields = {
       version: doc.version,
       name: doc.name,
@@ -424,7 +558,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   // ── Defaults ────────────────────────────────────────────────────────────
 
   /**
-   * Spec-level default values. Single source of truth — both `fillDefaults`
+   * Spec-level default values. Single source of truth — both `withDefaults`
    * and `serialize` consume this. Deeply frozen, allocated once at module
    * load. Component and placement sub-defaults live on their own classes
    * (`AppComponentV9.DEFAULTS`, `Placement.DEFAULTS`,
@@ -432,6 +566,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    *
    * Flat shape with parent-prefixed sub-field keys (`contactsEmail`,
    * `contactsStorageRef`) matches the pattern used by `AppComponentV9`.
+   * @type {Readonly<{networkMode: V9Network['mode'], networkMesh: boolean, marketplace: null, telemetry: null, content: null, grants: null, referral: null, activation: V9Activation, dependencies: null, contactsEmail: null, contactsStorageRef: null}>}
    */
   static DEFAULTS = deepFreeze({
     networkMode: 'isolated',
@@ -447,159 +582,161 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     contactsStorageRef: null,
   });
 
-  static fillDefaults(blob) {
+  /**
+   * A v9 spec with each absent field at its default, and each of its parts with
+   * its own. `instances` and `placement.mode` are not defaulted: `derive`
+   * projects them from the assignment, or leaves an authored value to be judged.
+   *
+   * @param {V9Submission} wire - a submission the submission schema accepted
+   * @returns {V9Defaulted}
+   * @override
+   */
+  static withDefaults(wire) {
     const d = FluxAppSpecV9.DEFAULTS;
-
-    // Spec-level defaults — delegate to sub-class walkers where they own
-    // the field. Placement.fillDefaults handles the undefined case by
-    // returning a fresh mutable all-default object.
-    blob.placement = Placement.fillDefaults(blob.placement);
-
-    // instances is NOT defaulted here: for a pinned app it is a derived
-    // projection of the assignment (see derive()); otherwise it is required and
-    // validateSemantics reports the miss. It is never a static default.
-
-    // network has a populated default object ({ mode, mesh }). Fill the
-    // whole thing if absent; otherwise fill sub-fields individually so
-    // partial user input (e.g. only `mesh: { selfMesh: true }`) still
-    // materializes the `mode` default.
-    if (blob.network === undefined) {
-      blob.network = {
-        mode: d.networkMode,
-        mesh: d.networkMesh,
-      };
-    } else {
-      if (blob.network.mode === undefined) blob.network.mode = d.networkMode;
-      if (blob.network.mesh === undefined) blob.network.mesh = d.networkMesh;
-    }
-
-    // contacts and components are required by submissionSchema, which is
-    // validated before fillDefaults runs. They're guaranteed present here.
-    if (blob.contacts.email === undefined) blob.contacts.email = d.contactsEmail;
-    if (blob.contacts.storageRef === undefined) blob.contacts.storageRef = d.contactsStorageRef;
-
-    if (blob.marketplace === undefined) {
-      blob.marketplace = d.marketplace;
-    } else if (blob.marketplace !== null && blob.marketplace.configId === undefined) {
-      // configId is a toggle (null = non-tiered). Materialize it so canonical
-      // always carries the field, like every other nullable canonical field.
-      blob.marketplace.configId = null;
-    }
-
-    // referral: opaque attribution code, default null. No sub-structure —
-    // the registry that resolves code → payout lives outside the spec.
-    if (blob.referral === undefined) blob.referral = d.referral;
-
-    // activation: a tunable, not a toggle — both dials have defaults knowable
-    // at spec time (a normal app runs on its own and is never reaped), so
-    // canonical carries the object rather than null. Filled per sub-field the
-    // way network is, so a spec that states one dial keeps the default for the
-    // other.
-    if (blob.activation === undefined) {
-      blob.activation = { ...d.activation };
-    } else {
-      if (blob.activation.standalone === undefined) {
-        blob.activation.standalone = d.activation.standalone;
-      }
-      if (blob.activation.stopWhenUnneeded === undefined) {
-        blob.activation.stopWhenUnneeded = d.activation.stopWhenUnneeded;
-      }
-    }
-
-    // dependencies: a toggle — null = no inter-app relationships. When
-    // populated, each edge fills per-field. after and onRemove are
-    // strength-aware: their only-legal values on wants/boundTo edges are
-    // defaultable (a forced value is knowable at spec time), while a
-    // requires-strength edge's onRemove has no default at all — the
-    // submission schema already rejected the omission before this runs.
-    if (blob.dependencies === undefined) blob.dependencies = d.dependencies;
-    if (blob.dependencies !== null) {
-      for (const edge of Object.values(blob.dependencies)) {
-        if (edge.strength === undefined) edge.strength = 'requires';
-        if (edge.after === undefined) edge.after = edge.strength === 'boundTo';
-        if (edge.condition === undefined) edge.condition = 'started';
-        if (edge.network === undefined) edge.network = false;
-        if (edge.onRemove === undefined) {
-          if (edge.strength === 'wants') edge.onRemove = 'detach';
-          if (edge.strength === 'boundTo') edge.onRemove = 'cascade';
-        }
-      }
-    }
-
-    // telemetry: default null (no telemetry sink). When populated, dispatch
-    // to the variant's fillDefaults to materialize tunables (e.g. Datadog's
-    // `site` → "datadoghq.com").
-    if (blob.telemetry === undefined) blob.telemetry = d.telemetry;
-    blob.telemetry = TelemetryProvider.fillDefaults(blob.telemetry);
-
-    // content and grants: toggles, null when the owner the spec names signed
-    // what stands.
-    if (blob.content === undefined) blob.content = d.content;
-    if (blob.grants === undefined) blob.grants = d.grants;
-
-    // Component-level defaults — delegate to AppComponentV9.fillDefaults
-    // which in turn delegates persistentStorage to its own class walker.
-    for (const comp of Object.values(blob.components)) {
-      AppComponentV9.fillDefaults(comp);
-    }
-
-    return blob;
+    const { network, activation } = wire;
+    const marketplace = given(wire.marketplace, d.marketplace);
+    const dependencies = given(wire.dependencies, d.dependencies);
+    return {
+      ...wire,
+      placement: Placement.withDefaults(wire.placement),
+      assignment: wire.assignment === null || wire.assignment === undefined ? null : Assignment.withDefaults(wire.assignment),
+      network: { ...network, mode: given(network?.mode, d.networkMode), mesh: given(network?.mesh, d.networkMesh) },
+      contacts: {
+        ...wire.contacts,
+        email: given(wire.contacts.email, d.contactsEmail),
+        storageRef: given(wire.contacts.storageRef, d.contactsStorageRef),
+      },
+      // configId is a toggle (null = non-tiered), carried like every nullable canonical field.
+      marketplace: marketplace === null ? null : { ...marketplace, configId: given(marketplace.configId, null) },
+      referral: given(wire.referral, d.referral),
+      activation: {
+        ...activation,
+        standalone: given(activation?.standalone, d.activation.standalone),
+        stopWhenUnneeded: given(activation?.stopWhenUnneeded, d.activation.stopWhenUnneeded),
+      },
+      dependencies: dependencies === null ? null : Object.fromEntries(Object.entries(dependencies)
+        .map(([app, edge]) => [app, edgeWithDefaults(edge)])),
+      telemetry: telemetryWithDefaults(wire.telemetry),
+      content: given(wire.content, d.content),
+      grants: given(wire.grants, d.grants),
+      components: Object.fromEntries(Object.entries(wire.components)
+        .map(([name, component]) => [name, AppComponentV9.withDefaults(component)])),
+    };
   }
 
   /**
-   * Derive the materialized projections of the placement/assignment split, on
-   * the post-fillDefaults submission blob (submission path only — see
-   * FluxAppSpecBase.fromSubmission; fromCanonical verifies these instead).
+   * The projections of the placement/assignment split, on the defaulted spec
+   * (submission path only — see buildFromSubmission; fromCanonical
+   * verifies these instead).
    *
    * The sealed `assignment` (name→node map) is the single source of truth for
    * a pinned app; the cleartext `placement` identity set, `placement.mode`, and
    * the spec-level `instances` are projections of it. Each is filled only when
-   * the author left it absent — an authored value is left in place so
-   * validateSemantics can reject it if it disagrees with the assignment.
+   * the author left it absent — an authored value is kept so validateSemantics
+   * can reject it if it disagrees with the assignment. An app that is not
+   * pinned states `instances`, except in a session, which runs one copy.
    *
-   * @param {Object} blob - Cloned, defaulted blob.
-   * @returns {Object}
+   * @param {V9Defaulted} doc
+   * @param {string} [purpose] - the ValidationPurpose the spec is built for; REGISTRATION when absent
+   * @returns {V9Derived}
+   * @throws {ValidationError} MISSING_FIELD when an app that is not pinned leaves out
+   *   `instances` outside a session
+   * @override
    */
-  static derive(blob) {
-    const assignment = Assignment.from(blob.assignment);
-    const placement = blob.placement;
+  static derive(doc, purpose) {
+    const assignment = Assignment.from(doc.assignment);
+    const { placement } = doc;
     if (assignment.hasAssignments()) {
       // Pinned: the identity set (sorted), instances, and mode all project from
       // the assignment. targetOperators cannot pin, so it stays empty.
       const idSet = assignment.identitySet();
-      if (placement.targetIps.length === 0) placement.targetIps = idSet.targetIps;
-      if (placement.targetOutpoints.length === 0) placement.targetOutpoints = idSet.targetOutpoints;
-      if (blob.instances === undefined) blob.instances = assignment.instanceCount();
-      if (placement.mode === undefined) placement.mode = 'pinned';
-    } else if (placement.mode === undefined) {
-      // No assignment: candidate if any identity is targeted, else none.
-      // instances stays as authored (required) — validateSemantics reports a miss.
-      placement.mode = (placement.targetIps.length > 0
-        || placement.targetOutpoints.length > 0
-        || placement.targetOperators.length > 0) ? 'candidate' : 'none';
+      return {
+        ...doc,
+        instances: given(doc.instances, assignment.instanceCount()),
+        placement: {
+          ...placement,
+          targetIps: placement.targetIps.length === 0 ? [...idSet.targetIps] : placement.targetIps,
+          targetOutpoints: placement.targetOutpoints.length === 0 ? [...idSet.targetOutpoints] : placement.targetOutpoints,
+          mode: given(placement.mode, 'pinned'),
+        },
+      };
     }
-    return blob;
+    // No assignment: candidate if any identity is targeted, else none.
+    const targeted = placement.targetIps.length > 0
+      || placement.targetOutpoints.length > 0
+      || placement.targetOperators.length > 0;
+    return {
+      ...doc,
+      instances: unpinnedInstances(doc.instances, purpose),
+      placement: { ...placement, mode: given(placement.mode, targeted ? 'candidate' : 'none') },
+    };
   }
 
   // ── Getters ─────────────────────────────────────────────────────────────
 
-  /** @returns {Object<string, AppComponentV9>} */
+  /**
+   * @returns {Object<string, AppComponentV9>}
+   * @override
+   */
   get components() { return this.#components; }
-  /** @returns {Placement} */
+
+  /**
+   * @returns {9}
+   * @override
+   */
+  get version() { return this._field('version'); }
+
+  /** @returns {number} seconds the app is paid for */
+  get ttl() { return this._field('ttl'); }
+
+  /**
+   * @returns {boolean}
+   * @override
+   */
+  get isCancellation() { return this.ttl === 0; }
+  /**
+   * @returns {Placement}
+   * @override
+   */
   get placement() { return this.#placement; }
   /** @returns {Assignment} */
   get assignment() { return this.#assignment; }
+  /** @returns {V9Network} */
   get network() { return this._field('network'); }
+  /** @returns {V9Contacts} */
   get contacts() { return this._field('contacts'); }
+  /** @returns {?V9Marketplace} */
   get marketplace() { return this._field('marketplace'); }
+  /**
+   * @returns {?string} the referral code
+   * @override
+   */
   get referral() { return this._field('referral'); }
+  /** @returns {V9Activation} */
   get activation() { return this._field('activation'); }
+  /** @returns {?Object<string, DependencyEdge>} by target app name */
   get dependencies() { return this._field('dependencies'); }
-  /** @returns {TelemetryProvider|null} */
+  /**
+   * @returns {TelemetryProvider|null}
+   * @override
+   */
   get telemetry() { return this.#telemetry; }
-  /** The content manifest the spec stands on: null, or `{ manifest }`. */
+
+  /**
+   * @returns {boolean} the spec's `network.mesh`
+   * @override
+   */
+  joinsMesh() { return this.network.mesh; }
+  /**
+   * The content manifest the spec stands on: null, or `{ manifest }`.
+   * @returns {?V9Content}
+   */
   get content() { return this._field('content'); }
-  /** The owner generation records the spec stands on: null, or the roles set. */
+  /**
+   * The owner generation records the spec stands on: null, or the roles set.
+   * @returns {?V9Grants}
+   * @override
+   */
   get grants() { return this._field('grants'); }
 
   /**
@@ -608,7 +745,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * document carrying it is invalid wherever it is read, not only at
    * submission.
    *
-   * @returns {Array<{path: Array<string|number>, code: string, message: string, meta: object}>}
+   * @returns {ErrorEntryInput[]}
+   * @override
    */
   clearContentErrors() {
     return ENCRYPTION_FORCING_FIELDS
@@ -616,7 +754,11 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       .flatMap((f) => f.collect(this));
   }
 
-  /** @returns {AppComponentV9|undefined} */
+  /**
+   * @param {string} name
+   * @returns {AppComponentV9|undefined}
+   * @override
+   */
   getComponent(name) {
     return this.#components[name];
   }
@@ -633,9 +775,11 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * not normalised (nothing is thrown), so there is no `field`: render one
    * with `renderPath(entry.path)` if a consumer wants the dotted form.
    *
-   * @returns {Array<{path: Array<string|number>, code: string, message: string, meta?: object}>}
+   * @returns {ErrorEntryInput[]}
+   * @override
    */
   arcaneRequiredFeatures() {
+    /** @type {ErrorEntryInput[]} */
     const occurrences = [];
     for (const req of ARCANE_REQUIRING_FIELDS) {
       occurrences.push(...req.collect(this));
@@ -647,8 +791,9 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * v9 raised the on-chain price to equal the display price, so a v9 app has a
    * single figure: what its owner is quoted is what consensus demands.
    * @returns {string} a PricingModel value
+   * @override
    */
-  get pricingModel() {
+  static get pricingModel() {
     return PricingModel.UNIFIED;
   }
 
@@ -656,9 +801,28 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * A private v9 spec is sealed to the network's transport key and read back
    * through an HPKE view. See VIEW_MECHANISM.
    * @returns {string}
+   * @override
    */
-  get viewMechanism() {
+  static get viewMechanism() {
     return VIEW_MECHANISM.HPKE_VIEW;
+  }
+
+  /**
+   * A private v9 spec is stored as a SealedSpecV9.
+   * @returns {typeof SealedSpecV9}
+   * @override
+   */
+  static get sealedForm() {
+    return SealedSpecV9;
+  }
+
+  /**
+   * The support addresses may sign updates to any v9 app.
+   * @returns {boolean}
+   * @override
+   */
+  static supportSignsUpdates() {
+    return true;
   }
 
   // ── App-level dependencies — collection accessors ───────────────────────
@@ -668,19 +832,26 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   /**
    * The edge to one target app, or undefined when none is declared.
    * @param {string} appName
-   * @returns {{strength: string, after: boolean, condition: string, network: boolean, onRemove: string}|undefined}
+   * @returns {DependencyEdge|undefined}
+   * @override
    */
   getDependency(appName) {
     const deps = this.dependencies;
     return deps ? deps[appName] : undefined;
   }
 
-  /** @returns {string[]} target app names, empty when none */
+  /**
+   * @returns {string[]} target app names, empty when none
+   * @override
+   */
   dependencyNames() {
     return this.dependencies ? Object.keys(this.dependencies) : [];
   }
 
-  /** @returns {Array<[string, Object]>} [appName, edge] pairs */
+  /**
+   * @returns {Array<[string, DependencyEdge]>} [appName, edge] pairs
+   * @override
+   */
   dependencyEntries() {
     return this.dependencies ? Object.entries(this.dependencies) : [];
   }
@@ -693,7 +864,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   //                   which impose the canonical byte order themselves.
   //
   //   serialize()   — fields equal to their default are omitted.
-  //                   Inverse of fillDefaults. Used for wire/storage.
+  //                   Inverse of withDefaults. Used for wire/storage.
   //
   // Both walk the same in-memory state (`#fields`, `#components`, `#placement`).
 
@@ -701,7 +872,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * Returns the canonical plain object — every field present. Key order is
    * not significant; `signingPayload()` imposes the canonical order when it
    * serializes.
-   * @returns {Object}
+   * @returns {V9Document}
+   * @override
    */
   toCanonical() {
     return {
@@ -732,24 +904,13 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   }
 
   /**
-   * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
-   *
-   * Always emits: version, name, description, owner, instances, ttl,
-   * components, contacts (all required, no defaults).
-   *
-   * placement, marketplace are omitted when at their defaults.
-   * Component-level sparse projection happens in AppComponentV9.serialize().
-   *
-   * @returns {Object}
-   */
-  /**
    * v9 expiry is time-based: seconds from the confirming block's time, not blocks.
-   * `ttl === 0` is a cancellation. Overrides the base's block-based rule.
+   * `ttl === 0` is a cancellation.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ExpiryClock} clock
    * @returns {boolean}
+   * @override
    */
   isExpired(state, clock) {
     return isExpiredByTtl({
@@ -762,28 +923,19 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * `{ height }` or `{ time }`, the end `isExpired` measures against.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
+   * @override
    */
   expiresAt(state) {
     return expiryByTtl({ registeredAt: state.registeredAt, ttl: this.ttl });
   }
 
   /**
-   * v9's term ends `ttl` seconds after the time the app was registered or
-   * renewed at. Overrides the base's height-based end.
+   * v9's term is `ttl` seconds.
    *
-   * @param {{registeredAt: ?number, height: number}} state
+   * @param {{height: number}} state
    * @returns {number}
-   */
-  termEndTime(state) {
-    return termEndTimeByTtl({ registeredAt: state?.registeredAt, ttl: this.ttl });
-  }
-
-  /**
-   * v9's term is `ttl` seconds. Overrides the base's block-based term.
-   *
-   * @param {{registeredAt: ?number, height: number}} state
-   * @returns {number}
+   * @override
    */
   termSeconds(state) {
     return this.ttl;
@@ -791,11 +943,11 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * v9's remaining term is measured from `registeredAt` against the block time.
-   * Overrides the base's block-based rule.
    *
    * @param {{registeredAt: ?number, height: number}} state
-   * @param {{tipBlockTime: number, currentHeight: number}} clock
+   * @param {ChainClock} clock
    * @returns {number}
+   * @override
    */
   remainingSeconds(state, clock) {
     return remainingSecondsByTtl({
@@ -807,9 +959,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * This spec with `ttl: 0`, v9's explicit cancellation.
    *
    * @returns {FluxAppSpecV9}
+   * @override
    */
   cancellation() {
-    return new FluxAppSpecV9({ ...structuredClone(this.toCanonical()), ttl: 0 });
+    return new FluxAppSpecV9({ ...structuredClone(this.toCanonical()), ttl: 0 }, this.chain);
   }
 
   /**
@@ -817,15 +970,33 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * carries in the clear — so a caller asks a readable spec and a sealed one
    * the same question.
    *
-   * @returns {import('../featureSummary.js').FeatureSummary}
+   * @returns {import('../types.js').FeatureSummary}
+   * @override
    */
   featureSummary() {
     return featureSummary(this);
   }
 
+  /**
+   * Returns the sparse plain object — fields equal to their default are
+   * omitted. Inverse of `withDefaults`. Used for wire/storage representation.
+   *
+   * Always emits: version, name, description, owner, instances, ttl,
+   * components, contacts (all required, no defaults).
+   *
+   * placement, marketplace are omitted when at their defaults.
+   * Component-level sparse projection happens in AppComponentV9.serialize().
+   *
+   * @returns {V9Submission}
+   * @override
+   */
   serialize() {
     const d = FluxAppSpecV9.DEFAULTS;
-    const out = {
+    const network = {
+      ...(deepEqual(this.network.mode, d.networkMode) ? {} : { mode: this.network.mode }),
+      ...(deepEqual(this.network.mesh, d.networkMesh) ? {} : { mesh: this.network.mesh }),
+    };
+    return {
       version: this.version,
       name: this.name,
       description: this.description,
@@ -835,88 +1006,27 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       components: Object.fromEntries(
         Object.entries(this.#components).map(([k, c]) => [k, c.serialize()]),
       ),
+      ...(this.#placement.isDefault() ? {} : { placement: this.#placement.serialize() }),
+      // When pinned the assignment carries the name→node map: sealed into the
+      // encrypted payload for an encrypted app, plaintext otherwise.
+      ...(this.#assignment.isDefault() ? {} : { assignment: this.#assignment.serialize() }),
+      ...(Object.keys(network).length === 0 ? {} : { network }),
+      contacts: {
+        ...(deepEqual(this.contacts.email, d.contactsEmail) ? {} : { email: this.contacts.email }),
+        ...(deepEqual(this.contacts.storageRef, d.contactsStorageRef) ? {} : { storageRef: this.contacts.storageRef }),
+      },
+      ...(deepEqual(this.marketplace, d.marketplace) ? {} : { marketplace: this.marketplace }),
+      ...(this.#telemetry === null ? {} : { telemetry: this.#telemetry.serialize() }),
+      ...(deepEqual(this.content, d.content) ? {} : { content: this.content }),
+      ...(deepEqual(this.grants, d.grants) ? {} : { grants: this.grants }),
+      ...(deepEqual(this.referral, d.referral) ? {} : { referral: this.referral }),
+      ...(deepEqual(this.activation, d.activation) ? {} : { activation: this.activation }),
+      ...(this.dependencies === null ? {} : {
+        dependencies: Object.fromEntries(
+          Object.entries(this.dependencies).map(([appName, edge]) => [appName, sparseEdge(edge)]),
+        ),
+      }),
     };
-
-    // placement: omit if every field equals its default
-    if (!this.#placement.isDefault()) {
-      out.placement = this.#placement.serialize();
-    }
-
-    // assignment: omit when empty (candidate/none placement). When pinned it
-    // carries the name→node map — sealed into the encrypted payload for an
-    // encrypted app, plaintext otherwise.
-    if (!this.#assignment.isDefault()) {
-      out.assignment = this.#assignment.serialize();
-    }
-
-    // network: omit the whole field if both sub-fields are at defaults.
-    // Otherwise emit a sparse object containing only the sub-fields that
-    // differ from defaults — mirrors the contacts pattern.
-    const ns = {};
-    if (!deepEqual(this.network.mode, d.networkMode)) ns.mode = this.network.mode;
-    if (!deepEqual(this.network.mesh, d.networkMesh)) ns.mesh = this.network.mesh;
-    if (Object.keys(ns).length > 0) {
-      out.network = ns;
-    }
-
-    // contacts: required (schema-guaranteed post-fromSubmission). Strip
-    // sub-fields equal to default.
-    const cs = {};
-    if (!deepEqual(this.contacts.email, d.contactsEmail)) cs.email = this.contacts.email;
-    if (!deepEqual(this.contacts.storageRef, d.contactsStorageRef)) cs.storageRef = this.contacts.storageRef;
-    out.contacts = cs;
-
-    // marketplace: omit if equal to default (null)
-    if (!deepEqual(this.marketplace, d.marketplace)) {
-      out.marketplace = this.marketplace;
-    }
-
-    // telemetry: omit if null (default). Otherwise delegate to the
-    // variant's sparse serializer.
-    if (this.#telemetry !== null) {
-      out.telemetry = this.#telemetry.serialize();
-    }
-
-    // content, grants: omit when null (default)
-    if (!deepEqual(this.content, d.content)) {
-      out.content = this.content;
-    }
-    if (!deepEqual(this.grants, d.grants)) {
-      out.grants = this.grants;
-    }
-
-    // referral: omit if equal to default (null)
-    if (!deepEqual(this.referral, d.referral)) {
-      out.referral = this.referral;
-    }
-
-    // activation: omit if equal to default (null)
-    if (!deepEqual(this.activation, d.activation)) {
-      out.activation = this.activation;
-    }
-
-    // dependencies: omit when null. Each edge is projected sparsely as the
-    // inverse of fillDefaults: strength-aware fields (after, and the forced
-    // onRemove on wants/boundTo edges) are omitted when they equal what
-    // fillDefaults would restore; a requires-strength edge's onRemove is
-    // always emitted — it was authored, there is no default to restore.
-    if (this.dependencies !== null) {
-      out.dependencies = Object.fromEntries(
-        Object.entries(this.dependencies).map(([appName, edge]) => {
-          const e = {};
-          if (edge.strength !== 'requires') e.strength = edge.strength;
-          if (edge.after !== (edge.strength === 'boundTo')) e.after = edge.after;
-          if (edge.condition !== 'started') e.condition = edge.condition;
-          if (edge.network !== false) e.network = edge.network;
-          const forced = edge.strength === 'wants' ? 'detach'
-            : edge.strength === 'boundTo' ? 'cascade' : null;
-          if (edge.onRemove !== forced) e.onRemove = edge.onRemove;
-          return [appName, e];
-        }),
-      );
-    }
-
-    return out;
   }
 
   // ── Marketplace verification ─────────────────────────────────────────────
@@ -948,11 +1058,12 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    *
    * @param {FluxAppSpecV9} templateSpec - The template's canonical spec.
    * @param {string[]} userConfigurable - The locations the user may change.
-   * @returns {{ matches: boolean, mismatches: string[], unresolved: string[] }}
+   * @returns {import('./types.js').TemplateVerdict}
    */
   matchesTemplate(templateSpec, userConfigurable = []) {
     const deployed = this.toCanonical();
     const template = templateSpec.toCanonical();
+    /** @type {string[]} */
     const mismatches = [];
 
     const templateNames = Object.keys(template.components || {}).sort();
@@ -961,7 +1072,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
     for (const key of new Set([...Object.keys(template), ...Object.keys(deployed)])) {
       if (TEMPLATE_KEYS_NOT_COMPARED.has(key)) continue;
-      compareValue(template[key], deployed[key], [key], locations, mismatches);
+      compareValue(Reflect.get(template, key), Reflect.get(deployed, key), [key], locations, mismatches);
     }
 
     // A component can be neither added nor removed.
@@ -986,10 +1097,17 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   // in the schemas, where every implementation validating our published
   // contract enforces it.
 
+  /**
+   * @param {ValidationContext} [context]
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics(context = {}) {
     assertKnownPurpose(context.purpose);
     const purpose = context.purpose ?? ValidationPurpose.REGISTRATION;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @type {Object<string, AppComponentV9>} */
     const components = this.components || {};
 
     // Owner: an identity a signature can be verified against. Both schemas
@@ -1077,10 +1195,10 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // Geo entries: the schema enforces the ISO 3166-2 shape of a region; the
     // prefix relationship — a region code belongs to its own country — is
     // semantic and lives here.
-    for (const [geoField, geoList] of [
+    for (const [geoField, geoList] of /** @satisfies {Array<[string, ?ReadonlyArray<GeoEntry>]>} */ ([
       ['geoAllow', this.placement.geoAllow],
       ['geoDeny', this.placement.geoDeny],
-    ]) {
+    ])) {
       // Indexed: the list can hold many entries and only one of them is wrong,
       // so the path has to say which.
       for (const [index, entry] of (geoList ?? []).entries()) {
@@ -1287,18 +1405,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
         }
       }
     } else {
-      // Candidate / none: instances is authored and required — for a
-      // REGISTRATION. A SESSION is one copy on one node (ValidationPurpose):
-      // the placement question has no meaning there and the requirement is
-      // skipped; every other rule below still runs. With no named replicas,
-      // any replicaOverrides are orphaned either way.
-      if (purpose !== ValidationPurpose.SESSION && this.instances === undefined) {
-        errors.push({
-          path: ['instances'],
-          code: CODES.MISSING_FIELD,
-          message: 'instances is required when placement declares no named replicas',
-        });
-      }
+      // Candidate / none: with no named replicas, any replicaOverrides are orphaned.
       for (const [key, comp] of Object.entries(components)) {
         for (const replicaName of Object.keys(comp.replicaOverrides || {})) {
           errors.push({
@@ -1440,20 +1547,21 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
       // Each surface is a path prefix in SEGMENTS: an env key can hold any
       // character a JSON key can, so appending it to a dotted string would
       // fuse it with the surface it sits in.
+      /** @type {Array<[string[], Readonly<Record<string, string>>|undefined]>} */
       const envSurfaces = [
         [['components', key, 'env'], comp.env],
         [['components', key, 'secretEnvironment'], comp.secretEnvironment],
         ...Object.entries(comp.replicaOverrides || {}).map(
-          ([replicaName, override]) => [
+          ([replicaName, override]) => /** @satisfies {[string[], Readonly<Record<string, string>>|undefined]} */ ([
             ['components', key, 'replicaOverrides', replicaName, 'env'],
             override.env,
-          ],
+          ]),
         ),
       ];
       for (const [envPath, envMap] of envSurfaces) {
         for (const [envKey, envValue] of Object.entries(envMap || {})) {
           for (const match of String(envValue).matchAll(platformEnvTokenRe())) {
-            if (!resolvableNames.has(match[1])) {
+            if (!resolvableNames.has(present(match[1], "a platform env token's name"))) {
               errors.push({
                 path: [...envPath, envKey],
                 code: CODES.UNKNOWN_REFERENCE,
@@ -1539,7 +1647,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
           // haproxy rejects the entire configuration file for a status range that runs
           // downwards, and that file carries every app on a director.
-          const expectedStatus = lbCanonical.healthCheck?.expectedStatus;
+          const healthCheck = 'healthCheck' in lbCanonical ? lbCanonical.healthCheck : undefined;
+          const expectedStatus = healthCheck && 'expectedStatus' in healthCheck ? healthCheck.expectedStatus : undefined;
           if (expectedStatus !== undefined && expectedStatus !== null) {
             const range = SpecConstraintsV9.validateStatusRange(expectedStatus);
             if (!range.valid) {
@@ -1565,7 +1674,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
           // cannot do that, not have the request quietly rewritten. The check
           // is per-component, so a mixed app is judged component by component
           // and an active-active sibling stays free to use roundRobin.
-          if (lbEntry.provider === 'powerdns'
+          if (lbCanonical.provider === 'powerdns'
               && lbCanonical.strategy === 'roundRobin'
               && comp.hasActiveStandbySyncthing()) {
             errors.push({
@@ -1581,7 +1690,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
       // dependsOn must reference existing components (not self)
       if (comp.dependsOn) {
-        for (const depName of Object.keys(comp.dependsOn)) {
+        for (const [depName, dependency] of Object.entries(comp.dependsOn)) {
+          const target = components[depName];
           if (depName === key) {
             errors.push({
               path: ['components', key, 'dependsOn', depName],
@@ -1589,7 +1699,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
               message: 'Component cannot depend on itself',
               meta: { component: key },
             });
-          } else if (!components[depName]) {
+          } else if (!target) {
             errors.push({
               path: ['components', key, 'dependsOn', depName],
               code: CODES.UNKNOWN_REFERENCE,
@@ -1597,7 +1707,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
               meta: { component: depName },
             });
           } else {
-            if (comp.dependsOn[depName].condition === 'healthy' && !components[depName].livenessProbe) {
+            if (dependency.condition === 'healthy' && !target.livenessProbe) {
               errors.push({
                 path: ['components', key, 'dependsOn', depName],
                 code: CODES.UNSUPPORTED_COMBINATION,
@@ -1614,7 +1724,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
             // target whose restartPolicy is "always" is auto-restarted on every exit and never
             // reaches a terminal completed state, so the dependent would wait forever. Reject it.
             // ("never" and "onFailure" targets do terminate, so they stay allowed.)
-            if (comp.dependsOn[depName].condition === 'completed' && components[depName].restartPolicy === 'always') {
+            if (dependency.condition === 'completed' && target.restartPolicy === 'always') {
               errors.push({
                 path: ['components', key, 'dependsOn', depName],
                 code: CODES.UNSUPPORTED_COMBINATION,
@@ -1676,7 +1786,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
             });
           }
 
-          if (!components[xMount.sourceComponent]) {
+          const sourceComponent = components[xMount.sourceComponent];
+          if (!sourceComponent) {
             errors.push({
               path: [...xMountPath, 'sourceComponent'],
               code: CODES.UNKNOWN_REFERENCE,
@@ -1694,7 +1805,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
             });
           } else {
             // Verify the source mount name exists in the target component
-            const targetPS = components[xMount.sourceComponent].persistentStorage;
+            const targetPS = sourceComponent.persistentStorage;
             if (!targetPS || !targetPS.getMountBySource(xMount.source)) {
               errors.push({
                 path: [...xMountPath, 'source'],
@@ -1715,10 +1826,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
           ...comp.persistentStorage.mountDestinations(),
           ...comp.persistentStorage.crossMountDestinations(),
         ];
-        for (let i = 0; i < allDests.length; i++) {
-          for (let j = i + 1; j < allDests.length; j++) {
-            const a = allDests[i];
-            const b = allDests[j];
+        for (const [i, a] of allDests.entries()) {
+          for (const b of allDests.slice(i + 1)) {
             if (a === b) continue; // duplicate check handles exact matches
             const aSlash = a === '/' ? a : a + '/';
             const bSlash = b === '/' ? b : b + '/';
@@ -1966,7 +2075,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // they can. hasOwnProperty rather than truthy-lookup: schema component
     // names ("constructor", "toString", …) can shadow prototype keys.
     const telemetry = this.telemetry;
-    if (telemetry && telemetry.provider === 'otlp') {
+    if (telemetry instanceof OtlpTelemetry) {
       if (telemetry.app !== undefined) {
         // Inter-app collector: the hosting app must be the target of a
         // network-bearing dependencies edge — the shared docker network is
@@ -2021,7 +2130,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // document that already exists, and refusing to parse it would not unpublish
     // it. Neither has an encryption decision to state, so neither is asked for one.
     //
-    // Within REGISTRATION, a spec is cleartext unless OpenedSpec.fromSubmission
+    // Within REGISTRATION, a spec is cleartext unless fromPrivateSubmission
     // is validating it as a private one. The spec class cannot know its own
     // encryption status, so the private rules belong to the one door whose
     // result has no wire form: a spec holding a registry password can exist
@@ -2050,8 +2159,8 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    * Detect cycles in the combined dependsOn + crossComponentMounts graph
    * using DFS. Both edge types create startup/mount ordering dependencies
    * that would deadlock if circular.
-   * @param {Object} components
-   * @returns {Array<{path: Array<string|number>, code: string, message: string, meta: object}>}
+   * @param {Object<string, AppComponentV9>} components
+   * @returns {ErrorEntryInput[]}
    */
   _detectDependencyCycles(components) {
     // Shared with the deployment projection that orders components, so the
@@ -2059,10 +2168,15 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
     // one cannot disagree about what an edge is.
     const edges = componentDependencyEdges(components);
 
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
     const visited = new Set();
     const inStack = new Set();
 
+    /**
+     * @param {string} name
+     * @param {string[]} path - the names walked to reach it
+     */
     const dfs = (name, path) => {
       if (inStack.has(name)) {
         const cycle = [...path.slice(path.indexOf(name)), name];
@@ -2094,11 +2208,21 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   }
 }
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV9);
-FluxAppSpecBase.registerMessage(FluxAppSpecV9.specVersion, {
+/** @type {import('./types.js').MessageBuilder} */
+const V9_MESSAGE = {
   build: (fields) => AppEvent.of(fields),
-  seal: (fields, { provider, recipient }) => AppEvent.of(fields).sealedTo(provider, recipient),
-});
+  seal: (fields, seal) => {
+    const { provider } = seal;
+    const recipient = 'recipient' in seal ? seal.recipient : null;
+    if (!(provider instanceof TransportCryptoProvider)) {
+      throw new TypeError('a v9 private spec is sealed for transport by a TransportCryptoProvider');
+    }
+    if (!(recipient instanceof AttestedTransportKey)) {
+      throw new TypeError('a v9 private spec is sealed for transport to an AttestedTransportKey');
+    }
+    return AppEvent.of(fields).sealedTo(provider, recipient);
+  },
+};
 
 // ── matchesTemplate helpers ─────────────────────────────────────────────
 
@@ -2113,6 +2237,10 @@ const TEMPLATE_TOP_LEVEL_KEYS = new Set(Object.keys(v9CanonicalSchema.properties
 
 const EVERY_COMPONENT = 'components.*.';
 
+/**
+ * @param {unknown} value
+ * @returns {value is Object<string, unknown>}
+ */
 const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
@@ -2121,13 +2249,15 @@ const isPlainObject = (value) => typeof value === 'object' && value !== null && 
  * component of the template.
  *
  * @param {string[]} entries
- * @param {object} template - canonical
- * @param {object} deployed - canonical
+ * @param {SpecBlob} template - canonical
+ * @param {SpecBlob} deployed - canonical
  * @param {string[]} componentNames - the template's
  * @returns {{ locations: Array<string[]>, unresolved: string[] }}
  */
 function resolveConfigurable(entries, template, deployed, componentNames) {
+  /** @type {Array<string[]>} */
   const locations = [];
+  /** @type {string[]} */
   const unresolved = [];
   for (const entry of entries) {
     const texts = entry.startsWith(EVERY_COMPONENT)
@@ -2143,24 +2273,36 @@ function resolveConfigurable(entries, template, deployed, componentNames) {
   return { locations, unresolved };
 }
 
-/** An entry that starts outside the document's vocabulary, or in a component the template lacks. */
+/**
+ * An entry that starts outside the document's vocabulary, or in a component the template lacks.
+ *
+ * @param {string[]} segments
+ * @param {string[]} componentNames - the template's
+ * @returns {boolean}
+ */
 function namesNothing(segments, componentNames) {
-  if (!TEMPLATE_TOP_LEVEL_KEYS.has(segments[0])) return true;
-  return segments[0] === 'components' && segments.length > 1 && !componentNames.includes(segments[1]);
+  const [top, component] = segments;
+  if (top === undefined || !TEMPLATE_TOP_LEVEL_KEYS.has(top)) return true;
+  return top === 'components' && component !== undefined && !componentNames.includes(component);
 }
 
 /**
  * The segments a dotted text names, read against the documents it addresses:
  * at each level the longest key either carries is the segment, dots and all;
  * where neither carries one, the text splits at the next dot.
+ *
+ * @param {string} text
+ * @param {unknown[]} documents
+ * @returns {string[]}
  */
 function segmentsOf(text, documents) {
+  /** @type {string[]} */
   const segments = [];
   let nodes = documents;
   let remaining = text;
   while (remaining !== '') {
     // consensus: template-entry-documents
-    const key = longestKeyOf(nodes, remaining) ?? remaining.split('.', 1)[0];
+    const key = longestKeyOf(nodes, remaining) ?? firstSegment(remaining);
     segments.push(key);
     remaining = remaining.slice(key.length + 1);
     nodes = nodes.map((node) => (isPlainObject(node) ? node[key] : undefined));
@@ -2168,8 +2310,26 @@ function segmentsOf(text, documents) {
   return segments;
 }
 
-/** The longest own key of any node that the text starts with as a whole segment, or null. */
+/**
+ * A dotted path's first segment: the whole path when it has no dot.
+ *
+ * @param {string} path
+ * @returns {string}
+ */
+function firstSegment(path) {
+  const [first = ''] = path.split('.', 1);
+  return first;
+}
+
+/**
+ * The longest own key of any node that the text starts with as a whole segment, or null.
+ *
+ * @param {unknown[]} nodes
+ * @param {string} text
+ * @returns {?string}
+ */
 function longestKeyOf(nodes, text) {
+  /** @type {?string} */
   let longest = null;
   for (const node of nodes) {
     if (!isPlainObject(node)) continue;
@@ -2181,7 +2341,13 @@ function longestKeyOf(nodes, text) {
   return longest;
 }
 
-/** Whether one of the configurable locations is the path or an ancestor of it. */
+/**
+ * Whether one of the configurable locations is the path or an ancestor of it.
+ *
+ * @param {string[]} path
+ * @param {Array<string[]>} locations
+ * @returns {boolean}
+ */
 function covered(path, locations) {
   // consensus: configurable-location-segments
   return locations.some((loc) => loc.length <= path.length && loc.every((segment, i) => segment === path[i]));
@@ -2191,8 +2357,8 @@ function covered(path, locations) {
  * Compare a template value with the deployed one at a location, recording
  * each differing leaf, and skipping any location a configurable one covers.
  *
- * @param {*} template
- * @param {*} deployed
+ * @param {unknown} template - the template's value there, any JSON value
+ * @param {unknown} deployed - the deployed value there, any JSON value
  * @param {string[]} path
  * @param {Array<string[]>} locations
  * @param {string[]} mismatches
@@ -2217,7 +2383,7 @@ function compareValue(template, deployed, path, locations, mismatches) {
  * `SpecConstraintsV9.durationRanges` key the bound is looked up under (which
  * is a dotted lookup key, not a path).
  */
-const LB_DURATION_FIELDS = Object.freeze([
+const LB_DURATION_FIELDS = Object.freeze(/** @satisfies {Array<[string, string]>} */ ([
   ['healthCheck', 'interval'],
   ['healthCheck', 'timeout'],
   ['timeouts', 'connect'],
@@ -2227,7 +2393,7 @@ const LB_DURATION_FIELDS = Object.freeze([
   ['stickySessions', 'maxIdle'],
   ['stickySessions', 'maxLife'],
   ['stickySessions', 'expire'],
-]);
+]));
 
 /**
  * Extract duration fields from a load balancer canonical object.
@@ -2236,10 +2402,11 @@ const LB_DURATION_FIELDS = Object.freeze([
  * has a whole address with no string splicing anywhere in it. `range` is the
  * `SpecConstraintsV9.durationRanges` key.
  *
- * @param {Object} lb - Load balancer canonical object.
+ * @param {Object<string, *>} lb - Load balancer canonical object, any JSON object.
  * @returns {Array<{path: string[], range: string, value: string}>}
  */
 function extractDurationFields(lb) {
+  /** @type {Array<{path: string[], range: string, value: string}>} */
   const fields = [];
 
   for (const [group, key] of LB_DURATION_FIELDS) {
@@ -2250,4 +2417,56 @@ function extractDurationFields(lb) {
   }
 
   return fields;
+}
+
+/**
+ * @param {unknown} blob
+ * @param {number} [knownBytes]
+ * @returns {asserts blob is V9Submission}
+ */
+function assertV9Submission(blob, knownBytes) { assertSchema(blob, v9SubmissionSchema, knownBytes); }
+
+/**
+ * @param {unknown} blob
+ * @returns {asserts blob is V9Document}
+ */
+function assertV9Document(blob) { assertSchema(blob, v9CanonicalSchema); }
+
+/**
+ * The instance count of an app that is not pinned: as authored, or one for a
+ * session, which runs one copy on one node.
+ *
+ * @param {number|undefined} authored
+ * @param {string|undefined} purpose - the ValidationPurpose the spec is built for
+ * @returns {number}
+ * @throws {ValidationError} MISSING_FIELD when it is absent outside a session
+ */
+function unpinnedInstances(authored, purpose) {
+  if (authored !== undefined) return authored;
+  if (purpose === ValidationPurpose.SESSION) return 1;
+  throw new ValidationError([{
+    path: ['instances'],
+    code: CODES.MISSING_FIELD,
+    message: 'instances is required when placement declares no named replicas',
+  }]);
+}
+
+/**
+ * The steps a v9 spec is built through, constructing the class its door was called on.
+ *
+ * @param {typeof FluxAppSpecV9} Spec
+ * @param {import('../Chain.js').Chain} chain - the network the spec is on
+ * @returns {import('./buildSpec.js').SpecSteps<V9Submission, V9Defaulted, V9Derived, FluxAppSpecV9>}
+ */
+function v9Steps(Spec, chain) {
+  return {
+    name: Spec.name,
+    maxInputBytes: SpecConstraintsV9.maxSerializedBytes,
+    canonicalSchema: v9CanonicalSchema,
+    assertSubmission: assertV9Submission,
+    assertCanonical: assertV9Document,
+    withDefaults: (wire) => Spec.withDefaults(wire),
+    derive: (doc, purpose) => Spec.derive(doc, purpose),
+    construct: (doc) => new Spec(doc, chain),
+  };
 }

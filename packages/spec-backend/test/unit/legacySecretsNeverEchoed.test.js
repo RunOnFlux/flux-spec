@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { CODES, ValidationError, Chain } from '@runonflux/flux-spec';
 import {
   FluxAppSpecV7,
@@ -30,6 +30,14 @@ import {
 
 const CANARY = 'CANARY-3b70de-do-not-echo';
 
+/**
+ * A legacy document a case breaks one field of: any field may hold any value,
+ * and the first component is a component.
+ * @typedef {import('@runonflux/flux-spec').SpecBlob & {name: string}} BreakableComponent
+ * @typedef {import('@runonflux/flux-spec').SpecBlob & {compose: [BreakableComponent, ...unknown[]]}} BreakableDoc
+ */
+
+/** @returns {BreakableComponent} */
 function minimalV8Compose() {
   return {
     name: 'web',
@@ -48,6 +56,7 @@ function minimalV8Compose() {
   };
 }
 
+/** @returns {BreakableDoc} */
 function minimalV8() {
   return {
     version: 8,
@@ -64,6 +73,7 @@ function minimalV8() {
   };
 }
 
+/** @returns {BreakableDoc} */
 function minimalV7() {
   const doc = minimalV8();
   doc.version = 7;
@@ -71,14 +81,18 @@ function minimalV7() {
   return doc;
 }
 
-/** Everything a caller could read off a rejection, and the entries themselves. */
+/**
+ * Everything a caller could read off a rejection, and the entries themselves.
+ * @param {() => void} fn
+ */
 function caught(fn) {
   try {
     fn();
     return null;
   } catch (err) {
     const errors = ValidationError.isValidationError(err) ? err.errors : undefined;
-    return { reported: JSON.stringify({ message: err.message, errors }), errors };
+    const message = err instanceof Error ? err.message : undefined;
+    return { reported: JSON.stringify({ message, errors }), errors };
   }
 }
 
@@ -86,6 +100,7 @@ describe('the legacy doors never echo a credential', () => {
   // Each case makes a DIFFERENT rule fail, chosen so the credential is not the
   // thing that failed — that is the shape the container leak takes, and the
   // reason a rule about secret fields alone would not have caught it.
+  /** @type {Array<[string, string, Array<string|number>, () => void]>} */
   const cases = [
     ['a compose entry of the wrong type carries the whole entry', CODES.WRONG_TYPE, ['compose', 1], () => {
       const doc = minimalV8();
@@ -94,7 +109,7 @@ describe('the legacy doors never echo a credential', () => {
     }],
     ['an unknown component key carries the component', CODES.UNKNOWN_FIELD, ['compose', 'web'], () => {
       const doc = minimalV8();
-      doc.compose[0].bogus = 1;
+      doc.compose[0]['bogus'] = 1;
       FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
     }],
     ['a bad instances count on a spec holding a credential', CODES.WRONG_TYPE, ['instances'], () => {
@@ -113,12 +128,12 @@ describe('the legacy doors never echo a credential', () => {
     // either reaches a caller.
     ['an unknown top-level key, at the submission door', CODES.UNKNOWN_FIELD, [], () => {
       const doc = minimalV8();
-      doc.bogus = 1;
+      doc['bogus'] = 1;
       FluxAppSpecV8.fromSubmission(doc, { chain: Chain.MAIN });
     }],
     ['an unknown component key, at the submission door', CODES.UNKNOWN_FIELD, ['compose', 'web'], () => {
       const doc = minimalV8();
-      doc.compose[0].bogus = 1;
+      doc.compose[0]['bogus'] = 1;
       FluxAppSpecV8.fromSubmission(doc, { chain: Chain.MAIN });
     }],
     ['a v7 spec carrying secrets, rejected on another ground', CODES.WRONG_TYPE, ['instances'], () => {
@@ -169,12 +184,12 @@ describe('the legacy doors never echo a credential', () => {
   for (const [name, code, path, run] of cases) {
     it(name, () => {
       const result = caught(run);
-      expect(result, 'the case must actually fail, or it proves nothing').to.not.equal(null);
+      assert.exists(result, 'the case must actually fail, or it proves nothing');
       // The rule the case names must be the one that refused it; any other
       // refusal arrives before the entry under test is ever written.
       expect(result.errors, 'the refusal must be a validation error').to.be.an('array');
-      expect(result.errors[0].code, `first refusal of: ${name}`).to.equal(code);
-      expect(result.errors[0].path, `first refusal of: ${name}`).to.deep.equal(path);
+      expect(result.errors?.[0]?.code, `first refusal of: ${name}`).to.equal(code);
+      expect(result.errors?.[0]?.path, `first refusal of: ${name}`).to.deep.equal(path);
       expect(result.reported, `leaked via: ${name}`).to.not.include(CANARY);
     });
   }

@@ -19,7 +19,7 @@
  * Major version of this package. Asserted against package.json by identity.test.js —
  * read at runtime it would need fs from ESM, and injected it would need a build step.
  */
-export const IDENTITY_MAJOR = 1;
+export const IDENTITY_MAJOR = 2;
 
 const NAMESPACE = `@runonflux/flux-spec:v${IDENTITY_MAJOR}`;
 
@@ -41,7 +41,7 @@ export function sharedKey(name) {
  * it defers to the ordinary prototype walk. Without that, `x instanceof FluxAppSpecV9`
  * would inherit the base's brand check and return true for a V8.
  *
- * @template {Function} T
+ * @template {(abstract new (...args: never) => unknown) & {prototype: object}} T
  * @param {T} cls
  * @param {string} name - Stable across versions; it is the wire form of the identity.
  * @returns {T}
@@ -52,9 +52,9 @@ export function brandClass(cls, name) {
   // canonicalJson, JSON.stringify and spread, and unaffected by a frozen instance.
   Object.defineProperty(cls.prototype, tag, { value: true });
   Object.defineProperty(cls, Symbol.hasInstance, {
-    value: function hasInstance(obj) {
+    value: function hasInstance(/** @type {unknown} */ obj) {
       if (this !== cls) return Function.prototype[Symbol.hasInstance].call(this, obj);
-      return obj != null && obj[tag] === true;
+      return obj != null && Reflect.get(Object(obj), tag, obj) === true;
     },
   });
   return cls;
@@ -72,8 +72,8 @@ const DUPLICATE_REPORTED = sharedKey('duplicateReported');
  * @param {string} detail - What was seen twice.
  */
 export function reportDuplicateCopy(detail) {
-  if (globalThis[DUPLICATE_REPORTED]) return;
-  globalThis[DUPLICATE_REPORTED] = true;
+  if (Reflect.get(globalThis, DUPLICATE_REPORTED)) return;
+  Reflect.set(globalThis, DUPLICATE_REPORTED, true);
   console.warn(
     `@runonflux/flux-spec: two copies of this package are loaded in one process (${detail}). `
     + 'Identity is branded so this is survivable, but it wastes memory and means the '

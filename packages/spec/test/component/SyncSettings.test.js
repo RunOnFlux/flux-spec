@@ -4,6 +4,10 @@ import { canonicalJson } from '../../src/canonicalJson.js';
 import { deepEqual } from '../../src/compare.js';
 
 describe('SyncSettings', () => {
+  /**
+   * @param {import('../../src/types.js').SyncModeName} mode
+   * @param {string[]} exclude
+   */
   const settings = (mode, exclude) => SyncSettings.from({ mode, exclude });
 
   it('reads its mode and exclusions', () => {
@@ -20,7 +24,8 @@ describe('SyncSettings', () => {
     expect(Object.isFrozen(sync.exclude)).to.equal(true);
   });
 
-  it('refuses data with no exclusions, which fillDefaults supplies', () => {
+  it('refuses data with no exclusions, which withDefaults supplies', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the exclusions withDefaults supplies
     expect(() => SyncSettings.from({ mode: 'sync' })).to.throw(TypeError, /exclude/);
   });
 
@@ -45,7 +50,9 @@ describe('SyncSettings', () => {
     });
 
     it('is false for anything that is not sync settings', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(settings('sync', []).equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(settings('sync', []).equals({ mode: 'sync', exclude: [] })).to.equal(false);
     });
   });
@@ -73,5 +80,14 @@ describe('SyncSettings', () => {
       expect(() => canonicalJson({ sync })).to.throw(TypeError, /sync/);
       expect(() => deepEqual(sync, settings('sync', []))).to.throw(TypeError);
     });
+  });
+});
+
+describe('SyncSettings built without an exclude list', () => {
+  it('excludes nothing, and serializes as its mode alone', () => {
+    const bare = new SyncSettings('sync');
+    expect(bare.exclude).to.deep.equal([]);
+    expect(bare.serialize()).to.deep.equal({ mode: 'sync' });
+    expect(bare.toCanonical()).to.deep.equal({ mode: 'sync', exclude: [] });
   });
 });

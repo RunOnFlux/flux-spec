@@ -2,6 +2,16 @@ import { ValidationError } from './ValidationError.js';
 import { CODES } from './errorCodes.js';
 import { requireChain } from './Chain.js';
 import { Activation, HeightSchedule } from './Activation.js';
+/** @import { ChainClock, TermEndClock, TermExpiry } from './types.js' */
+
+/**
+ * `Number.isFinite`, as the guard the compiler reads it as.
+ * @param {unknown} value
+ * @returns {value is number}
+ */
+function isFiniteNumber(value) {
+  return Number.isFinite(value);
+}
 
 /**
  * Expiry policies — the two ways a Flux app can reach the end of its paid life.
@@ -55,23 +65,23 @@ export const MIN_SUBSCRIPTION_BLOCKS = new HeightSchedule({
  *
  * `expire` is a count of blocks at the block time in force where it was bought,
  * and what the owner paid for is the time those blocks represent, so a term that
- * crosses a block-time change ends where that time runs out. An absent `expire`
- * (v1-v5) is the default lifetime.
+ * crosses a block-time change ends where that time runs out. A null `expire`, a
+ * spec that states no term, is the default lifetime.
  *
  * Throws rather than computing a height from inputs that cannot support one.
  * Arithmetic on a non-number yields NaN, every comparison against NaN is false,
  * and the app is then reported alive at every height forever. `0` keeps its
  * falsy-default treatment: no message on chain carries one.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null, chain: import('./Chain.js').Chain}} params
  * @returns {number}
  */
 export function expiresAtHeightFor({ height, expire, chain }) {
   requireChain(chain, 'expiresAtHeightFor');
-  if (!Number.isFinite(height)) {
+  if (!isFiniteNumber(height)) {
     throw new Error(`expiresAtHeightFor: height must be a number, got ${typeof height} (${height})`);
   }
-  if (expire !== undefined && expire !== null && !Number.isFinite(expire)) {
+  if (expire !== undefined && expire !== null && !isFiniteNumber(expire)) {
     throw new Error(`expiresAtHeightFor: expire must be a number when present, got ${typeof expire} (${expire})`);
   }
   const seconds = expire ? expire * chain.blockSecondsAt(height) : DEFAULT_LIFETIME_SECONDS;
@@ -81,7 +91,7 @@ export function expiresAtHeightFor({ height, expire, chain }) {
 /**
  * The time a legacy subscription buys, in seconds.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null, chain: import('./Chain.js').Chain}} params
  * @returns {number}
  */
 export function subscriptionSeconds({ height, expire, chain }) {
@@ -120,14 +130,16 @@ export const CURRENT_ERA_HEIGHT = Number.MAX_SAFE_INTEGER;
  * @param {number} params.height - the chain height the expire is judged at
  * @param {number} params.maxSeconds - the longest subscription sold
  * @param {import('./Chain.js').Chain} params.chain
- * @returns {object|null} an OUT_OF_RANGE entry at `['expire']`, or null
+ * @returns {?import('./types.js').ErrorEntryInput} an OUT_OF_RANGE entry at `['expire']`, or null
  */
-export function expireAllowanceEntry(expire, { height, maxSeconds, chain } = {}) {
+export function expireAllowanceEntry(expire, params) {
+  if (params === undefined) throw new TypeError('expireAllowanceEntry: state the height, maxSeconds and chain');
+  const { height, maxSeconds, chain } = params;
   const judgedAt = height === CURRENT_ERA_HEIGHT ? 'now' : `at height ${height}`;
   const heightMeta = height === CURRENT_ERA_HEIGHT ? {} : { height };
   requireChain(chain, 'expireAllowanceEntry');
   for (const [name, value] of [['expire', expire], ['height', height], ['maxSeconds', maxSeconds]]) {
-    if (!Number.isFinite(value)) {
+    if (!isFiniteNumber(value)) {
       throw new Error(`expireAllowanceEntry: ${name} must be a number, got ${typeof value} (${value})`);
     }
   }
@@ -170,6 +182,9 @@ export function expireAllowanceEntry(expire, { height, maxSeconds, chain } = {})
 
 /**
  * `expireAllowanceEntry`, thrown.
+ *
+ * @param {number} expire - blocks of subscription being bought
+ * @param {{height: number, maxSeconds: number, chain: import('./Chain.js').Chain}} context - as expireAllowanceEntry takes it
  * @throws {ValidationError} OUT_OF_RANGE
  */
 export function assertExpireWithinAllowance(expire, context) {
@@ -183,53 +198,61 @@ export function assertExpireWithinAllowance(expire, context) {
  * The chain height is checked here because `expiresAtHeightFor` never sees it,
  * and `n >= undefined` is false: an absent tip reports every app alive forever.
  *
- * @param {{height: number, expire: ?number, currentHeight: number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null, currentHeight: number, chain: import('./Chain.js').Chain}} params
  * @returns {boolean}
  */
 export function isExpiredByHeight({ height, expire, currentHeight, chain }) {
   requireChain(chain, 'isExpiredByHeight');
-  if (!Number.isFinite(currentHeight)) {
+  if (!isFiniteNumber(currentHeight)) {
     throw new Error(`isExpiredByHeight: currentHeight must be a number, got ${typeof currentHeight} (${currentHeight})`);
   }
   return currentHeight >= expiresAtHeightFor({ height, expire, chain });
 }
 
 /**
- * v9 time-based expiry. `ttl === 0` is a cancellation — the owner asking for the
- * app to end now — which is why 0 is answered before any arithmetic.
+ * A v9 term at a block time: cancelled (`ttl === 0`, answered before any
+ * arithmetic), or where it ends and the time it is judged at.
  *
- * Throws rather than returning a verdict when the inputs cannot support one. An
- * app whose expiry CANNOT be evaluated is not the same as an app that is alive,
- * and the arithmetic would quietly say `false`: `NaN < n` is false, so a missing
- * `ttl` or `registeredAt` would report every app alive forever.
+ * Throws rather than answering when the inputs cannot support one. An app whose
+ * expiry CANNOT be evaluated is not the same as an app that is alive, and the
+ * arithmetic would quietly say so: `NaN < n` and `n < undefined` are false, so a
+ * missing `ttl`, `registeredAt` or block time would report every app alive
+ * forever. `Number.isFinite`, not typeof: `typeof NaN === 'number'`.
  *
- * @param {{registeredAt: ?number, ttl: ?number, tipBlockTime: number}} params
- * @returns {boolean}
+ * @param {{registeredAt: ?number, ttl: ?number, tipBlockTime: ?number}} params
+ * @returns {{cancelled: true} | {cancelled: false, end: number, tipBlockTime: number}}
  */
-export function isExpiredByTtl({ registeredAt, ttl, tipBlockTime }) {
-  // Number.isFinite, not typeof: `typeof NaN === 'number'`, and
-  // `registeredAt + NaN < tipBlockTime` is false — the silence these guards
-  // exist to stop.
-  if (!Number.isFinite(ttl)) {
+function ttlTermAt({ registeredAt, ttl, tipBlockTime }) {
+  if (!isFiniteNumber(ttl)) {
     throw new Error(`isExpiredByTtl: ttl must be a number, got ${typeof ttl} (${ttl})`);
   }
-  if (ttl === 0) return true; // cancellation
-  if (!Number.isFinite(registeredAt)) {
+  if (ttl === 0) return { cancelled: true };
+  if (!isFiniteNumber(registeredAt)) {
     throw new Error(`isExpiredByTtl: registeredAt must be a number, got ${typeof registeredAt} (${registeredAt})`);
   }
-  // The third input, for the same reason: `n < undefined` is false, so an
-  // absent clock would report every app alive forever.
-  if (!Number.isFinite(tipBlockTime)) {
+  if (!isFiniteNumber(tipBlockTime)) {
     throw new Error(`isExpiredByTtl: tipBlockTime must be a number, got ${typeof tipBlockTime} (${tipBlockTime})`);
   }
-  return registeredAt + ttl < tipBlockTime;
+  return { cancelled: false, end: registeredAt + ttl, tipBlockTime };
+}
+
+/**
+ * v9 time-based expiry: a cancellation is expired; any other term once a block
+ * time is past its end. Throws on inputs that cannot be judged (`ttlTermAt`).
+ *
+ * @param {{registeredAt: ?number, ttl: ?number, tipBlockTime: ?number}} params
+ * @returns {boolean}
+ */
+export function isExpiredByTtl(params) {
+  const term = ttlTermAt(params);
+  return term.cancelled || term.end < term.tipBlockTime;
 }
 
 /**
  * Where a v1-v8 term ends, as a value to store and compare: the app is expired at
  * every height at or above `height`, as `isExpiredByHeight` decides.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} state
+ * @param {{height: number, expire: number|null, chain: import('./Chain.js').Chain}} state
  * @returns {{height: number}}
  */
 export function expiryByHeight({ height, expire, chain }) {
@@ -246,57 +269,48 @@ export function expiryByHeight({ height, expire, chain }) {
  * @returns {{time: number}}
  */
 export function expiryByTtl({ registeredAt, ttl }) {
-  if (!Number.isFinite(ttl)) {
+  if (!isFiniteNumber(ttl)) {
     throw new Error(`expiryByTtl: ttl must be a number, got ${typeof ttl} (${ttl})`);
   }
   if (ttl === 0) return { time: 0 };
-  if (!Number.isFinite(registeredAt)) {
+  if (!isFiniteNumber(registeredAt)) {
     throw new Error(`expiryByTtl: registeredAt must be a number, got ${typeof registeredAt} (${registeredAt})`);
   }
   return { time: registeredAt + ttl };
 }
 
 /**
- * When a v1-v8 term ends, in block time (seconds): the block time of its end
- * height once that block is mined, projected from the tip at the block rate
- * before it is.
+ * When a term that ends at `expiry` ends, in block time (seconds): a time as it
+ * is; a height as its block's time once that block is mined, projected from
+ * the tip at the chain's block rate before it is.
  *
- * @param {{height: number, expire: ?number, chain: import('./Chain.js').Chain}} state
- * @param {{tipBlockTime: number, currentHeight: number, blockTimeAt?: function(number): (number|Promise<number>)}} clock
- * @returns {number|Promise<number>}
+ * @param {TermExpiry} expiry - as a spec's `expiresAt` answers it
+ * @param {TermEndClock} clock
+ * @param {import('./Chain.js').Chain} chain - the chain the height is on
+ * @returns {number|Promise<number>} a promise when the end height's block time is read through `clock.blockTimeAt`
  */
-export function termEndTimeByHeight({ height, expire, chain }, clock) {
-  requireChain(chain, 'termEndTimeByHeight');
-  const endHeight = expiresAtHeightFor({ height, expire, chain });
+export function termEndTime(expiry, clock, chain) {
+  if (expiry.height === undefined) return expiry.time;
+  requireChain(chain, 'termEndTime');
+  const endHeight = expiry.height;
   if (endHeight <= clock.currentHeight) {
     if (typeof clock.blockTimeAt !== 'function') {
       throw new Error(`termEndTime: the term ended at height ${endHeight}, and the clock has no blockTimeAt to read its block time`);
     }
     return clock.blockTimeAt(endHeight);
   }
-  return clock.tipBlockTime + chain.secondsBetween(clock.currentHeight, endHeight);
-}
-
-/**
- * When a v9 term ends, in block time (seconds): `ttl` seconds after the time the
- * app was registered or renewed at.
- *
- * @param {{registeredAt: ?number, ttl: number}} state
- * @returns {number}
- */
-export function termEndTimeByTtl({ registeredAt, ttl }) {
-  if (!Number.isFinite(registeredAt)) {
-    throw new Error('termEndTime: a v9 term is counted from registeredAt, which this state lacks');
+  if (clock.tipBlockTime === null) {
+    throw new Error(`termEndTime: the term ends at height ${endHeight}, after the tip, and the clock has no block time to project it from`);
   }
-  return registeredAt + ttl;
+  return clock.tipBlockTime + chain.secondsBetween(clock.currentHeight, endHeight);
 }
 
 /**
  * Whether a term that ends at `expiry` is over at `clock`: the comparison
  * `isExpired` makes, read from a stored expiry.
  *
- * @param {{height?: number, time?: number}} expiry
- * @param {{tipBlockTime: number, currentHeight: number}} clock
+ * @param {TermExpiry} expiry
+ * @param {ChainClock} clock
  * @returns {boolean}
  */
 export function isPastExpiry(expiry, clock) {
@@ -308,7 +322,7 @@ export function isPastExpiry(expiry, clock) {
  * v1-v8: the seconds of a term that are left at `currentHeight`; 0 once it is
  * over. Measured in time, across every block-time change up to its end.
  *
- * @param {{height: number, expire: ?number, currentHeight: number, chain: import('./Chain.js').Chain}} params
+ * @param {{height: number, expire: number|null, currentHeight: number, chain: import('./Chain.js').Chain}} params
  * @returns {number}
  */
 export function remainingSecondsByHeight({
@@ -334,7 +348,7 @@ export function remainingSecondsByHeight({
  * @returns {number}
  */
 export function remainingSecondsAtTime({ registeredAt, termSeconds, time }) {
-  if (!Number.isFinite(registeredAt) || !Number.isFinite(termSeconds) || !Number.isFinite(time)) {
+  if (!isFiniteNumber(registeredAt) || !isFiniteNumber(termSeconds) || !isFiniteNumber(time)) {
     throw new TypeError('remainingSecondsAtTime: registeredAt, termSeconds and time must be numbers of seconds');
   }
   // consensus: term-credit-at-time
@@ -348,7 +362,7 @@ export function remainingSecondsAtTime({ registeredAt, termSeconds, time }) {
  * @param {{registeredAt: ?number, ttl: ?number, tipBlockTime: number}} params
  * @returns {number}
  */
-export function remainingSecondsByTtl({ registeredAt, ttl, tipBlockTime }) {
-  if (isExpiredByTtl({ registeredAt, ttl, tipBlockTime })) return 0;
-  return Math.max(0, registeredAt + ttl - tipBlockTime);
+export function remainingSecondsByTtl(params) {
+  const term = ttlTermAt(params);
+  return term.cancelled ? 0 : Math.max(0, term.end - term.tipBlockTime);
 }

@@ -42,8 +42,19 @@ export const RESERVED_KEY_NAMES = Object.freeze([
 
 const RESERVED = new Set(RESERVED_KEY_NAMES);
 
-/** Walk a {parent, segment} trail back to a root-first segment array. */
+/**
+ * One step down a document, linked to the step above it; null above the root.
+ * @typedef {{parent: ?Trail, segment: import('./types.js').PathSegment}} Trail
+ */
+
+/**
+ * Walk a {parent, segment} trail back to a root-first segment array.
+ *
+ * @param {?Trail} trail
+ * @returns {import('./types.js').PathSegment[]}
+ */
 function materialise(trail) {
+  /** @type {import('./types.js').PathSegment[]} */
   const path = [];
   for (let link = trail; link !== null; link = link.parent) path.push(link.segment);
   return path.reverse();
@@ -59,8 +70,8 @@ function materialise(trail) {
  * Schema entirely (content manifest slot names), and any key map added to a
  * schema later without wiring up the reference.
  *
- * @param {*} value - Any parsed document.
- * @returns {Array<Array<string|number>>} Segment paths, empty if the document
+ * @param {unknown} value - Any parsed document.
+ * @returns {import('./types.js').PathSegment[][]} Segment paths, empty if the document
  *   is clean. Segments rather than a dotted string because a reserved key can
  *   sit under an attacker-chosen map key — a manifest slot name, a mount
  *   destination — which may itself contain a dot. Rendering is renderPath's job.
@@ -76,9 +87,10 @@ export function findReservedKeys(value) {
   // which on untrusted input turns this hardening into the DoS it exists to
   // prevent: a 32k-deep document took 5.6 seconds. A link is O(1), and the
   // array is materialised only for the few nodes that actually hit.
+  /** @type {Array<[any, ?Trail]>} */
   const stack = [[value, null]];
-  while (stack.length > 0) {
-    const [node, trail] = stack.pop();
+  for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
+    const [node, trail] = top;
     if (node === null || typeof node !== 'object') continue;
 
     if (Array.isArray(node)) {

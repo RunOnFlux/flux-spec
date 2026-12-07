@@ -24,8 +24,8 @@ Node 24+.
 | `policy` | pricing, feature entitlements, and on-chain policy messages |
 | `ingress` | ingress attestations: where a register or update entered the network |
 
-Every command takes a file argument or reads stdin, and every one has a `--json` form for
-scripting.
+Every command that reads a document takes a file argument or reads stdin, and every
+command but `spec generate`, which prints JSON already, has a `--json` form for scripting.
 
 ## The common ones
 
@@ -34,10 +34,11 @@ flux-spec spec validate myapp.json        # would the network accept this?
 flux-spec spec hash myapp.json            # the content hash that gets signed
 flux-spec spec convert old.json --height 1700000   # v1-v8 spec to v9
 flux-spec spec deployment myapp.json      # what a node would actually run
-flux-spec spec generate --profile full    # a valid v9 spec to start from
+flux-spec spec generate --profile full --owner <address>   # a valid v9 spec to start from
 ```
 
-`validate` reports **which** check it ran, because there is more than one question:
+`validate` reports **which** check it ran, because there is more than one question — a
+submission by default, or with `--canonical` a blob already in canonical form:
 
 ```json
 { "valid": true, "checked": "submission", "errors": [] }

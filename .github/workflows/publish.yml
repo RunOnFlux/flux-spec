@@ -42,6 +42,11 @@ jobs:
 
       - run: npm ci
 
+      # Each package's declarations are generated from its JSDoc, a dependency's before
+      # the packages that import it.
+      - name: Type declarations
+        run: npm run build:types
+
       # `npm stage` needs npm 11.15.0 or later.
       - run: npm install -g npm@^11.15.0
 

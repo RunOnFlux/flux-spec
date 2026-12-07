@@ -1,13 +1,22 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { Mount, CrossComponentMount } from '../../src/component/Mount.js';
 import { ComponentPersistentStorage } from '../../src/component/ComponentPersistentStorage.js';
 import { canonicalJson } from '../../src/canonicalJson.js';
 
-/** A mount in its canonical form, every field present. */
-const canonical = (fields = {}) => ComponentPersistentStorage.fillDefaults({
-  sizeGb: 1,
-  mounts: { '/data': { source: 'data', destination: '/data', ...fields } },
-}).mounts['/data'];
+/** @typedef {import('../../src/v9Types.js').MountData} MountData */
+
+/**
+ * A mount in its canonical form, every field present.
+ * @param {Omit<Extract<import('../../src/v9Types.js').MountWire, {atomic?: false}>, 'source' | 'destination'>} [fields]
+ */
+const canonical = (fields = {}) => {
+  const mount = ComponentPersistentStorage.withDefaults({
+    sizeGb: 1,
+    mounts: { '/data': { source: 'data', destination: '/data', ...fields } },
+  }).mounts['/data'];
+  assert.exists(mount);
+  return mount;
+};
 
 describe('Mount', () => {
   it('reads every field of its canonical form', () => {
@@ -15,18 +24,21 @@ describe('Mount', () => {
       type: 'file', contentSlot: 'cfg', onUpdate: { action: 'signal', signal: 'SIGHUP' }, uid: 1000, gid: 1000, mode: '0640',
     });
     const mount = Mount.from(data);
-    for (const [field, value] of Object.entries(data)) expect(mount[field], field).to.deep.equal(value);
+    for (const [field, value] of Object.entries(data)) expect(Reflect.get(mount, field), field).to.deep.equal(value);
   });
 
-  it('refuses a form missing a field, which fillDefaults supplies', () => {
+  it('refuses a form missing a field, which withDefaults supplies', () => {
+    // @ts-expect-error a caller in plain JavaScript can leave out the fields withDefaults supplies
     expect(() => Mount.from({ source: 'data', destination: '/data' })).to.throw(TypeError, /type/);
   });
 
   it('holds its structured fields frozen, apart from the data it was built from', () => {
     const data = canonical({ type: 'file', contentRef: { hash: `sha256:${'a'.repeat(64)}` } });
     const mount = Mount.from(data);
-    data.contentRef.hash = 'changed';
-    expect(mount.contentRef.hash).to.equal(`sha256:${'a'.repeat(64)}`);
+    const { contentRef } = data;
+    assert.exists(contentRef);
+    contentRef.hash = 'changed';
+    expect(mount.contentRef?.hash).to.equal(`sha256:${'a'.repeat(64)}`);
     expect(Object.isFrozen(mount.contentRef)).to.equal(true);
   });
 
@@ -37,27 +49,30 @@ describe('Mount', () => {
       expect(Mount.from(base).equals(Mount.from(structuredClone(base)))).to.equal(true);
     });
 
-    const variants = {
-      source: 'other',
-      destination: '/other',
-      type: 'directory',
-      contentRef: { hash: `sha256:${'b'.repeat(64)}` },
-      contentSlot: 'other',
-      onUpdate: { action: 'signal', signal: 'SIGUSR1' },
-      atomic: true,
-      readOnly: true,
-      uid: 1,
-      gid: 1,
-      mode: '0600',
-    };
-    for (const [field, value] of Object.entries(variants)) {
+    /** @type {[string, MountData][]} */
+    const variants = [
+      ['source', { ...base, source: 'other' }],
+      ['destination', { ...base, destination: '/other' }],
+      ['type', { ...base, type: 'directory' }],
+      ['contentRef', { ...base, contentRef: { hash: `sha256:${'b'.repeat(64)}` } }],
+      ['contentSlot', { ...base, contentSlot: 'other' }],
+      ['onUpdate', { ...base, onUpdate: { action: 'signal', signal: 'SIGUSR1' } }],
+      ['atomic', { ...base, atomic: true }],
+      ['readOnly', { ...base, readOnly: true }],
+      ['uid', { ...base, uid: 1 }],
+      ['gid', { ...base, gid: 1 }],
+      ['mode', { ...base, mode: '0600' }],
+    ];
+    for (const [field, changed] of variants) {
       it(`is false when ${field} differs`, () => {
-        expect(Mount.from(base).equals(Mount.from({ ...base, [field]: value }))).to.equal(false);
+        expect(Mount.from(base).equals(Mount.from(changed))).to.equal(false);
       });
     }
 
     it('is false for anything that is not a mount', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Mount.from(base).equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Mount.from(base).equals(base)).to.equal(false);
     });
   });
@@ -86,6 +101,7 @@ describe('CrossComponentMount', () => {
   it('reads its fields, and refuses a form missing one', () => {
     const mount = CrossComponentMount.from(data);
     expect([mount.sourceComponent, mount.source, mount.destination]).to.deep.equal(['db', 'data', '/srv/data']);
+    // @ts-expect-error a caller in plain JavaScript can leave out the source component
     expect(() => CrossComponentMount.from({ source: 'data', destination: '/x' })).to.throw(TypeError, /sourceComponent/);
   });
 
@@ -94,6 +110,7 @@ describe('CrossComponentMount', () => {
     for (const [field, value] of Object.entries({ sourceComponent: 'web', source: 'logs', destination: '/x' })) {
       expect(CrossComponentMount.from(data).equals(CrossComponentMount.from({ ...data, [field]: value })), field).to.equal(false);
     }
+    // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(CrossComponentMount.from(data).equals(data)).to.equal(false);
   });
 

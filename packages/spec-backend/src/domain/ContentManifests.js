@@ -1,8 +1,22 @@
-import { ContentManifest } from './ContentManifest.js';
+import { StoredContentManifest, MANIFEST_CHECKS } from './StoredContentManifest.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 const RESOLVED = Object.freeze({ signer: { ne: null } });
 
+/** @import { StoredContentManifestFields } from './types.js' */
+/** @import { StoredContentManifestRecord } from './types.js' */
+/** @import { ManifestBody } from './types.js' */
+/** @import { ManifestBroadcast } from './types.js' */
+/** @import { ManifestRank } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
+
+/**
+ * @param {unknown} identity
+ * @param {unknown} hash
+ * @returns {{identity: string, hash: string}}
+ */
 function keyOf(identity, hash) {
   if (typeof identity !== 'string' || identity.length === 0) throw new Error('ContentManifests: an identity is a non-empty string');
   if (typeof hash !== 'string' || hash.length === 0) throw new Error('ContentManifests: a hash is a non-empty string');
@@ -10,7 +24,7 @@ function keyOf(identity, hash) {
 }
 
 /**
- * The content manifests a node holds: one ContentManifest per manifest, keyed
+ * The content manifests a node holds: one StoredContentManifest per manifest, keyed
  * by the app identity and the manifest's hash, stored through a
  * StorageProvider. A record is resolved once the node found an owner's
  * signature over it; until then it is held, with an expiry the host enforces,
@@ -18,20 +32,27 @@ function keyOf(identity, hash) {
  * reader's rule over the records of its identity.
  */
 export class ContentManifests {
+  /** @type {string} */
   static STORE = 'contentManifests';
 
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['identity', 'hash'], unique: true },
     { fields: ['identity'] },
   ]);
 
+  /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<StoredContentManifestRecord>} */
+  #records;
+
+  /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: Object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored record that cannot be read; the record is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {
@@ -39,13 +60,14 @@ export class ContentManifests {
       throw new Error('ContentManifests requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, ContentManifests.STORE, MANIFEST_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 
   /**
    * The record as the collection stores it.
-   * @param {ContentManifest} record
-   * @returns {Object}
+   * @param {StoredContentManifest} record
+   * @returns {StoredContentManifestRecord}
    */
   static toStored(record) {
     return record.serialize();
@@ -53,26 +75,35 @@ export class ContentManifests {
 
   /**
    * The record a stored form holds.
-   * @param {Object} stored
-   * @returns {ContentManifest}
+   * @param {object} stored
+   * @returns {StoredContentManifest}
    */
   static fromStored(stored) {
-    return ContentManifest.deserialize(stored);
+    return StoredContentManifest.deserialize(stored);
   }
 
+  /**
+   * @param {?object} stored
+   * @returns {?StoredContentManifest}
+   */
   #read(stored) {
     if (!stored) return null;
     try {
       return ContentManifests.fromStored(stored);
     } catch (error) {
-      this.#onUnreadable(stored, error);
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
+   * @returns {Promise<StoredContentManifest[]>}
+   */
   async #find(query, options) {
-    const stored = await this.#provider.find(ContentManifests.STORE, query, options);
-    return stored.map((s) => this.#read(s)).filter(Boolean);
+    const stored = await this.#records.find(query, options);
+    return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
   /** Creates the indexes the collection's queries are answered by. */
@@ -83,7 +114,7 @@ export class ContentManifests {
   /**
    * Every record held for an app identity.
    * @param {string} identity
-   * @returns {Promise<ContentManifest[]>}
+   * @returns {Promise<StoredContentManifest[]>}
    */
   async byIdentity(identity) {
     if (typeof identity !== 'string' || identity.length === 0) throw new Error('ContentManifests: an identity is a non-empty string');
@@ -94,10 +125,10 @@ export class ContentManifests {
    * One record, by the app identity and the manifest's hash.
    * @param {string} identity
    * @param {string} hash
-   * @returns {Promise<ContentManifest|null>}
+   * @returns {Promise<StoredContentManifest|null>}
    */
   async byHash(identity, hash) {
-    return this.#read(await this.#provider.findOne(ContentManifests.STORE, keyOf(identity, hash)));
+    return this.#read(await this.#records.findOne(keyOf(identity, hash)));
   }
 
   /**
@@ -107,24 +138,25 @@ export class ContentManifests {
    * manifest first pulled over HTTP becomes servable. A signer given here
    * resolves the record; one put with none is held under `expireAt`.
    *
-   * @param {{identity: string, hash: string, version: number, ownedFrom: number,
-   *   signer?: string|null, data: Object, envelope?: Object|null, expireAt?: *}} manifest
-   * @param {{ now?: * }} [options] the receipt time
+   * @param {Omit<StoredContentManifestFields, 'applied'|'receivedAt'>} manifest
+   * @param {{ now?: Date|undefined }} [options] the receipt time
    * @returns {Promise<{inserted: boolean}>}
    */
   async put(manifest, { now = new Date() } = {}) {
     const {
       identity, hash, version, ownedFrom, signer = null, data, envelope = null, expireAt = null,
     } = manifest;
-    const record = new ContentManifest({
+    const record = new StoredContentManifest({
       identity, hash, version, ownedFrom, signer, data, envelope, applied: false, receivedAt: now, expireAt: signer === null ? expireAt : null,
     });
-    const existing = await this.#provider.findOne(ContentManifests.STORE, keyOf(identity, hash));
+    const existing = await this.#records.findOne(keyOf(identity, hash));
     if (!existing) {
       await this.#provider.insert(ContentManifests.STORE, [ContentManifests.toStored(record)]);
       return { inserted: true };
     }
+    /** @type {Record<string, unknown> & Partial<Record<'data'|'envelope'|'signer', unknown>>} */
     const set = { receivedAt: now };
+    /** @type {string[]} */
     const unset = [];
     if (record.isServable) {
       set.data = record.data;
@@ -196,24 +228,26 @@ export class ContentManifests {
    * Every resolved record's identity, hash, rank and signer, and whether it
    * arrived in a broadcast the node can re-serve: what an app's standing
    * manifest is picked from for the index the node publishes.
-   * @returns {Promise<Array<{identity: string, hash: string, version: number, ownedFrom: number, signer: string, servable: boolean}>>}
+   * @returns {Promise<Array<ManifestRank & {identity: string, hash: string, signer: string, servable: boolean}>>}
    */
   async resolved() {
-    const stored = await this.#provider.find(ContentManifests.STORE, RESOLVED, {
+    const stored = await this.#records.find(RESOLVED, {
       fields: ['identity', 'hash', 'version', 'ownedFrom', 'signer', 'envelope'],
     });
-    return stored.map((s) => ({
-      identity: s.identity, hash: s.hash, version: s.version, ownedFrom: s.ownedFrom, signer: s.signer, servable: s.envelope != null,
-    }));
+    return stored.flatMap(({
+      identity, hash, version, ownedFrom, signer, envelope,
+    }) => (signer === null ? [] : [{
+      identity, hash, version, ownedFrom, signer, servable: envelope !== undefined,
+    }]));
   }
 
   /**
    * The rank of every record held, resolved or not: the sync round's local
    * view. A body held unresolved is already fetched.
-   * @returns {Promise<Array<{identity: string, version: number, ownedFrom: number}>>}
+   * @returns {Promise<Array<ManifestRank & {identity: string}>>}
    */
   async ranks() {
-    const stored = await this.#provider.find(ContentManifests.STORE, {}, { fields: ['identity', 'version', 'ownedFrom'] });
+    const stored = await this.#records.find({}, { fields: ['identity', 'version', 'ownedFrom'] });
     return stored.map((s) => ({ identity: s.identity, version: s.version, ownedFrom: s.ownedFrom }));
   }
 
@@ -221,14 +255,13 @@ export class ContentManifests {
    * The re-servable broadcasts of the resolved records held for the identities
    * asked, each rebuilt as the node broadcast it arrived in.
    * @param {string[]} identities
-   * @returns {Promise<Object[]>}
+   * @returns {Promise<ManifestBroadcast[]>}
    */
   async broadcasts(identities) {
     if (!Array.isArray(identities) || identities.length === 0) return [];
-    const stored = await this.#provider.find(
-      ContentManifests.STORE,
+    const stored = await this.#records.find(
       { identity: { in: identities }, ...RESOLVED, envelope: { exists: true } },
-      { fields: ['envelope', 'data'] },
+      { fields: ['envelope', 'data'], required: ['envelope'] },
     );
     return stored.map((s) => ({ ...s.envelope, data: s.data }));
   }
@@ -239,7 +272,8 @@ export class ContentManifests {
    * @returns {Promise<Array<{identity: string, appName: string}>>}
    */
   async resolvedIdentities() {
-    const stored = await this.#provider.find(ContentManifests.STORE, RESOLVED, { fields: ['identity', 'data'] });
+    const stored = await this.#records.find(RESOLVED, { fields: ['identity', 'data'] });
+    /** @type {Map<string, {identity: string, appName: string}>} */
     const byIdentity = new Map();
     for (const s of stored) {
       const appName = s.data?.appName;

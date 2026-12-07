@@ -6,6 +6,7 @@
     "README.md",
     "data/region-map.json",
     "package.json",
-    "src/index.js"
+    "src/index.js",
+    "types/src/index.d.ts"
   ]
 }

@@ -1,14 +1,19 @@
 import { requireChain } from '@runonflux/flux-spec';
-import { HostedInstance } from './HostedInstance.js';
-import { RegisteredSpec } from './RegisteredSpec.js';
+import { HostedInstance, HOSTED_CHECKS } from './HostedInstance.js';
+import { RegisteredSpec, REGISTERED_CHECKS } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
+import {
+  required, optional, isString, isObject,
+} from '../provider/fieldChecks.js';
 
 /**
  * The field the collection stores beside each record so that a query by name
  * is an indexed comparison: `nameKey`, the name in lower case. Computed on
  * every write, taken off on every read.
  */
-export const HOSTED_DERIVED_FIELDS = Object.freeze(['nameKey']);
+export const HOSTED_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nameKey']));
 
 /**
  * The fields a record stored before the collection kept only its own carries:
@@ -17,14 +22,49 @@ export const HOSTED_DERIVED_FIELDS = Object.freeze(['nameKey']);
  * instance's resources record replace. Taken off on read; `legacyMoves` hands the move to
  * the pass that owns it.
  */
-export const HOSTED_LEGACY_FIELDS = Object.freeze(['componentIdentifiers', 'move', 'registrationVersion']);
+export const HOSTED_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['componentIdentifiers', 'move', 'registrationVersion']));
 
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { OwedRemoval } from './types.js' */
+/** @import { HostedInstanceFields } from './types.js' */
+/** @import { LegacyMove } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
+/** @import { RegisteredOwnFields } from './RegisteredSpec.js' */
+/** @import { HostedOwnFields } from './HostedInstance.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * The fields a hosted record holds beside the spec's own: the registered
+ * spec's, the instance's, the app's name, the derived field and a legacy move.
+ * @typedef {RegisteredOwnFields & HostedOwnFields & {name: string, nameKey?: string,
+ *   move?: Record<string, unknown>}} HostedRecordFields
+ */
+
+/** @type {FieldChecks<HostedRecordFields>} */
+const STORED_CHECKS = Object.freeze({
+  ...REGISTERED_CHECKS,
+  ...HOSTED_CHECKS,
+  name: required(isString),
+  nameKey: optional(isString),
+  move: optional(isObject),
+});
+
+/**
+ * @param {string} name
+ * @param {?string} [replica]
+ * @returns {{nameKey: string, replica: ?string}}
+ */
 function keyOf(name, replica) {
   return { nameKey: String(name).toLowerCase(), replica: replica ?? null };
 }
 
 // The instances a read answers with: every instance, or only those whose
 // removal is not in progress.
+/**
+ * @param {Record<string, unknown>} query
+ * @param {boolean} includeOwed
+ * @returns {Record<string, unknown>}
+ */
 function standing(query, includeOwed) {
   return includeOwed ? query : { ...query, owed: null };
 }
@@ -39,39 +79,49 @@ function standing(query, includeOwed) {
  * hosts, which leaves owed ones out, unless asked to include them.
  */
 export class HostedInstances {
+  /** @type {string} */
   static STORE = 'hostedInstances';
 
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['nameKey', 'replica'], unique: true },
     { fields: ['identity'] },
     { fields: ['owed'] },
   ]);
 
+  /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<HostedRecordFields>} */
+  #records;
+
+  /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
+  /** @type {Chain} */
   #chain;
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ chain: import('@runonflux/flux-spec').Chain, onUnreadable?: (stored: Object, error: Error) => void }} options
-   *   `chain` is the chain every record held is on;
+   * @param {{ chain: Chain, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} options
+   *   `chain` is the chain every record held is on; `onUnreadable` is
    *   told of each stored record that cannot be read; the record is left out
    */
-  constructor(provider, { chain, onUnreadable = () => {} } = {}) {
+  constructor(provider, options) {
+    const onUnreadable = options?.onUnreadable ?? (() => {});
     if (!(provider instanceof StorageProvider)) {
       throw new Error('HostedInstances requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, HostedInstances.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
-    this.#chain = requireChain(chain, 'HostedInstances');
+    this.#chain = requireChain(options?.chain, 'HostedInstances');
   }
 
   /**
    * The record as the collection stores it: its document and the derived field.
    * @param {HostedInstance} record
-   * @returns {Object}
+   * @returns {import('@runonflux/flux-spec').SpecBlob}
    */
   static toStored(record) {
     return { ...record.serialize(), nameKey: record.name.toLowerCase() };
@@ -79,33 +129,46 @@ export class HostedInstances {
 
   /**
    * The record a stored form holds.
-   * @param {Object} stored
-   * @param {import('@runonflux/flux-spec').Chain} chain - the chain the record is on
+   * @param {object} stored
+   * @param {Chain} chain - the chain the record is on
    * @returns {HostedInstance}
    */
   static fromStored(stored, chain) {
+    /** @type {Record<string, unknown>} */
     const doc = { ...stored };
     for (const field of [...HOSTED_DERIVED_FIELDS, ...HOSTED_LEGACY_FIELDS]) delete doc[field];
     return HostedInstance.deserialize(doc, { chain });
   }
 
+  /**
+   * @param {?object} stored
+   * @returns {?HostedInstance}
+   */
   #read(stored) {
     if (!stored) return null;
     try {
       return HostedInstances.fromStored(stored, this.#chain);
     } catch (error) {
-      this.#onUnreadable(stored, error);
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @returns {Promise<?HostedInstance>}
+   */
   async #findOne(query) {
-    return this.#read(await this.#provider.findOne(HostedInstances.STORE, query));
+    return this.#read(await this.#records.findOne(query));
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @returns {Promise<HostedInstance[]>}
+   */
   async #find(query) {
-    const stored = await this.#provider.find(HostedInstances.STORE, query);
-    return stored.map((s) => this.#read(s)).filter(Boolean);
+    const stored = await this.#records.find(query);
+    return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
   /** Creates the indexes the collection's queries are answered by. */
@@ -116,7 +179,7 @@ export class HostedInstances {
   /**
    * One instance of the app of a name, in any letter case, or null.
    * @param {string} name
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance|null>}
    */
   async byName(name, { includeOwed = false } = {}) {
@@ -126,7 +189,7 @@ export class HostedInstances {
   /**
    * Every instance of the app of a name.
    * @param {string} name
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance[]>}
    */
   async instancesOf(name, { includeOwed = false } = {}) {
@@ -137,7 +200,7 @@ export class HostedInstances {
    * The instance of a name running as a replica, null for the loose instance.
    * @param {string} name
    * @param {string|null} replica
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance|null>}
    */
   async byReplica(name, replica, { includeOwed = false } = {}) {
@@ -146,7 +209,7 @@ export class HostedInstances {
 
   /**
    * @param {string} identity
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance|null>}
    */
   async byIdentity(identity, { includeOwed = false } = {}) {
@@ -154,7 +217,7 @@ export class HostedInstances {
   }
 
   /**
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance[]>} every instance
    */
   async all({ includeOwed = false } = {}) {
@@ -164,10 +227,11 @@ export class HostedInstances {
   /**
    * The apps this node hosts, one instance per name: what every reader that
    * means "the apps here" reads, where a co-located pair is one app.
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance[]>}
    */
   async apps({ includeOwed = false } = {}) {
+    /** @type {Set<string>} */
     const seen = new Set();
     return (await this.all({ includeOwed })).filter((record) => {
       const key = record.name.toLowerCase();
@@ -179,11 +243,11 @@ export class HostedInstances {
 
   /**
    * The name of every stored record, readable or not, each name once.
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<string[]>}
    */
   async names({ includeOwed = false } = {}) {
-    const stored = await this.#provider.find(HostedInstances.STORE, standing({}, includeOwed), { fields: ['name'] });
+    const stored = await this.#records.find(standing({}, includeOwed), { fields: ['name'] });
     return [...new Set(stored.map((s) => s.name))];
   }
 
@@ -191,13 +255,13 @@ export class HostedInstances {
    * The name and replica of every stored record, readable or not, of one name
    * or of all.
    * @param {string|null} [name]
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<Array<{name: string, replica: string|null}>>}
    */
   async keys(name = null, { includeOwed = false } = {}) {
     const query = name === null ? {} : { nameKey: String(name).toLowerCase() };
-    const stored = await this.#provider.find(HostedInstances.STORE, standing(query, includeOwed), { fields: ['name', 'replica'] });
-    return stored.map((s) => ({ name: s.name, replica: s.replica }));
+    const stored = await this.#records.find(standing(query, includeOwed), { fields: ['name', 'replica'] });
+    return stored.map((s) => ({ name: s.name, replica: s.replica ?? null }));
   }
 
   /**
@@ -229,12 +293,12 @@ export class HostedInstances {
    * its removal owed and a stored identity the record lacks; as the loose
    * instance when the app has none.
    * @param {RegisteredSpec} record
-   * @param {{componentKeys: Map<string, string>|null, formerNames: Map<string, string[]>}} opts -
+   * @param {Required<Pick<HostedInstanceFields, 'componentKeys'|'formerNames'>>} opts -
    *   the record's component keys, stated (null keys each component by its
    *   name), and its components' former names by key, stated
    */
-  async updateRecord(record, opts = {}) {
-    if (!('componentKeys' in opts)) throw new Error(`HostedInstances.updateRecord: ${record.name}: state the record's componentKeys`);
+  async updateRecord(record, opts) {
+    if (opts === undefined || !('componentKeys' in opts)) throw new Error(`HostedInstances.updateRecord: ${record.name}: state the record's componentKeys`);
     if (!('formerNames' in opts)) throw new Error(`HostedInstances.updateRecord: ${record.name}: state the record's formerNames`);
     const { componentKeys, formerNames } = opts;
     const instances = await this.instancesOf(record.name, { includeOwed: true });
@@ -257,7 +321,7 @@ export class HostedInstances {
    * Marks an instance's removal in progress, or clears the mark with null.
    * @param {string} name
    * @param {string|null} replica
-   * @param {{since: number, reason: string, force: boolean, broadcast: boolean}|null} owed
+   * @param {?OwedRemoval} owed
    */
   async markOwed(name, replica, owed) {
     await this.#provider.update(HostedInstances.STORE, keyOf(name, replica), { set: { owed } });
@@ -284,13 +348,14 @@ export class HostedInstances {
    * Each record whose stored form carries a move onto the identity, with the
    * move. The pass that owns moves takes it from here and puts the record,
    * which stores it without the field.
-   * @returns {Promise<Array<{record: HostedInstance, move: Object}>>}
+   * @returns {Promise<LegacyMove[]>}
    */
   async legacyMoves() {
-    const stored = await this.#provider.find(HostedInstances.STORE, { move: { exists: true } });
-    return stored
-      .map((s) => ({ record: this.#read(s), move: s.move }))
-      .filter(({ record }) => record);
+    const stored = (await this.#records.find({ move: { exists: true } }));
+    return stored.flatMap((s) => {
+      const record = this.#read(s);
+      return record === null || s.move === undefined ? [] : [{ record, move: s.move }];
+    });
   }
 
   /**
@@ -301,7 +366,7 @@ export class HostedInstances {
    * @returns {Promise<number>}
    */
   async completeDerivedFields() {
-    const stale = await this.#provider.find(HostedInstances.STORE, { nameKey: { exists: false } });
+    const stale = (await this.#records.find({ nameKey: { exists: false } }));
     let written = 0;
     for (const stored of stale) {
       const record = this.#read(stored);

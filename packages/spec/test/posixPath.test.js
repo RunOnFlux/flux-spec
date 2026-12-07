@@ -37,6 +37,7 @@ describe('posixNormalize', () => {
   }
 
   it('throws on a non-string input', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => posixNormalize(null)).to.throw(TypeError);
   });
 });

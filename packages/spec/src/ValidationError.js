@@ -41,25 +41,25 @@ export { renderPath };
  */
 export class ValidationError extends Error {
   /**
-   * @param {Array<{path: Array<string|number>, code: string, message: string,
-   *   meta?: object, value?: *}>} errors - At least one structured entry.
+   * @param {import('./types.js').ErrorEntryInput[]} errors - At least one structured entry.
    */
   constructor(errors) {
-    let normalised;
-    try {
-      normalised = normaliseEntries(errors);
-    } catch (err) {
-      throw new Error(`ValidationError: ${err.message}`);
-    }
+    const normalised = normaliseEntries('ValidationError', errors);
     super(composeMessage(normalised));
     this.name = 'ValidationError';
+    /** @type {import('./types.js').ErrorEntry[]} */
     this.errors = normalised;
   }
 
-  /** Prefer this over `instanceof` - see the note above the class. */
+  /**
+   * Prefer this over `instanceof` - see the note above the class.
+   *
+   * @param {unknown} err
+   * @returns {err is ValidationError}
+   */
   static isValidationError(err) {
     return err instanceof ValidationError
-      || (err instanceof Error && err.name === 'ValidationError' && Array.isArray(err.errors));
+      || (err instanceof Error && err.name === 'ValidationError' && 'errors' in err && Array.isArray(err.errors));
   }
 }
 

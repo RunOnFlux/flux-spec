@@ -1,9 +1,9 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { ComponentPersistentStorage } from '../../src/component/ComponentPersistentStorage.js';
 import { Mount, CrossComponentMount } from '../../src/component/Mount.js';
 import { SyncSettings } from '../../src/component/SyncSettings.js';
 
-const storage = (fields = {}) => new ComponentPersistentStorage(ComponentPersistentStorage.fillDefaults({
+const storage = (fields = {}) => new ComponentPersistentStorage(ComponentPersistentStorage.withDefaults({
   sizeGb: 10,
   mounts: { '/data': { source: 'data', destination: '/data' } },
   crossComponentMounts: { '/shared': { sourceComponent: 'db', source: 'shared', destination: '/shared' } },
@@ -16,16 +16,18 @@ describe('ComponentPersistentStorage', () => {
     const ps = storage();
     expect(ps.mounts['/data']).to.be.instanceOf(Mount);
     expect(ps.crossComponentMounts['/shared']).to.be.instanceOf(CrossComponentMount);
-    expect(ps.sync).to.be.instanceOf(SyncSettings);
+    assert.instanceOf(ps.sync, SyncSettings);
     expect(Object.isFrozen(ps.mounts)).to.equal(true);
     expect(Object.isFrozen(ps.crossComponentMounts)).to.equal(true);
   });
 
   it('builds its canonical and wire forms from its parts', () => {
     const ps = storage();
+    const dataMount = ps.mounts['/data'];
+    assert.exists(dataMount);
     expect(ps.toCanonical()).to.deep.equal({
       sizeGb: 10,
-      mounts: { '/data': ps.mounts['/data'].toCanonical() },
+      mounts: { '/data': dataMount.toCanonical() },
       crossComponentMounts: { '/shared': { sourceComponent: 'db', source: 'shared', destination: '/shared' } },
       sync: { mode: 'syncFirst', exclude: ['cache'] },
     });
@@ -80,7 +82,9 @@ describe('ComponentPersistentStorage', () => {
       const lookalike = {
         sizeGb: ps.sizeGb, mounts: ps.mounts, crossComponentMounts: ps.crossComponentMounts, sync: ps.sync,
       };
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(ps.equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(ps.equals(lookalike)).to.equal(false);
     });
   });

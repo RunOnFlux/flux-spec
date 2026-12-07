@@ -29,6 +29,20 @@ jobs:
       # `npm ci` fails if package.json and the lock disagree.
       - run: npm ci
 
+      # Each package's declarations are generated from its JSDoc, a dependency's before
+      # the packages that import it.
+      - name: Type declarations
+        run: npm run build:types
+
+      # The declarations are as true as the JSDoc they come from: the JavaScript, its
+      # tests included, is type-checked against its JSDoc, and what ships may not hand
+      # a consumer `any`.
+      - name: JavaScript matches its JSDoc
+        run: npm run check:types
+
+      - name: Shipped declarations carry no any
+        run: npm run check:declarations
+
       # Mocha swallows a SyntaxError raised while loading a test file: the file
       # contributes no tests and the run still exits 0.
       - name: Every test file loads
@@ -67,6 +81,11 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      # Each package's declarations are generated from its JSDoc, a dependency's before
+      # the packages that import it.
+      - name: Type declarations
+        run: npm run build:types
 
       - name: Publication surface (pack, install into a clean project, use it)
         run: npm run verify:publish

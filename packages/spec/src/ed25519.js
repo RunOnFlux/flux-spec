@@ -1,4 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
+import { asError } from './asError.js';
 import { ED25519_VECTORS } from './ed25519Vectors.js';
 
 /**
@@ -28,7 +29,7 @@ import { ED25519_VECTORS } from './ed25519Vectors.js';
  * Whether 32 bytes are the canonical encoding of a prime-order point: the only
  * kind of key a network attestation key can be.
  *
- * @param {Uint8Array} publicKey
+ * @param {unknown} publicKey - any value; only 32 bytes can be one
  * @returns {boolean}
  */
 export function isPrimeOrderKey(publicKey) {
@@ -50,7 +51,7 @@ const IDENTITY_ENCODING = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 1
  * accepts such an R before 3.5 and refuses it from 3.5 on. Every other
  * encoding of the identity is non-canonical, and every OpenSSL refuses it.
  *
- * @param {Uint8Array} signature - 64 bytes, R ‖ S
+ * @param {unknown} signature - 64 bytes, R ‖ S; any other value answers false
  * @returns {boolean}
  */
 export function hasIdentityR(signature) {
@@ -104,14 +105,14 @@ export function verifyEd25519(signature, message, publicKey) {
  */
 export async function assertEd25519Agrees(verify) {
   if (typeof verify !== 'function') throw new TypeError('assertEd25519Agrees: verify must be a function');
-  const hex = (h) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
+  const hex = (/** @type {string} */ h) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
   for (const vector of ED25519_VECTORS) {
     if (!vector.primeOrderKey) continue;
     let answer;
     try {
       answer = await verify(hex(vector.signature), hex(vector.message), hex(vector.publicKey));
     } catch (cause) {
-      throw new Error(`assertEd25519Agrees: the verifier threw on "${vector.name}" (${cause?.message ?? cause})`, { cause });
+      throw new Error(`assertEd25519Agrees: the verifier threw on "${vector.name}" (${asError(cause).message})`, { cause });
     }
     if (answer !== vector.valid) {
       throw new Error(`assertEd25519Agrees: the verifier answered ${answer} on "${vector.name}", the rule answers ${vector.valid}`);

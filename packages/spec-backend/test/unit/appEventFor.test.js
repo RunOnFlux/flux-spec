@@ -1,14 +1,14 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
-  AppEvent, Chain, FluxAppSpecV9, OpenedSpec, TransportEnvelope, appEventFor,
-  buildSignaturePayload, buildSignaturePayloadV2, buildTransportAad,
+  AppEvent, AppEventLegacy, Chain, FluxAppSpecBase, FluxAppSpecV9, TransportEnvelope, appEventFor,
+  authorizeViewerKey, buildSignaturePayload, buildSignaturePayloadV2, buildTransportAad,
 } from '@runonflux/flux-spec';
-import { EnterpriseSealProvider, HpkeTransportProvider } from '@runonflux/flux-spec-crypto';
+import { RsaWrapProvider, HpkeTransportProvider } from '@runonflux/flux-spec-crypto';
 import { TestTransportNode } from '@runonflux/flux-spec-crypto/testing';
 import {
-  AppEventLegacy, SignedAppEvent, SignedAppEventLegacy, deserializeSpec,
-  computeMessageHash, computeMessageHashV2, verifySignature,
+  SignedAppEvent, SignedAppEventLegacy, deserializeSpec,
+  computeMessageHash, computeMessageHashV2, verifySignature, FluxAppSpecV7, FluxAppSpecV8, SealedSpecV8,
 } from '../../src/index.js';
 import { TestNodeKey } from '../../src/testing/index.js';
 
@@ -22,10 +22,26 @@ const MARKER = 'private-marker-7f3a';
 const owner = TestNodeKey.generate();
 const { subtle } = globalThis.crypto;
 
-const v8Document = (pick = (m) => !m.appSpecifications.enterprise) => (
-  { ...messages.v8.find(pick).appSpecifications, owner: owner.address }
-);
-const v8Spec = (pick) => deserializeSpec(v8Document(pick), { chain: Chain.MAIN });
+/** @typedef {(typeof messages.v8)[number]} V8Message */
+
+/** @param {(message: V8Message) => unknown} [pick] */
+const v8Document = (pick = (m) => !m.appSpecifications.enterprise) => {
+  const message = messages.v8.find(pick);
+  assert.exists(message, 'the corpus holds the v8 message picked');
+  return { ...message.appSpecifications, owner: owner.address };
+};
+/** A cleartext v8 spec from the chain. */
+const v8Spec = () => {
+  const spec = deserializeSpec(v8Document(), { chain: Chain.MAIN });
+  assert.instanceOf(spec, FluxAppSpecBase);
+  return spec;
+};
+/** A sealed v8 spec from the chain. */
+const sealedV8Spec = () => {
+  const spec = deserializeSpec(v8Document((m) => m.appSpecifications.enterprise), { chain: Chain.MAIN });
+  assert.instanceOf(spec, SealedSpecV8);
+  return spec;
+};
 const privateV8Document = () => {
   const doc = v8Document();
   return {
@@ -34,6 +50,7 @@ const privateV8Document = () => {
     compose: doc.compose.map((c) => ({ ...c, environmentParameters: [`SECRET=${MARKER}`] })),
   };
 };
+/** @param {Record<string, unknown>} [extra] */
 const v9Document = (extra = {}) => ({
   version: 9,
   name: 'eventapp',
@@ -55,15 +72,49 @@ const v9Document = (extra = {}) => ({
     },
   },
 });
-const v9Spec = () => FluxAppSpecV9.fromSubmission(v9Document());
-const privateV9Spec = () => OpenedSpec.fromSubmission(v9Document({ secretEnvironment: { TOKEN: MARKER } }));
+const v9Spec = () => FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
+const privateV9Spec = () => FluxAppSpecV9.fromPrivateSubmission(v9Document({ secretEnvironment: { TOKEN: MARKER } }), { chain: Chain.MAIN });
 
-/** A submission as a node stores it: the spec under `appSpecifications`, with the hash it computes. */
+/**
+ * A submission as a node stores it: the spec under `appSpecifications`, with the hash it computes.
+ * @template {{appSpecification: import('@runonflux/flux-spec').SpecBlob}} S
+ * @param {S} submission
+ * @param {string} hash
+ * @returns {Omit<S, 'appSpecification'> & {appSpecifications: import('@runonflux/flux-spec').SpecBlob, hash: string}}
+ */
 const stored = ({ appSpecification, ...message }, hash) => ({ ...message, appSpecifications: appSpecification, hash });
 
+/**
+ * @param {() => Promise<unknown>} fn
+ * @returns {Promise<unknown>}
+ */
 async function refusal(fn) {
   try { await fn(); } catch (error) { return error; }
   return null;
+}
+
+/** @param {unknown} error */
+const messageOf = (error) => (error instanceof Error ? error.message : undefined);
+
+/**
+ * The value at `path` inside a plain document, or undefined where the path runs out.
+ * @param {unknown} value
+ * @param {...string} path
+ * @returns {unknown}
+ */
+function at(value, ...path) {
+  let cursor = value;
+  for (const key of path) {
+    if (typeof cursor !== 'object' || cursor === null) return undefined;
+    cursor = Reflect.get(cursor, key);
+  }
+  return cursor;
+}
+
+/** @param {unknown} value */
+function keysOf(value) {
+  if (typeof value !== 'object' || value === null) throw new TypeError('not an object');
+  return Object.keys(value);
 }
 
 /** A test ArcaneOS node and the key it offers for the event's app, checked as a client checks it. */
@@ -79,14 +130,19 @@ async function enterpriseNodeKey() {
     { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true, ['encrypt', 'decrypt'],
   );
-  const sealer = await EnterpriseSealProvider.fromPublicKey(
+  const sealer = await RsaWrapProvider.fromPublicKey(
     Buffer.from(await subtle.exportKey('spki', pair.publicKey)).toString('base64'),
   );
   return { sealer, privateKey: pair.privateKey };
 }
 
-/** The node's open of a v8 enterprise blob: RSA-OAEP unwraps the AES key, AES-256-GCM opens the payload. */
+/**
+ * The node's open of a v8 enterprise blob: RSA-OAEP unwraps the AES key, AES-256-GCM opens the payload.
+ * @param {unknown} enterprise
+ * @param {CryptoKey} privateKey
+ */
 async function nodeOpensEnterprise(enterprise, privateKey) {
+  if (typeof enterprise !== 'string') throw new TypeError('the enterprise blob is base64 text');
   const blob = Buffer.from(enterprise, 'base64');
   const keyText = new TextDecoder().decode(await subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, blob.subarray(0, 256)));
   const aesKey = await subtle.importKey('raw', Buffer.from(keyText, 'base64'), 'AES-GCM', false, ['decrypt']);
@@ -106,14 +162,21 @@ describe('appEventFor', () => {
     });
 
     it('every legacy version has its message: each registers it beside its spec class', async () => {
+      /** @type {Record<string, import('../../src/event/types.js').StoredLegacyMessage[]>} */
+      const messagesByVersion = messages;
       for (const version of ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8']) {
-        const message = messages[version].find((m) => {
+        const message = (messagesByVersion[version] ?? []).find((m) => {
           const document = m.appSpecifications || m.zelAppSpecifications;
+          assert.exists(document, `a ${version} message carries its spec`);
           return !document.enterprise;
         });
-        const spec = deserializeSpec(message.appSpecifications || message.zelAppSpecifications, {
+        assert.exists(message, `a cleartext ${version} message`);
+        const document = message.appSpecifications || message.zelAppSpecifications;
+        assert.exists(document, `a ${version} message carries its spec`);
+        const spec = deserializeSpec(document, {
           chain: Chain.MAIN, height: message.height,
         });
+        assert.instanceOf(spec, FluxAppSpecBase, `a cleartext ${version} spec`);
         const event = await appEventFor({ type: 'fluxappupdate', spec, timestamp: TIMESTAMP });
         expect(event, version).to.be.instanceOf(AppEventLegacy);
         expect(event.signaturePayload, version)
@@ -138,29 +201,26 @@ describe('appEventFor', () => {
     });
 
     it('a v1-v8 submission is the message a node reads back as signed by the owner', async () => {
-      for (const spec of [v8Spec(), v8Spec((m) => m.appSpecifications.enterprise)]) {
-        // eslint-disable-next-line no-await-in-loop
-        const event = await appEventFor({ type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true });
-        // eslint-disable-next-line no-await-in-loop
-        const signature = await owner.sign(event.signaturePayload);
-        const submission = event.submission(signature);
-        expect(Object.keys(submission)).to.deep.equal(['type', 'version', 'appSpecification', 'timestamp', 'signature']);
-        const hash = computeMessageHash('fluxappregister', 1, submission.appSpecification, TIMESTAMP, signature);
-        const read = SignedAppEventLegacy.deserialize(stored(submission, hash), { chain: Chain.MAIN });
-        expect(read.verifyHash().valid).to.equal(true);
-        // eslint-disable-next-line no-await-in-loop
-        expect((await read.verifySignature(verifySignature, [owner.address])).valid).to.equal(true);
-      }
+      const event = await appEventFor({ type: 'fluxappregister', spec: v8Spec(), timestamp: TIMESTAMP, extend: true });
+      assert.instanceOf(event, AppEventLegacy);
+      const signature = await owner.sign(event.signaturePayload);
+      const submission = event.submission(signature);
+      expect(Object.keys(submission)).to.deep.equal(['type', 'version', 'appSpecification', 'timestamp', 'signature']);
+      const hash = computeMessageHash('fluxappregister', 1, submission['appSpecification'], TIMESTAMP, signature);
+      const read = SignedAppEventLegacy.deserialize(stored(submission, hash), { chain: Chain.MAIN });
+      expect(read.verifyHash().valid).to.equal(true);
+      expect((await read.verifySignature(verifySignature, [owner.address])).valid).to.equal(true);
     });
 
     it('a v9 submission is the message a node reads back as signed by the owner, its content hash its spec\'s', async () => {
       const spec = v9Spec();
       const event = await appEventFor({ type: 'fluxappupdate', spec, timestamp: TIMESTAMP, extend: true });
+      assert.instanceOf(event, AppEvent);
       const signature = await owner.sign(event.signaturePayload);
       const submission = event.submission(signature);
       expect(submission).to.deep.equal({ ...event.verifyRequest(), signature });
       const hash = computeMessageHashV2('fluxappupdate', 2, spec.contentHash(), TIMESTAMP, true, signature);
-      const read = SignedAppEvent.deserialize(stored(submission, hash));
+      const read = SignedAppEvent.deserialize(stored(submission, hash), { chain: Chain.MAIN });
       expect(read.verifyHash().valid).to.equal(true);
       expect(read.verifyContentHash()).to.equal(true);
       expect((await read.verifySignature(verifySignature, [owner.address])).valid).to.equal(true);
@@ -168,16 +228,22 @@ describe('appEventFor', () => {
 
     it('refuses a seal: only a private spec is sealed', async () => {
       const error = await refusal(() => appEventFor({
+        // @ts-expect-error a caller in plain JavaScript can pass a seal without a provider
         type: 'fluxappupdate', spec: v9Spec(), timestamp: TIMESTAMP, extend: false, seal: {},
       }));
-      expect(error?.message).to.match(/only a private spec is sealed/);
+      expect(messageOf(error)).to.match(/only a private spec is sealed/);
     });
 
-    it('refuses a sealed v9 spec: its owner signs the cleartext', async () => {
-      const sealed = deserializeSpec(Object.values(sealedV9Specs)[0]);
-      expect(await refusal(() => appEventFor({
-        type: 'fluxappupdate', spec: sealed, timestamp: TIMESTAMP, extend: false,
-      }))).to.be.an('error');
+    it('refuses a spec already sealed, v8 or v9: a message seals a private spec as it is built', async () => {
+      const document = Object.values(sealedV9Specs)[0];
+      assert.exists(document, 'a committed sealed v9 spec');
+      for (const sealed of [sealedV8Spec(), deserializeSpec(document, { chain: Chain.MAIN })]) {
+        const error = await refusal(() => appEventFor({
+          // @ts-expect-error a caller in plain JavaScript can pass a sealed spec
+          type: 'fluxappupdate', spec: sealed, timestamp: TIMESTAMP, extend: false,
+        }));
+        expect(messageOf(error), sealed.constructor.name).to.match(/already sealed/);
+      }
     });
 
     it('a submission needs a signature', async () => {
@@ -188,6 +254,7 @@ describe('appEventFor', () => {
         await appEventFor({ type: 'fluxappupdate', spec: v9Spec(), timestamp: TIMESTAMP, extend: false }),
       ]) {
         expect(() => event.submission('')).to.throw(/signature must be a non-empty string/);
+        // @ts-expect-error a caller in plain JavaScript can leave the signature out
         expect(() => event.submission(undefined)).to.throw(/signature must be a non-empty string/);
       }
     });
@@ -200,23 +267,35 @@ describe('appEventFor', () => {
   describe('a private v8 spec', () => {
     it('is sealed under the enterprise key before it is signed, and a node opens the blob to its contents', async () => {
       const node = await enterpriseNodeKey();
-      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       const event = await appEventFor({ type: 'fluxappregister', spec, timestamp: TIMESTAMP, seal: { provider: node.sealer } });
-      expect(event).to.be.instanceOf(AppEventLegacy);
+      assert.instanceOf(event, AppEventLegacy);
 
       const signature = await owner.sign(event.signaturePayload);
       const submission = event.submission(signature);
       for (const body of [event.verifyRequest(), submission]) {
         expect(JSON.stringify(body)).to.not.include(MARKER);
       }
-      expect(submission.appSpecification.compose).to.deep.equal([]);
-      expect((await nodeOpensEnterprise(submission.appSpecification.enterprise, node.privateKey)).compose[0].environmentParameters)
+      expect(at(submission, 'appSpecification', 'compose')).to.deep.equal([]);
+      expect((await nodeOpensEnterprise(at(submission, 'appSpecification', 'enterprise'), node.privateKey)).compose[0].environmentParameters)
         .to.deep.equal([`SECRET=${MARKER}`]);
 
-      const hash = computeMessageHash('fluxappregister', 1, submission.appSpecification, TIMESTAMP, signature);
+      const hash = computeMessageHash('fluxappregister', 1, submission['appSpecification'], TIMESTAMP, signature);
       const read = SignedAppEventLegacy.deserialize(stored(submission, hash), { chain: Chain.MAIN });
       expect(read.verifyHash().valid).to.equal(true);
       expect((await read.verifySignature(verifySignature, [owner.address])).valid).to.equal(true);
+    });
+  });
+
+  describe('a private v8 spec sealed by anything but a CryptoProvider', () => {
+    it('is refused', async () => {
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const provider = await HpkeTransportProvider.create();
+      const error = await refusal(() => appEventFor({
+        // @ts-expect-error a caller in plain JavaScript can pass anything
+        type: 'fluxappregister', spec, timestamp: TIMESTAMP, seal: { provider },
+      }));
+      expect(messageOf(error)).to.match(/sealed by the enterprise key's CryptoProvider/);
     });
   });
 
@@ -238,24 +317,41 @@ describe('appEventFor', () => {
       const submission = event.submission(await owner.sign(event.signaturePayload));
       for (const body of [event.verifyRequest(), submission]) {
         expect(JSON.stringify(body)).to.not.include(MARKER);
-        expect(Object.keys(body.appSpecification)).to.deep.equal(['name', 'owner', 'transportEncrypted']);
+        expect(keysOf(body['appSpecification'])).to.deep.equal(['name', 'owner', 'transportEncrypted']);
       }
-      expect(submission.appSpecification).to.include({ name: 'eventapp', owner: owner.address });
+      expect(submission['appSpecification']).to.include({ name: 'eventapp', owner: owner.address });
 
       const aad = buildTransportAad({ contentHash: spec.contentHash(), timestamp: TIMESTAMP, type: 'fluxappregister' });
-      const envelope = TransportEnvelope.fromJSON(submission.appSpecification.transportEncrypted);
+      const envelope = TransportEnvelope.fromJSON(at(submission, 'appSpecification', 'transportEncrypted'));
       const opened = JSON.parse(new TextDecoder().decode(await node.node.open({ envelope, aad })));
-      expect(OpenedSpec.fromSubmission(opened).contentHash()).to.equal(spec.contentHash());
+      expect(FluxAppSpecV9.fromPrivateSubmission(opened, { chain: Chain.MAIN }).contentHash()).to.equal(spec.contentHash());
       const otherTime = buildTransportAad({ contentHash: spec.contentHash(), timestamp: TIMESTAMP + 1, type: 'fluxappregister' });
-      expect((await refusal(() => node.node.open({ envelope, aad: otherTime })))?.message)
+      expect(messageOf(await refusal(() => node.node.open({ envelope, aad: otherTime }))))
         .to.match(/does not open under this key and aad/);
+    });
+
+    it('refuses a seal that is not a TransportCryptoProvider to an AttestedTransportKey', async () => {
+      const node = await attestedNodeKey();
+      const viewer = await authorizeViewerKey({
+        appName: 'eventapp', owner: owner.address, publicKey: node.recipient.publicKey, timestamp: 1, signature: 'sig', maxAgeMs: null,
+      }, () => true);
+      assert.exists(viewer, 'the viewer key is authorized');
+      /** @param {NonNullable<Parameters<typeof appEventFor>[0]['seal']>} seal */
+      const sealWith = (seal) => refusal(() => appEventFor({
+        type: 'fluxappregister', spec: privateV9Spec(), timestamp: TIMESTAMP, extend: true, seal,
+      }));
+      expect(messageOf(await sealWith({ provider: (await enterpriseNodeKey()).sealer, recipient: node.recipient })))
+        .to.match(/sealed for transport by a TransportCryptoProvider/);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
+      expect(messageOf(await sealWith({ provider: await HpkeTransportProvider.create(), recipient: viewer })))
+        .to.match(/sealed for transport to an AttestedTransportKey/);
     });
 
     it('refuses to build a message without its seal', async () => {
       const error = await refusal(() => appEventFor({
         type: 'fluxappregister', spec: privateV9Spec(), timestamp: TIMESTAMP, extend: true,
       }));
-      expect(error?.message).to.match(/carried sealed; pass the seal/);
+      expect(messageOf(error)).to.match(/carried sealed; pass the seal/);
     });
   });
 
@@ -270,7 +366,7 @@ describe('appEventFor', () => {
     });
 
     it('a legacy message refuses one: a private v8 spec is signed sealed', () => {
-      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       expect(() => new AppEventLegacy({ type: 'fluxappupdate', spec, timestamp: TIMESTAMP }))
         .to.throw(/signed sealed/);
     });
@@ -278,22 +374,25 @@ describe('appEventFor', () => {
     it('a spec in the clear is not sealed for transport', async () => {
       const node = await attestedNodeKey();
       const event = await appEventFor({ type: 'fluxappupdate', spec: v9Spec(), timestamp: TIMESTAMP, extend: false });
+      assert.instanceOf(event, AppEvent);
       const error = await refusal(async () => event.sealedTo(await HpkeTransportProvider.create(), node.recipient));
-      expect(error?.message).to.match(/only a private spec/);
+      expect(messageOf(error)).to.match(/only a private spec/);
     });
 
     it('a private v8 spec is not sealed for transport', async () => {
       const node = await attestedNodeKey();
-      const spec = OpenedSpec.fromSubmission(privateV8Document(), { chain: Chain.MAIN });
+      const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       const error = await refusal(async () => spec.sealForTransport({
         provider: await HpkeTransportProvider.create(), recipient: node.recipient, aad: new Uint8Array(1),
       }));
-      expect(error?.message).to.match(/not submitted through the transport seal/);
+      expect(messageOf(error)).to.match(/not submitted through the transport seal/);
     });
 
     it('the private door refuses a version with no private form', () => {
-      const v7 = messages.v7[0].appSpecifications;
-      expect(() => OpenedSpec.fromSubmission(v7, { chain: Chain.MAIN })).to.throw(/no private form/);
+      const message = messages.v7[0];
+      assert.exists(message, 'the corpus holds a v7 message');
+      const v7 = message.appSpecifications;
+      expect(() => FluxAppSpecV7.fromPrivateSubmission(v7, { chain: Chain.MAIN })).to.throw(/no private form/);
     });
   });
 });

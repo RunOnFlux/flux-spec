@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
-import { FluxAppSpecV9 } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import { SealedSpecV9 } from '@runonflux/flux-spec-backend';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import {
@@ -22,17 +22,17 @@ const ENGINE = new PricingEngine({
   modifiers: {},
 });
 
-const ctx = (spec) => ({ height: 0, duration: spec.ttl, isEncrypted: true });
+const ctx = (spec) => ({ height: 0, duration: spec.termSeconds({ height: 0 }), isEncrypted: true });
 
 /**
  * The spec, and the same spec as a node that cannot decrypt holds it: sealed,
  * put on the wire, and read back from the wire alone.
  */
 async function bothVantages(doc) {
-  const readable = FluxAppSpecV9.deserialize(doc);
+  const readable = FluxAppSpecV9.deserialize(doc, { chain: Chain.MAIN });
   const sealed = await SealedSpecV9.fromSpec(readable, new InsecureTestCryptoProvider());
   const wire = JSON.parse(JSON.stringify(sealed.serialize()));
-  return { readable, sealed: SealedSpecV9.deserialize(wire) };
+  return { readable, sealed: SealedSpecV9.deserialize(wire, { chain: Chain.MAIN }) };
 }
 
 // A sealed app and its cleartext are one app. Every node prices, gates and
@@ -80,6 +80,8 @@ describe('a sealed v9 spec is priced exactly as its cleartext', () => {
     const verdict = async (from, to) => checkFreeUpdate({
       oldSpec: from,
       newSpec: to,
+      oldTermSeconds: from.termSeconds({ height: 0 }),
+      newTermSeconds: to.termSeconds({ height: 0 }),
       oldMetered: await metered(from),
       newMetered: await metered(to),
       recentEvents: [],

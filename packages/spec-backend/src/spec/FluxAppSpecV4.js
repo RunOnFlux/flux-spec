@@ -1,13 +1,24 @@
-import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
+import { Placement, requireChain } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
+import { present, LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV4 } from '../component/AppComponentV4.js';
 import { buildComposeContext } from '../component/composeContext.js';
-import { assertLegacyWireBounds, validateCommonFields, validateOwnerIdentity, validateCompose, validateInstances, rejectUnknownKeys, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { parseComposeDocument } from '../validation/legacyDocument.js';
 import { COMPOSE_TEN_COMPONENTS } from '../legacy/consensusFacts.js';
 import { validateComposeResources, validateResourceCapacity, composeComponentPath, composeEntryPath } from '../legacy/resourceValidation.js';
 import { validateMountLayout } from '../legacy/mountValidation.js';
 import { cannotCancel } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
-import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
+
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { DoorContext, ValidationContext } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { LegacyReadContext } from './types.js' */
+/** @import { ComposeComponentV4Stored } from '../component/types.js' */
+/** @import { SpecDocumentV4 } from './types.js' */
+/** @import { FluxAppSpecV4Fields } from './types.js' */
 
 /**
  * v4 app spec. First compose-based version.
@@ -17,16 +28,29 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * v4 added: compose (structural shift from flat to multi-component)
  * v4 does NOT have: contacts, geolocation, expire, nodes, staticip
+ * @extends {LegacySpecBase<FluxAppSpecV4Fields>}
  */
-export class FluxAppSpecV4 extends FluxAppSpecBase {
+export class FluxAppSpecV4 extends LegacySpecBase {
+  /** @override */
   static get specVersion() { return 4; }
+
+  /** @override */
+  static get message() { return LEGACY_MESSAGE; }
+
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV4; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; }
 
+  /** @type {Set<string>} */
   static knownKeys = new Set([
     'version', 'name', 'description', 'owner', 'compose', 'instances',
   ]);
 
+  /** @type {Set<string>} */
   static knownComponentKeys = new Set([
     'name', 'description', 'repotag', 'ports', 'domains', 'environmentParameters',
     'commands', 'containerPorts', 'containerData', 'cpu', 'ram', 'hdd',
@@ -36,9 +60,15 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
     'hddbasic', 'hddsuper', 'hddbamf',
   ]);
 
+  /** @type {Set<string>} */
   static deprecatedComponentKeys = DEPRECATED_TIERED_KEYS;
 
-  /** The bounds the network holds a v4 spec to. A component's own are on AppComponentV4. */
+  /**
+   * The bounds the network holds a v4 spec to. A component's own are on AppComponentV4.
+   * @type {Readonly<{nameMaxLength: number, namePattern: RegExp, reservedNamePrefixes: readonly string[],
+   *   reservedNames: readonly string[], descriptionMaxLength: number,
+   *   componentsMaxUntilTenComponentsHeight: number, componentsMax: number, instancesMin: number, instancesMax: number}>}
+   */
   static limits = Object.freeze({
     nameMaxLength: 32,
     namePattern: /^[a-zA-Z0-9]+$/,
@@ -51,20 +81,30 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
     instancesMax: 100,
   });
 
+  /** @type {Readonly<Record<string, AppComponentV4>>} */
   #componentsByName;
+  /** @type {string[]} the components' names in `compose` order */
   #componentOrder;
 
-  static fromSubmission(blob, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV4.fromSubmission');
+  /**
+   * @param {SpecBlob} blob - the document as its owner wrote it
+   * @param {DoorContext} context
+   * @returns {FluxAppSpecV4}
+   * @throws {ValidationError}
+   * @override
+   */
+  static fromSubmission(blob, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV4.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectUnknownKeys(blob, this.knownKeys);
-    validateCommonFields(blob, 4);
+    const { knownComponentKeys, deprecatedComponentKeys } = this;
+    parseComposeDocument(blob, 4, {
+      known: knownComponentKeys,
+      deprecated: deprecatedComponentKeys,
+      stillSigned: TIERED_STILL_SIGNED,
+    });
     validateOwnerIdentity(blob.owner);
-    validateCompose(blob.compose);
-    rejectUnknownComponentKeys(blob.compose, this.knownComponentKeys);
-    rejectDeprecatedComponentKeys(blob.compose, this.deprecatedComponentKeys, TIERED_STILL_SIGNED);
-    validateInstances(blob.instances);
-    const instance = new FluxAppSpecV4({
+    const instance = new this({
       version: blob.version,
       name: blob.name,
       description: blob.description || '',
@@ -72,18 +112,20 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
       instances: blob.instances,
     }, blob.compose, chain);
     assertRestrictionsValid(instance, context.height);
-    assertSemanticValid(instance, context);
-    return instance;
+    return assertSemanticValid(instance, context);
   }
 
-  static deserialize(doc, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV4.deserialize');
+  /**
+   * Construct from a stored or gossiped document, judged at its own height.
+   * @param {SpecBlob} doc
+   * @param {LegacyReadContext} context
+   * @returns {FluxAppSpecV4}
+   * @throws {ValidationError}
+   */
+  static deserialize(doc, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV4.deserialize');
     assertLegacyWireBounds(doc);
-    validateCommonFields(doc, 4);
-    validateCompose(doc.compose);
-    rejectUnknownComponentKeys(doc.compose, this.knownComponentKeys);
-    validateInstances(doc.instances);
-    const compose = doc.compose;
+    parseComposeDocument(doc, 4, { known: this.knownComponentKeys });
     const instance = new FluxAppSpecV4({
       version: doc.version,
       name: doc.name,
@@ -92,56 +134,90 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
       instances: doc.instances,
       _hash: doc.hash,
       _height: doc.height,
-    }, compose, chain);
+    }, doc.compose, chain);
     assertRestrictionsValid(instance, doc.height ?? context.height);
     assertCapacityValid(instance);
     return instance;
   }
 
+  /**
+   * @param {FluxAppSpecV4Fields} fields - the spec's fields, validated
+   * @param {ComposeComponentV4Stored[]} compose - the document's components, in order
+   * @param {Chain} chain - the chain the spec was checked against
+   */
   constructor(fields, compose, chain) {
     super(fields, chain);
     const context = buildComposeContext(compose);
-    const byName = {};
-    const order = [];
-    for (const blob of compose) {
-      const comp = AppComponentV4.deserialize(blob, context);
-      byName[comp.name] = comp;
-      order.push(comp.name);
-    }
-    this.#componentsByName = Object.freeze(byName);
-    this.#componentOrder = order;
+    const components = compose.map((blob) => AppComponentV4.deserialize(blob, context));
+    this.#componentsByName = Object.freeze(Object.fromEntries(components.map((comp) => [comp.name, comp])));
+    this.#componentOrder = components.map((comp) => comp.name);
   }
 
+  /** @returns {AppComponentV4[]} the components in `compose` order */
+  #inOrder() {
+    return this.#componentOrder.map((name) => present(this.#componentsByName[name], `component ${name}`));
+  }
+
+  /**
+   * @returns {Readonly<Record<string, AppComponentV4>>} by name
+   * @override
+   */
   get components() { return this.#componentsByName; }
 
-  get ttl() { return undefined; }
-  get expire() { return undefined; }
+  /**
+   * @returns {4}
+   * @override
+   */
+  get version() { return this._field('version'); }
 
-  /** A v4 spec has no term to shorten, so it cannot express a cancellation. */
+  /**
+   * A v4 spec has no term to shorten, so it cannot express a cancellation.
+   * @returns {never}
+   * @override
+   */
   cancellation() { throw cannotCancel(this); }
 
+  /** @returns {string[]} */
   get contacts() { return []; }
+  /** @override */
   get placement() { return Placement.none(); }
+  /** @returns {undefined} */
   get nodes() { return undefined; }
+  /** @returns {undefined} */
   get enterprise() { return undefined; }
+  /** @returns {undefined} */
   get network() { return undefined; }
+  /** @returns {undefined} */
   get marketplace() { return undefined; }
 
-  getComponent(name) { return this.#componentsByName[name]; }
+  /**
+   * @param {string} name
+   * @returns {AppComponentV4|undefined}
+   * @override
+   */
+  getComponent(name) { return Object.hasOwn(this.#componentsByName, name) ? this.#componentsByName[name] : undefined; }
 
+  /**
+   * @returns {SpecDocumentV4}
+   * @override
+   */
   serialize() {
     return {
       version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
-      compose: this.#componentOrder.map(
-        (name) => this.#componentsByName[name].toCanonical(),
+      compose: this.#inOrder().map(
+        (comp) => comp.toCanonical(),
       ),
       instances: this.instances,
     };
   }
 
+  /**
+   * @returns {SpecDocumentV4}
+   * @override
+   */
   toCanonical() { return this.serialize(); }
 
   /**
@@ -150,11 +226,13 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
    * each component's own bounds under its place in `compose`.
    *
    * @param {number} height - a finite chain height
-   * @returns {Array<object>} error entries
+   * @returns {ErrorEntryInput[]}
    */
   validateRestrictions(height) {
     const { limits } = FluxAppSpecV4;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {?ErrorEntryInput} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
     push(lengthEntry(['name'], this.name, { max: limits.nameMaxLength }));
     push(patternEntry(['name'], this.name, limits.namePattern, 'letters and digits'));
@@ -166,26 +244,36 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
       ? limits.componentsMax : limits.componentsMaxUntilTenComponentsHeight;
     push(countEntry(['compose'], this.#componentOrder, { max: componentsMax, meta: { height } }));
     push(rangeEntry(['instances'], this.instances, { min: limits.instancesMin, max: limits.instancesMax }));
-    this.#componentOrder.forEach((name, index) => {
-      for (const entry of this.#componentsByName[name].validateRestrictions(height, { chain: this.chain })) {
-        errors.push({ ...entry, path: composeEntryPath(name, index, entry.path) });
+    this.#inOrder().forEach((comp, index) => {
+      for (const entry of comp.validateRestrictions(height, { chain: this.chain })) {
+        errors.push({ ...entry, path: composeEntryPath(comp.name, index, entry.path) });
       }
     });
     return errors;
   }
 
+  /** @returns {ErrorEntryInput[]} */
   validateCapacity() {
     return validateResourceCapacity(this.components);
   }
 
+  /**
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics() {
     return [
       ...validateComposeResources(this.components, composeComponentPath),
       ...validateMountLayout(this.components, composeComponentPath),
     ];
   }
-}
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV4);
-FluxAppSpecBase.registerUpgrade(FluxAppSpecV4.specVersion, upgradeToV9);
-FluxAppSpecBase.registerMessage(FluxAppSpecV4.specVersion, LEGACY_MESSAGE);
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').UpgradeOptions} options
+   * @returns {Promise<import('@runonflux/flux-spec').Upgrade>}
+   */
+  _upgradeDocument(options) {
+    return upgradeToV9(this, options);
+  }
+}

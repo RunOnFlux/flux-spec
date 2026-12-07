@@ -1,9 +1,41 @@
 import { FluxAppSpecV9, NodeTierV9 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { parseContainerData } from './containerData.js';
 import { convertGeolocation } from './geolocation.js';
 import { customDomainsFromLegacy } from './domains.js';
 
-/** v9 keys both components and dependency targets by this name rule. */
+/** @import { AppComponentV9Wire } from '@runonflux/flux-spec' */
+/** @import { V9Submission } from '@runonflux/flux-spec' */
+/** @import { UnresolvedRegion } from '@runonflux/flux-spec' */
+/** @import { ParsedPersistentStorage } from './types.js' */
+/** @import { LegacyPortPair } from '../component/types.js' */
+
+/**
+ * A component of a v1-v8 spec, read without knowing its version, with the
+ * ports and the environment entries it declares.
+ * @typedef {import('@runonflux/flux-spec').AppComponentBase<import('../component/types.js').LegacyComponentFields>
+ *   & {portPairs(): LegacyPortPair[], environmentEntries(): string[]}} LegacyComponent
+ */
+
+/**
+ * A readable v1-v8 spec: an instance of its version's class.
+ * @typedef {import('../spec/FluxAppSpecV1.js').FluxAppSpecV1 | import('../spec/FluxAppSpecV2.js').FluxAppSpecV2
+ *   | import('../spec/FluxAppSpecV3.js').FluxAppSpecV3 | import('../spec/FluxAppSpecV4.js').FluxAppSpecV4
+ *   | import('../spec/FluxAppSpecV5.js').FluxAppSpecV5 | import('../spec/FluxAppSpecV6.js').FluxAppSpecV6
+ *   | import('../spec/FluxAppSpecV7.js').FluxAppSpecV7 | import('../spec/FluxAppSpecV8.js').FluxAppSpecV8} LegacySpec
+ */
+
+/**
+ * A v9 document drafted from a legacy spec: a submission, but without contacts when
+ * the legacy spec has none usable, so the owner adds them before signing.
+ * @typedef {Omit<V9Submission, 'contacts'> & Partial<Pick<V9Submission, 'contacts'>>} V9Draft
+ */
+
+/**
+ * v9 keys both components and dependency targets by this name rule.
+ * @param {string} name
+ * @returns {string}
+ */
 function toV9Name(name) {
   return String(name).toLowerCase()
     .replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
@@ -16,9 +48,9 @@ const MAX_V9_DEPENDENCIES = 5;
  * Convert a v1-v8 spec to a v9 document: the body of the v1-v8 upgrade
  * (upgradeToV9.js), reached through `upgradeDraft()`.
  *
- * @param {import('@runonflux/flux-spec').FluxAppSpecBase} oldSpec - a readable v1-v8 spec: a legacy class instance, or an OpenedSpec holding one
- * @param {{ confirmationHeight?: number }} options - confirmationHeight: blockchain height when this spec was last confirmed (needed for TTL conversion)
- * @returns {{ spec: Object, warnings: string[], unresolvedRegions: Array<{entry: string, list: 'allow'|'deny', country?: string, region?: string}> }}
+ * @param {LegacySpec} oldSpec - a readable v1-v8 spec
+ * @param {{ confirmationHeight?: number|undefined }} options - confirmationHeight: blockchain height when this spec was last confirmed (needed for TTL conversion)
+ * @returns {{ spec: V9Draft, warnings: string[], unresolvedRegions: UnresolvedRegion[] }}
  *   v9 canonical spec blob, warnings, and any region name the vocabulary could
  *   not spell. An unresolved region is ABSENT from the returned placement — it
  *   is never widened to its country — so a caller that ignores
@@ -33,8 +65,10 @@ export function fromLegacy(oldSpec, options = {}) {
     throw new Error(`fromLegacy() only converts v1-v8 specs, got v${version}`);
   }
 
+  /** @type {string[]} */
   const warnings = [];
 
+  /** @type {UnresolvedRegion[]} */
   const unresolvedRegions = [];
 
   // ── Hard failure checks ──────────────────────────────────────────────
@@ -67,8 +101,7 @@ export function fromLegacy(oldSpec, options = {}) {
   // internal hyphens. Legacy names may carry uppercase, '_' or '.'; lowercase
   // them and replace any disallowed char with '-', warning on each transform.
 
-  const componentEntries = Object.entries(oldSpec.components);
-  const v9Names = componentEntries.map(([name]) => {
+  const named = Object.entries(oldSpec.components).map(([name, comp]) => {
     const lower = name.toLowerCase();
     if (lower !== name) {
       warnings.push(
@@ -81,8 +114,9 @@ export function fromLegacy(oldSpec, options = {}) {
         `${lower}: component name sanitized to "${sanitized}" (v9 allows lowercase alphanumeric and internal hyphens only)`,
       );
     }
-    return sanitized;
+    return { legacyName: name, comp, v9Name: sanitized };
   });
+  const v9Names = named.map((c) => c.v9Name);
 
   // Two names that sanitize to one are refused rather than renamed: mounts and
   // the loadBalancing map refer to components by name, so a rename would change
@@ -90,38 +124,41 @@ export function fromLegacy(oldSpec, options = {}) {
   //
   // Keyed on the SANITIZED name, not the lowercased one: the character
   // replacement collides too, so `web_1` and `web.1` both arrive as `web-1`.
+  /** @type {Map<string, string>} */
   const byV9Name = new Map();
-  for (let i = 0; i < v9Names.length; i += 1) {
-    const taken = byV9Name.get(v9Names[i]);
+  for (const { legacyName, v9Name } of named) {
+    const taken = byV9Name.get(v9Name);
     if (taken !== undefined) {
       throw new Error(
-        `Components "${taken}" and "${componentEntries[i][0]}" both become "${v9Names[i]}" in v9, `
+        `Components "${taken}" and "${legacyName}" both become "${v9Name}" in v9, `
         + 'which keys components by name. Rename one before converting.',
       );
     }
-    byV9Name.set(v9Names[i], componentEntries[i][0]);
+    byV9Name.set(v9Name, legacyName);
   }
 
   // ── Convert each component ───────────────────────────────────────────
 
   // A component whose name changes continues the legacy one by renamedFrom, so
   // the update keeps its container and its data.
+  /** @type {Record<string, AppComponentV9Wire>} */
   const components = {};
-  for (let i = 0; i < componentEntries.length; i++) {
-    const [legacyName, comp] = componentEntries[i];
-    const converted = convertComponent(v9Names[i], comp, v9Names);
-    if (v9Names[i] !== legacyName) {
+  for (const { legacyName, comp, v9Name } of named) {
+    const converted = convertComponent(v9Name, comp, v9Names);
+    if (v9Name !== legacyName) {
       converted.component.renamedFrom = legacyName;
-      warnings.push(`${legacyName}: continued as "${v9Names[i]}" by renamedFrom "${legacyName}", keeping its data`);
+      warnings.push(`${legacyName}: continued as "${v9Name}" by renamedFrom "${legacyName}", keeping its data`);
     }
-    components[v9Names[i]] = converted.component;
+    components[v9Name] = converted.component;
     warnings.push(...converted.warnings);
   }
 
   // ── Convert spec-level fields ────────────────────────────────────────
 
   // Placement — geolocation
+  /** @type {import('@runonflux/flux-spec').GeoEntry[]|null} */
   let geoAllow = null;
+  /** @type {import('@runonflux/flux-spec').GeoEntry[]|null} */
   let geoDeny = null;
   if (version >= 5) {
     // The getter, not `_field`, so an OpenedSpec converts directly: it
@@ -129,7 +166,7 @@ export function fromLegacy(oldSpec, options = {}) {
     // still read through `_field`: their legacy raw values (`_hdd`, `_ports`,
     // `_secrets`) have no public equivalent, and components pass through the
     // wrapper unchanged.
-    const rawGeo = oldSpec.geolocation || [];
+    const rawGeo = ('geolocation' in oldSpec && oldSpec.geolocation) || [];
     if (rawGeo.length > 0) {
       const geoResult = convertGeolocation(rawGeo);
       geoAllow = geoResult.geoAllow;
@@ -148,6 +185,7 @@ export function fromLegacy(oldSpec, options = {}) {
   }
 
   // Contacts
+  /** @type {V9Draft['contacts']|null} */
   let contacts = null;
   if (version >= 5) {
     const rawContacts = oldSpec.contacts || [];
@@ -200,6 +238,7 @@ export function fromLegacy(oldSpec, options = {}) {
     appName = lowerName;
   }
 
+  /** @type {V9Draft} */
   const v9Spec = {
     version: 9,
     name: appName,
@@ -211,9 +250,10 @@ export function fromLegacy(oldSpec, options = {}) {
   };
 
   // Placement — only include if non-default values exist
-  const staticIp = oldSpec.staticip || false;
-  const dataCenter = oldSpec.datacenter || false;
+  const staticIp = ('staticip' in oldSpec && oldSpec.staticip) || false;
+  const dataCenter = ('datacenter' in oldSpec && oldSpec.datacenter) || false;
   if (staticIp || dataCenter || geoAllow || geoDeny) {
+    /** @type {Partial<import('@runonflux/flux-spec').PlacementData>} */
     const placement = {};
     if (staticIp) placement.staticIp = true;
     if (dataCenter) placement.dataCenter = true;
@@ -234,7 +274,7 @@ export function fromLegacy(oldSpec, options = {}) {
   // v8 has no fields for inter-app linking, dependency-only life or a graceful
   // stop window, so owners write them as tokens in description text. Each is
   // carried into v9's own field, or the owner would sign a draft without it.
-  if (version === 8) {
+  if (version === 8 && 'activation' in oldSpec) {
     const activation = oldSpec.activation;
     if (activation) v9Spec.activation = activation;
 
@@ -243,7 +283,8 @@ export function fromLegacy(oldSpec, options = {}) {
       // Keyed by app name, under the same rule v9 keys components by — so a
       // target is transformed the way its own app name will be when IT is
       // converted, or the edge would point at a name that never exists.
-      const dependencies = {};
+      /** @type {Map<string, {target: string, edge: import('@runonflux/flux-spec').DependencyEdge}>} */
+      const byKey = new Map();
       for (const [target, edge] of edges) {
         const key = toV9Name(target);
         if (!key) {
@@ -255,15 +296,16 @@ export function fromLegacy(oldSpec, options = {}) {
         if (key !== target) {
           warnings.push(`dependencies: target "${target}" lowercased to "${key}" (v9 requires lowercase)`);
         }
-        if (dependencies[key]) {
+        const taken = byKey.get(key);
+        if (taken) {
           throw new Error(
-            `Dependency targets "${dependencies[key].from}" and "${target}" both become "${key}" in v9, `
+            `Dependency targets "${taken.target}" and "${target}" both become "${key}" in v9, `
             + 'which keys dependencies by app name. The tokens must be corrected before converting.',
           );
         }
-        dependencies[key] = { ...edge, from: target };
+        byKey.set(key, { target, edge: { ...edge } });
       }
-      for (const key of Object.keys(dependencies)) delete dependencies[key].from;
+      const dependencies = Object.fromEntries([...byKey].map(([key, { edge }]) => [key, edge]));
 
       const count = Object.keys(dependencies).length;
       if (count > MAX_V9_DEPENDENCIES) {
@@ -290,8 +332,13 @@ export function fromLegacy(oldSpec, options = {}) {
 
 /**
  * Convert a single legacy component to v9 format.
+ * @param {string} name - its v9 name
+ * @param {LegacyComponent} comp
+ * @param {string[]} composeNames - every component's v9 name, in order
+ * @returns {{component: AppComponentV9Wire, warnings: string[]}}
  */
 function convertComponent(name, comp, composeNames) {
+  /** @type {string[]} */
   const warnings = [];
 
   const rawContainerData = comp._field('_containerData') || '';
@@ -305,64 +352,52 @@ function convertComponent(name, comp, composeNames) {
   warnings.push(...parsed.warnings);
 
   // Convert ports
+  /** @type {Record<string, import('@runonflux/flux-spec').PortWire>} */
   const ports = {};
+  /** @type {Record<string, import('@runonflux/flux-spec').LoadBalancingEntryWire>} */
   const loadBalancing = {};
 
-  const version = comp._field('_version');
-  if (version === 1) {
-    // v1: singular port/containerPort
-    const hp = comp._field('_port');
-    const cp = comp._field('_containerPort');
-    if (hp !== undefined && cp !== undefined) {
-      ports[`tcp_${hp}`] = { containerPort: cp, hostPort: hp };
-    }
-  } else {
-    // v2-v8: parallel arrays
-    const rawPorts = comp._field('_ports') || [];
-    const rawCPorts = comp._field('_containerPorts') || [];
-    const rawDomains = comp._field('_domains') || [];
+  // Dedupe domains across ports — in v9 a domain maps a host-header ACL to
+  // exactly one backend, so the same domain on multiple ports is invalid.
+  // Legacy specs sometimes list the same domain for every port (positional
+  // array padding); keep it only on the first port that requested it and
+  // warn about the rest.
+  /** @type {Map<string, string>} */
+  const seenDomains = new Map(); // domain → first port name
 
-    // Dedupe domains across ports — in v9 a domain maps a host-header ACL to
-    // exactly one backend, so the same domain on multiple ports is invalid.
-    // Legacy specs sometimes list the same domain for every port (positional
-    // array padding); keep it only on the first port that requested it and
-    // warn about the rest.
-    const seenDomains = new Map(); // domain → first port name
+  for (const { hostPort: hp, containerPort: cp, route } of comp.portPairs()) {
+    // Named for the HOST port: two host ports may publish one container
+    // port, and a name taken from the container port would give them one
+    // v9 entry and drop a port the owner is paying for.
+    const portName = `tcp_${hp}`;
+    ports[portName] = { containerPort: cp, hostPort: hp };
+    if (route === null) continue;
 
-    for (let i = 0; i < rawPorts.length; i++) {
-      const hp = Number(rawPorts[i]);
-      const cp = Number(rawCPorts[i]);
-      // Named for the HOST port: two host ports may publish one container
-      // port, and a name taken from the container port would give them one
-      // v9 entry and drop a port the owner is paying for.
-      const portName = `tcp_${hp}`;
-      ports[portName] = { containerPort: cp, hostPort: hp };
-
-      // Every port is routed to its platform FQDN; a non-empty domain adds the
-      // owner's custom domain on top. A legacy port can pack several domains into one
-      // comma-separated string, so split it first. A domain repeated across ports maps
-      // to a single backend in v9, so keep it on the first port that requested it and
-      // warn about the rest — that port still routes, just without the duplicate.
-      const customDomains = [];
-      for (const domain of customDomainsFromLegacy(rawDomains[i]) ?? []) {
-        if (seenDomains.has(domain)) {
-          warnings.push(
-            `${name}: domain "${domain}" already used on port ${seenDomains.get(domain)}; dropping duplicate on port ${portName}`,
-          );
-        } else {
-          seenDomains.set(domain, portName);
-          customDomains.push(domain);
-        }
+    // A routed port reaches its platform FQDN; a non-empty domain adds the
+    // owner's custom domain on top. A legacy port can pack several domains into one
+    // comma-separated string, so split it first. A domain repeated across ports maps
+    // to a single backend in v9, so keep it on the first port that requested it and
+    // warn about the rest — that port still routes, just without the duplicate.
+    /** @type {string[]} */
+    const customDomains = [];
+    for (const domain of customDomainsFromLegacy(route.domain) ?? []) {
+      if (seenDomains.has(domain)) {
+        warnings.push(
+          `${name}: domain "${domain}" already used on port ${seenDomains.get(domain)}; dropping duplicate on port ${portName}`,
+        );
+      } else {
+        seenDomains.set(domain, portName);
+        customDomains.push(domain);
       }
-      loadBalancing[portName] = {
-        provider: 'haproxy',
-        mode: 'http',
-        // null, not [], when the port ends up with no custom domain — dropping every
-        // domain as a duplicate lands here too, not just an absent legacy value.
-        customDomains: customDomains.length > 0 ? customDomains : null,
-        managedCertificates: true,
-      };
     }
+    loadBalancing[portName] = {
+      provider: 'haproxy',
+      mode: 'http',
+      // null, not [], when the port ends up with no custom domain — dropping every
+      // domain as a duplicate lands here too, not just an absent legacy value.
+      customDomains: customDomains.length > 0 ? customDomains : null,
+      managedCertificates: true,
+    };
   }
 
   // Legacy ports are converted as TCP only. If the app needs UDP,
@@ -375,16 +410,16 @@ function convertComponent(name, comp, composeNames) {
 
   // Convert env — strip keys v9 refuses as a variable name
   const ENV_KEY = new RegExp(FluxAppSpecV9.submissionSchema.$defs.envKeyName.pattern);
-  const rawEnvKey = version <= 3 ? '_enviromentParameters' : '_environmentParameters';
-  const rawEnv = comp._field(rawEnvKey) || [];
-  const env = {};
+  const rawEnv = comp.environmentEntries();
+  /** @type {Array<[string, string]>} */
+  const envEntries = [];
   for (const entry of rawEnv) {
     const idx = entry.indexOf('=');
     if (idx > 0) {
       const key = entry.substring(0, idx).trim();
       const value = entry.substring(idx + 1);
       if (ENV_KEY.test(key)) {
-        env[key] = value;
+        envEntries.push([key, value]);
       } else {
         warnings.push(
           `${name}: dropped invalid env key "${key}" (a v9 variable name is a letter or underscore, then letters, digits, underscores, dots and hyphens)`,
@@ -392,6 +427,8 @@ function convertComponent(name, comp, composeNames) {
       }
     }
   }
+
+  const env = Object.fromEntries(envEntries);
 
   let memory = comp.memory;
 
@@ -413,6 +450,7 @@ function convertComponent(name, comp, composeNames) {
   }
 
   // Build sparse component — only include non-default fields
+  /** @type {AppComponentV9Wire} */
   const v9Comp = {
     name,
     image: comp.image,
@@ -446,8 +484,11 @@ function convertComponent(name, comp, composeNames) {
 
 /**
  * Strip default values from persistentStorage for sparse output.
+ * @param {ParsedPersistentStorage} ps
+ * @returns {import('@runonflux/flux-spec').PersistentStorageWire}
  */
 function sparsePersistentStorage(ps) {
+  /** @type {import('@runonflux/flux-spec').PersistentStorageWire} */
   const sparse = {
     sizeGb: ps.sizeGb,
     mounts: ps.mounts,
@@ -455,7 +496,8 @@ function sparsePersistentStorage(ps) {
   if (ps.crossComponentMounts && Object.keys(ps.crossComponentMounts).length > 0) {
     sparse.crossComponentMounts = ps.crossComponentMounts;
   }
-  if (ps.sync && ps.sync.mode !== 'none') {
+  if (ps.sync) {
+    /** @type {{mode: import('@runonflux/flux-spec').SyncModeName, exclude?: string[]}} */
     const sync = { mode: ps.sync.mode };
     if (ps.sync.exclude && ps.sync.exclude.length > 0) {
       sync.exclude = ps.sync.exclude;
@@ -474,16 +516,16 @@ function sparsePersistentStorage(ps) {
  * scaling with the block rate, so a spec stating no `expire` converts without
  * a height.
  *
- * @param {import('@runonflux/flux-spec').FluxAppSpecBase} oldSpec
- * @param {number|undefined} confirmationHeight - height the spec was last confirmed at
+ * @param {LegacySpec} oldSpec
+ * @param {number|null|undefined} confirmationHeight - height the spec was last confirmed at
  * @returns {number} seconds
  */
 function termSecondsOf(oldSpec, confirmationHeight) {
-  const statesTerm = oldSpec.expire !== undefined && oldSpec.expire !== null;
-  if (statesTerm && (confirmationHeight === undefined || confirmationHeight === null)) {
+  if (oldSpec.expire === undefined || oldSpec.expire === null) return oldSpec.termSeconds({ height: 0 });
+  if (confirmationHeight === undefined || confirmationHeight === null) {
     throw new Error('confirmationHeight is required for TTL conversion (needed to determine block rate relative to PON fork)');
   }
-  return oldSpec.termSeconds({ height: statesTerm ? confirmationHeight : 0 });
+  return oldSpec.termSeconds({ height: confirmationHeight });
 }
 
 /**
@@ -497,6 +539,15 @@ function termSecondsOf(oldSpec, confirmationHeight) {
 // RFC 5322 perfect — the schema does the strict check at submission time.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * @typedef {{contacts: {storageRef: string} | {email: string[]} | null, malformedStorageRef?: string,
+ *   droppedEmails?: string[]}} ContactsConversion
+ */
+
+/**
+ * @param {string[]} rawContacts
+ * @returns {ContactsConversion}
+ */
 function convertContacts(rawContacts) {
   if (!rawContacts || rawContacts.length === 0) {
     return { contacts: null };
@@ -507,7 +558,7 @@ function convertContacts(rawContacts) {
   const fscRaw = rawContacts.find((c) => c && /^F_S_CONTACTS=/.test(c));
   if (fscRaw) {
     const m = fscRaw.match(/^F_S_CONTACTS=+(.+)$/);
-    const url = m ? m[1].trim() : '';
+    const url = m ? present(m[1], 'the URL of an F_S_CONTACTS reference').trim() : '';
     if (url.startsWith('https://storage.runonflux.io/v1/contacts/')) {
       return { contacts: { storageRef: url } };
     }
@@ -518,7 +569,9 @@ function convertContacts(rawContacts) {
 
   // Plain email addresses — filter out empties and malformed entries.
   const candidates = rawContacts.filter((c) => c && c !== '' && !c.startsWith('F_S_CONTACTS'));
+  /** @type {string[]} */
   const valid = [];
+  /** @type {string[]} */
   const invalid = [];
   for (const c of candidates) {
     if (EMAIL_RE.test(c)) {
@@ -529,12 +582,14 @@ function convertContacts(rawContacts) {
   }
 
   if (valid.length > 0) {
+    /** @type {ContactsConversion} */
     const result = { contacts: { email: valid } };
     if (invalid.length > 0) result.droppedEmails = invalid;
     return result;
   }
 
   // No valid emails recovered
+  /** @type {ContactsConversion} */
   const result = { contacts: null };
   if (invalid.length > 0) result.droppedEmails = invalid;
   return result;

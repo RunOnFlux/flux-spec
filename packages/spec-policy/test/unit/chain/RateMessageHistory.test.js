@@ -4,7 +4,12 @@ import { PRICE_NOTICE_SECONDS, SOFT_FORK_EFFECTIVE_DEPTH } from '../../../src/co
 
 // Blocks an hour apart, and a moment an hour per block: the notice is always
 // met, so the depth alone decides. The notice has its own tests (priceMoment).
+/** @param {number} height */
 const T = (height) => height * PRICE_NOTICE_SECONDS;
+/**
+ * @param {number} height
+ * @returns {import('../../../src/chain/types.js').PriceMoment}
+ */
 const atHeight = (height) => ({ time: height * PRICE_NOTICE_SECONDS, height });
 
 const DEPTH = SOFT_FORK_EFFECTIVE_DEPTH;
@@ -12,6 +17,11 @@ const DEPTH = SOFT_FORK_EFFECTIVE_DEPTH;
 // Helper: build a synthetic parsed rate message without going through
 // the bytes. Matches the ParsedRateMessage shape RateMessage.parse
 // produces.
+/**
+ * @param {number} timestamp
+ * @param {number} fluxUsdPriceE4
+ * @returns {import('../../../src/chain/types.js').ParsedRateMessage}
+ */
 function rate(timestamp, fluxUsdPriceE4) {
   return { timestamp, fluxUsdPriceE4, bytesConsumed: 9 };
 }
@@ -59,10 +69,12 @@ describe('RateMessageHistory', () => {
 
     it('rejects a non-ParsedRateMessage shape', () => {
       const h = new RateMessageHistory();
+      // @ts-expect-error a caller in plain JavaScript can pass any value as the message
       expect(() => h.add({ not: 'a rate' }, 1000, 0, T(1000))).to.throw(
         TypeError,
         /must be a ParsedRateMessage/,
       );
+      // @ts-expect-error a caller in plain JavaScript can pass any value as the message
       expect(() => h.add(null, 1000, 0, T(1000))).to.throw(TypeError);
     });
   });
@@ -87,7 +99,7 @@ describe('RateMessageHistory', () => {
       h.add(rate(100, 500), 1000, 0, T(1000));
       const result = h.resolveAt(atHeight(1000 + DEPTH));
       expect(result).to.not.equal(null);
-      expect(result.fluxUsdPriceE4).to.equal(500);
+      expect(result?.fluxUsdPriceE4).to.equal(500);
     });
 
     it('returns the most recent effective entry when multiple exist', () => {
@@ -97,7 +109,7 @@ describe('RateMessageHistory', () => {
       h.add(rate(300, 600), 3000, 0, T(3000));
       // Query at 2000 + DEPTH: only first two are effective, latest wins.
       const result = h.resolveAt(atHeight(2000 + DEPTH));
-      expect(result.fluxUsdPriceE4).to.equal(550);
+      expect(result?.fluxUsdPriceE4).to.equal(550);
     });
 
     it('ignores not-yet-effective entries when a newer one is pending', () => {
@@ -107,11 +119,12 @@ describe('RateMessageHistory', () => {
       h.add(rate(100, 500), 1000, 0, T(1000));
       h.add(rate(200, 600), 3000, 0, T(3000));
       const result = h.resolveAt(atHeight(2000 + DEPTH));
-      expect(result.fluxUsdPriceE4).to.equal(500);
+      expect(result?.fluxUsdPriceE4).to.equal(500);
     });
 
     it('rejects a moment it cannot resolve at', () => {
       const h = new RateMessageHistory();
+      // @ts-expect-error a caller in plain JavaScript can pass any value as the moment
       expect(() => h.resolveAt(1000)).to.throw(TypeError, /\{ time, height \}/);
       expect(() => h.resolveAt({ time: -1, height: 1000 })).to.throw(TypeError, /time must be/);
       expect(() => h.resolveAt({ time: 1000, height: 1.5 })).to.throw(TypeError, /height must be/);
@@ -119,6 +132,7 @@ describe('RateMessageHistory', () => {
 
     it('rejects a message without its block time', () => {
       const h = new RateMessageHistory();
+      // @ts-expect-error a caller in plain JavaScript can omit the block time
       expect(() => h.add(rate(100, 500), 1000, 0)).to.throw(TypeError, /blockTime/);
       expect(h.size).to.equal(0);
     });
@@ -157,7 +171,7 @@ describe('RateMessageHistory', () => {
       h.removeAtHeight(1500);
       h.add(rate(250, 650), 2000, 0, T(2000));
       const result = h.resolveAt(atHeight(2000 + DEPTH));
-      expect(result.fluxUsdPriceE4).to.equal(650);
+      expect(result?.fluxUsdPriceE4).to.equal(650);
     });
 
     it('rejects non-integer chainHeight', () => {

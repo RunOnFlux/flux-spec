@@ -5,18 +5,44 @@ import { canonicalJson } from '../canonicalJson.js';
 import { buildSpecViewAad } from '../transport/aad.js';
 import { SPEC_VIEW_INFO, TRANSPORT_INFO } from '../transport/constants.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
-import { FluxAppSpecBase, upgradeDraftOf } from './FluxAppSpecBase.js';
+import { finishOpenedDraft } from './SpecDraft.js';
+
+/** @import { FluxAppSpecBase } from './FluxAppSpecBase.js' */
 import { PRIVATE_SUBMISSION } from './privateSubmission.js';
 
-/** The sealed class each private channel stores a spec as, registered by the package that holds it. */
-const sealedForms = new Map();
+/** @import { AppComponent, TermExpiry } from '../types.js' */
+/** @import { SpecBlob } from './types.js' */
+/** @import { FluxAppSpecV9 } from './FluxAppSpecV9.js' */
+/** @import { ValidationContext } from './types.js' */
+/** @import { CryptoProvider } from '../provider/CryptoProvider.js' */
+
+/**
+ * The spec an OpenedSpec holds: FluxAppSpecV9, or a v1-v8 class flux-spec-backend
+ * defines. A member only some versions have is undefined on the others; the
+ * legacy members are typed by the versions that define them.
+ * @typedef {FluxAppSpecBase
+ *   & Partial<Pick<FluxAppSpecV9, 'ttl'|'assignment'|'activation'|'network'|'marketplace'|'referral'
+ *     |'content'|'grants'|'dependencies'|'matchesTemplate'|'arcaneRequiredFeatures'>>
+ *   & {contacts?: string[]|import('../v9Types.js').V9Contacts, enterprise?: string,
+ *     staticip?: boolean, geolocation?: string[], datacenter?: boolean,
+ *     nodes?: string[], expire?: number|null}} HeldSpec
+ */
+
+/**
+ * A held spec read for the members only v9 has, which a version without them
+ * answers with a TypeError.
+ * @typedef {HeldSpec & Pick<FluxAppSpecV9, 'matchesTemplate'|'arcaneRequiredFeatures'>} V9HeldSpec
+ */
+
+/** @import { SealedSpecBase } from './SealedSpecBase.js' */
+/** @import { ChainClock, ExpiryClock, TermEndClock } from '../types.js' */
 
 /**
  * OpenedSpec — a private app's spec, readable: `isEncrypted`, not `sealed`.
  *
  * Obtained two ways, and no other: `SealedSpecV8.decrypt()` or
- * `SealedSpecV9.decrypt()` open a sealed spec; `OpenedSpec.fromSubmission()`
- * validates a new private spec under the private rules. Wraps a real spec
+ * `SealedSpecV9.decrypt()` open a sealed spec; a version class's
+ * `fromPrivateSubmission()` validates a new private spec under the private rules. Wraps a real spec
  * class instance (FluxAppSpecV8 or FluxAppSpecV9) and answers for it: the
  * version's whole public surface is delegated, so a caller asks this object
  * rather than reaching past it.
@@ -36,48 +62,15 @@ const sealedForms = new Map();
  * form and it stays in memory.
  */
 export class OpenedSpec {
+  /** @type {HeldSpec} */
   #spec;
+  /** @type {?SealedSpecBase} */
   #sealedSpec;
-
-  /**
-   * Register the sealed class a private channel stores a spec as. Called by
-   * each sealed class at module load, as spec versions register theirs.
-   *
-   * @param {string} viewMechanism - one of VIEW_MECHANISM
-   * @param {{fromSpec: function(Object, Object): Promise<Object>}} SealedClass
-   */
-  static registerSealedForm(viewMechanism, SealedClass) {
-    if (!sealedForms.has(viewMechanism)) sealedForms.set(viewMechanism, SealedClass);
-  }
-
-  /**
-   * Validate a new private spec and hold it readable: the only door to the
-   * private rules, under which fields that must never travel in the clear are
-   * allowed. What comes out has no wire form; its routes to bytes are the
-   * seals below.
-   *
-   * @param {Object} blob - the spec as its owner wrote it
-   * @param {Object} [context] - as FluxAppSpecBase.fromSubmission takes it
-   * @returns {OpenedSpec}
-   * @throws {ValidationError} as the version's own door does
-   * @throws {Error} for a version with no private form
-   */
-  static fromSubmission(blob, context = {}) {
-    const VersionClass = blob && FluxAppSpecBase.getVersionClass(blob.version);
-    if (!VersionClass) {
-      throw new Error(`OpenedSpec.fromSubmission: no spec class registered for version ${blob && blob.version}`);
-    }
-    if (VersionClass.prototype.viewMechanism === null) {
-      throw new Error(`OpenedSpec.fromSubmission: a version ${blob.version} spec has no private form`);
-    }
-    const spec = VersionClass.fromSubmission(blob, { ...context, [PRIVATE_SUBMISSION]: true });
-    return new OpenedSpec({ spec, sealedSpec: null });
-  }
 
   /**
    * @param {Object} opts
    * @param {import('./FluxAppSpecBase.js').FluxAppSpecBase} opts.spec - Real spec instance (V8 or V9)
-   * @param {?Object} opts.sealedSpec - the sealed spec it was opened from; null for a new private spec
+   * @param {?SealedSpecBase} opts.sealedSpec - the sealed spec it was opened from; null for a new private spec
    */
   constructor({ spec, sealedSpec }) {
     this.#spec = spec;
@@ -102,7 +95,7 @@ export class OpenedSpec {
    * the rules a version gates by height, and absent it the current era applies
    * (see `FluxAppSpecBase.fromSubmission`).
    *
-   * @param {{purpose?: 'gossip'|'submission', height?: number}} [options]
+   * @param {{purpose?: 'gossip'|'submission'|undefined, height?: number|undefined}} [options]
    * @throws {ValidationError} when the contents break the version's rules, and
    *   on any other purpose, which would otherwise read as gossip and drop the
    *   submission rules
@@ -117,7 +110,7 @@ export class OpenedSpec {
         value: purpose,
       }]);
     }
-    const VersionClass = this.#spec.constructor;
+    const VersionClass = this.#spec._versionClass();
     const blob = this.#spec.serialize();
     // The submission purpose really is a submission — FluxOS holds a v8
     // enterprise blob's contents to submission rules here — so it states the
@@ -137,6 +130,7 @@ export class OpenedSpec {
   /**
    * An encrypted app: what this wrapper is. NOT delegated to #spec: the inner
    * spec instance is the cleartext form, so its own isEncrypted is false.
+   * @returns {true}
    */
   // eslint-disable-next-line class-methods-use-this
   get isEncrypted() { return true; }
@@ -145,15 +139,19 @@ export class OpenedSpec {
    * Contents readable — this IS the decrypted view, so never sealed. The pair
    * (isEncrypted: true, sealed: false) is exactly what distinguishes this
    * wrapper: an encrypted app whose contents are currently readable.
+   * @returns {false}
    */
   get sealed() { return false; }
+
+  /** @returns {boolean} */
+  get isCancellation() { return this.#spec.isCancellation; }
 
   /**
    * The content this app showed in the clear: none. NOT delegated to #spec:
    * the inner spec is the decrypted form, and its contents were published
    * sealed.
    *
-   * @returns {Array<Object>}
+   * @returns {import('../types.js').ErrorEntryInput[]}
    */
   // eslint-disable-next-line class-methods-use-this
   clearContentErrors() { return []; }
@@ -164,6 +162,13 @@ export class OpenedSpec {
   get chain() { return this.#spec.chain; }
   get name() { return this.#spec.name; }
   get version() { return this.#spec.version; }
+
+  /**
+   * The version class of the spec it holds.
+   * @returns {import('../types.js').AppSpecClass}
+   */
+  _versionClass() { return this.#spec._versionClass(); }
+
   get owner() { return this.#spec.owner; }
   get description() { return this.#spec.description; }
   get instances() { return this.#spec.instances; }
@@ -182,7 +187,10 @@ export class OpenedSpec {
   // signed hash.
   contentHash() { return this.#spec.contentHash(); }
 
-  /** @throws {TypeError} always: a private spec has no wire form, and no JSON form either */
+  /**
+   * @returns {never}
+   * @throws {TypeError} always: a private spec has no wire form, and no JSON form either
+   */
   toJSON() {
     throw new TypeError('OpenedSpec: a private spec has no wire form; seal it, or hash its toCanonical()');
   }
@@ -198,52 +206,80 @@ export class OpenedSpec {
 
   /**
    * Whether this spec conforms to a marketplace template. Delegated: the
-   * marketplace gate runs on every submission, encrypted or not.
+   * marketplace gate runs on every submission, encrypted or not. Only a v9 spec
+   * can be a marketplace deployment; a spec of any other version does not match.
+   *
+   * @param {FluxAppSpecV9} templateSpec - The template's canonical spec.
+   * @param {string[]} [userConfigurable] - The locations the user may change.
+   * @returns {import('./types.js').TemplateVerdict}
    */
   matchesTemplate(templateSpec, userConfigurable = []) {
-    return this.#spec.matchesTemplate(templateSpec, userConfigurable);
+    const spec = this.#spec;
+    if (!spec.matchesTemplate) {
+      return { matches: false, mismatches: [`a version ${spec.version} spec cannot be a marketplace deployment`], unresolved: [] };
+    }
+    return spec.matchesTemplate(templateSpec, userConfigurable);
   }
 
   /**
    * Whether the app's paid life has run out. Delegated: a node holding a
    * decrypted spec still has to expire it.
+   *
+   * @param {{registeredAt: ?number, height: number}} state
+   * @param {ExpiryClock} clock
+   * @returns {boolean}
    */
   isExpired(state, clock) { return this.#spec.isExpired(state, clock); }
 
+  /**
+   * @param {{registeredAt: ?number, height: number}} state
+   * @returns {TermExpiry}
+   */
   expiresAt(state) { return this.#spec.expiresAt(state); }
 
-  /** The paid term's length in seconds, delegated as `isExpired` is. */
+  /**
+   * The paid term's length in seconds, delegated as `isExpired` is.
+   *
+   * @param {{height: number}} state
+   * @returns {number}
+   */
   termSeconds(state) { return this.#spec.termSeconds(state); }
 
-  /** Seconds of the paid term left, delegated as `isExpired` is. */
+  /**
+   * Seconds of the paid term left, delegated as `isExpired` is.
+   *
+   * @param {{registeredAt: ?number, height: number}} state
+   * @param {ChainClock} clock
+   * @returns {number}
+   */
   remainingSeconds(state, clock) { return this.#spec.remainingSeconds(state, clock); }
 
-  /** Seconds of the paid term left at a time, delegated as `isExpired` is. */
+  /**
+   * Seconds of the paid term left at a time, delegated as `isExpired` is.
+   *
+   * @param {{registeredAt: number, height: number}} state
+   * @param {number} time - seconds
+   * @returns {number}
+   */
   remainingSecondsAt(state, time) { return this.#spec.remainingSecondsAt(state, time); }
-
-  /** When the paid term ends, as a time, delegated as `isExpired` is. */
-  termEndTime(state, clock) { return this.#spec.termEndTime(state, clock); }
 
   /** The canonical bytes an owner signs. `toCanonical()` is open here, so the
    * string built from it has no reason not to be. */
   signingPayload() { return this.#spec.signingPayload(); }
 
   /**
-   * Content equality against another spec.
+   * Content equality against any spec flux-spec holds, readable or opened, as
+   * FluxAppSpecBase.equals answers it.
    *
-   * Note the asymmetry, which belongs to FluxAppSpecBase.equals rather than to
-   * this delegation: it returns false for anything that is not a
-   * FluxAppSpecBase, so `decrypted.equals(spec)` compares content while
-   * `spec.equals(decrypted)` is false. Compare in this direction, or compare
-   * `signingPayload()` on both.
+   * @param {import('../types.js').AppSpec} other
+   * @returns {boolean}
    */
   equals(other) { return this.#spec.equals(other); }
 
   /**
-   * The features that force this app onto an Arcane node. Delegated straight
-   * through rather than guarded: a version whose class has no such concept
-   * throws exactly as it would if the caller had asked the inner spec, and an
-   * invented answer would be worse than a missing one.
+   * The features that force this app onto an Arcane node.
+   *
+   * @returns {import('../types.js').ErrorEntryInput[]}
    */
   arcaneRequiredFeatures() { return this.#spec.arcaneRequiredFeatures(); }
 
@@ -251,10 +287,12 @@ export class OpenedSpec {
   componentNames() { return this.#spec.componentNames(); }
   componentEntries() { return this.#spec.componentEntries(); }
   firstComponent() { return this.#spec.firstComponent(); }
+  /** @param {string} name */
   getComponent(name) { return this.#spec.getComponent(name); }
   hasSyncthing() { return this.#spec.hasSyncthing(); }
   hasActiveStandbySyncthing() { return this.#spec.hasActiveStandbySyncthing(); }
   allImages() { return this.#spec.allImages(); }
+  hostPorts() { return this.#spec.hostPorts(); }
   getComponentSecrets() { return this.#spec.getComponentSecrets(); }
 
   getComponentRepoauth() { return this.#spec.getComponentRepoauth(); }
@@ -273,25 +311,32 @@ export class OpenedSpec {
   get geolocation() { return this.#spec.geolocation; }
   get datacenter() { return this.#spec.datacenter; }
   get expire() { return this.#spec.expire; }
-  get ttl() { return this.#spec.ttl; }
   get nodes() { return this.#spec.nodes; }
 
   // v9-only; undefined on v1–v8. Read-only views into the decrypted spec — the
-  // pricing engine reads network/marketplace/telemetry/dependencies, so they
-  // must delegate.
+  // pricing engine reads network/marketplace/dependencies, so they must delegate.
+  get ttl() { return this.#spec.ttl; }
   get network() { return this.#spec.network; }
   get marketplace() { return this.#spec.marketplace; }
   get referral() { return this.#spec.referral; }
-  get telemetry() { return this.#spec.telemetry; }
   get content() { return this.#spec.content; }
   get grants() { return this.#spec.grants; }
   get dependencies() { return this.#spec.dependencies; }
   linkedAppNames() { return this.#spec.linkedAppNames(); }
+  joinsMesh() { return this.#spec.joinsMesh(); }
+  supportMaySignUpdates() { return this.#spec.supportMaySignUpdates(); }
+  get telemetry() { return this.#spec.telemetry; }
+  /** @param {string} appName */
   getDependency(appName) { return this.#spec.getDependency(appName); }
   dependencyNames() { return this.#spec.dependencyNames(); }
   dependencyEntries() { return this.#spec.dependencyEntries(); }
 
+  /** @param {FluxAppSpecBase} otherSpec */
   hasSameComponents(otherSpec) { return this.#spec.hasSameComponents(otherSpec); }
+  /**
+   * @param {import('../types.js').AppSpec} other - any spec flux-spec holds, readable or opened
+   * @param {string[]} [ignorePaths] - Top-level fields to remove before compare.
+   */
   equalsIgnoring(other, ignorePaths) { return this.#spec.equalsIgnoring(other, ignorePaths); }
 
   /**
@@ -308,29 +353,30 @@ export class OpenedSpec {
    * This spec upgraded to a draft of the current version, private as this one
    * is: an `OpenedSpecDraft`, whose one route to bytes is its view seal.
    *
-   * @param {Object} [options] - as FluxAppSpecBase.upgradeDraft takes them
+   * @param {import('./types.js').UpgradeOptions} [options] - as FluxAppSpecBase.upgradeDraft takes them
    * @returns {Promise<import('./SpecDraft.js').OpenedSpecDraft>}
    */
-  upgradeDraft(options = {}) {
-    return upgradeDraftOf(this.#spec, options, true);
+  async upgradeDraft(options = {}) {
+    const { upgraded, VersionClass } = await this.#spec._upgradeDocument(options);
+    return finishOpenedDraft(upgraded, VersionClass, this.#spec.chain);
   }
 
   /**
    * This spec sealed for storage: by the sealed spec it was opened from,
    * keeping that spec's metadata, or for a new private spec by the sealed class
-   * its channel stores it as. A route from the contents to bytes that produces
+   * its version stores it as. A route from the contents to bytes that produces
    * ciphertext by construction.
    *
-   * @param {Object} cryptoProvider - the storage crypto provider for the spec's version
-   * @returns {Promise<Object>} a SealedSpecV8 or SealedSpecV9
+   * @param {CryptoProvider} cryptoProvider - the storage crypto provider for the spec's version
+   * @returns {Promise<SealedSpecBase>} a SealedSpecV8 or SealedSpecV9
    */
   async seal(cryptoProvider) {
     if (this.#sealedSpec) {
       return this.#sealedSpec.reencryptFrom(this.#spec, cryptoProvider, this.#spec.serialize());
     }
-    const SealedClass = sealedForms.get(this.#spec.viewMechanism);
+    const SealedClass = this.#spec._versionClass().sealedForm;
     if (!SealedClass) {
-      throw new Error(`OpenedSpec.seal: no sealed form registered for ${this.#spec.viewMechanism}; import @runonflux/flux-spec-backend`);
+      throw new Error(`OpenedSpec.seal: a version ${this.#spec.version} spec has no sealed form`);
     }
     return SealedClass.fromSpec(this.#spec, cryptoProvider);
   }
@@ -362,7 +408,7 @@ export class OpenedSpec {
    *
    * @param {Object} args
    * @param {import('../transport/TransportCryptoProvider.js').TransportCryptoProvider} args.provider
-   * @param {Object} args.recipient - the viewer key the owner signed (OwnerAuthorizedViewerKey)
+   * @param {import('../transport/recipient.js').OwnerAuthorizedViewerKey} args.recipient - the viewer key the owner signed
    * @param {number} args.timestamp - Unix milliseconds; bound into the AAD with the app's name
    * @returns {Promise<import('../transport/TransportEnvelope.js').TransportEnvelope>}
    */

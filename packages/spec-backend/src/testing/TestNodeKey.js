@@ -1,3 +1,4 @@
+import { present } from '@runonflux/flux-spec/internal';
 import { getPublicKey, signAsync, utils } from '@noble/secp256k1';
 import { btcMagicHash, pubkeyToP2PKH } from '../signature/verify.js';
 
@@ -14,6 +15,7 @@ import { btcMagicHash, pubkeyToP2PKH } from '../signature/verify.js';
  * Generated fresh, never stored: a test key signs nothing real.
  */
 export class TestNodeKey {
+  /** @type {Uint8Array} */
   #privateKey;
 
   /** @returns {TestNodeKey} */
@@ -21,6 +23,7 @@ export class TestNodeKey {
     return new TestNodeKey(utils.randomSecretKey());
   }
 
+  /** @param {Uint8Array} privateKey - a secp256k1 secret key */
   constructor(privateKey) {
     this.#privateKey = privateKey;
     Object.freeze(this);
@@ -45,7 +48,8 @@ export class TestNodeKey {
   async sign(message) {
     const recovered = await signAsync(btcMagicHash(message), this.#privateKey, { prehash: false, format: 'recovered' });
     const out = Buffer.alloc(65);
-    out[0] = 27 + recovered[0];
+    // A recovered signature is 65 bytes, its recovery id first.
+    out[0] = 27 + present(recovered[0], 'the recovery byte of a recovered signature');
     Buffer.from(recovered.subarray(1)).copy(out, 1);
     return out.toString('base64');
   }

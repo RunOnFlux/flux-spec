@@ -37,7 +37,7 @@
  * Scope: this covers the library's doors. Which doors a consumer calls, and in
  * what order, is FluxOS `tests/unit/specDoorOrder.test.js`.
  */
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { Chain } from '@runonflux/flux-spec';
 import { createRequire } from 'module';
 import * as flux from '@runonflux/flux-spec';
@@ -50,7 +50,37 @@ const sealedV9Specs = require('../fixtures/sealed-v9-specs.json');
 const sealedV9Events = require('../fixtures/sealed-v9-events.json');
 const ingressSealVectors = require('../fixtures/ingress-seal-vectors.json');
 
-const DOOR_NAMES = ['deserialize', 'fromSubmission', 'fromCanonical'];
+/**
+ * A production message as the baselines read it.
+ * @typedef {{appSpecifications?: import('@runonflux/flux-spec').SpecBlob, hash: string, height: number, txid: string, valueSat: number}} ProductionMessage
+ */
+/** @type {Record<string, ProductionMessage[]|undefined>} */
+const messagesByVersion = productionMessages;
+
+/**
+ * A v1-v8 class, read for what the baselines ask of it.
+ * @typedef {{
+ *   deserialize(doc: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): unknown,
+ *   fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): unknown,
+ *   deprecatedKeys?: Iterable<string>,
+ *   deprecatedComponentKeys?: Iterable<string>,
+ * }} LegacyClass
+ */
+/** @type {Array<[number, LegacyClass]>} */
+const LEGACY_CLASS_ENTRIES = [
+  [1, backend.FluxAppSpecV1], [2, backend.FluxAppSpecV2], [3, backend.FluxAppSpecV3], [4, backend.FluxAppSpecV4],
+  [5, backend.FluxAppSpecV5], [6, backend.FluxAppSpecV6], [7, backend.FluxAppSpecV7], [8, backend.FluxAppSpecV8],
+];
+const LEGACY_CLASSES = new Map(LEGACY_CLASS_ENTRIES);
+
+/** @param {number} version */
+function legacyClass(version) {
+  const Cls = LEGACY_CLASSES.get(version);
+  assert.exists(Cls, `FluxAppSpecV${version} is exported`);
+  return Cls;
+}
+
+const DOOR_NAMES = ['deserialize', 'fromSubmission', 'fromCanonical', 'fromPrivateSubmission'];
 
 // Larger than every cap in the library: legacy 1,048,576, v9 2,097,152,
 // encrypted 2,797,227. Built once — three megabytes per probe per door adds up.
@@ -60,24 +90,39 @@ const OVERSIZE = 'A'.repeat(3 * 1024 * 1024);
 // overflow an unguarded door actually suffers needs ~60,000 and is not worth
 // paying for on every run — an unguarded door ACCEPTS this one, which is the
 // signal we assert on.
+/** @typedef {{n?: Nest}} Nest */
 function deepValue() {
+  /** @type {Nest} */
   const root = {};
   let cursor = root;
   for (let i = 0; i < 100; i += 1) { cursor.n = {}; cursor = cursor.n; }
   return root;
 }
 
+/**
+ * @template T
+ * @param {T} doc
+ * @returns {T}
+ */
 const clone = (doc) => JSON.parse(JSON.stringify(doc));
 
 // ── Discovery ────────────────────────────────────────────────────────────────
 
+/**
+ * An exported class's static intake method.
+ * @typedef {{key: string, cls: Function, name: string, door: string, pkg: string}} Door
+ */
+
 function discoverDoors() {
+  /** @type {Map<string, Door>} */
   const found = new Map();
-  for (const [pkg, mod] of [['spec', flux], ['spec-backend', backend]]) {
+  /** @type {Array<[string, Record<string, unknown>]>} */
+  const modules = [['spec', flux], ['spec-backend', backend]];
+  for (const [pkg, mod] of modules) {
     for (const [name, value] of Object.entries(mod)) {
       if (typeof value !== 'function' || !value.prototype) continue;
       for (const door of DOOR_NAMES) {
-        if (typeof value[door] !== 'function') continue;
+        if (typeof Reflect.get(value, door) !== 'function') continue;
         const key = `${name}.${door}`;
         if (!found.has(key)) found.set(key, { key, cls: value, name, door, pkg });
       }
@@ -88,10 +133,13 @@ function discoverDoors() {
 
 // ── Baselines ────────────────────────────────────────────────────────────────
 
-/** The first production message for a version whose spec the wire door accepts. */
+/**
+ * The first production message for a version whose spec the wire door accepts.
+ * @param {number} version
+ */
 function productionSpec(version) {
-  const Cls = backend[`FluxAppSpecV${version}`];
-  for (const message of productionMessages[`v${version}`] || []) {
+  const Cls = legacyClass(version);
+  for (const message of messagesByVersion[`v${version}`] || []) {
     const doc = message.appSpecifications;
     if (!doc) continue;
     try { Cls.deserialize(clone(doc), { chain: Chain.MAIN }); return doc; } catch { /* try the next */ }
@@ -105,9 +153,10 @@ function productionSpec(version) {
  * `enterprise` is excluded as well as requiring `compose`: some v8 messages
  * carry both, and `SealedSpecV8.matchesWire` keys on `enterprise` alone, so
  * such a baseline routes to the encrypted door and measures the wrong one.
+ * @param {number} version
  */
 function productionMessage(version) {
-  for (const message of productionMessages[`v${version}`] || []) {
+  for (const message of messagesByVersion[`v${version}`] || []) {
     const doc = message.appSpecifications;
     if (doc && doc.compose && typeof doc.enterprise !== 'string') return message;
   }
@@ -121,20 +170,21 @@ function productionMessage(version) {
  * SUBMISSION: `fromSubmission` rejects fields the chain still carries. Rather
  * than write a second fixture that drifts, strip exactly what the class itself
  * declares it no longer accepts.
+ * @param {number} version
  */
 function submissionSpec(version) {
-  const Cls = backend[`FluxAppSpecV${version}`];
+  const Cls = legacyClass(version);
   // Stripping the deprecated keys is not enough to make every wire document a
   // submission — the mount grammar is held at this door too, and the chain
   // carries documents that do not meet it. Take the first message the door
   // actually accepts rather than the first that deserializes, or the baseline
   // is refused for a reason none of the probes below is about.
-  for (const message of productionMessages[`v${version}`] || []) {
+  for (const message of messagesByVersion[`v${version}`] || []) {
     const doc = message.appSpecifications;
     if (!doc) continue;
     const out = clone(doc);
     for (const key of Cls.deprecatedKeys || []) delete out[key];
-    for (const component of out.compose || []) {
+    for (const component of Array.isArray(out.compose) ? out.compose : []) {
       for (const key of Cls.deprecatedComponentKeys || []) delete component[key];
     }
     // A wire document may carry `enterprise` as a boolean; a registration
@@ -145,8 +195,8 @@ function submissionSpec(version) {
   return null;
 }
 
-const sealedSpec = () => sealedV9Specs[Object.keys(sealedV9Specs)[0]];
-const sealedEvent = () => sealedV9Events[Object.keys(sealedV9Events)[0]];
+const sealedSpec = () => Object.values(sealedV9Specs)[0];
+const sealedEvent = () => Object.values(sealedV9Events)[0];
 
 /**
  * COVERED — for each door: how to build a valid input, and where to put bulk,
@@ -156,7 +206,10 @@ const sealedEvent = () => sealedV9Events[Object.keys(sealedV9Events)[0]];
  * door strips or ignores. A guard that measures the document rather than what
  * survives its own filter refuses both; one that measures the filtered copy
  * refuses only the first, which is what separates the two probes.
+ *
+ * @typedef {{build: () => object|null|undefined, padInside: Array<string|number>, padOutside: Array<string|number>}} Coverage
  */
+/** @type {Record<string, Coverage>} */
 const COVERED = {};
 
 for (let version = 1; version <= 8; version += 1) {
@@ -176,11 +229,22 @@ COVERED['FluxAppSpecV9.deserialize'] = {
 COVERED['FluxAppSpecV9.fromSubmission'] = {
   build: () => syntheticV9.minimal, padInside: ['contacts', 'email'], padOutside: ['__notASpecField'],
 };
-COVERED['OpenedSpec.fromSubmission'] = {
+COVERED['FluxAppSpecV9.fromPrivateSubmission'] = {
   build: () => syntheticV9.minimal, padInside: ['contacts', 'email'], padOutside: ['__notASpecField'],
 };
+// The private door takes a v8 document as its owner wrote it, with no `enterprise`.
+COVERED['FluxAppSpecV8.fromPrivateSubmission'] = {
+  build: () => {
+    const doc = submissionSpec(8);
+    if (doc === null) return null;
+    const { enterprise, ...document } = doc;
+    return document;
+  },
+  padInside: ['compose', 0, 'environmentParameters'],
+  padOutside: ['__notASpecField'],
+};
 COVERED['FluxAppSpecV9.fromCanonical'] = {
-  build: () => flux.FluxAppSpecV9.fromSubmission(clone(syntheticV9.minimal)).toCanonical(),
+  build: () => flux.FluxAppSpecV9.fromSubmission(clone(syntheticV9.minimal), { chain: Chain.MAIN }).toCanonical(),
   padInside: ['contacts', 'email'],
   padOutside: ['__notASpecField'],
 };
@@ -218,7 +282,7 @@ COVERED['IngressAttestation.deserialize'] = {
     hash: 'a'.repeat(64),
     observedAt: 1_700_000_000_000,
     node: `04${'b'.repeat(128)}`,
-    sealed: clone(ingressSealVectors.envelopes[0].sealed),
+    sealed: clone(ingressSealVectors.envelopes[0]?.sealed),
     signature: `H${'c'.repeat(87)}`,
   }),
   padInside: ['hash'],
@@ -269,10 +333,15 @@ COVERED['HostedInstance.deserialize'] = {
 /**
  * EXEMPT — doors that are not perimeter doors, each with the reason. Adding to
  * this list is a deliberate act visible in a diff; a door in neither list fails.
+ * @type {Record<string, string>}
  */
 const EXEMPT = {
-  'FluxAppSpecBase.fromSubmission': 'abstract base — the shared implementation, exercised through every version subclass',
+  'FluxAppSpecBase.fromSubmission': 'abstract base — each version provides it',
   'FluxAppSpecBase.fromCanonical': 'abstract base — as above',
+  'FluxAppSpecBase.fromPrivateSubmission': 'abstract base — each version with a private form provides it',
+  'LegacySpecBase.fromSubmission': 'abstract v1-v8 base — each version provides it',
+  'LegacySpecBase.fromCanonical': 'abstract v1-v8 base — as above',
+  'LegacySpecBase.fromPrivateSubmission': 'abstract v1-v8 base — v8 provides it',
   'AppComponentV4.deserialize': 'component-level, reached only from inside a spec door that has already run the guards',
   'AppComponentV5.deserialize': 'component-level, as above',
   'AppComponentV6.deserialize': 'component-level, as above',
@@ -281,10 +350,13 @@ const EXEMPT = {
   'InstanceResources.deserialize': 'the node\'s own record of what it created for a hosted instance: written and read by this node alone, never a document that crossed the network',
   'AppDecision.deserialize': 'the node\'s own decision on a paid message: made by decideName on this node and read back from its own store, never a document that crossed the network',
   'AppMessage.deserialize': 'the app-messages collection\'s own stored form: contents enter it through an event door once a route has verified them, and the record builds its event through that door again on read',
-  'ContentManifest.deserialize': 'the content-manifests collection\'s own stored form: a manifest enters it only after the gossip door opened it and the manifest validator accepted it, and the record hands the stored body back as it was kept',
+  'StoredContentManifest.deserialize': 'the content-manifests collection\'s own stored form: a manifest enters it only after the gossip door opened it and the manifest validator accepted it, and the record hands the stored body back as it was kept',
 };
 for (let version = 1; version <= 8; version += 1) {
   EXEMPT[`FluxAppSpecV${version}.fromCanonical`] = 'the class refuses this door explicitly — legacy versions have no canonical form';
+}
+for (let version = 1; version <= 7; version += 1) {
+  EXEMPT[`FluxAppSpecV${version}.fromPrivateSubmission`] = 'the version has no private form: the door refuses every document before reading it';
 }
 
 /**
@@ -292,33 +364,58 @@ for (let version = 1; version <= 8; version += 1) {
  * error. The suite asserts they still do not, so fixing one without removing
  * its entry turns the suite red. This list may only shrink.
  */
+/** @type {Record<string, string>} */
 const KNOWN_GAPS = {};
+/**
+ * @param {string} door
+ * @param {string} probe
+ * @param {string} reason
+ */
 const gap = (door, probe, reason) => { KNOWN_GAPS[`${door}|${probe}`] = reason; };
 
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+/**
+ * @param {object} doc
+ * @param {Array<string|number>} path
+ * @param {unknown} value
+ * @returns {boolean} false when the path runs out before its last key
+ */
 function setAt(doc, path, value) {
+  /** @type {unknown} */
   let cursor = doc;
   for (const key of path.slice(0, -1)) {
-    if (cursor[key] === undefined || cursor[key] === null) return false;
-    cursor = cursor[key];
+    const next = typeof cursor === 'object' && cursor !== null ? Reflect.get(cursor, key) : undefined;
+    if (next === undefined || next === null) return false;
+    cursor = next;
   }
-  cursor[path[path.length - 1]] = value;
+  if (typeof cursor !== 'object' || cursor === null) throw new TypeError(`no object at ${path.slice(0, -1).join('.')}`);
+  Reflect.set(cursor, path[path.length - 1] ?? '', value);
   return true;
 }
 
-/** Drive a door and reduce the outcome to a comparable code. */
+/**
+ * Drive a door and reduce the outcome to a comparable code.
+ * @param {Door} entry
+ * @param {unknown} doc
+ */
 function outcome(entry, doc) {
+  /** @type {unknown} */
+  const door = Reflect.get(entry.cls, entry.door);
+  if (typeof door !== 'function') throw new TypeError(`${entry.key} is not a function`);
   try {
-    entry.cls[entry.door](doc, { chain: Chain.MAIN });
+    door.call(entry.cls, doc, { chain: Chain.MAIN });
     return 'ACCEPTED';
   } catch (error) {
-    if (error && Array.isArray(error.errors) && error.errors.length) return error.errors[0].code;
-    return `${error.constructor.name}: ${String(error.message).slice(0, 60)}`;
+    const errors = typeof error === 'object' && error !== null ? Reflect.get(error, 'errors') : undefined;
+    if (Array.isArray(errors) && errors.length) return errors[0].code;
+    if (error instanceof Error) return `${error.constructor.name}: ${String(error.message).slice(0, 60)}`;
+    return `${typeof error}: ${String(error).slice(0, 60)}`;
   }
 }
 
+/** @type {Record<string, string>} */
 const GUARD_CODES = {
   'oversize-inside': 'DOCUMENT_TOO_LARGE',
   'oversize-outside': 'DOCUMENT_TOO_LARGE',
@@ -327,13 +424,18 @@ const GUARD_CODES = {
   reserved: 'RESERVED_PROPERTY_NAME',
 };
 
+/**
+ * @param {Coverage} spec
+ * @param {string} probe
+ */
 function buildProbe(spec, probe) {
   const doc = clone(spec.build());
+  assert.exists(doc, 'a baseline document to probe');
   if (probe === 'oversize-inside') return setAt(doc, spec.padInside, [OVERSIZE]) ? doc : null;
   if (probe === 'oversize-outside') return setAt(doc, spec.padOutside, OVERSIZE) ? doc : null;
   if (probe === 'deep') return setAt(doc, spec.padInside, [deepValue()]) ? doc : null;
   if (probe === 'deep-outside') return setAt(doc, spec.padOutside, deepValue()) ? doc : null;
-  if (probe === 'reserved') { doc.constructor = 'x'; return doc; }
+  if (probe === 'reserved') { Reflect.set(doc, 'constructor', 'x'); return doc; }
   return null;
 }
 
@@ -377,9 +479,8 @@ describe('door coverage — every intake door against every perimeter guard', ()
           + 'probe below would reject for the wrong reason and prove nothing').to.equal('ACCEPTED');
       });
 
-      for (const probe of Object.keys(GUARD_CODES)) {
+      for (const [probe, expected] of Object.entries(GUARD_CODES)) {
         const gapKey = `${key}|${probe}`;
-        const expected = GUARD_CODES[probe];
         const isKnownGap = gapKey in KNOWN_GAPS;
 
         it(`${isKnownGap ? '[known gap] ' : ''}${probe} → ${expected}`, function probeDoor() {

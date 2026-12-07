@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { TransportCryptoProvider } from '../../src/transport/TransportCryptoProvider.js';
 import {
   AttestedTransportKey, OwnerAuthorizedViewerKey, mintAttestedTransportKey, mintOwnerAuthorizedViewerKey,
@@ -6,8 +6,12 @@ import {
 
 const KEY = new Uint8Array(32).fill(9);
 
+/**
+ * The Error `fn` rejects with, or null when it resolves.
+ * @param {() => Promise<unknown>} fn
+ */
 async function refusal(fn) {
-  try { await fn(); } catch (e) { return e; }
+  try { await fn(); } catch (e) { assert.instanceOf(e, Error); return e; }
   return null;
 }
 
@@ -20,13 +24,21 @@ describe('TransportCryptoProvider (abstract)', () => {
     class Noop extends TransportCryptoProvider {}
     const p = new Noop();
     const recipient = mintAttestedTransportKey({ publicKey: KEY, appName: 'a', fluxID: 'b', timestamp: 1 });
+    // @ts-expect-error a caller in plain JavaScript can pass only the recipient
     expect((await refusal(() => p.seal({ recipient })))?.message).to.match(/Not implemented: sealToKey/);
+    // @ts-expect-error a caller in plain JavaScript can pass no envelope
     expect((await refusal(() => p.open({})))?.message).to.match(/Not implemented: open/);
   });
 
   describe('seal', () => {
+    /** A provider that hands back the arguments sealToKey receives in place of an envelope. */
     class Records extends TransportCryptoProvider {
-      async sealToKey(args) { return args; }
+      /**
+       * @override
+       * @param {{plaintext: Uint8Array, aad: Uint8Array, publicKey: Uint8Array, info: string}} args
+       * @returns {Promise<import('../../src/transport/TransportEnvelope.js').TransportEnvelope>}
+       */
+      async sealToKey(args) { return /** @type {import('../../src/transport/TransportEnvelope.js').TransportEnvelope} */ (/** @type {unknown} */ (args)); }
     }
 
     it('hands a verified recipient\'s key to sealToKey, for either kind of recipient', async () => {
@@ -45,15 +57,19 @@ describe('TransportCryptoProvider (abstract)', () => {
 
     it('refuses key bytes, a lookalike, and nothing at all', async () => {
       for (const recipient of [KEY, { publicKey: KEY }, undefined]) {
+        // @ts-expect-error a caller in plain JavaScript can pass key bytes, a lookalike or nothing as the recipient
         expect((await refusal(() => new Records().seal({ plaintext: new Uint8Array(1), recipient })))?.message)
           .to.match(/not key bytes/);
       }
     });
 
     it('cannot be handed a recipient built around the verifying functions', async () => {
+      // @ts-expect-error a caller in plain JavaScript can construct a recipient around the verifying functions
       expect(() => new AttestedTransportKey(Symbol('mint'), { publicKey: KEY })).to.throw(/obtained only by verifying/);
+      // @ts-expect-error a caller in plain JavaScript can construct a recipient around the verifying functions
       expect(() => new OwnerAuthorizedViewerKey(undefined, { publicKey: KEY })).to.throw(/obtained only by verifying/);
       const forged = Object.create(AttestedTransportKey.prototype);
+      // @ts-expect-error a caller in plain JavaScript can pass a forged recipient and leave out the aad and info
       expect(await refusal(() => new Records().seal({ plaintext: new Uint8Array(1), recipient: forged }))).to.be.an('error');
     });
   });

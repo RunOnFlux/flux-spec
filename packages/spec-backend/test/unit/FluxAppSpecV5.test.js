@@ -2,8 +2,7 @@ import { expect } from 'chai';
 import { Chain } from '@runonflux/flux-spec';
 import { createRequire } from 'module';
 import { FluxAppSpecV5 } from '../../src/spec/FluxAppSpecV5.js';
-import { testComposeBasics } from './helpers/spec-test-helpers.js';
-import '../../src/index.js';
+import { firstOf, testComposeBasics } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
@@ -14,18 +13,18 @@ describe('FluxAppSpecV5', () => {
 
   describe('v5-specific', () => {
     it('has contacts array', () => {
-      const spec = FluxAppSpecV5.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV5.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       expect(spec.contacts).to.be.an('array');
     });
 
     it('has geolocation array', () => {
-      const spec = FluxAppSpecV5.deserialize(fixtures[0], { chain: Chain.MAIN });
+      const spec = FluxAppSpecV5.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
       expect(spec.geolocation).to.be.an('array');
     });
 
     it('does not have allSerializations (single ordering)', () => {
-      const spec = FluxAppSpecV5.deserialize(fixtures[0], { chain: Chain.MAIN });
-      expect(typeof spec.allSerializations).to.not.equal('function');
+      const spec = FluxAppSpecV5.deserialize(firstOf(fixtures), { chain: Chain.MAIN });
+      expect(typeof Reflect.get(spec, 'allSerializations')).to.not.equal('function');
     });
   });
 });

@@ -71,6 +71,7 @@ describe('OracleKeyMessage', () => {
 
     it('rejects a role byte that names no role', () => {
       expect(() => encode({ role: 0x00, pubkey: makePubkey() })).to.throw(/role must be a value of ROLE/);
+      // @ts-expect-error a caller in plain JavaScript can omit the role
       expect(() => encode({ pubkey: makePubkey() })).to.throw(/role must be a value of ROLE/);
     });
 
@@ -85,6 +86,7 @@ describe('OracleKeyMessage', () => {
     });
 
     it('rejects non-Uint8Array pubkey', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array pubkey
       expect(() => encode({ role: ROLE.ORACLE, pubkey: 'not bytes' })).to.throw(TypeError);
     });
   });
@@ -136,19 +138,28 @@ describe('OracleKeyMessage', () => {
     });
 
     it('rejects non-Uint8Array input', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse([0x05])).to.throw(TypeError);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
       expect(() => parse('05')).to.throw(TypeError);
     });
   });
 
   describe('error class and codes', () => {
+    /**
+     * @param {() => unknown} fn
+     * @returns {import('@runonflux/flux-spec').ErrorEntry}
+     */
     function entry(fn) {
       try {
         fn();
       } catch (err) {
         expect(err).to.be.instanceOf(ValidationError);
+        if (!(err instanceof ValidationError)) throw err;
         expect(err.errors).to.have.length(1);
-        return err.errors[0];
+        const [only] = err.errors;
+        if (only === undefined) throw new Error('expected one entry');
+        return only;
       }
       throw new Error('expected a ValidationError');
     }

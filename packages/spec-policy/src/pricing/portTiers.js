@@ -1,4 +1,4 @@
-import { SpecConstraintsV9 } from '@runonflux/flux-spec';
+import { isPremiumHostPort } from '@runonflux/flux-spec';
 
 /**
  * Port tier classification for pricing purposes.
@@ -11,8 +11,9 @@ import { SpecConstraintsV9 } from '@runonflux/flux-spec';
  * fees are additive feature fees layered on top of the port commodity,
  * not a substitute for it.
  *
- * @typedef {'standard' | 'premium'} PortTier
  */
+
+/** @import { PortTier } from './types.js' */
 
 /**
  * Named tier values. Using a frozen object instead of a TypeScript
@@ -27,13 +28,7 @@ export const PORT_TIER = Object.freeze({
 /**
  * Classify a hostPort into its pricing tier.
  *
- * Delegates the underlying premium-vs-standard decision to
- * SpecConstraintsV9.isPremiumPort, which is the schema-layer primitive
- * for "is this port in the privileged/scarce range." Keeping the
- * primitive in @runonflux/flux-spec means it's available to any caller doing
- * non-pricing work (e.g., the free-update check), while the pricing-
- * flavored wrapper (tier enum + classify function) lives here in
- * @runonflux/flux-spec-policy.
+ * The premium list is `@runonflux/flux-spec`'s `PREMIUM_HOST_PORTS`.
  *
  * Banned ports should never reach this function — they're rejected at
  * schema validation before pricing runs. Passing one produces an
@@ -49,7 +44,7 @@ export function classifyPort(hostPort) {
       `classifyPort: hostPort must be an integer, got ${hostPort}`,
     );
   }
-  return SpecConstraintsV9.isPremiumPort(hostPort)
+  return isPremiumHostPort(hostPort)
     ? PORT_TIER.PREMIUM
     : PORT_TIER.STANDARD;
 }

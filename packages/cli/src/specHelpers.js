@@ -1,5 +1,5 @@
-import { FluxAppSpecBase, ValidationPurpose } from '@runonflux/flux-spec';
-import { deserializeSpec, VIEW_MECHANISM } from '@runonflux/flux-spec-backend';
+import { ValidationPurpose } from '@runonflux/flux-spec';
+import { deserializeSpec, versionClassFor, VIEW_MECHANISM } from '@runonflux/flux-spec-backend';
 import { CliError } from './errors.js';
 import { FAILURE, INTERNAL_NOTE, classify, exitCodeFor } from './validationFailure.js';
 
@@ -12,7 +12,7 @@ export function resolveVersionClass(blob) {
   if (version == null) {
     throw new CliError('no "version" field in input');
   }
-  const VersionClass = FluxAppSpecBase.getVersionClass(version);
+  const VersionClass = versionClassFor(version);
   if (!VersionClass) {
     throw new CliError(`unsupported spec version ${version}`);
   }
@@ -145,7 +145,7 @@ export function assertReadable(spec, verb) {
  */
 const DECRYPT_HEADER = Object.freeze({
   [VIEW_MECHANISM.HPKE_VIEW]: 'flux-transport-pubkey',
-  [VIEW_MECHANISM.ENTERPRISE_KEY]: 'enterprise-key',
+  [VIEW_MECHANISM.RSA_WRAP]: 'enterprise-key',
 });
 
 /**

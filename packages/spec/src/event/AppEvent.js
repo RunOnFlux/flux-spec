@@ -3,6 +3,21 @@ import { buildTransportAad } from '../transport/aad.js';
 import { assertContentHashDigest } from '../digest.js';
 import { assertSignature } from './assertSignature.js';
 
+/** @import { AppSpec } from '../types.js' */
+/** @import { SpecBlob } from '../spec/types.js' */
+
+/**
+ * The spec an event holds, read for the transport seal only an OpenedSpec has.
+ * @typedef {(import('../spec/FluxAppSpecBase.js').FluxAppSpecBase & {sealForTransport?: undefined})
+ *   | import('../spec/OpenedSpec.js').OpenedSpec} EventSpec
+ */
+
+/**
+ * A private spec as its sealed message carries it.
+ * @typedef {Readonly<{name: string, owner: string,
+ *   transportEncrypted: ReturnType<import('../transport/TransportEnvelope.js').TransportEnvelope['toJSON']>}>} SealedSpecification
+ */
+
 /**
  * AppEvent — unsigned app event (stage 1 of the three-stage lifecycle).
  *
@@ -14,24 +29,24 @@ import { assertSignature } from './assertSignature.js';
  *   AppEvent → sign → SignedAppEvent → chain confirms → ConfirmedAppEvent
  */
 export class AppEvent {
+  /** @type {'fluxappregister'|'fluxappupdate'} */
   #type;
+  /** @type {EventSpec} */
   #spec;
+  /** @type {number} */
   #version;
+  /** @type {string} */
   #contentHash;
+  /** @type {number} */
   #timestamp;
+  /** @type {boolean} */
   #extend;
+  /** @type {?SealedSpecification} */
   #sealedSpecification = null;
 
   /**
-   * @param {Object} fields
-   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - a cleartext FluxAppSpecV9, or the OpenedSpec of a private one
-   * @param {number} fields.version - Envelope version (2 for v9)
-   * @param {string} fields.contentHash - SHA-256 of canonical spec JSON
-   * @param {number} fields.timestamp - Milliseconds since epoch
-   * @param {boolean} [fields.extend] - True = pay for TTL, false = config only.
-   *   Required to be true on a registration, which always pays TTL; defaults
-   *   to false on an update.
+   * @param {import('../spec/types.js').MessageFields & {version: number, contentHash: string}} fields -
+   *   the message's fields, its envelope version (2 for v9) and the SHA-256 of its canonical spec
    */
   constructor(fields) {
     // The event carries the spec its signature authorises; a value that cannot
@@ -63,11 +78,7 @@ export class AppEvent {
    *
    * @throws {TypeError} for a sealed container, which has no content hash an owner can sign
    *
-   * @param {Object} fields
-   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - a cleartext spec, or the OpenedSpec of a private one
-   * @param {number} fields.timestamp - milliseconds since epoch
-   * @param {boolean} [fields.extend]
+   * @param {import('../spec/types.js').MessageFields} fields
    * @returns {AppEvent}
    */
   static of({
@@ -90,6 +101,7 @@ export class AppEvent {
 
   get type() { return this.#type; }
   get version() { return this.#version; }
+  /** @returns {AppSpec} */
   get spec() { return this.#spec; }
   get contentHash() { return this.#contentHash; }
   get timestamp() { return this.#timestamp; }
@@ -116,7 +128,7 @@ export class AppEvent {
    * a submission carries.
    *
    * @param {string} signature - the owner's signature, base64
-   * @returns {{type: string, version: number, appSpecification: Object,
+   * @returns {{type: string, version: number, appSpecification: SpecBlob,
    *   contentHash: string, timestamp: number, extend: boolean, signature: string}}
    */
   submission(signature) {
@@ -128,7 +140,7 @@ export class AppEvent {
    * What a node's verify route takes to check this message before it is
    * signed: the submission without its signature.
    *
-   * @returns {{type: string, version: number, appSpecification: Object,
+   * @returns {{type: string, version: number, appSpecification: SpecBlob,
    *   contentHash: string, timestamp: number, extend: boolean}}
    */
   verifyRequest() {
@@ -178,7 +190,10 @@ export class AppEvent {
     return sealed;
   }
 
-  /** The spec as this message carries it: sparse in the clear, or sealed for a private app. */
+  /**
+   * The spec as this message carries it: sparse in the clear, or sealed for a private app.
+   * @returns {SpecBlob}
+   */
   #wireSpecification() {
     if (this.#sealedSpecification !== null) return this.#sealedSpecification;
     if (this.#spec.isEncrypted) {

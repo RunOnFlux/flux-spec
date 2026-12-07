@@ -1,34 +1,4 @@
-/**
- * Unified adjustment entry shape for surcharges and discounts.
- *
- * The network's surcharges and discounts (networkAdjustments.js) are
- * arrays of AdjustmentEntry values. The PricingEngine applies surcharges
- * first (additive to gross), then discounts (subtractive from the
- * surcharged total).
- *
- * Three entry types cover all practical pricing adjustments:
- *
- *   - basisPoints: scales the target subtotal by value/10000 (500 = 5%)
- *   - flat:        adds or subtracts a fixed microdollar amount
- *   - perUnit:     adds or subtracts value × units microdollars
- *
- * @typedef {Object} AdjustmentEntry
- * @property {string} name
- *   Stable identifier, e.g. "duration-180d", "instance-tier-2".
- * @property {'basisPoints' | 'flat' | 'perUnit'} type
- * @property {number} value
- *   Meaning depends on type: basis points (0-10000) for basisPoints,
- *   microdollar amount for flat, microdollar rate per unit for perUnit.
- *   The engine applies every entry to a microdollar subtotal and converts
- *   the total to satoshis afterwards.
- * @property {number} [units]
- *   Required when type is perUnit. Count of units to multiply by
- *   (e.g., instances above a threshold).
- * @property {'commodity' | 'features' | 'total'} target
- *   Which subtotal the adjustment applies to.
- * @property {string} reason
- *   Human-readable explanation shown in UI breakdowns.
- */
+/** @import { AdjustmentEntry } from './types.js' */
 
 const VALID_TARGETS = new Set(['commodity', 'features', 'total']);
 const VALID_TYPES = new Set(['basisPoints', 'flat', 'perUnit']);
@@ -70,7 +40,7 @@ export function validateAdjustmentEntry(entry, direction) {
     }
   }
   if (entry.type === 'perUnit') {
-    if (!Number.isFinite(entry.units) || entry.units < 0) {
+    if (entry.units === undefined || !Number.isFinite(entry.units) || entry.units < 0) {
       throw new TypeError(
         `${direction} "${entry.name}": perUnit entry requires non-negative finite units, got ${entry.units}`,
       );
@@ -92,7 +62,8 @@ export function validateAdjustmentEntry(entry, direction) {
  * @returns {number} positive microdollar amount (caller decides sign)
  */
 export function computeAdjustmentAmount(entry, subtotal) {
-  switch (entry.type) {
+  const { type } = entry;
+  switch (type) {
     case 'basisPoints':
       return subtotal * entry.value / 10000;
     case 'flat':
@@ -100,7 +71,7 @@ export function computeAdjustmentAmount(entry, subtotal) {
     case 'perUnit':
       return entry.value * entry.units;
     default:
-      throw new Error(`Unknown adjustment type: ${entry.type}`);
+      throw new Error(`Unknown adjustment type: ${type}`);
   }
 }
 
@@ -160,6 +131,12 @@ export function applyAdjustments(commoditySubtotal, featureSubtotal, entries, di
   return Math.round(c + f);
 }
 
+/**
+ * @param {AdjustmentEntry['target']} target
+ * @param {number} commodity
+ * @param {number} features
+ * @returns {number}
+ */
 function resolveSubtotal(target, commodity, features) {
   if (target === 'commodity') return commodity;
   if (target === 'features') return features;

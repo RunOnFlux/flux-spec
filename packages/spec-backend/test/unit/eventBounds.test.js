@@ -1,15 +1,22 @@
-import { expect } from 'chai';
-import { CODES, SpecConstraintsV9, MAX_CONTENT_MANIFEST_BYTES } from '@runonflux/flux-spec';
+import { assert, expect } from 'chai';
+import { ValidationError, CODES, SpecConstraintsV9, MAX_CONTENT_MANIFEST_BYTES } from '@runonflux/flux-spec';
 import {
   MAX_MESSAGE_BYTES, MAX_LEGACY_MESSAGE_BYTES, assertMessageBounds, assertLegacyMessageBounds,
 } from '../../src/event/eventBounds.js';
 import { LEGACY_MAX_WIRE_BYTES } from '../../src/validation/documentValidator.js';
 
+/**
+ * @param {() => unknown} fn
+ * @returns {import('@runonflux/flux-spec').ErrorEntry}
+ */
 const refusalOf = (fn) => {
   try {
     fn();
   } catch (err) {
-    return err.errors[0];
+    if (!ValidationError.isValidationError(err)) throw err;
+    const [entry] = err.errors;
+    assert.exists(entry, 'a refusal names what it refused');
+    return entry;
   }
   return expect.fail('should refuse');
 };
@@ -21,14 +28,20 @@ describe('app message bounds', () => {
   });
 
   it('refuse a message above its cap, naming the message', () => {
-    for (const [assertBounds, cap] of [[assertMessageBounds, MAX_MESSAGE_BYTES], [assertLegacyMessageBounds, MAX_LEGACY_MESSAGE_BYTES]]) {
+    /** @type {Array<[(doc: unknown) => void, number]>} */
+    const bounds = [[assertMessageBounds, MAX_MESSAGE_BYTES], [assertLegacyMessageBounds, MAX_LEGACY_MESSAGE_BYTES]];
+    for (const [assertBounds, cap] of bounds) {
       const error = refusalOf(() => assertBounds({ type: 'x', signature: 'y'.repeat(cap) }));
       expect(error.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
-      expect(error.meta.subject).to.equal('app message');
+      expect(error.meta?.['subject']).to.equal('app message');
     }
   });
 
   it('admit one level more than a spec may nest, and no more', () => {
+    /**
+     * @param {number} levels
+     * @returns {unknown}
+     */
     const nested = (levels) => (levels === 0 ? 1 : { a: nested(levels - 1) });
     for (const assertBounds of [assertMessageBounds, assertLegacyMessageBounds]) {
       expect(() => assertBounds({ appSpecifications: nested(32) })).to.not.throw();

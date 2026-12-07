@@ -24,9 +24,8 @@
  * Both fit comfortably within the 80-byte OP_RETURN limit.
  */
 
-import {
-  ValidationError, CODES, base58CheckDecode, isValidSigningIdentity,
-} from '@runonflux/flux-spec';
+import { ValidationError, CODES, base58CheckDecode, isValidSigningIdentity } from '@runonflux/flux-spec';
+import { present, entriesOf } from '@runonflux/flux-spec/internal';
 import { decodeGrantBitmap, FEATURE_PARENT, FEATURE_REQUIRES_ANY } from './featureBits.js';
 
 // ── Constants ──────────────────────────────────────────────────────────
@@ -38,8 +37,9 @@ export const SUBTYPE = Object.freeze({
   membership: 0x02,
 });
 
+/** @type {Readonly<Record<number, 'definition' | 'membership'>>} */
 export const SUBTYPE_NAME = Object.freeze(
-  Object.fromEntries(Object.entries(SUBTYPE).map(([name, byte]) => [byte, name])),
+  Object.fromEntries(entriesOf(SUBTYPE).map(([name, byte]) => [byte, name])),
 );
 
 /**
@@ -56,8 +56,9 @@ export const GROUP_ACTION = Object.freeze({
   delete: 0x02,
 });
 
+/** @type {Readonly<Record<number, GroupActionName>>} */
 export const GROUP_ACTION_NAME = Object.freeze(
-  Object.fromEntries(Object.entries(GROUP_ACTION).map(([name, byte]) => [byte, name])),
+  Object.fromEntries(entriesOf(GROUP_ACTION).map(([name, byte]) => [byte, name])),
 );
 
 export const DEFAULT_GROUP_ID = 0;
@@ -71,18 +72,30 @@ export const ADDR_TYPE = Object.freeze({
   ethereum: 0x02,
 });
 
+/** @type {Readonly<Record<number, AddrTypeName>>} */
 export const ADDR_TYPE_NAME = Object.freeze(
-  Object.fromEntries(Object.entries(ADDR_TYPE).map(([name, byte]) => [byte, name])),
+  Object.fromEntries(entriesOf(ADDR_TYPE).map(([name, byte]) => [byte, name])),
 );
 
 /**
  * Byte length of the address payload for each address type (excludes
  * the 1-byte type prefix).
+ *
+ * @type {ReadonlyMap<number, number>}
  */
-const ADDR_BYTE_LENGTH = Object.freeze({
-  [ADDR_TYPE.bitcoin]: 21,   // 1 version + 20 pubkey hash
-  [ADDR_TYPE.ethereum]: 20,  // raw 20-byte address
-});
+const ADDR_BYTE_LENGTH = new Map([
+  [ADDR_TYPE.bitcoin, 21],   // 1 version + 20 pubkey hash
+  [ADDR_TYPE.ethereum, 20],  // raw 20-byte address
+]);
+
+/**
+ * The name GROUP_ACTION_NAME gives an action byte, or null for an undefined one.
+ * @param {number} actionByte
+ * @returns {GroupActionName | null}
+ */
+function actionName(actionByte) {
+  return Object.hasOwn(GROUP_ACTION_NAME, actionByte) ? present(GROUP_ACTION_NAME[actionByte], "an action byte's name") : null;
+}
 
 // ── Wire format lengths ────────────────────────────────────────────────
 
@@ -91,32 +104,12 @@ const MEMBERSHIP_HEADER_LENGTH = 4;
 
 // ── Parsing ────────────────────────────────────────────────────────────
 
-/**
- * @typedef {Object} ParsedDefinition
- * @property {'definition'} subtype
- * @property {number} groupId
- * @property {number} bitmap - 32-bit feature bitmap
- * @property {number} actionByte
- * @property {string|null} action
- * @property {number} bytesConsumed
- */
-
-/**
- * @typedef {Object} ParsedMembershipFluxid
- * @property {number} addrType - ADDR_TYPE value
- * @property {string|null} addrTypeName
- * @property {Uint8Array} bytes - raw address bytes (21 for bitcoin, 20 for ethereum)
- */
-
-/**
- * @typedef {Object} ParsedMembership
- * @property {'membership'} subtype
- * @property {number} groupId
- * @property {number} actionByte
- * @property {string|null} action
- * @property {ParsedMembershipFluxid[]} fluxids
- * @property {number} bytesConsumed
- */
+/** @import { ParsedDefinition } from './types.js' */
+/** @import { ParsedMembership } from './types.js' */
+/** @import { ParsedMembershipFluxid } from './types.js' */
+/** @import { GroupActionName } from './types.js' */
+/** @import { AddrTypeName } from './types.js' */
+/** @import { EncodedFluxid } from './types.js' */
 
 /**
  * Parse a PolicyGroupMessage from a byte buffer.
@@ -141,16 +134,18 @@ export function parse(bytes) {
       meta: { minimumLength: 2, actual: bytes.length },
     }]);
   }
-  if (bytes[0] !== POLICY_GROUP_VERSION_BYTE) {
+  // The length check above holds both header reads.
+  const versionByte = present(bytes[0], 'the version byte');
+  if (versionByte !== POLICY_GROUP_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
       code: CODES.VERSION_MISMATCH,
-      message: `PolicyGroupMessage.parse: expected version byte 0x${POLICY_GROUP_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${bytes[0].toString(16).padStart(2, '0')}`,
-      meta: { expected: POLICY_GROUP_VERSION_BYTE, actual: bytes[0] },
+      message: `PolicyGroupMessage.parse: expected version byte 0x${POLICY_GROUP_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${versionByte.toString(16).padStart(2, '0')}`,
+      meta: { expected: POLICY_GROUP_VERSION_BYTE, actual: versionByte },
     }]);
   }
 
-  const subtypeByte = bytes[1];
+  const subtypeByte = present(bytes[1], 'the subtype byte');
 
   if (subtypeByte === SUBTYPE.definition) {
     return parseDefinition(bytes);
@@ -168,6 +163,10 @@ export function parse(bytes) {
   }]);
 }
 
+/**
+ * @param {Uint8Array} bytes - a message whose header names a definition
+ * @returns {ParsedDefinition}
+ */
 function parseDefinition(bytes) {
   if (bytes.length !== DEFINITION_LENGTH) {
     throw new ValidationError([{
@@ -178,21 +177,26 @@ function parseDefinition(bytes) {
     }]);
   }
 
-  const groupId = bytes[2];
+  // The length check above holds every index read here.
+  const groupId = present(bytes[2], 'the group id byte');
   const view = new DataView(bytes.buffer, bytes.byteOffset + 3, 4);
   const bitmap = view.getUint32(0, /* littleEndian = */ true);
-  const actionByte = bytes[7];
+  const actionByte = present(bytes[7], "a definition's action byte");
 
   return {
     subtype: 'definition',
     groupId,
     bitmap,
     actionByte,
-    action: GROUP_ACTION_NAME[actionByte] ?? null,
+    action: actionName(actionByte),
     bytesConsumed: DEFINITION_LENGTH,
   };
 }
 
+/**
+ * @param {Uint8Array} bytes - a message whose header names a membership batch
+ * @returns {ParsedMembership}
+ */
 function parseMembership(bytes) {
   if (bytes.length < MEMBERSHIP_HEADER_LENGTH) {
     throw new ValidationError([{
@@ -203,14 +207,16 @@ function parseMembership(bytes) {
     }]);
   }
 
-  const groupId = bytes[2];
-  const actionByte = bytes[3];
+  // The length check above holds both header reads, and the loop condition the address type.
+  const groupId = present(bytes[2], 'the group id byte');
+  const actionByte = present(bytes[3], "a membership's action byte");
+  /** @type {ParsedMembershipFluxid[]} */
   const fluxids = [];
 
   let offset = MEMBERSHIP_HEADER_LENGTH;
   while (offset < bytes.length) {
-    const addrType = bytes[offset];
-    const addrLen = ADDR_BYTE_LENGTH[addrType];
+    const addrType = present(bytes[offset], "a member's address type byte");
+    const addrLen = ADDR_BYTE_LENGTH.get(addrType);
     if (addrLen === undefined) {
       throw new ValidationError([{
         path: ['fluxids', fluxids.length, 'addrType'],
@@ -235,7 +241,7 @@ function parseMembership(bytes) {
 
     fluxids.push({
       addrType,
-      addrTypeName: ADDR_TYPE_NAME[addrType] ?? null,
+      addrTypeName: Object.hasOwn(ADDR_TYPE_NAME, addrType) ? present(ADDR_TYPE_NAME[addrType], "an address type's name") : null,
       bytes: bytes.slice(offset, offset + addrLen),
     });
     offset += addrLen;
@@ -254,7 +260,7 @@ function parseMembership(bytes) {
     subtype: 'membership',
     groupId,
     actionByte,
-    action: GROUP_ACTION_NAME[actionByte] ?? null,
+    action: actionName(actionByte),
     fluxids,
     bytesConsumed: offset,
   };
@@ -268,7 +274,7 @@ function parseMembership(bytes) {
  * @param {Object} opts
  * @param {number} opts.groupId - 0-255
  * @param {number} opts.bitmap - 32-bit feature bitmap
- * @param {number|string} opts.action - GROUP_ACTION byte or name
+ * @param {GroupActionName|number} opts.action - GROUP_ACTION byte or name
  * @returns {Uint8Array} 8-byte message
  */
 export function encodeDefinition({ groupId, bitmap, action }) {
@@ -320,8 +326,8 @@ export function encodeDefinition({ groupId, bitmap, action }) {
  *
  * @param {Object} opts
  * @param {number} opts.groupId - 0-255
- * @param {Array<{ type: number, bytes: Uint8Array }>} opts.fluxids
- * @param {number|string} opts.action - GROUP_ACTION byte or name
+ * @param {EncodedFluxid[]} opts.fluxids
+ * @param {GroupActionName|number} opts.action - GROUP_ACTION byte or name
  * @returns {Uint8Array}
  */
 export function encodeMembership({ groupId, fluxids, action }) {
@@ -335,7 +341,7 @@ export function encodeMembership({ groupId, fluxids, action }) {
   // Compute total size
   let payloadSize = MEMBERSHIP_HEADER_LENGTH;
   for (const z of fluxids) {
-    const expectedLen = ADDR_BYTE_LENGTH[z.type];
+    const expectedLen = ADDR_BYTE_LENGTH.get(z.type);
     if (expectedLen === undefined) {
       throw new Error(`encodeMembership: unknown address type 0x${z.type.toString(16).padStart(2, '0')}`);
     }
@@ -366,15 +372,23 @@ export function encodeMembership({ groupId, fluxids, action }) {
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
+/**
+ * @param {number} value
+ * @param {string} label - the field, for the message
+ */
 function assertByte(value, label) {
   if (!Number.isInteger(value) || value < 0 || value > 0xff) {
     throw new TypeError(`${label} must be an integer in [0, 255], got ${value}`);
   }
 }
 
+/**
+ * @param {GroupActionName|number} action - GROUP_ACTION byte or name
+ * @returns {number} the action byte
+ */
 function resolveAction(action) {
   if (typeof action === 'string') {
-    if (!(action in GROUP_ACTION)) {
+    if (!Object.hasOwn(GROUP_ACTION, action)) {
       throw new Error(`unknown action name "${action}"`);
     }
     return GROUP_ACTION[action];
@@ -388,7 +402,7 @@ function resolveAction(action) {
  * encodeMembership. Auto-detects address type from the string format.
  *
  * @param {string} addressString - Bitcoin (base58) or Ethereum (0x-prefixed hex)
- * @returns {{ type: number, bytes: Uint8Array }}
+ * @returns {EncodedFluxid}
  */
 export function encodeFluxid(addressString) {
   if (typeof addressString !== 'string' || addressString.length === 0) {
@@ -411,8 +425,11 @@ export function encodeFluxid(addressString) {
     return { type: ADDR_TYPE.ethereum, bytes };
   }
 
-  // Bitcoin P2PKH: version byte and pubkey hash, the checksum already verified.
+  // Bitcoin P2PKH: version byte and pubkey hash, the checksum already verified,
+  // so it decodes.
   // Taken whole rather than sliced to 21 — a slice silently truncates an
   // address whose version is two bytes, which nothing on chain carries yet.
-  return { type: ADDR_TYPE.bitcoin, bytes: base58CheckDecode(addressString) };
+  const bytes = base58CheckDecode(addressString);
+  if (bytes === null) throw new Error(`encodeFluxid: not a valid signing identity "${addressString}"`);
+  return { type: ADDR_TYPE.bitcoin, bytes };
 }

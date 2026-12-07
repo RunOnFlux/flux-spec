@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { base64ToBytes } from './bytes.js';
 import { CODES } from './errorCodes.js';
+import { present } from './present.js';
 
 /**
  * A v7 app's component secrets and repository credentials (`repoauth`) are
@@ -17,7 +18,16 @@ import { CODES } from './errorCodes.js';
  * messages. One function serves the submission door and the decider.
  */
 
-/** One spelling of a PGP message: no whitespace, no escaped newlines. */
+/** @import { SealedFieldUse } from './types.js' */
+
+/** @import { SealedFieldSubmission } from './types.js' */
+
+/**
+ * One spelling of a PGP message: no whitespace, no escaped newlines.
+ *
+ * @param {?string} [pgpMessage]
+ * @returns {string} '' when there is none
+ */
 export function normalizePgpSecret(pgpMessage) {
   if (!pgpMessage) return '';
   return pgpMessage.replace(/\s+/g, '').replace(/\\n/g, '').trim();
@@ -27,16 +37,21 @@ export function normalizePgpSecret(pgpMessage) {
 // integrity protected, and AEAD encrypted data.
 const ENCRYPTED_DATA_TAGS = new Set([9, 18, 20]);
 
-/** The binary message inside an armored PGP message, or null. */
+/**
+ * The binary message inside an armored PGP message, or null.
+ *
+ * @param {string} armored
+ * @returns {?Uint8Array}
+ */
 function dearmor(armored) {
   const lines = armored.replace(/\\n/g, '\n').replace(/\r/g, '').split('\n').map((line) => line.trim());
   const begin = lines.findIndex((line) => line.startsWith('-----BEGIN PGP MESSAGE'));
   if (begin === -1) return null;
   let i = begin + 1;
-  while (i < lines.length && lines[i] && lines[i].includes(': ')) i += 1;
+  while (i < lines.length && lines[i]?.includes(': ')) i += 1;
+  /** @type {string[]} */
   const body = [];
-  for (; i < lines.length; i += 1) {
-    const line = lines[i];
+  for (const line of lines.slice(i)) {
     if (line.startsWith('-----END') || /^=[A-Za-z0-9+/]{4}$/.test(line)) break;
     if (line) body.push(line);
   }
@@ -47,21 +62,29 @@ function dearmor(armored) {
   }
 }
 
-/** Each packet of a binary PGP message as {tag, body}; throws on a malformed one. */
+/**
+ * Each packet of a binary PGP message as {tag, body}; throws on a malformed one.
+ *
+ * @param {Uint8Array} data
+ * @returns {Array<{tag: number, body: Uint8Array}>}
+ */
 function packetsOf(data) {
+  /** @type {Array<{tag: number, body: Uint8Array}>} */
   const packets = [];
   let p = 0;
-  const take = (n) => {
+  const take = (/** @type {number} */ n) => {
     if (p + n > data.length) throw new Error('truncated packet');
     const out = data.subarray(p, p + n);
     p += n;
     return out;
   };
-  const number = (width) => take(width).reduce((value, byte) => (value * 256) + byte, 0);
+  const number = (/** @type {number} */ width) => take(width).reduce((value, byte) => (value * 256) + byte, 0);
   while (p < data.length) {
     const header = number(1);
     if (!(header & 0x80)) throw new Error('not a packet');
+    /** @type {Uint8Array[]} */
     const chunks = [];
+    /** @type {number} */
     let tag;
     if (header & 0x40) {
       tag = header & 0x3f;
@@ -75,7 +98,7 @@ function packetsOf(data) {
     } else {
       tag = (header >> 2) & 0x0f;
       const lengthType = header & 3;
-      chunks.push(take(lengthType === 3 ? data.length - p : number([1, 2, 4][lengthType])));
+      chunks.push(take(lengthType === 3 ? data.length - p : number(present([1, 2, 4][lengthType], "a length type's byte count"))));
     }
     const body = new Uint8Array(chunks.reduce((n, chunk) => n + chunk.length, 0));
     chunks.reduce((at, chunk) => { body.set(chunk, at); return at + chunk.length; }, 0);
@@ -90,7 +113,7 @@ function packetsOf(data) {
  * checksum line, line breaks) and the packets that wrap the session key for a
  * recipient are left out, as a copy may change any of them and decrypt the
  * same. A value that is not a PGP message is identified by its spelling.
- * @param {string} armored
+ * @param {?string} [armored]
  * @returns {string} '' when there is nothing
  */
 export function pgpPayloadFingerprint(armored) {
@@ -119,17 +142,17 @@ export function pgpPayloadFingerprint(armored) {
 /**
  * Why a sealed component field a submission carries is refused, or null.
  * @param {'secrets'|'repoauth'} field
- * @param {object} submission
- * @param {{live?: object[], earlier?: object[]}} uses each entry carrying `field`
+ * @param {SealedFieldSubmission} submission
+ * @param {{live?: SealedFieldUse[], earlier?: SealedFieldUse[]}} uses each entry carrying `field`
  * @param {boolean} ownerMayReuse whether another app of the same owner may carry it
- * @returns {?{code: string, message: string, meta: object}}
+ * @returns {?{code: string, message: string, meta: Record<string, unknown>}}
  */
 function sealedFieldRefusal(field, submission, uses, ownerMayReuse) {
   const wanted = pgpPayloadFingerprint(submission[field]);
   if (!wanted) return null;
   const component = submission.componentName ?? '';
-  const same = (entry) => pgpPayloadFingerprint(entry[field]) === wanted;
-  const counts = (entry) => !(ownerMayReuse && entry.owner === submission.owner);
+  const same = (/** @type {SealedFieldUse} */ entry) => pgpPayloadFingerprint(entry[field]) === wanted;
+  const counts = (/** @type {SealedFieldUse} */ entry) => !(ownerMayReuse && entry.owner === submission.owner);
 
   const live = (uses.live || []).filter(same);
   if (submission.isRegistration) {
@@ -168,9 +191,9 @@ function sealedFieldRefusal(field, submission, uses, ownerMayReuse) {
 /**
  * Why the secrets a submission carries are refused, or null when they stand.
  *
- * @param {{secrets: string, appName: string, owner: string, componentName?: string, isRegistration: boolean}} submission
- * @param {{live: Array<{appName: string, owner: string, secrets: string}>, earlier: Array<{owner: string, secrets: string}>}} uses
- * @returns {?{code: string, message: string, meta: object}}
+ * @param {SealedFieldSubmission & {secrets: string}} submission
+ * @param {{live: Array<SealedFieldUse & {appName: string, secrets: string}>, earlier: Array<SealedFieldUse & {secrets: string}>}} uses
+ * @returns {?{code: string, message: string, meta: Record<string, unknown>}}
  */
 export function v7SecretsRefusal(submission, uses) {
   return sealedFieldRefusal('secrets', submission, uses, false);
@@ -180,9 +203,9 @@ export function v7SecretsRefusal(submission, uses) {
  * Why the repository credentials a submission carries are refused, or null: as
  * the secrets, except that the owner's other apps may carry the same.
  *
- * @param {{repoauth: string, appName: string, owner: string, componentName?: string, isRegistration: boolean}} submission
- * @param {{live: Array<{appName: string, owner: string, repoauth: string}>, earlier: Array<{owner: string, repoauth: string}>}} uses
- * @returns {?{code: string, message: string, meta: object}}
+ * @param {SealedFieldSubmission & {repoauth: string}} submission
+ * @param {{live: Array<SealedFieldUse & {appName: string, repoauth: string}>, earlier: Array<SealedFieldUse & {repoauth: string}>}} uses
+ * @returns {?{code: string, message: string, meta: Record<string, unknown>}}
  */
 export function v7RepoauthRefusal(submission, uses) {
   return sealedFieldRefusal('repoauth', submission, uses, true);

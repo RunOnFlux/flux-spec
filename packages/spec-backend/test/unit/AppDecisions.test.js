@@ -1,8 +1,15 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import { AppDecision, DECISION_FIELDS } from '../../src/domain/AppDecision.js';
 import { AppDecisions } from '../../src/domain/AppDecisions.js';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
+import { present } from './helpers/spec-test-helpers.js';
 
+/**
+ * @param {string} hash
+ * @param {{name?: string, height?: number, txIndex?: number, uuid?: string, identity?: string,
+ *   type?: 'registration'|'update'}} [options]
+ */
 function applied(hash, {
   name = 'myapp', height = 100, txIndex = 0, uuid = 'uuid-a', identity = 'identity-a', type = 'registration',
 } = {}) {
@@ -12,6 +19,10 @@ function applied(hash, {
   });
 }
 
+/**
+ * @param {string} hash
+ * @param {{name?: string, height?: number, reason?: string}} [options]
+ */
 function refused(hash, { name = 'myapp', height = 100, reason = 'underpaid' } = {}) {
   return new AppDecision({
     hash, name, height, txIndex: 0, txid: `tx-${hash}`, valueSat: 1, blockTime: null, type: 'registration',
@@ -30,6 +41,7 @@ describe('AppDecision', () => {
 
   it('is frozen', () => {
     const decision = applied('h1');
+    // @ts-expect-error a caller in plain JavaScript can write any property
     expect(() => { decision.extra = 1; }).to.throw();
   });
 
@@ -46,25 +58,33 @@ describe('AppDecision', () => {
 
   it('refuses a name not in lower case, a position that is not one, and a fee that is not a decimal string', () => {
     expect(() => new AppDecision({ ...applied('h').serialize(), name: 'MyApp' })).to.throw(/lower-cased/);
+    // @ts-expect-error a caller in plain JavaScript can pass a field of the wrong type
     expect(() => new AppDecision({ ...applied('h').serialize(), name: null })).to.throw(/lower-cased/);
+    // @ts-expect-error a caller in plain JavaScript can pass a field of the wrong type
     expect(() => new AppDecision({ ...applied('h').serialize(), txIndex: null })).to.throw(/chain position/);
+    // @ts-expect-error a caller in plain JavaScript can pass a field of the wrong type
     expect(() => new AppDecision({ ...applied('h').serialize(), fee: 10 })).to.throw(/decimal string/);
+    // @ts-expect-error a caller in plain JavaScript can pass a field of the wrong type
     expect(() => new AppDecision({ ...applied('h').serialize(), decision: 'held' })).to.throw(/applied or refused/);
   });
 });
 
 describe('AppDecisions', () => {
+  /** @type {InMemoryStorageProvider} */
   let provider;
+  /** @type {AppDecisions} */
   let decisions;
+  /** @type {unknown[]} */
   let unreadable;
 
   beforeEach(() => {
     unreadable = [];
     provider = new InMemoryStorageProvider();
-    decisions = new AppDecisions(provider, { onUnreadable: (stored) => unreadable.push(stored.hash) });
+    decisions = new AppDecisions(provider, { onUnreadable: (stored) => unreadable.push('hash' in stored ? stored.hash : undefined) });
   });
 
   it('requires a StorageProvider', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass any object
     expect(() => new AppDecisions({})).to.throw(/StorageProvider/);
   });
 
@@ -73,15 +93,17 @@ describe('AppDecisions', () => {
     await decisions.write([applied('h1')]);
     const found = await decisions.byHashes(['h1', 'h2', 'absent']);
     expect([...found.keys()].sort()).to.deep.equal(['h1', 'h2']);
-    expect(found.get('h1').isApplied).to.equal(true);
+    expect(present(found.get('h1')).isApplied).to.equal(true);
     expect(found.get('h1')).to.be.instanceOf(AppDecision);
     expect(await provider.count(AppDecisions.STORE, { hash: 'h1' }), 'one decision per message').to.equal(1);
     expect(await decisions.byHashes([])).to.deep.equal(new Map());
   });
 
   it('writes only AppDecision instances', async () => {
+    /** @type {Error|null} */
     let thrown = null;
-    try { await decisions.write([applied('h1').serialize()]); } catch (error) { thrown = error; }
+    // @ts-expect-error a caller in plain JavaScript can pass decisions as plain records
+    try { await decisions.write([applied('h1').serialize()]); } catch (error) { assert(error instanceof Error); thrown = error; }
     expect(thrown?.message).to.match(/AppDecision instances/);
   });
 
@@ -99,8 +121,8 @@ describe('AppDecisions', () => {
       applied('b1', { name: 'other', height: 50 }),
     ]);
     const latest = await decisions.latestApplied();
-    expect(latest.get('myapp').hash).to.equal('a2');
-    expect(latest.get('other').hash).to.equal('b1');
+    expect(present(latest.get('myapp')).hash).to.equal('a2');
+    expect(present(latest.get('other')).hash).to.equal('b1');
     expect([...(await decisions.latestApplied(['other'])).keys()]).to.deep.equal(['other']);
   });
 
@@ -149,8 +171,26 @@ describe('AppDecisions', () => {
   it('leaves out a stored decision it cannot read, and says so', async () => {
     const provider = new InMemoryStorageProvider();
     await provider.insert(AppDecisions.STORE, [{ ...applied('good').serialize() }, { hash: 'bad', decision: 'held' }]);
-    const store = new AppDecisions(provider, { onUnreadable: (stored) => unreadable.push(stored.hash) });
+    const store = new AppDecisions(provider, { onUnreadable: (stored) => unreadable.push('hash' in stored ? stored.hash : undefined) });
     expect([...(await store.byHashes(['good', 'bad'])).keys()]).to.deep.equal(['good']);
     expect(unreadable).to.deep.equal(['bad']);
+  });
+});
+
+describe('AppDecisions reading a stored decision that fails its checks', () => {
+  it('tells of it and leaves it out of a read of named fields', async () => {
+    const provider = new InMemoryStorageProvider();
+    /** @type {string[]} */
+    const unreadable = [];
+    const decisions = new AppDecisions(provider, { onUnreadable: (stored, error) => unreadable.push(error.message) });
+    await decisions.write([applied('h1')]);
+    await provider.insert(AppDecisions.STORE, [{ ...applied('h2').serialize(), hash: 5 }]);
+    expect([...await decisions.decidedHashes(3)]).to.deep.equal(['h1']);
+    expect(unreadable).to.deep.equal(['appDecisions: a record stores hash of the wrong type']);
+  });
+
+  it('refuses a stored form that leaves a field out', () => {
+    const { termStart, ...stored } = applied('h1').serialize();
+    expect(() => AppDecision.deserialize(stored)).to.throw('AppDecision h1 stores no termStart');
   });
 });

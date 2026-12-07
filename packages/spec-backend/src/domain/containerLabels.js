@@ -1,3 +1,4 @@
+import { hasOwnKey } from '@runonflux/flux-spec/internal';
 /**
  * The label schema stamped on the containers FluxOS runs.
  *
@@ -105,15 +106,15 @@ export const LEGACY_LABEL_KEYS = Object.freeze({
 /**
  * A label's value, under its key or the key's LEGACY_LABEL_KEYS spelling.
  *
- * @param {Object<string, string>} labels - a container's labels
- * @param {string} key - one of LABEL_KEYS
+ * @param {?Readonly<Record<string, string>>|undefined} labels - a container's labels
+ * @param {import('./types.js').LabelKey} key - one of LABEL_KEYS
  * @returns {string|undefined}
  */
 export function readLabel(labels, key) {
   if (!labels) return undefined;
   const current = labels[key];
   if (current !== undefined) return current;
-  const legacy = LEGACY_LABEL_KEYS[key];
+  const legacy = hasOwnKey(LEGACY_LABEL_KEYS, key) ? LEGACY_LABEL_KEYS[key] : undefined;
   return legacy ? labels[legacy] : undefined;
 }
 
@@ -129,12 +130,13 @@ export function readLabel(labels, key) {
  * Telling a flat (v1-v3) identifier from a compose one only ever mattered to
  * something splitting the string.
  *
- * @param {object} component - a DeploymentComponent
+ * @param {Pick<import('./DeploymentComponent.js').DeploymentComponent, 'appName'|'name'|'identifier'|'identity'|'replica'>} component - a DeploymentComponent
  * @param {object} [provenance]
- * @param {string} [provenance.uuid] - the app instance identifier, when one exists
- * @returns {Object<string, string>}
+ * @param {?string} [provenance.uuid] - the app instance identifier, when one exists
+ * @returns {Record<string, string>}
  */
 export function identityLabels(component, { uuid } = {}) {
+  /** @type {Record<string, string>} */
   const labels = {
     [LABEL_KEYS.APP]: String(component.appName),
     [LABEL_KEYS.COMPONENT]: String(component.name),
@@ -160,9 +162,9 @@ export function identityLabels(component, { uuid } = {}) {
  * such a component anyway, so stamping them is a statement of intent rather
  * than a change in behaviour.
  *
- * @param {object} component - a DeploymentComponent
+ * @param {Pick<import('./DeploymentComponent.js').DeploymentComponent, 'preStop'|'shutdown'>} component - a DeploymentComponent
  * @param {number} drainSeconds - longest drain across the component's load-balanced ports
- * @returns {Object<string, string>}
+ * @returns {Record<string, string>}
  */
 export function shutdownBudgetLabels(component, drainSeconds) {
   return {

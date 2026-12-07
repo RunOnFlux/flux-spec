@@ -3,6 +3,9 @@ import { concatBytes } from '@noble/ciphers/utils.js';
 import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-spec';
 import { InsecureTestCryptoProvider } from './InsecureTestCryptoProvider.js';
 
+/** @import { RsaWrappedBlob } from '../types.js' */
+/** @import { EncryptedPayload } from '@runonflux/flux-spec' */
+
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 
@@ -31,6 +34,12 @@ const TAG_BYTES = 16;
  * accepted and passed through rather than required.
  */
 export class InsecureLegacyTestCryptoProvider extends CryptoProvider {
+  /**
+   * @param {Uint8Array} plaintext
+   * @param {Uint8Array} [aad]
+   * @returns {Promise<RsaWrappedBlob>}
+   * @override
+   */
   async encrypt(plaintext, aad) {
     const nonce = InsecureTestCryptoProvider.NONCE;
     const key = InsecureTestCryptoProvider.KEY;
@@ -42,6 +51,12 @@ export class InsecureLegacyTestCryptoProvider extends CryptoProvider {
     };
   }
 
+  /**
+   * @param {EncryptedPayload} encrypted
+   * @param {Uint8Array} [aad]
+   * @returns {Promise<Uint8Array>}
+   * @override
+   */
   async decrypt(encrypted, aad) {
     const blob = base64ToBytes(encrypted.ciphertext);
     if (blob.length < NONCE_BYTES + TAG_BYTES) {

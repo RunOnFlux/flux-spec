@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-region-map",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "The (country, region name) to ISO 3166-2 vocabulary a legacy Flux app specification's geolocation is read through",
   "license": "BlueOak-1.0.0 AND CC-BY-4.0",
@@ -14,14 +14,18 @@
     "url": "https://github.com/RunOnFlux/flux-spec/issues"
   },
   "exports": {
-    ".": "./src/index.js",
+    ".": {
+      "types": "./types/src/index.d.ts",
+      "default": "./src/index.js"
+    },
     "./data/region-map.json": "./data/region-map.json",
     "./package.json": "./package.json"
   },
   "files": [
     "src",
     "data",
-    "NOTICE"
+    "NOTICE",
+    "types"
   ],
   "publishConfig": {
     "access": "public"
@@ -30,6 +34,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "build:types": "tsc -p tsconfig.types.json",
+    "prepack": "npm run build:types",
     "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/**/*.test.js' --fail-zero"
   },
   "devDependencies": {

@@ -11,29 +11,47 @@
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { concatBytes, utf8ToBytes } from './bytes.js';
+import { present } from './present.js';
 
 // consensus: merkle-leaf-prefix
 const LEAF = Uint8Array.of(0x00);
 // consensus: merkle-node-prefix
 const NODE = Uint8Array.of(0x01);
 
+/**
+ * @param {Uint8Array} entry
+ * @returns {Uint8Array}
+ */
 function leafHash(entry) {
   return sha256(concatBytes(LEAF, entry));
 }
 
+/**
+ * @param {Uint8Array} left
+ * @param {Uint8Array} right
+ * @returns {Uint8Array}
+ */
 function nodeHash(left, right) {
   return sha256(concatBytes(NODE, left, right));
 }
 
+/**
+ * @param {number} n
+ * @returns {number}
+ */
 function largestPowerOfTwoBelow(n) {
   let k = 1;
   while (k * 2 < n) k *= 2;
   return k;
 }
 
+/**
+ * @param {Uint8Array[]} entries
+ * @returns {Uint8Array}
+ */
 function treeHash(entries) {
   if (entries.length === 0) return sha256(new Uint8Array(0));
-  if (entries.length === 1) return leafHash(entries[0]);
+  if (entries.length === 1) return leafHash(present(entries[0], "a one-entry tree's entry"));
   const k = largestPowerOfTwoBelow(entries.length);
   return nodeHash(treeHash(entries.slice(0, k)), treeHash(entries.slice(k)));
 }
@@ -46,7 +64,7 @@ function treeHash(entries) {
  * @returns {{hash: Uint8Array, paths: Uint8Array[][]}}
  */
 function treeWithPaths(entries) {
-  if (entries.length === 1) return { hash: leafHash(entries[0]), paths: [[]] };
+  if (entries.length === 1) return { hash: leafHash(present(entries[0], "a one-entry tree's entry")), paths: [[]] };
   const k = largestPowerOfTwoBelow(entries.length);
   const left = treeWithPaths(entries.slice(0, k));
   const right = treeWithPaths(entries.slice(k));
@@ -98,7 +116,7 @@ export function targetsRoot(addresses) {
 export function targetsProofs(addresses) {
   const { sorted, entries } = entriesFor(addresses);
   const { paths } = treeWithPaths(entries);
-  return new Map(sorted.map((address, index) => [address, { index, path: paths[index] }]));
+  return new Map(sorted.map((address, index) => [address, { index, path: present(paths[index], "an address's inclusion path") }]));
 }
 
 /**
@@ -137,6 +155,6 @@ export function verifyTargetProof(address, proof, size, root) {
   }
   if (sn !== 0 || r.length !== root.length) return false;
   let diff = 0;
-  for (let i = 0; i < r.length; i += 1) diff |= r[i] ^ root[i];
+  for (let i = 0; i < r.length; i += 1) diff |= present(r[i], 'a byte of the computed root') ^ present(root[i], 'a byte of the expected root');
   return diff === 0;
 }

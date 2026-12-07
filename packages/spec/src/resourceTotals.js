@@ -1,37 +1,11 @@
 import { CODES } from './errorCodes.js';
+import { fromKeys } from './typedObject.js';
 
-/**
- * The one shape for "how big is this app", and the one computation behind it.
- *
- * A node asks this question from two different vantages. Holding a readable
- * spec it can add the components up itself; holding a sealed one it can only
- * read the cleartext summary the owner attached. Both answer in the shape
- * below, in these field names, so a caller screens candidates without knowing
- * which kind of spec it is holding — which is what lets the cheap sealed check
- * run across every candidate and a decrypt happen only for the one selected.
- *
- * A null answer means "I cannot tell from here" — a sealed v8 spec, whose
- * format carries no summary at all — and is not an answer of zero.
- *
- * Units are in the field names on purpose: `memory` that is silently megabytes
- * next to `storage` that is silently gigabytes is how two callers come to
- * disagree.
- *
- * `hostDiskGb` is included rather than left to the caller for the same reason.
- * The node's real constraint is persistent storage plus the container root
- * filesystem plus swap, and a caller that forgets one of the three admits an
- * app the node cannot hold.
- *
- * @typedef {Object} ResourceTotals
- * @property {number} cpu            - cores
- * @property {number} memoryMb       - megabytes of RAM
- * @property {number} storageGb      - declared persistent storage
- * @property {number} rootFsGb       - container root filesystem budget
- * @property {number} swapGb         - swap
- * @property {number} hostDiskGb     - storageGb + rootFsGb + swapGb, the disk
- *                                     the node must actually reserve
- * @property {number} componentCount - number of components
- */
+/** @import { ResourceTotals } from './types.js' */
+
+/** @import { StoredResourceTotals } from './types.js' */
+
+/** @import { ComponentResources } from './types.js' */
 
 /**
  * The one formula for host disk, in GB: persistent storage plus the container
@@ -67,7 +41,7 @@ export function hostDiskGb(storageGb, rootFsGb, swapGb) {
  * as an object (`persistentStorage.sizeGb`), deployment components flatten it
  * to `storage`.
  *
- * @param {Object} comp
+ * @param {ComponentResources} comp
  * @returns {number}
  */
 export function componentHostDiskGb(comp) {
@@ -80,11 +54,11 @@ export function componentHostDiskGb(comp) {
 }
 
 /**
- * @param {*} value
+ * @param {unknown} value
  * @returns {number} the value if it is a finite number, otherwise 0
  */
 function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
 /**
@@ -104,7 +78,7 @@ function finiteOrZero(value) {
  * the old value is absent — so an absent field would grade any increase as free.
  * One reader, one message, one place the reasoning lives.
  *
- * @param {*} value
+ * @param {unknown} value
  * @param {string} component - component name, for the message
  * @param {string} field
  * @param {string} [subject] - the caller, for the message
@@ -112,7 +86,7 @@ function finiteOrZero(value) {
  * @throws {TypeError} if the value is absent or not a finite number
  */
 export function readResourceField(value, component, field, subject = 'sumResourceTotals') {
-  if (!Number.isFinite(value)) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new TypeError(
       `${subject}: component "${component}" field ${field} must be a finite number, got ${JSON.stringify(value)}`,
     );
@@ -130,13 +104,13 @@ export function readResourceField(value, component, field, subject = 'sumResourc
  * Strict: a field that is present but not a number, or absent where one is
  * required, throws rather than counting as zero. See readResourceField.
  *
- * @param {Object<string, Object>|Array<Object>} components - component instances
+ * @param {?Record<string, ComponentResources>|ComponentResources[]} components - component instances
  * @returns {ResourceTotals}
  * @throws {TypeError} if any component carries a non-numeric resource field
  */
 export function sumResourceTotals(components) {
   const entries = Array.isArray(components)
-    ? components.map((c, index) => [String(index), c])
+    ? components.map((c, index) => /** @satisfies {[string, ComponentResources]} */ ([String(index), c]))
     : Object.entries(components || {});
 
   // Cores are the one fractional figure. Each is read into whole millionths
@@ -183,6 +157,7 @@ export function sumResourceTotals(components) {
  * The fields a sealed container stores in the clear. `hostDiskGb` is derived
  * on read rather than stored, so a stored summary cannot disagree with itself.
  */
+/** @type {ReadonlyArray<keyof StoredResourceTotals>} */
 export const STORED_RESOURCE_KEYS = Object.freeze([
   'cpu', 'memoryMb', 'storageGb', 'rootFsGb', 'swapGb', 'componentCount',
 ]);
@@ -190,7 +165,7 @@ export const STORED_RESOURCE_KEYS = Object.freeze([
 /**
  * Rebuild the full shape from a stored summary, deriving `hostDiskGb`.
  *
- * @param {Object|null} stored
+ * @param {?Partial<StoredResourceTotals>} stored
  * @returns {ResourceTotals|null}
  */
 export function resourceTotalsFromStored(stored) {
@@ -212,12 +187,12 @@ export function resourceTotalsFromStored(stored) {
 /**
  * Reduce a component collection to just the stored fields.
  *
- * @param {Object<string, Object>|Array<Object>} components
- * @returns {Object} a summary in the wire shape
+ * @param {?Record<string, ComponentResources>|ComponentResources[]} components
+ * @returns {StoredResourceTotals} a summary in the wire shape
  */
 export function storedResourceTotals(components) {
   const totals = sumResourceTotals(components);
-  return Object.fromEntries(STORED_RESOURCE_KEYS.map((key) => [key, totals[key]]));
+  return fromKeys(STORED_RESOURCE_KEYS, (key) => totals[key]);
 }
 
 /**
@@ -239,9 +214,9 @@ export function storedResourceTotals(components) {
  * on the wire — `SealedSpecV9.serialize()` emits it as a top-level
  * `resources` object keyed by STORED_RESOURCE_KEYS.
  *
- * @param {Object|null} stored - the summary carried in the clear
- * @param {Object<string, Object>|Array<Object>} components - the real components
- * @returns {Array<{path: Array<string>, code: string, message: string,
+ * @param {?Partial<StoredResourceTotals>} stored - the summary carried in the clear
+ * @param {?Record<string, ComponentResources>|ComponentResources[]} components - the real components
+ * @returns {Array<{path: string[], code: string, message: string,
  *   meta: {declared: number, actual: number}}>} empty when they agree
  */
 export function resourceTotalsMismatch(stored, components) {

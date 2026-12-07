@@ -48,7 +48,10 @@ for byte, your content hashes will match. The rules that catch people out:
   in any language whose map type reorders or randomises keys
 
 `vectors/transport.json` holds real attestations captured from a live node, each of which
-must verify against the attestation public key the file names.
+must verify against the attestation public key the file names. `vectors/sessionGrants.json`
+pins the session grant formats (grants, request signatures, approvals, delegations, app
+instructions) with the verdict a node gives each, and `vectors/fluxdrive-write-texts.json`
+the texts signed for FluxDrive writes.
 
 ## Development
 
@@ -58,9 +61,9 @@ npm test --workspaces --if-present
 ```
 
 That is the unit tier. There are three more — the repository checks, a chain
-replay over every message the network carries, and two suites that only run on a
-Flux node. [TESTING.md](TESTING.md) covers all four, and
-[RELEASING.md](RELEASING.md) says which a release requires.
+replay over every message the network carries, and the install half of the
+publication check — and the consumers' own suites. [TESTING.md](TESTING.md) covers
+each, and [RELEASING.md](RELEASING.md) says which a release requires.
 
 ## Licence
 

@@ -19,9 +19,18 @@ import { X25519_PUBKEY_BYTES } from './constants.js';
  */
 const MINT = Symbol('flux-spec transport recipient');
 
+/** @import { AttestedTransportKeyFields } from './types.js' */
+
+/** @import { OwnerAuthorizedViewerKeyFields } from './types.js' */
+
 export class TransportRecipient {
+  /** @type {Uint8Array} */
   #publicKey;
 
+  /**
+   * @param {symbol} token - this module's minting token; any other is refused
+   * @param {Uint8Array} publicKey - the 32-byte X25519 key
+   */
   constructor(token, publicKey) {
     if (token !== MINT) {
       throw new Error('TransportRecipient: obtained only by verifying its voucher (verifyTransportPubkeyAttestation, authorizeViewerKey)');
@@ -34,10 +43,17 @@ export class TransportRecipient {
 }
 
 export class AttestedTransportKey extends TransportRecipient {
+  /** @type {string} */
   #appName;
+  /** @type {string} */
   #fluxID;
+  /** @type {number} */
   #timestamp;
 
+  /**
+   * @param {symbol} token - this module's minting token; any other is refused
+   * @param {AttestedTransportKeyFields} fields
+   */
   constructor(token, { publicKey, appName, fluxID, timestamp }) {
     super(token, publicKey);
     this.#appName = appName;
@@ -53,10 +69,17 @@ export class AttestedTransportKey extends TransportRecipient {
 }
 
 export class OwnerAuthorizedViewerKey extends TransportRecipient {
+  /** @type {string} */
   #appName;
+  /** @type {string} */
   #owner;
+  /** @type {number} */
   #timestamp;
 
+  /**
+   * @param {symbol} token - this module's minting token; any other is refused
+   * @param {OwnerAuthorizedViewerKeyFields} fields
+   */
   constructor(token, { publicKey, appName, owner, timestamp }) {
     super(token, publicKey);
     this.#appName = appName;
@@ -75,19 +98,26 @@ brandClass(TransportRecipient, 'TransportRecipient');
 brandClass(AttestedTransportKey, 'AttestedTransportKey');
 brandClass(OwnerAuthorizedViewerKey, 'OwnerAuthorizedViewerKey');
 
+/** @param {Uint8Array} publicKey */
 function assertKey(publicKey) {
   if (!(publicKey instanceof Uint8Array) || publicKey.length !== X25519_PUBKEY_BYTES) {
     throw new Error(`transport recipient: publicKey must be a ${X25519_PUBKEY_BYTES}-byte Uint8Array`);
   }
 }
 
-/** @returns {AttestedTransportKey} for verifyTransportPubkeyAttestation alone */
+/**
+ * @param {AttestedTransportKeyFields} fields
+ * @returns {AttestedTransportKey} for verifyTransportPubkeyAttestation alone
+ */
 export function mintAttestedTransportKey(fields) {
   assertKey(fields.publicKey);
   return new AttestedTransportKey(MINT, fields);
 }
 
-/** @returns {OwnerAuthorizedViewerKey} for authorizeViewerKey alone */
+/**
+ * @param {OwnerAuthorizedViewerKeyFields} fields
+ * @returns {OwnerAuthorizedViewerKey} for authorizeViewerKey alone
+ */
 export function mintOwnerAuthorizedViewerKey(fields) {
   assertKey(fields.publicKey);
   return new OwnerAuthorizedViewerKey(MINT, fields);

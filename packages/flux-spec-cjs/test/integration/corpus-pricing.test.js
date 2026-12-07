@@ -36,9 +36,9 @@ const USD_RATES = {
  * file passing over an empty list.
  */
 const EXPECTED = {
-  messages: 65732,
-  cleartext: 62133,
-  encrypted: 3599,
+  messages: 82952,
+  cleartext: 67747,
+  encrypted: 15205,
   // Messages whose mount DSL this library cannot read. They price regardless:
   // `sizeGb` is the component's `hdd` and never came from the parse. The
   // submission door refuses this shape; the chain door cannot.

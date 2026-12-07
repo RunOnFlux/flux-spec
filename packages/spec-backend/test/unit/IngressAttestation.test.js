@@ -10,10 +10,11 @@ import {
 } from '../../src/signature/ingressAttestation.js';
 import { X25519SealProvider } from '@runonflux/flux-spec-crypto';
 import { seal, SEAL_PURPOSE } from '../../src/signature/ingressSeal.js';
+import { firstOf } from './helpers/spec-test-helpers.js';
 
 const recipientPub = x25519.getPublicKey(x25519.utils.randomSecretKey());
 
-const sealedFor = (payload = { observed: { ip: '203.0.113.7', port: 51234 } }) => seal(
+const sealedFor = (/** @type {object} */ payload = { observed: { ip: '203.0.113.7', port: 51234 } }) => seal(
   JSON.stringify(payload), recipientPub,
   { kid: 'ft-2026a', purpose: SEAL_PURPOSE.INGRESS_NOTE, provider: new X25519SealProvider() },
 );
@@ -133,6 +134,7 @@ describe('IngressAttestation', () => {
   });
 
   describe('validation', () => {
+    /** @type {Record<string, (doc: Awaited<ReturnType<typeof validDoc>>) => object>} */
     const cases = {
       'missing hash': () => ({ hash: undefined }),
       'empty hash': () => ({ hash: '' }),
@@ -156,14 +158,16 @@ describe('IngressAttestation', () => {
     it('passes the signed payload, node, and signature to verifyFn', async () => {
       const doc = await validDoc();
       const att = IngressAttestation.deserialize(doc);
+      /** @type {Array<{message: string, pub: string, sig: string}>} */
       const calls = [];
+      /** @type {Parameters<typeof att.verify>[0]} */
       const verifyFn = async (message, pub, sig) => {
         calls.push({ message, pub, sig });
         return true;
       };
       expect(await att.verify(verifyFn)).to.be.true;
       expect(calls).to.have.length(1);
-      expect(calls[0]).to.deep.equal({
+      expect(firstOf(calls)).to.deep.equal({
         message: att.attestationPayload,
         pub: doc.node,
         sig: doc.signature,
@@ -181,6 +185,7 @@ describe('IngressAttestation', () => {
       const doc = await validDoc();
       const original = IngressAttestation.deserialize(doc);
       const originalPayload = original.attestationPayload;
+      /** @type {Parameters<typeof original.verify>[0]} */
       const verifyFn = async (message) => message === originalPayload;
 
       const tampered = IngressAttestation.deserialize({ ...doc, sealed: await sealedFor() });

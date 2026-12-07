@@ -64,6 +64,7 @@ describe('arcane attestation message', () => {
     it('rejects a non-hex or uppercase digest', () => {
       expect(() => buildArcaneAttestPayload('A'.repeat(64), envelopeDigest)).to.throw(TypeError);
       expect(() => buildArcaneAttestPayload('z'.repeat(64), envelopeDigest)).to.throw(TypeError);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-string
       expect(() => buildArcaneAttestPayload(undefined, envelopeDigest)).to.throw(TypeError);
     });
   });

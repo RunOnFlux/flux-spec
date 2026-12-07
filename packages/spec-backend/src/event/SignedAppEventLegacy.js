@@ -1,10 +1,29 @@
 import {
   buildSignaturePayload, canonicalJson, RenewalVerdict, UpdatePolicy,
+  SealedSpecBase, omit,
 } from '@runonflux/flux-spec';
 import { computeMessageHash } from '../signature/signaturePayload.js';
-import { SealedSpecBase } from '../domain/SealedSpecBase.js';
-import { deserializeSpec } from '../domain/deserializeSpec.js';
+import { deserializeLegacySpec } from '../domain/deserializeSpec.js';
 import { assertLegacyMessageBounds } from './eventBounds.js';
+
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
+/** @import { StoredSpec, StoredLegacySpec } from '../types.js' */
+/** @import { LegacyReadContext } from '../spec/types.js' */
+/** @import { StoredLegacyMessage } from './types.js' */
+/** @import { SignedLegacyMessage } from './types.js' */
+/** @import { SignedLegacyFields } from './types.js' */
+/** @import { SignatureVerifier } from './types.js' */
+/** @import { SignatureVerdict } from './types.js' */
+/** @import { HashVerdict } from './types.js' */
+/** @import { PriorState } from './types.js' */
+/** @import { RenewalVerdictName } from './types.js' */
+
+/**
+ * A spec as a legacy message carries it: one whose field order changed over
+ * time answers every historical form.
+ * @typedef {StoredLegacySpec & {allSerializations?: (() => SpecBlob[])|undefined}} SignedSpec
+ */
 
 /**
  * Whether two specs' wire forms differ in nothing but `expire`: every other
@@ -12,14 +31,12 @@ import { assertLegacyMessageBounds } from './eventBounds.js';
  * decrypted, so every node answers alike whatever keys it holds; a sealed spec
  * and a cleartext one always differ.
  *
- * @param {Object} priorSpec
- * @param {Object} newSpec
+ * @param {StoredSpec} priorSpec
+ * @param {StoredLegacySpec} newSpec
  * @returns {boolean}
  */
 function wireUnchangedButExpire(priorSpec, newSpec) {
-  const { expire: priorExpire, ...prior } = priorSpec.serialize();
-  const { expire: newExpire, ...next } = newSpec.serialize();
-  return canonicalJson(prior) === canonicalJson(next);
+  return canonicalJson(omit(priorSpec.serialize(), ['expire'])) === canonicalJson(omit(newSpec.serialize(), ['expire']));
 }
 
 /**
@@ -27,12 +44,19 @@ function wireUnchangedButExpire(priorSpec, newSpec) {
  * versions have one, the canonical form; versions whose field order changed
  * over time answer every historical form through allSerializations().
  *
- * @param {Object} spec - the spec the message carries
- * @returns {Array<Object|null>}
+ * A spec with no canonical form cannot be carried by a legacy message: its hash
+ * and signature would bind nothing of what it contains.
+ *
+ * @param {SignedSpec} spec - the spec the message carries
+ * @returns {SpecBlob[]}
  */
 function signedForms(spec) {
   if (typeof spec.allSerializations === 'function') return spec.allSerializations();
-  return [spec.toCanonical()];
+  const canonical = spec.toCanonical();
+  if (canonical === null) {
+    throw new Error('SignedAppEventLegacy: this spec has no canonical form for a legacy message to sign over');
+  }
+  return [canonical];
 }
 
 /**
@@ -40,25 +64,19 @@ function signedForms(spec) {
  * document. The spec is judged at the document's height when it carries one,
  * on the chain given.
  *
- * @param {Object} doc
- * @param {{chain: import('@runonflux/flux-spec').Chain}} context
- * @returns {{originalType: string, spec: Object, version: number, hash: string,
- *   timestamp: number, signature: string}}
+ * @param {StoredLegacyMessage} doc
+ * @param {LegacyReadContext} context
+ * @returns {SignedLegacyFields}
  */
-export function signedLegacyFields(doc, context = {}) {
+export function signedLegacyFields(doc, context) {
   const specBlob = doc.appSpecifications || doc.zelAppSpecifications;
 
   if (!specBlob || typeof specBlob.version !== 'number') {
     throw new Error('SignedAppEventLegacy: missing or invalid appSpecifications');
   }
 
-  const spec = deserializeSpec(specBlob, { chain: context.chain, height: doc.height });
-  // A spec answers null when it has no canonical form to give. A legacy
-  // message signs over that form, so such a spec cannot be carried by one:
-  // its hash and signature would bind nothing of what it contains.
-  if (signedForms(spec).some((form) => form == null)) {
-    throw new Error('SignedAppEventLegacy: this spec has no canonical form for a legacy message to sign over');
-  }
+  const spec = deserializeLegacySpec(specBlob, { chain: context?.chain, height: doc.height });
+  signedForms(spec);
 
   return {
     originalType: doc.type,
@@ -83,25 +101,32 @@ export function signedLegacyFields(doc, context = {}) {
  * was computed over the original string).
  */
 export class SignedAppEventLegacy {
+  /** @type {string} */
   #originalType;
+  /** @type {SignedSpec} */
   #spec;
+  /** @type {number} */
   #version;
+  /** @type {string} */
   #hash;
+  /** @type {number} */
   #timestamp;
+  /** @type {string} */
   #signature;
 
   /**
    * Construct from a network message or a stored document.
    *
-   * @param {Object} doc - the message document
-   * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain the message is on
+   * @param {StoredLegacyMessage} doc - the message document
+   * @param {LegacyReadContext} context - the chain the message is on
    * @returns {SignedAppEventLegacy}
    */
-  static deserialize(doc, context = {}) {
+  static deserialize(doc, context) {
     assertLegacyMessageBounds(doc);
     return new SignedAppEventLegacy(signedLegacyFields(doc, context));
   }
 
+  /** @param {SignedLegacyFields} fields */
   constructor({ originalType, spec, version, hash, timestamp, signature }) {
     this.#originalType = originalType;
     this.#spec = spec;
@@ -115,7 +140,10 @@ export class SignedAppEventLegacy {
 
   // ── Getters ─────────────────────────────────────────────────────────
 
-  /** Normalized type — consuming code always sees flux* */
+  /**
+   * Normalized type — consuming code always sees flux*
+   * @returns {string}
+   */
   get type() {
     if (this.#originalType === 'zelappregister') return 'fluxappregister';
     if (this.#originalType === 'zelappupdate') return 'fluxappupdate';
@@ -124,6 +152,7 @@ export class SignedAppEventLegacy {
 
   /** AppEvent version — always 1 for v1-v8 specs */
   get version() { return this.#version; }
+  /** @returns {StoredLegacySpec} */
   get spec() { return this.#spec; }
   get hash() { return this.#hash; }
   get timestamp() { return this.#timestamp; }
@@ -136,6 +165,7 @@ export class SignedAppEventLegacy {
    * Whether the spec in this event is encrypted.
    * Type-based check: encrypted specs are SealedSpecBase instances
    * (v8 → SealedSpecV8). Cleartext specs are never encrypted.
+   * @returns {boolean}
    */
   get isEncrypted() {
     return this.#spec instanceof SealedSpecBase;
@@ -160,8 +190,8 @@ export class SignedAppEventLegacy {
    * are identical but for `expire`, ciphertext included: nothing is decrypted,
    * so a node that holds the key and one that does not reach the same verdict.
    *
-   * @param {import('../domain/RegisteredSpec.js').RegisteredSpec} previousState - prior confirmed state
-   * @returns {Promise<string>} a RenewalVerdict
+   * @param {?PriorState} previousState - prior confirmed state
+   * @returns {Promise<RenewalVerdictName>}
    */
   async assessRenewal(previousState) {
     const priorSpec = previousState ? previousState.spec : null;
@@ -173,7 +203,10 @@ export class SignedAppEventLegacy {
         : RenewalVerdict.CHANGED;
     }
 
-    return UpdatePolicy.contentUnchangedForRenewal(priorSpec, this.#spec)
+    // Neither is sealed, so both are cleartext specs.
+    return UpdatePolicy.contentUnchangedForRenewal(
+      priorSpec, this.#spec,
+    )
       ? RenewalVerdict.UNCHANGED
       : RenewalVerdict.CHANGED;
   }
@@ -185,7 +218,7 @@ export class SignedAppEventLegacy {
    * Returns all possible serialized forms of the spec. Most versions
    * return [toCanonical()]. Versions with historical field ordering
    * changes (v1-v3, v7) return multiple via allSerializations().
-   * @returns {Object[]}
+   * @returns {SpecBlob[]}
    */
   #getSerializations() {
     return signedForms(this.#spec);
@@ -205,7 +238,7 @@ export class SignedAppEventLegacy {
 
   /**
    * Verify the message hash. Tries all field orderings.
-   * @returns {{ valid: boolean }}
+   * @returns {HashVerdict}
    */
   verifyHash() {
     for (const serialized of this.#getSerializations()) {
@@ -227,11 +260,10 @@ export class SignedAppEventLegacy {
    * was reformatted, but the signature is over the original payload the
    * user signed.
    *
-   * @param {function(string, string, string): Promise<boolean>} verifyFn
-   *   (message, address, signature) → Promise<boolean>. Injected wallet crypto.
+   * @param {SignatureVerifier} verifyFn - injected wallet crypto
    * @param {string[]} signers - Addresses to try, in priority order.
    *   Caller decides who's authorized (e.g. [owner, previousOwner, teamAddr]).
-   * @returns {Promise<{ valid: boolean, signer: string|null }>}
+   * @returns {Promise<SignatureVerdict>}
    */
   async verifySignature(verifyFn, signers) {
     if (!signers || signers.length === 0) {
@@ -253,7 +285,7 @@ export class SignedAppEventLegacy {
 
   /**
    * The message as signed, in the form it is gossiped and stored.
-   * @returns {Object}
+   * @returns {SignedLegacyMessage}
    */
   serialize() {
     return {

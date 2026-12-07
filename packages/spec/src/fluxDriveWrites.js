@@ -22,7 +22,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
  * the identity's other content-ref blobs for deletion.
  */
 
-const sha256Hex = (text) => bytesToHex(sha256(utf8ToBytes(text)));
+const sha256Hex = (/** @type {string} */ text) => bytesToHex(sha256(utf8ToBytes(text)));
 
 export const FLUXDRIVE_ARCANE_DOMAINS = Object.freeze({
   upload: 'FLUX_BLOB_UPLOAD_v1:',
@@ -30,6 +30,12 @@ export const FLUXDRIVE_ARCANE_DOMAINS = Object.freeze({
   keep: 'FLUX_BLOB_KEEP_v1:',
 });
 
+/**
+ * @param {string} name - the field's name, for the message
+ * @param {unknown} value
+ * @returns {string} the value as it is written into a digest
+ * @throws {Error} for a value that is not a string or number, or would corrupt the framing
+ */
 function field(name, value) {
   if (typeof value !== 'string' && typeof value !== 'number') {
     throw new Error(`fluxDriveWrites: ${name} must be a string or a number`);
@@ -41,12 +47,22 @@ function field(name, value) {
   return text;
 }
 
-/** The digest both signatures of a blob upload are over. */
+/**
+ * The digest both signatures of a blob upload are over.
+ *
+ * @param {{locator: string, identity: string, timestamp: number}} params - `identity`: the app's identity
+ * @returns {string} lowercase hex SHA-256
+ */
 export function blobUploadDigest({ locator, identity, timestamp }) {
   return sha256Hex(`${field('locator', locator)}:${field('identity', identity)}:${field('timestamp', timestamp)}`);
 }
 
-/** The hash of the locators a manifest keeps: sorted, each once, one per line. */
+/**
+ * The hash of the locators a manifest keeps: sorted, each once, one per line.
+ *
+ * @param {string[]} locators
+ * @returns {string} lowercase hex SHA-256
+ */
 export function keptLocatorsHash(locators) {
   if (!Array.isArray(locators)) throw new Error('fluxDriveWrites: keptLocators must be an array');
   const kept = [...new Set(locators.map((l) => field('locator', l)))].sort();
@@ -60,6 +76,10 @@ export function keptLocatorsHash(locators) {
  * manifest; `keptLocators` are the slot locators the manifest keeps;
  * `pendingMessageHash` names the spec update the manifest is carried by, and is
  * absent for a content update with no spec change.
+ *
+ * @param {{identity: string, ownedFrom: number, version: number, timestamp: number,
+ *   keptLocators: string[], pendingMessageHash?: string|null|undefined}} params
+ * @returns {string} lowercase hex SHA-256
  */
 export function manifestPutDigest({
   identity, ownedFrom, version, timestamp, keptLocators, pendingMessageHash = null,
@@ -74,6 +94,10 @@ export function manifestPutDigest({
  * `ownedFrom` is the height the signer took the app; `keptLocators` are the
  * content-ref locators the spec update leaves the app, none when it drops every
  * file; `pendingMessageHash` names that update.
+ *
+ * @param {{identity: string, ownedFrom: number, timestamp: number, keptLocators: string[],
+ *   pendingMessageHash: string}} params
+ * @returns {string} lowercase hex SHA-256
  */
 export function blobKeepDigest({
   identity, ownedFrom, timestamp, keptLocators, pendingMessageHash,
@@ -81,9 +105,16 @@ export function blobKeepDigest({
   return sha256Hex(`${field('identity', identity)}:${field('ownedFrom', ownedFrom)}:${field('timestamp', timestamp)}:${keptLocatorsHash(keptLocators)}:${field('pendingMessageHash', pendingMessageHash)}`);
 }
 
-/** The message the node's signature is verified over: the kind's domain and the digest. */
+/**
+ * The message the node's signature is verified over: the kind's domain and the digest.
+ *
+ * @param {keyof typeof FLUXDRIVE_ARCANE_DOMAINS} kind
+ * @param {string} digest
+ * @returns {string}
+ * @throws {Error} for an unknown kind
+ */
 export function arcaneSignedMessage(kind, digest) {
-  const domain = FLUXDRIVE_ARCANE_DOMAINS[kind];
+  const domain = Object.hasOwn(FLUXDRIVE_ARCANE_DOMAINS, kind) ? FLUXDRIVE_ARCANE_DOMAINS[kind] : undefined;
   if (!domain) throw new Error(`fluxDriveWrites: unknown write kind '${kind}'`);
   return `${domain}${digest}`;
 }

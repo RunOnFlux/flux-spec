@@ -47,8 +47,8 @@ describe('convertGeolocation', () => {
     it('parses multiple allow entries', () => {
       const { geoAllow } = convertGeolocation(['acNA', 'acEU']);
       expect(geoAllow).to.have.length(2);
-      expect(geoAllow[0].continent).to.equal('NA');
-      expect(geoAllow[1].continent).to.equal('EU');
+      expect(geoAllow?.[0]?.continent).to.equal('NA');
+      expect(geoAllow?.[1]?.continent).to.equal('EU');
     });
   });
 
@@ -103,19 +103,19 @@ describe('convertGeolocation', () => {
 
   describe('region mapping', () => {
     it('maps known regions to full ISO 3166-2 codes', () => {
-      expect(convertGeolocation(['acNA_US_California']).geoAllow[0].region).to.equal('US-CA');
-      expect(convertGeolocation(['acEU_FR_Île-de-France']).geoAllow[0].region).to.equal('FR-IDF');
-      expect(convertGeolocation(['acEU_DE_Bavaria']).geoAllow[0].region).to.equal('DE-BY');
+      expect(convertGeolocation(['acNA_US_California']).geoAllow?.[0]?.region).to.equal('US-CA');
+      expect(convertGeolocation(['acEU_FR_Île-de-France']).geoAllow?.[0]?.region).to.equal('FR-IDF');
+      expect(convertGeolocation(['acEU_DE_Bavaria']).geoAllow?.[0]?.region).to.equal('DE-BY');
     });
 
     it('maps names exactly as ip-api spells them, spaces and diacritics included', () => {
-      expect(convertGeolocation(['acNA_US_North Carolina']).geoAllow[0].region).to.equal('US-NC');
-      expect(convertGeolocation(["a!cEU_FR_Provence-Alpes-Côte d'Azur"]).geoDeny[0].region).to.equal('FR-PAC');
-      expect(convertGeolocation(['acEU_FR_Hauts-de-France']).geoAllow[0].region).to.equal('FR-HDF');
+      expect(convertGeolocation(['acNA_US_North Carolina']).geoAllow?.[0]?.region).to.equal('US-NC');
+      expect(convertGeolocation(["a!cEU_FR_Provence-Alpes-Côte d'Azur"]).geoDeny?.[0]?.region).to.equal('FR-PAC');
+      expect(convertGeolocation(['acEU_FR_Hauts-de-France']).geoAllow?.[0]?.region).to.equal('FR-HDF');
     });
 
     it('maps Prague to CZ-10', () => {
-      expect(convertGeolocation(['acEU_CZ_Prague']).geoAllow[0].region).to.equal('CZ-10');
+      expect(convertGeolocation(['acEU_CZ_Prague']).geoAllow?.[0]?.region).to.equal('CZ-10');
     });
 
     it('does not resolve space-stripped spellings', () => {
@@ -131,7 +131,7 @@ describe('convertGeolocation', () => {
       // A region that does not resolve drops the entry; it never widens to the
       // country.
       const { geoAllow, unresolved } = convertGeolocation(['acEU_FR_SomeUnknownRegion']);
-      expect(unresolved[0].list).to.equal('allow');
+      expect(unresolved[0]?.list).to.equal('allow');
       expect(geoAllow).to.deep.equal([]);
       expect(unresolved).to.deep.equal([{
         entry: 'acEU_FR_SomeUnknownRegion', list: 'allow', country: 'FR', region: 'SomeUnknownRegion',
@@ -140,10 +140,10 @@ describe('convertGeolocation', () => {
 
     it('reports a deny whose region does not resolve, rather than dropping it quietly', () => {
       const { geoDeny, unresolved } = convertGeolocation(['a!cNA_US_SomeUnknownRegion']);
-      expect(unresolved[0].list).to.equal('deny');
+      expect(unresolved[0]?.list).to.equal('deny');
       expect(geoDeny).to.be.null;
       expect(unresolved).to.have.length(1);
-      expect(unresolved[0].region).to.equal('SomeUnknownRegion');
+      expect(unresolved[0]?.region).to.equal('SomeUnknownRegion');
     });
 
     it('keeps a deny whose region maps', () => {
@@ -201,14 +201,14 @@ describe('convertGeolocation', () => {
       const { geoAllow } = convertGeolocation(['acEU_FI_FI-18']);
       expect(geoAllow).to.deep.equal([{ continent: 'EU', country: 'FI', region: 'FI-18' }]);
       // the pin survived rather than widening to the whole of Finland
-      expect(geoAllow[0].region).to.not.be.undefined;
+      expect(geoAllow?.[0]?.region).to.not.be.undefined;
     });
 
     it('keeps a code belonging to the entry country, in a deny', () => {
       const { geoDeny } = convertGeolocation(['a!cEU_FI_FI-18']);
       expect(geoDeny).to.deep.equal([{ continent: 'EU', country: 'FI', region: 'FI-18' }]);
       // the ban survived rather than being dropped as unprovable
-      expect(geoDeny[0].region).to.equal('FI-18');
+      expect(geoDeny?.[0]?.region).to.equal('FI-18');
     });
 
     it('refuses a code belonging to a different country', () => {
@@ -217,7 +217,7 @@ describe('convertGeolocation', () => {
       const { geoAllow, unresolved } = convertGeolocation(['acEU_FI_DE-BY']);
       expect(geoAllow).to.deep.equal([]);
       expect(unresolved).to.have.length(1);
-      expect(unresolved[0].region).to.equal('DE-BY');
+      expect(unresolved[0]?.region).to.equal('DE-BY');
     });
   });
 
@@ -462,7 +462,7 @@ describe('convertGeolocation', () => {
   describe('production fixtures', () => {
     it('converts acNA_US_California', () => {
       const { geoAllow } = convertGeolocation(['acNA_US_California']);
-      expect(geoAllow[0]).to.deep.equal({
+      expect(geoAllow?.[0]).to.deep.equal({
         continent: 'NA',
         country: 'US',
         region: 'US-CA',
@@ -476,7 +476,7 @@ describe('convertGeolocation', () => {
 
     it('converts acNA_CA', () => {
       const { geoAllow } = convertGeolocation(['acNA_CA']);
-      expect(geoAllow[0]).to.deep.equal({
+      expect(geoAllow?.[0]).to.deep.equal({
         continent: 'NA',
         country: 'CA',
       });

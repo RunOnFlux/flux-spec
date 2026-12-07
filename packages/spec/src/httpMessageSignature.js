@@ -27,29 +27,56 @@
 import { parseDictionary, serializeDictionary, serializeInnerList, serializeItem } from './structuredFields.js';
 import { formDecode, formEncode } from './formUrlencoded.js';
 
+/** @import { BareItem } from './types.js' */
+/** @import { Params } from './types.js' */
+
+/** @import { HttpMessage } from './types.js' */
+
+/** @import { ComponentIdentifier } from './types.js' */
+
+/** @import { ParsedItem } from './types.js' */
+
 /** Thrown when a signature base cannot be built for a message. */
 export class SignatureBaseError extends Error {
+  /** @param {string} message */
   constructor(message) {
     super(message);
     this.name = 'SignatureBaseError';
   }
 }
 
+/**
+ * @param {string} why
+ * @returns {never}
+ */
 function refuse(why) {
   throw new SignatureBaseError(why);
+}
+
+/**
+ * @param {ParsedItem} item
+ * @returns {item is ComponentIdentifier}
+ */
+function isComponentIdentifier(item) {
+  return typeof item.value === 'string';
 }
 
 /**
  * A component identifier: a component name and its parameters.
  *
  * @param {string} name - a lowercase field name, or a derived component name starting with "@"
- * @param {Map<string, *>|Object<string, *>} [params]
- * @returns {{value: string, params: Map<string, *>}}
+ * @param {Params|Record<string, BareItem>} [params]
+ * @returns {ComponentIdentifier}
  */
 export function component(name, params = new Map()) {
   return { value: name, params: params instanceof Map ? params : new Map(Object.entries(params)) };
 }
 
+/**
+ * @param {HttpMessage} message
+ * @param {string} name - a lowercase field name
+ * @returns {string}
+ */
 function headerValue(message, name) {
   const headers = message.headers ?? {};
   let raw;
@@ -70,28 +97,45 @@ function headerValue(message, name) {
   }).join(', ');
 }
 
+/**
+ * @param {HttpMessage} message
+ * @returns {{target: string, path: string, query: string}}
+ */
 function splitTarget(message) {
   const { target } = message;
   if (typeof target !== 'string' || !target.startsWith('/')) refuse('the message has no origin-form request target');
   const q = target.indexOf('?');
-  return q < 0 ? { path: target, query: '' } : { path: target.slice(0, q), query: target.slice(q + 1) };
+  return q < 0 ? { target, path: target, query: '' } : { target, path: target.slice(0, q), query: target.slice(q + 1) };
 }
 
+/**
+ * @param {HttpMessage} message
+ * @returns {string}
+ */
 function authorityOf(message) {
   const { authority, scheme } = message;
   if (typeof authority !== 'string' || authority === '') refuse('the message has no authority');
   // RFC 9110 §4.2.3: the host lowercase and the scheme's default port omitted.
   const lower = authority.toLowerCase();
-  const defaultPort = { http: ':80', https: ':443' }[String(scheme).toLowerCase()];
+  const defaultPort = ({ http: ':80', https: ':443' })[String(scheme).toLowerCase()];
   return defaultPort && lower.endsWith(defaultPort) ? lower.slice(0, -defaultPort.length) : lower;
 }
 
+/**
+ * @param {HttpMessage} message
+ * @returns {string}
+ */
 function schemeOf(message) {
   if (typeof message.scheme !== 'string' || message.scheme === '') refuse('the message has no scheme');
   return message.scheme.toLowerCase();
 }
 
+/**
+ * @param {string} query
+ * @returns {Array<[string, string]>} each name and value, decoded and re-encoded
+ */
 function queryParams(query) {
+  /** @type {Array<[string, string]>} */
   const out = [];
   for (const part of query.split('&')) {
     if (part === '') continue;
@@ -105,12 +149,21 @@ function queryParams(query) {
 
 // ── Component values (RFC 9421 §2.1, §2.2) ───────────────────────────
 
+/**
+ * @param {ComponentIdentifier} id
+ * @param {string[]} allowed - the parameter names the component takes
+ */
 function assertOnlyParams(id, allowed) {
   for (const key of id.params.keys()) {
     if (!allowed.includes(key)) refuse(`component ${id.value} has parameter ${key}, which is not supported`);
   }
 }
 
+/**
+ * @param {HttpMessage} message
+ * @param {ComponentIdentifier} id
+ * @returns {string}
+ */
 function derivedValue(message, id) {
   const name = id.value;
   assertOnlyParams(id, name === '@query-param' ? ['name'] : []);
@@ -125,8 +178,7 @@ function derivedValue(message, id) {
     case '@scheme':
       return schemeOf(message);
     case '@request-target':
-      splitTarget(message);
-      return message.target;
+      return splitTarget(message).target;
     case '@path': {
       const { path } = splitTarget(message);
       return path === '' ? '/' : path;
@@ -136,13 +188,13 @@ function derivedValue(message, id) {
     case '@query-param': {
       const wanted = id.params.get('name');
       if (typeof wanted !== 'string') refuse('@query-param needs a String name parameter');
-      const matches = queryParams(splitTarget(message).query).filter(([n]) => n === wanted);
-      if (matches.length === 0) refuse(`the query has no parameter ${wanted}`);
-      if (matches.length > 1) refuse(`the query has parameter ${wanted} more than once`);
-      return matches[0][1];
+      const [match, repeated] = queryParams(splitTarget(message).query).filter(([n]) => n === wanted);
+      if (match === undefined) refuse(`the query has no parameter ${wanted}`);
+      if (repeated !== undefined) refuse(`the query has parameter ${wanted} more than once`);
+      return match[1];
     }
     case '@status':
-      if (!Number.isInteger(message.status) || message.status < 100 || message.status > 999) {
+      if (message.status === undefined || !Number.isInteger(message.status) || message.status < 100 || message.status > 999) {
         refuse('the message has no status code');
       }
       return String(message.status);
@@ -151,6 +203,11 @@ function derivedValue(message, id) {
   }
 }
 
+/**
+ * @param {HttpMessage} message
+ * @param {ComponentIdentifier} id
+ * @returns {string}
+ */
 function componentValue(message, id) {
   if (typeof id.value !== 'string') refuse('a component name must be a String');
   if (id.value.startsWith('@')) {
@@ -166,10 +223,16 @@ function componentValue(message, id) {
   return value;
 }
 
+/**
+ * @param {ComponentIdentifier} a
+ * @param {ComponentIdentifier} b
+ * @returns {boolean}
+ */
 function sameIdentifier(a, b) {
   if (a.value !== b.value || a.params.size !== b.params.size) return false;
   for (const [key, value] of a.params) {
-    if (!b.params.has(key) || serializeItem({ value: b.params.get(key) }) !== serializeItem({ value })) return false;
+    const other = b.params.get(key);
+    if (other === undefined || serializeItem({ value: other }) !== serializeItem({ value })) return false;
   }
   return true;
 }
@@ -178,8 +241,8 @@ function sameIdentifier(a, b) {
  * The `@signature-params` value: the covered components as an Inner List of
  * Strings, with the signature parameters (RFC 9421 §2.3).
  *
- * @param {Array<{value: string, params: Map<string, *>}>} components
- * @param {Map<string, *>} params - signature parameters, in order
+ * @param {ComponentIdentifier[]} components
+ * @param {Params} params - signature parameters, in order
  * @returns {string}
  */
 export function signatureParamsValue(components, params) {
@@ -189,13 +252,14 @@ export function signatureParamsValue(components, params) {
 /**
  * The signature base (RFC 9421 §2.5).
  *
- * @param {object} message - see the module comment
- * @param {Array<{value: string, params: Map<string, *>}>} components - covered, in order
- * @param {Map<string, *>} params - signature parameters, in order
+ * @param {HttpMessage} message - see the module comment
+ * @param {ComponentIdentifier[]} components - covered, in order
+ * @param {Params} params - signature parameters, in order
  * @returns {string}
  * @throws {SignatureBaseError} when a component cannot be resolved in the message
  */
 export function signatureBase(message, components, params) {
+  /** @type {string[]} */
   const lines = [];
   components.forEach((id, i) => {
     if (id.value === '@signature-params') refuse('@signature-params cannot be a covered component');
@@ -214,8 +278,8 @@ export function signatureBase(message, components, params) {
  * One member of a `Signature-Input` field (RFC 9421 §4.1).
  *
  * @param {string} label
- * @param {Array<{value: string, params: Map<string, *>}>} components
- * @param {Map<string, *>} params
+ * @param {ComponentIdentifier[]} components
+ * @param {Params} params
  * @returns {string}
  */
 export function serializeSignatureInput(label, components, params) {
@@ -236,16 +300,17 @@ export function serializeSignature(label, signature) {
 /**
  * The members of a `Signature-Input` field, by label.
  *
- * @param {string} fieldValue
- * @returns {Map<string, {components: Array<{value: string, params: Map<string, *>}>, params: Map<string, *>}>|null}
+ * @param {unknown} fieldValue
+ * @returns {Map<string, {components: ComponentIdentifier[], params: Params}>|null}
  *   null when the field is not a Dictionary of Inner Lists of Strings
  */
 export function parseSignatureInput(fieldValue) {
   const dictionary = parseDictionary(fieldValue);
   if (dictionary === null) return null;
+  /** @type {Map<string, {components: ComponentIdentifier[], params: Params}>} */
   const out = new Map();
   for (const [label, member] of dictionary) {
-    if (!Array.isArray(member.value) || member.value.some((item) => typeof item.value !== 'string')) return null;
+    if (!Array.isArray(member.value) || !member.value.every(isComponentIdentifier)) return null;
     out.set(label, { components: member.value, params: member.params });
   }
   return out;
@@ -254,12 +319,13 @@ export function parseSignatureInput(fieldValue) {
 /**
  * The members of a `Signature` field, by label.
  *
- * @param {string} fieldValue
+ * @param {unknown} fieldValue
  * @returns {Map<string, Uint8Array>|null} null when the field is not a Dictionary of Byte Sequences
  */
 export function parseSignature(fieldValue) {
   const dictionary = parseDictionary(fieldValue);
   if (dictionary === null) return null;
+  /** @type {Map<string, Uint8Array>} */
   const out = new Map();
   for (const [label, member] of dictionary) {
     if (!(member.value instanceof Uint8Array) || member.params.size !== 0) return null;

@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { ValidationError, CODES } from '@runonflux/flux-spec';
 import { dispatch, LEGACY_PRICE_MESSAGE_FIRST_BYTE } from '../../../src/chain/messageDispatch.js';
 import { encode as encodePrice, PRICE_MESSAGE_VERSION_BYTE } from '../../../src/chain/PriceMessage.js';
@@ -17,6 +17,7 @@ describe('messageDispatch', () => {
     const bytes = encodePrice({ cpuRate: 3 });
     const result = dispatch(bytes);
     expect(result.kind).to.equal('price');
+    assert(result.kind === 'price');
     expect(result.firstByte).to.equal(PRICE_MESSAGE_VERSION_BYTE);
     expect(result.message.fields).to.deep.equal({ cpuRate: 3 });
   });
@@ -25,6 +26,7 @@ describe('messageDispatch', () => {
     const bytes = encodeRate({ timestamp: 1234567890, fluxUsdPriceE4: 577 });
     const result = dispatch(bytes);
     expect(result.kind).to.equal('rate');
+    assert(result.kind === 'rate');
     expect(result.firstByte).to.equal(RATE_MESSAGE_VERSION_BYTE);
     expect(result.message.timestamp).to.equal(1234567890);
     expect(result.message.fluxUsdPriceE4).to.equal(577);
@@ -34,6 +36,7 @@ describe('messageDispatch', () => {
     const bytes = encodePriceModifier({ updateDiscountBp: 10 });
     const result = dispatch(bytes);
     expect(result.kind).to.equal('price-modifier');
+    assert(result.kind === 'price-modifier');
     expect(result.firstByte).to.equal(PRICE_MODIFIER_VERSION_BYTE);
     expect(result.message.fields).to.deep.equal({ updateDiscountBp: 10 });
   });
@@ -44,6 +47,7 @@ describe('messageDispatch', () => {
     const bytes = encodeOracleKey({ role: ROLE.ORACLE, pubkey });
     const result = dispatch(bytes);
     expect(result.kind).to.equal('oracle-key');
+    assert(result.kind === 'oracle-key');
     expect(result.firstByte).to.equal(ORACLE_KEY_MESSAGE_VERSION_BYTE);
     expect(result.message.pubkey[0]).to.equal(0x02);
   });
@@ -52,6 +56,7 @@ describe('messageDispatch', () => {
     const hash = new Uint8Array(32).fill(0x5a);
     const result = dispatch(encodeUnclaimedPayment({ hash }));
     expect(result.kind).to.equal('unclaimed-payment');
+    assert(result.kind === 'unclaimed-payment');
     expect(result.firstByte).to.equal(UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE);
     expect(result.message.hashHex).to.equal('5a'.repeat(32));
   });
@@ -64,6 +69,7 @@ describe('messageDispatch', () => {
     });
     const result = dispatch(bytes);
     expect(result.kind).to.equal('policy-group');
+    assert(result.kind === 'policy-group');
     expect(result.firstByte).to.equal(POLICY_GROUP_VERSION_BYTE);
     expect(result.message.subtype).to.equal('definition');
     expect(result.message.groupId).to.equal(1);
@@ -84,13 +90,13 @@ describe('messageDispatch', () => {
       encodeDefinition({ groupId: 1, bitmap: 0, action: GROUP_ACTION.upsert }),
     ];
     for (const bytes of messages) {
-      expect(dispatch(bytes).message.bytesConsumed).to.equal(bytes.length);
+      expect(dispatch(bytes).message?.bytesConsumed).to.equal(bytes.length);
       const longer = new Uint8Array([...bytes, 0x00]);
       let error;
       try { dispatch(longer); } catch (e) { error = e; }
       // The reason differs by format: a fixed-length message is the wrong
       // length, a tagged one reads the byte as a tag it cannot complete.
-      expect(error, `0x${bytes[0].toString(16)}`).to.be.instanceOf(ValidationError);
+      expect(error, `0x${bytes[0]?.toString(16)}`).to.be.instanceOf(ValidationError);
     }
   });
 
@@ -122,6 +128,7 @@ describe('messageDispatch', () => {
   });
 
   it('rejects non-Uint8Array input', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
     expect(() => dispatch([0x02])).to.throw(TypeError, /Uint8Array/);
   });
 
@@ -130,6 +137,7 @@ describe('messageDispatch', () => {
   // from "our own parser was called wrongly" (a bug, do not swallow). The class
   // carries that, and every byte-level verdict carries a machine-readable code.
   describe('error class is the discriminator', () => {
+    /** @type {Array<[string, Uint8Array, string]>} */
     const wireVerdicts = [
       ['empty payload', new Uint8Array([]), CODES.PAYLOAD_LENGTH_MISMATCH],
       ['truncated price message', new Uint8Array([0x02, 0x08]), CODES.PAYLOAD_LENGTH_MISMATCH],
@@ -145,6 +153,7 @@ describe('messageDispatch', () => {
           throw new Error('expected dispatch to throw');
         } catch (err) {
           expect(err).to.be.instanceOf(ValidationError);
+          if (!(err instanceof ValidationError)) throw err;
           expect(err.errors.map((e) => e.code)).to.deep.equal([code]);
         }
       });
@@ -153,13 +162,15 @@ describe('messageDispatch', () => {
     it('a caller bug stays a bare TypeError, outside the ValidationError channel', () => {
       let caught;
       try {
+        // @ts-expect-error a caller in plain JavaScript can pass a non-Uint8Array
         dispatch('0x02');
       } catch (err) {
         caught = err;
       }
       expect(caught).to.be.instanceOf(TypeError);
       expect(caught).to.not.be.instanceOf(ValidationError);
-      expect(caught.errors).to.equal(undefined);
+      if (!(caught instanceof TypeError)) throw new Error('expected a TypeError');
+      expect('errors' in caught ? caught.errors : undefined).to.equal(undefined);
     });
   });
 });

@@ -1,3 +1,5 @@
+/** @import { DependencySource } from './types.js' */
+
 /**
  * The startup-ordering edges between an app's components.
  *
@@ -20,7 +22,7 @@
  * Shared so the validator that rejects unorderable specs and the projection
  * that orders them cannot disagree about what an edge is.
  *
- * @param {Object<string, Object>} components - name → component (class instance
+ * @param {Record<string, DependencySource>} components - name → component (class instance
  *   or plain object) exposing `dependsOn` and `persistentStorage`.
  * @returns {Map<string, Set<string>>} name → the names it must start after.
  */

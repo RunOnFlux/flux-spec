@@ -39,6 +39,7 @@ describe('transport/aad', () => {
 
   it('rejects non-string contentHash', () => {
     expect(() => buildTransportAad({
+      // @ts-expect-error a caller in plain JavaScript can pass a hash that is not a string
       contentHash: 123, timestamp: 1, type: 'x',
     })).to.throw(/contentHash must be a non-empty string/);
   });
@@ -61,6 +62,7 @@ describe('transport/aad', () => {
   it('rejects a type outside TRANSPORT_PURPOSE', () => {
     for (const type of ['', 'x', 'zelappregister', 'zelappupdate', 'fluxappPreflight', undefined]) {
       expect(() => buildTransportAad({
+        // @ts-expect-error a caller in plain JavaScript can leave out the type
         contentHash: 'h', timestamp: 1, type,
       }), String(type)).to.throw(/type must be one of TRANSPORT_PURPOSE/);
     }

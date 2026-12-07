@@ -2,6 +2,9 @@ import { gcm } from '@noble/ciphers/aes.js';
 import { concatBytes, utf8ToBytes } from '@noble/ciphers/utils.js';
 import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-spec';
 
+/** @import { SealedPayload } from './types.js' */
+/** @import { EncryptedPayload } from '@runonflux/flux-spec' */
+
 /**
  * InsecureTestCryptoProvider — real AES-256-GCM, for tests and fixture generation.
  *
@@ -25,12 +28,24 @@ import { CryptoProvider, base64ToBytes, bytesToBase64 } from '@runonflux/flux-sp
  * resources summary.
  */
 export class InsecureTestCryptoProvider extends CryptoProvider {
-  /** 32 bytes of ASCII. Test-only, see above. */
+  /**
+   * 32 bytes of ASCII. Test-only, see above.
+   * @type {Uint8Array}
+   */
   static KEY = utf8ToBytes('FluxSpecTestKey-NOT-A-REAL-KEY!!');
 
-  /** 12 bytes — GCM's standard nonce length. Fixed, for reproducibility. */
+  /**
+   * 12 bytes — GCM's standard nonce length. Fixed, for reproducibility.
+   * @type {Uint8Array}
+   */
   static NONCE = utf8ToBytes('flux-spec-v9');
 
+  /**
+   * @param {Uint8Array} plaintext
+   * @param {Uint8Array} [aad]
+   * @returns {Promise<SealedPayload>}
+   * @override
+   */
   async encrypt(plaintext, aad) {
     const nonce = InsecureTestCryptoProvider.NONCE;
     const sealed = gcm(InsecureTestCryptoProvider.KEY, nonce, aad).encrypt(plaintext);
@@ -44,6 +59,12 @@ export class InsecureTestCryptoProvider extends CryptoProvider {
     };
   }
 
+  /**
+   * @param {EncryptedPayload} encrypted
+   * @param {Uint8Array} [aad]
+   * @returns {Promise<Uint8Array>}
+   * @override
+   */
   async decrypt(encrypted, aad) {
     if (encrypted.algorithm !== 'AES-256-GCM') {
       throw new Error(`InsecureTestCryptoProvider: unsupported algorithm ${encrypted.algorithm}`);

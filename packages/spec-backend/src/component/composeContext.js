@@ -3,8 +3,8 @@
  * sibling component names, so a cross-component mount reference ("0:/shared")
  * resolves its index to a name.
  *
- * @param {Object[]} compose - Raw compose array blobs from the spec
- * @returns {{ composeNames: string[] }}
+ * @param {Array<{name: string}>} compose - Raw compose array blobs from the spec
+ * @returns {import('./types.js').ComposeContext}
  */
 export function buildComposeContext(compose) {
   return { composeNames: compose.map((c) => c.name) };

@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -18,6 +18,30 @@ const VECTORS = JSON.parse(fs.readFileSync(
 ));
 const { context } = VECTORS;
 
+/** @typedef {import('../../src/signature/types.js').SessionAcceptance} SessionAcceptance */
+
+/**
+ * What a refusal says, for an assertion's message; nothing for an acceptance.
+ * @param {{ok: boolean, message?: string}} result
+ */
+const why = (result) => result.message;
+
+/**
+ * The reason a refusal names; nothing for an acceptance.
+ * @param {{ok: boolean, reason?: string}} result
+ */
+const reasonOf = (result) => result.reason;
+
+/**
+ * @param {{
+ *   form?: 'header'|'url',
+ *   options?: {
+ *     revocationCutoffs?: Record<string, number>, revokedDelegations?: Array<[string, string]>,
+ *     requireApproval?: boolean, delegable?: import('../../src/signature/types.js').Delegable|null,
+ *   },
+ * }} vector
+ * @returns {import('../../src/signature/types.js').SessionVerifyOptions}
+ */
 function optionsFor(vector) {
   const o = vector.options ?? {};
   const cutoffs = o.revocationCutoffs ?? {};
@@ -27,7 +51,7 @@ function optionsFor(vector) {
     network: context.network,
     ownTarget: context.ownTarget,
     teamIds: context.teamIds,
-    form: vector.form,
+    ...(vector.form === undefined ? {} : { form: vector.form }),
     requireApproval: o.requireApproval ?? false,
     delegable: o.delegable ?? null,
     revocationCutoff: async (fluxid) => cutoffs[fluxid] ?? null,
@@ -35,6 +59,7 @@ function optionsFor(vector) {
   };
 }
 
+/** @param {unknown} result */
 function plain(result) {
   return JSON.parse(JSON.stringify(result, (key, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('hex') : value)));
 }
@@ -44,9 +69,10 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
     for (const v of VECTORS.accept) {
       it(v.name, async () => {
         const result = await verifySessionRequest(v.request, optionsFor(v));
-        expect(result.ok, result.message).to.equal(true);
+        assert(result.ok, why(result));
         for (const [key, value] of Object.entries(v.expect)) expect(plain(result)[key], key).to.deep.equal(value);
         const body = v.request.body ? Buffer.from(v.request.body, 'hex') : Buffer.alloc(0);
+        assert.exists(result.contentDigest, 'a request carries its signed digest');
         expect(Buffer.from(result.contentDigest).equals(crypto.createHash('sha256').update(body).digest())).to.equal(true);
       });
     }
@@ -57,8 +83,8 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
       it(v.name, async () => {
         const result = await verifySessionRequest(v.request, optionsFor(v));
         expect(result.ok).to.equal(false);
-        expect(result.reason, result.message).to.equal(v.expect.reason);
-        expect(REFUSALS).to.include(result.reason);
+        expect(reasonOf(result), why(result)).to.equal(v.expect.reason);
+        expect(REFUSALS).to.include(reasonOf(result));
       });
     }
   });
@@ -66,10 +92,14 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
   describe('accepted, then refused by the caller\'s replay table', () => {
     for (const v of VECTORS.replays) {
       it(v.name, async () => {
-        const first = VECTORS.accept.find((a) => a.name === v.first);
+        const first = VECTORS.accept.find((/** @type {{name: string}} */ a) => a.name === v.first);
+        /** @type {Set<string>} */
         const seen = new Set();
+        /** @param {SessionAcceptance} result */
         const record = (result) => {
-          const id = JSON.stringify(v.key === 'approvalKey' ? [result.approvalKey.fluxid, result.approvalKey.id] : [result.replayKey.key, result.replayKey.nonce]);
+          const { approvalKey } = result;
+          if (v.key === 'approvalKey') assert.exists(approvalKey, 'a team change carries its approval key');
+          const id = JSON.stringify(v.key === 'approvalKey' && approvalKey ? [approvalKey.fluxid, approvalKey.id] : [result.replayKey.key, result.replayKey.nonce]);
           if (seen.has(id)) return false;
           seen.add(id);
           return true;
@@ -77,7 +107,7 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
         const a = await verifySessionRequest(first.request, optionsFor(first));
         expect(a.ok && record(a)).to.equal(true);
         const b = await verifySessionRequest(v.request, optionsFor(v));
-        expect(b.ok, b.message).to.equal(true);
+        assert(b.ok, why(b));
         expect(record(b)).to.equal(false);
       });
     }
@@ -88,11 +118,11 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
       it(v.name, async () => {
         const result = await verifySocketConnect(v.auth, v.namespace, optionsFor(v));
         if (v.expect.ok) {
-          expect(result.ok, result.message).to.equal(true);
+          assert(result.ok, why(result));
           expect(result.fluxid).to.equal(v.expect.fluxid);
           expect(result.replayKey).to.deep.equal(v.expect.replayKey);
         } else {
-          expect(result.reason, result.message).to.equal(v.expect.reason);
+          expect(reasonOf(result), why(result)).to.equal(v.expect.reason);
         }
       });
     }
@@ -106,7 +136,7 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
         if (v.expect.ok) {
           expect(result).to.deep.equal(v.expect);
         } else {
-          expect(result.reason, result.message).to.equal(v.expect.reason);
+          expect(reasonOf(result), why(result)).to.equal(v.expect.reason);
         }
       });
     }
@@ -116,20 +146,20 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
 describe('app instruction verification over vectors/sessionGrants.json', () => {
   for (const v of VECTORS.instructions) {
     it(v.name, async () => {
-      const revoked = new Set((v.options.revokedDelegations ?? []).map(([owner, id]) => `${owner} ${id}`));
+      const revoked = new Set((v.options.revokedDelegations ?? []).map((/** @type {[string, string]} */ [owner, id]) => `${owner} ${id}`));
       const result = await verifyAppInstruction(v.instruction, {
         now: context.now,
         network: context.network,
         app: v.options.app,
         teamIds: context.teamIds,
-        isDelegationRevoked: async (owner, id) => revoked.has(`${owner} ${id}`),
+        isDelegationRevoked: async (/** @type {string} */ owner, /** @type {string} */ id) => revoked.has(`${owner} ${id}`),
         issuedFrom: v.options.issuedFrom ?? null,
       });
       if (v.expect.ok) {
-        expect(result, result.message).to.deep.equal(v.expect);
+        expect(result, why(result)).to.deep.equal(v.expect);
       } else {
-        expect(result.reason, result.message).to.equal(v.expect.reason);
-        expect(REFUSALS).to.include(result.reason);
+        expect(reasonOf(result), why(result)).to.equal(v.expect.reason);
+        expect(REFUSALS).to.include(reasonOf(result));
       }
     });
   }
@@ -137,17 +167,17 @@ describe('app instruction verification over vectors/sessionGrants.json', () => {
   it('refuses an instruction on a node of another network, and one for an app name in another case only by its registration', async () => {
     const accepted = VECTORS.instructions[0];
     const onTestnet = await verifyAppInstruction(accepted.instruction, { now: context.now, network: 'testnet', app: accepted.options.app });
-    expect(onTestnet.reason).to.equal('network');
+    expect(reasonOf(onTestnet)).to.equal('network');
     const upper = await verifyAppInstruction(accepted.instruction, { now: context.now, network: context.network, app: { ...accepted.options.app, name: 'MYAPP' } });
-    expect(upper.ok, upper.message).to.equal(true);
+    assert(upper.ok, why(upper));
   });
 
   it('accepts a delegate whose delegation is issued as the session log starts', async () => {
-    const before = VECTORS.instructions.find((v) => v.name === 'a delegate whose delegation is issued before the session log starts');
+    const before = VECTORS.instructions.find((/** @type {{name: string}} */ v) => v.name === 'a delegate whose delegation is issued before the session log starts');
     const result = await verifyAppInstruction(before.instruction, {
       now: context.now, network: context.network, app: before.options.app, teamIds: context.teamIds, issuedFrom: before.options.issuedFrom - 1,
     });
-    expect(result.ok, result.message).to.equal(true);
+    assert(result.ok, why(result));
     expect(result.role).to.equal('delegate');
   });
 
@@ -156,6 +186,7 @@ describe('app instruction verification over vectors/sessionGrants.json', () => {
     let thrown;
     try {
       await verifyAppInstruction(instruction, {
+        // @ts-expect-error a caller in plain JavaScript can pass the log start as text
         now: context.now, network: context.network, app: options.app, issuedFrom: '0',
       });
     } catch (error) {
@@ -173,6 +204,7 @@ describe('app instruction verification over vectors/sessionGrants.json', () => {
     ]) {
       let thrown;
       try {
+        // @ts-expect-error a caller in plain JavaScript can leave out the clock or name an unknown network
         await verifyAppInstruction(instruction, bad);
       } catch (error) {
         thrown = error;
@@ -187,31 +219,36 @@ describe('session grant verification: the rules each vector does not reach', () 
 
   it('names the clock difference when a request is outside the window', async () => {
     const result = await verifySessionRequest(base.request, { ...optionsFor(base), now: context.now + 400_000 });
-    expect(result.reason).to.equal('clock');
-    expect(result.message).to.match(/400 s before this node's clock/);
+    expect(reasonOf(result)).to.equal('clock');
+    expect(why(result)).to.match(/400 s before this node's clock/);
   });
 
   it('refuses a request on a node of another network', async () => {
     const result = await verifySessionRequest(base.request, { ...optionsFor(base), network: 'testnet' });
-    expect(result.reason).to.equal('network');
+    expect(reasonOf(result)).to.equal('network');
   });
 
   it('runs on a labnet node, refusing a grant for another network', async () => {
     const result = await verifySessionRequest(base.request, { ...optionsFor(base), network: 'labnet' });
-    expect(result.reason).to.equal('network');
+    expect(reasonOf(result)).to.equal('network');
   });
 
   it('refuses a grant issued before the session log starts, and accepts one issued at its start', async () => {
-    const { issued } = parseLine(parseAuthorization(base.request.headers.authorization).grant, GRANT_LINE).fields;
+    const authorization = parseAuthorization(base.request.headers.authorization);
+    assert.exists(authorization, 'the vector carries a grant');
+    const grantLine = parseLine(authorization.grant, GRANT_LINE);
+    assert.exists(grantLine, 'the vector\'s grant is a grant line');
+    const { issued } = grantLine.fields;
     const before = await verifySessionRequest(base.request, { ...optionsFor(base), issuedFrom: issued + 1 });
-    expect(before.reason).to.equal('grant-before-log');
+    expect(reasonOf(before)).to.equal('grant-before-log');
     const at = await verifySessionRequest(base.request, { ...optionsFor(base), issuedFrom: issued });
-    expect(at.ok, at.message).to.equal(true);
+    assert(at.ok, why(at));
   });
 
   it('refuses a session log start that is not a number of milliseconds', async () => {
     let thrown;
     try {
+      // @ts-expect-error a caller in plain JavaScript can pass the log start as text
       await verifySessionRequest(base.request, { ...optionsFor(base), issuedFrom: '0' });
     } catch (error) {
       thrown = error;
@@ -224,20 +261,20 @@ describe('session grant verification: the rules each vector does not reach', () 
       const headers = { ...base.request.headers };
       delete headers[header];
       const result = await verifySessionRequest({ ...base.request, headers }, optionsFor(base));
-      expect(result.reason, header).to.equal('malformed');
+      expect(reasonOf(result), header).to.equal('malformed');
     }
   });
 
   it('applies a tighter limit the caller passes', async () => {
     const result = await verifySessionRequest(base.request, { ...optionsFor(base), limits: { grantLifetime: 60_000 } });
-    expect(result.reason).to.equal('grant-lifetime');
+    expect(reasonOf(result)).to.equal('grant-lifetime');
   });
 
   it('keeps every limit the caller leaves out', async () => {
     const result = await verifySessionRequest(base.request, {
       ...optionsFor(base), now: context.now + 400_000, limits: { grantLifetime: SESSION_LIMITS.grantLifetime },
     });
-    expect(result.reason).to.equal('clock');
+    expect(reasonOf(result)).to.equal('clock');
   });
 
   it('refuses a limit looser than the protocol, unknown, or not a positive integer', async () => {
@@ -247,6 +284,7 @@ describe('session grant verification: the rules each vector does not reach', () 
     ]) {
       let thrown;
       try {
+        // @ts-expect-error a caller in plain JavaScript can pass limits of any shape
         await verifySessionRequest(base.request, { ...optionsFor(base), limits });
       } catch (err) {
         thrown = err;
@@ -258,11 +296,14 @@ describe('session grant verification: the rules each vector does not reach', () 
   it('of a P-256 signature\'s two forms, the low-S one verifies and the high-S twin does not', () => {
     const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const jwk = publicKey.export({ format: 'jwk' });
+    assert.exists(jwk.x);
+    assert.exists(jwk.y);
     const key = { crv: 'P-256', publicKey: new Uint8Array([4, ...Buffer.from(jwk.x, 'base64url'), ...Buffer.from(jwk.y, 'base64url')]) };
     const n = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
     const message = Buffer.from('a request');
     const signature = new Uint8Array(crypto.sign('sha256', message, { key: privateKey, dsaEncoding: 'ieee-p1363' }));
     const s = BigInt(`0x${Buffer.from(signature.subarray(32)).toString('hex')}`);
+    /** @param {bigint} value */
     const withS = (value) => new Uint8Array([...signature.subarray(0, 32), ...Buffer.from(value.toString(16).padStart(64, '0'), 'hex')]);
     const low = s > n / 2n ? n - s : s;
     expect(verifySessionKeySignature(key, message, withS(low))).to.equal(true);
@@ -272,40 +313,61 @@ describe('session grant verification: the rules each vector does not reach', () 
 });
 
 describe('session grant verification: a delegation checked once the app is known', () => {
-  const v = VECTORS.accept.find((a) => a.expect.delegation);
+  const v = VECTORS.accept.find((/** @type {{expect: {delegation?: unknown}}} */ a) => a.expect.delegation);
   const { delegable } = v.options;
 
   it('a request accepted with deferDelegation carries its delegation unchecked', async () => {
     const result = await verifySessionRequest(v.request, { ...optionsFor(v), delegable: null, deferDelegation: true });
-    expect(result.ok, result.message).to.equal(true);
+    assert(result.ok, why(result));
     expect(result.delegation).to.equal(undefined);
-    expect(result.delegationCredential.delegation).to.match(/^flux-delegation v1 /);
+    expect(result.delegationCredential?.delegation).to.match(/^flux-delegation v1 /);
+  });
+
+  it('refuses half a delegation as the request is accepted, deferred or not', async () => {
+    for (const name of ['a delegation without its signature', 'a delegation signature without its delegation']) {
+      const half = VECTORS.refuse.find((/** @type {{name: string}} */ r) => r.name === name);
+      assert.exists(half, name);
+      for (const deferDelegation of [false, true]) {
+        const result = await verifySessionRequest(half.request, { ...optionsFor(half), deferDelegation });
+        expect(reasonOf(result), `${name}, deferred ${deferDelegation}`).to.equal('delegation');
+      }
+    }
   });
 
   it('verifyDelegation then answers as the request check would have', async () => {
     const result = await verifySessionRequest(v.request, { ...optionsFor(v), delegable: null, deferDelegation: true });
+    assert(result.ok, why(result));
+    const credential = result.delegationCredential;
+    assert.exists(credential, 'the request carries its delegation unchecked');
     const options = { now: context.now, network: context.network };
-    const ok = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable });
-    expect(ok.ok, ok.message).to.equal(true);
+    const ok = await verifyDelegation(credential, result.fluxid, { ...options, delegable });
+    assert(ok.ok, why(ok));
     expect(ok.delegation).to.deep.equal(v.expect.delegation);
-    const wrongScope = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable: { ...delegable, scope: 'console' } });
-    expect(wrongScope.reason).to.equal('delegation');
-    const otherOwner = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable: { ...delegable, owner: context.teamIds[0] } });
-    expect(otherOwner.reason).to.equal('delegation');
-    const revoked = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, delegable, isDelegationRevoked: () => true });
-    expect(revoked.reason).to.equal('delegation');
-    const otherCaller = await verifyDelegation(result.delegationCredential, context.teamIds[0], { ...options, delegable });
-    expect(otherCaller.reason).to.equal('delegation');
+    const wrongScope = await verifyDelegation(credential, result.fluxid, { ...options, delegable: { ...delegable, scope: 'console' } });
+    expect(reasonOf(wrongScope)).to.equal('delegation');
+    const otherOwner = await verifyDelegation(credential, result.fluxid, { ...options, delegable: { ...delegable, owner: context.teamIds[0] } });
+    expect(reasonOf(otherOwner)).to.equal('delegation');
+    const revoked = await verifyDelegation(credential, result.fluxid, { ...options, delegable, isDelegationRevoked: () => true });
+    expect(reasonOf(revoked)).to.equal('delegation');
+    const otherCaller = await verifyDelegation(credential, context.teamIds[0], { ...options, delegable });
+    expect(reasonOf(otherCaller)).to.equal('delegation');
   });
 
   it('refuses a delegation issued before the session log starts, and accepts one issued at its start', async () => {
     const result = await verifySessionRequest(v.request, { ...optionsFor(v), delegable: null, deferDelegation: true });
-    const { issued } = parseLine(result.delegationCredential.delegation, DELEGATION_LINE).fields;
+    assert(result.ok, why(result));
+    const credential = result.delegationCredential;
+    assert.exists(credential, 'the request carries its delegation unchecked');
+    const { delegation } = credential;
+    assert.isString(delegation, 'the delegation is a line');
+    const delegationLine = parseLine(delegation, DELEGATION_LINE);
+    assert.exists(delegationLine, 'the delegation is a delegation line');
+    const { issued } = delegationLine.fields;
     const options = { now: context.now, network: context.network, delegable };
-    const before = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, issuedFrom: issued + 1 });
-    expect(before.reason).to.equal('delegation');
-    expect(before.message).to.match(/before this network's session log starts/);
-    const at = await verifyDelegation(result.delegationCredential, result.fluxid, { ...options, issuedFrom: issued });
-    expect(at.ok, at.message).to.equal(true);
+    const before = await verifyDelegation(credential, result.fluxid, { ...options, issuedFrom: issued + 1 });
+    expect(reasonOf(before)).to.equal('delegation');
+    expect(why(before)).to.match(/before this network's session log starts/);
+    const at = await verifyDelegation(credential, result.fluxid, { ...options, issuedFrom: issued });
+    assert(at.ok, why(at));
   });
 });

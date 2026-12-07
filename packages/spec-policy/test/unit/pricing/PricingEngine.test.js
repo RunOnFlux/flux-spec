@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import {
   PricingEngine, DEFAULT_STANDARD_PERIOD_SECONDS, MIN_STANDARD_PERIOD_SECONDS, meteredQuantities,
 } from '../../../src/pricing/PricingEngine.js';
@@ -9,6 +9,9 @@ import { convertMicrodollarsToSats, convertSatsToMicrodollars } from '../../../s
 /**
  * Submission-shape component factory. Returns a plain component object
  * suitable for inclusion in a submission blob passed to fromSubmission().
+ * @param {{name?: string, cpu?: number, memory?: number, swapGb?: number, rootFsGb?: number,
+ *   persistentStorage?: unknown, ports?: unknown, loadBalancing?: unknown, imageAuth?: unknown,
+ *   shutdown?: unknown, preStop?: unknown}} [overrides]
  */
 function makeComponent(overrides = {}) {
   return {
@@ -33,6 +36,7 @@ function makeComponent(overrides = {}) {
 /**
  * Build a real FluxAppSpecV9 instance via fromSubmission(). Overrides
  * are merged into the submission blob before validation+construction.
+ * @param {Record<string, unknown>} [overrides]
  */
 function makeSpec(overrides = {}) {
   const {
@@ -41,6 +45,7 @@ function makeSpec(overrides = {}) {
     ...rest
   } = overrides;
 
+  /** @type {Record<string, unknown>} */
   const submission = {
     version: 9,
     name: 'test-app',
@@ -56,13 +61,13 @@ function makeSpec(overrides = {}) {
   };
 
   if (placementOverrides) {
-    submission.placement = placementOverrides;
+    submission['placement'] = placementOverrides;
   }
 
   // imageAuth, telemetry and contentRef all force encryption. Pricing and the
   // free-update rules are separate questions from confidentiality, so this
   // builder makes private specs, through the private door.
-  return OpenedSpec.fromSubmission(submission);
+  return FluxAppSpecV9.fromPrivateSubmission(submission, { chain: Chain.MAIN });
 }
 
 // Fixture rates in USD microdollars (USD × 10^6).
@@ -102,27 +107,56 @@ const CTX = {
   height: 1000, duration: 2640000, asOf: Date.parse('2026-01-01T00:00:00Z'), isEncrypted: false,
 };
 
-/** A whole duration table that takes `bp` off the whole price for any term of 3s or more. */
+/**
+ * A whole duration table that takes `bp` off the whole price for any term of 3s or more.
+ * @param {number} bp
+ */
 const discountOf = (bp) => ({
   durationBucket1MinSeconds: 1, durationBucket1DiscountBp: bp,
   durationBucket2MinSeconds: 2, durationBucket2DiscountBp: bp,
   durationBucket3MinSeconds: 3, durationBucket3DiscountBp: bp,
 });
-/** A whole instance table that puts `bp` on the resources for any instance count. */
+/**
+ * A whole instance table that puts `bp` on the resources for any instance count.
+ * @param {number} bp
+ */
 const surchargeOf = (bp) => ({
   instanceTier1Breakpoint: 1, instanceTier1SurchargeBp: bp,
   instanceTier2Breakpoint: 2, instanceTier2SurchargeBp: bp,
   instanceTier3Breakpoint: 3, instanceTier3SurchargeBp: bp,
 });
 
+/**
+ * An update the engine priced, never a free-update verdict.
+ * @param {import('../../../src/pricing/types.js').FreeUpdateCheckResult | import('../../../src/pricing/types.js').UpdatePriceBreakdown} result
+ * @returns {import('../../../src/pricing/types.js').UpdatePriceBreakdown}
+ */
+function pricedUpdate(result) {
+  if (!('isUpdate' in result)) throw new Error(`expected a priced update, got ${JSON.stringify(result)}`);
+  return result;
+}
+
+/**
+ * The free-update verdict an update came back with, never a price.
+ * @param {import('../../../src/pricing/types.js').FreeUpdateCheckResult | import('../../../src/pricing/types.js').UpdatePriceBreakdown} result
+ * @returns {import('../../../src/pricing/types.js').FreeUpdateCheckResult}
+ */
+function freeVerdict(result) {
+  if ('isUpdate' in result) throw new Error('expected a free-update verdict, got a priced update');
+  return result;
+}
+
 describe('PricingEngine', () => {
   describe('construction', () => {
     it('requires commodityRates and featureFees to be objects', () => {
+      // @ts-expect-error a caller in plain JavaScript can omit the rate maps
       expect(() => new PricingEngine({ modifiers: {} })).to.throw(TypeError);
       expect(
+        // @ts-expect-error a caller in plain JavaScript can pass a non-object rate map
         () => new PricingEngine({ modifiers: {}, commodityRates: null, featureFees: {} }),
       ).to.throw(TypeError);
       expect(
+        // @ts-expect-error a caller in plain JavaScript can pass a non-object rate map
         () => new PricingEngine({ modifiers: {}, commodityRates: {}, featureFees: null }),
       ).to.throw(TypeError);
     });
@@ -133,6 +167,7 @@ describe('PricingEngine', () => {
     });
 
     it('requires the modifiers, so a price never silently leaves out the network adjustments', () => {
+      // @ts-expect-error a caller in plain JavaScript can omit the modifiers
       expect(() => new PricingEngine({ commodityRates: {}, featureFees: {} })).to.throw(TypeError, /modifiers/);
     });
 
@@ -176,10 +211,14 @@ describe('PricingEngine', () => {
     // rather than read as false.
     it('refuses a context that does not state whether the spec is encrypted', async () => {
       const { isEncrypted, ...unstated } = CTX;
-      for (const ctx of [unstated, { ...CTX, isEncrypted: 'true' }, { ...CTX, isEncrypted: 1 }]) {
+      /** @type {Array<Record<string, unknown>>} */
+      const contexts = [unstated, { ...CTX, isEncrypted: 'true' }, { ...CTX, isEncrypted: 1 }];
+      for (const ctx of contexts) {
         let error;
+        // @ts-expect-error a caller in plain JavaScript can pass a context without a boolean isEncrypted
         try { await engine().price(makeSpec(), ctx); } catch (e) { error = e; }
-        expect(error, JSON.stringify(ctx.isEncrypted)).to.be.instanceOf(TypeError);
+        expect(error, JSON.stringify(ctx['isEncrypted'])).to.be.instanceOf(TypeError);
+        if (!(error instanceof TypeError)) throw error;
         expect(error.message).to.include('isEncrypted');
       }
     });
@@ -303,6 +342,7 @@ describe('PricingEngine', () => {
         err = e;
       }
       expect(err).to.be.instanceOf(TypeError);
+      if (!(err instanceof TypeError)) throw err;
       expect(err.message).to.match(/cpuRate.*whole microdollar/);
     });
 
@@ -521,6 +561,7 @@ describe('PricingEngine', () => {
         err = e;
       }
       expect(err).to.be.instanceOf(TypeError);
+      if (!(err instanceof TypeError)) throw err;
       expect(err.message).to.match(/cpuRate.*non-negative/);
     });
 
@@ -724,6 +765,7 @@ describe('PricingEngine', () => {
         modifiers: {},
         commodityRates: FIXTURE_RATES,
         featureFees: FIXTURE_FEES,
+        // @ts-expect-error a caller in plain JavaScript can pass a non-number rate
         fluxUsdPriceE4: 'not a number',
       })).to.throw(TypeError, /fluxUsdPriceE4/);
     });
@@ -1024,6 +1066,7 @@ describe('PricingEngine', () => {
         await engine.price(makeSpec(), { ...CTX, duration: 2592000 });
       } catch (e) { caught = e; }
       expect(caught, 'expected the engine to refuse the period').to.be.instanceOf(TypeError);
+      if (!(caught instanceof TypeError)) throw caught;
       expect(caught.message).to.match(/standardPeriodSeconds/);
     });
 
@@ -1034,6 +1077,7 @@ describe('PricingEngine', () => {
         await engine.price(makeSpec(), { ...CTX, duration: 2592000 });
       } catch (e) { caught = e; }
       expect(caught, 'expected the engine to refuse the period').to.be.instanceOf(TypeError);
+      if (!(caught instanceof TypeError)) throw caught;
       expect(caught.message).to.match(/standardPeriodSeconds/);
     });
 
@@ -1048,6 +1092,7 @@ describe('PricingEngine', () => {
       const engine = makeEngine();
       const noDuration = { height: 1000, asOf: CTX.asOf };
       let threw = false;
+      // @ts-expect-error a caller in plain JavaScript can omit the duration
       try { await engine.price(makeSpec(), noDuration); } catch (e) { threw = e instanceof TypeError; }
       expect(threw).to.equal(true);
     });
@@ -1059,6 +1104,7 @@ describe('PricingEngine', () => {
       let caught = null;
       try { await engine.price(makeSpec(), { ...CTX, duration: 100.5 }); } catch (e) { caught = e; }
       expect(caught).to.be.instanceOf(TypeError);
+      if (!(caught instanceof TypeError)) throw caught;
       expect(caught.message).to.match(/duration/);
     });
 
@@ -1073,6 +1119,7 @@ describe('PricingEngine', () => {
   describe('priceUpdate', () => {
     // No-floor engine with a 10% update discount; default spec newScaled at one
     // period = 1,140,000.
+    /** @param {import('../../../src/chain/types.js').ModifierFields} [modifiers] */
     function makeEngine(modifiers = { updateDiscountBp: 1000 }) {
       return new PricingEngine({
         modifiers,
@@ -1094,6 +1141,10 @@ describe('PricingEngine', () => {
       recentEvents: [],
     };
     /** The same update of an unchanged spec: free under the network's rule. */
+    /**
+     * @param {import('../../../src/pricing/types.js').PriceableSpec} spec
+     * @param {Partial<import('../../../src/pricing/types.js').PricingContext>} [extra]
+     */
     async function freeCtx(spec, extra = {}) {
       const before = await makeEngine().price(spec, { ...CTX, duration: ONE_PERIOD });
       return { ...PRORATE_CTX, oldMetered: meteredQuantities(before), ...extra };
@@ -1105,7 +1156,7 @@ describe('PricingEngine', () => {
 
     it('returns a FreeUpdateResult when the free-update rule rules the update free', async () => {
       const spec = makeSpec();
-      const result = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec));
+      const result = freeVerdict(await makeEngine().priceUpdate(spec, spec, await freeCtx(spec)));
       expect(result.free).to.equal(true);
       expect(result.reason).to.equal('free update');
     });
@@ -1113,15 +1164,16 @@ describe('PricingEngine', () => {
     it('passes a refusal through untouched - free-shaped past the allowance is not priceable', async () => {
       const spec = makeSpec();
       const result = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { recentEvents: SPENT }));
-      expect(result.reason).to.equal('rate limit: 5 updates in 24h (max 5)');
-      expect(result.refused).to.equal(true);
-      expect(result.free).to.equal(false);
-      expect(result.total, 'a refusal carries no payable total').to.equal(undefined);
+      const refusal = freeVerdict(result);
+      expect(refusal.reason).to.equal('rate limit: 5 updates in 24h (max 5)');
+      expect(refusal.refused).to.equal(true);
+      expect(refusal.free).to.equal(false);
+      expect('total' in result ? result.total : undefined, 'a refusal carries no payable total').to.equal(undefined);
     });
 
     it('a cancellation is free even past the allowance - releasing resources is never rate-limited', async () => {
       const spec = makeSpec();
-      const result = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { recentEvents: SPENT, duration: 0 }));
+      const result = freeVerdict(await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { recentEvents: SPENT, duration: 0 })));
       expect(result.free).to.equal(true);
       expect(result.reason).to.equal('cancellation');
     });
@@ -1134,30 +1186,30 @@ describe('PricingEngine', () => {
       it('is never free: it is priced as a new term, with nothing left to credit', async () => {
         const spec = makeSpec();
         const renewal = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, ENDED));
-        const priced = await makeEngine().priceUpdate(spec, spec, { ...PRORATE_CTX, ...ENDED });
-        expect(renewal.free).to.not.equal(true);
-        expect(renewal.creditMicrodollars).to.equal(0);
-        expect(renewal.total).to.be.above(0);
-        expect(renewal.total).to.equal(priced.total);
+        const priced = pricedUpdate(await makeEngine().priceUpdate(spec, spec, { ...PRORATE_CTX, ...ENDED }));
+        expect(renewal).to.not.include({ free: true });
+        expect(pricedUpdate(renewal).creditMicrodollars).to.equal(0);
+        expect(pricedUpdate(renewal).total).to.be.above(0);
+        expect(pricedUpdate(renewal).total).to.equal(priced.total);
       });
 
       it('is priced even when the free allowance is spent: it asks for a term, not a free change', async () => {
         const spec = makeSpec();
         const renewal = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { ...ENDED, recentEvents: SPENT }));
-        expect(renewal.refused).to.not.equal(true);
-        expect(renewal.total).to.be.above(0);
+        expect(renewal).to.not.include({ refused: true });
+        expect(pricedUpdate(renewal).total).to.be.above(0);
       });
 
       it('is still a free cancellation at ttl 0', async () => {
         const spec = makeSpec();
-        const cancel = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { ...ENDED, duration: 0 }));
+        const cancel = freeVerdict(await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { ...ENDED, duration: 0 })));
         expect(cancel.free).to.equal(true);
         expect(cancel.reason).to.equal('cancellation');
       });
 
       it('control: with time left the same update is free', async () => {
         const spec = makeSpec();
-        const update = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec));
+        const update = freeVerdict(await makeEngine().priceUpdate(spec, spec, await freeCtx(spec)));
         expect(update.free).to.equal(true);
       });
     });
@@ -1170,30 +1222,30 @@ describe('PricingEngine', () => {
       it('is never free: it is priced as a new term less the unused credit', async () => {
         const spec = makeSpec();
         const renewal = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, RENEW));
-        const priced = await makeEngine().priceUpdate(spec, spec, PRORATE_CTX);
-        expect(renewal.free).to.not.equal(true);
-        expect(renewal.creditMicrodollars).to.equal(500000);
-        expect(renewal.total).to.be.above(0);
-        expect(renewal.total).to.equal(priced.total);
+        const priced = pricedUpdate(await makeEngine().priceUpdate(spec, spec, PRORATE_CTX));
+        expect(renewal).to.not.include({ free: true });
+        expect(pricedUpdate(renewal).creditMicrodollars).to.equal(500000);
+        expect(pricedUpdate(renewal).total).to.be.above(0);
+        expect(pricedUpdate(renewal).total).to.equal(priced.total);
       });
 
       it('is priced even when the free allowance is spent', async () => {
         const spec = makeSpec();
         const renewal = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { ...RENEW, recentEvents: SPENT }));
-        expect(renewal.refused).to.not.equal(true);
-        expect(renewal.total).to.be.above(0);
+        expect(renewal).to.not.include({ refused: true });
+        expect(pricedUpdate(renewal).total).to.be.above(0);
       });
 
       it('is still a free cancellation at ttl 0', async () => {
         const spec = makeSpec();
-        const cancel = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { ...RENEW, duration: 0 }));
+        const cancel = freeVerdict(await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { ...RENEW, duration: 0 })));
         expect(cancel.free).to.equal(true);
         expect(cancel.reason).to.equal('cancellation');
       });
 
       it('control: the same update without extend is free', async () => {
         const spec = makeSpec();
-        const update = await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { extend: false }));
+        const update = freeVerdict(await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { extend: false })));
         expect(update.free).to.equal(true);
       });
 
@@ -1201,11 +1253,13 @@ describe('PricingEngine', () => {
         const spec = makeSpec();
         let thrown = null;
         try {
+          // @ts-expect-error a caller in plain JavaScript can pass a non-boolean extend
           await makeEngine().priceUpdate(spec, spec, await freeCtx(spec, { extend: 'true' }));
         } catch (e) {
           thrown = e;
         }
         expect(thrown).to.be.instanceOf(TypeError);
+        if (!(thrown instanceof TypeError)) throw thrown;
         expect(thrown.message).to.match(/extend must be a boolean/);
       });
     });
@@ -1213,7 +1267,7 @@ describe('PricingEngine', () => {
     it('credits the unused fraction of the old subscription, discounting the net', async () => {
       const engine = makeEngine();
       const spec = makeSpec(); // newScaled = 1,140,000 at one period
-      const b = await engine.priceUpdate(spec, spec, PRORATE_CTX);
+      const b = pricedUpdate(await engine.priceUpdate(spec, spec, PRORATE_CTX));
       // credit = 1,000,000 x 0.5 = 500,000; net = 1,140,000 - 500,000 = 640,000;
       // chargeable = 640,000 x 0.9 = 576,000.
       expect(b.newScaledMicrodollars).to.equal(1140000);
@@ -1227,7 +1281,7 @@ describe('PricingEngine', () => {
       const spec = makeSpec();
       const oldTermPriceFluxSats = convertMicrodollarsToSats(1000000, FIXTURE_ORACLE_RATE);
       const { oldScaledPriceMicrodollars, ...rest } = PRORATE_CTX;
-      const b = await engine.priceUpdate(spec, spec, { ...rest, oldTermPriceFluxSats });
+      const b = pricedUpdate(await engine.priceUpdate(spec, spec, { ...rest, oldTermPriceFluxSats }));
       // The FLUX term is worth $1.00 at this rate, half of it unused: the same
       // credit as a $1.00 term priced in dollars.
       expect(Math.abs(b.creditMicrodollars - 500000)).to.be.at.most(1);
@@ -1248,7 +1302,7 @@ describe('PricingEngine', () => {
     it('applies the discount to the net (new - credit), matching legacy — not to the gross', async () => {
       const engine = makeEngine();
       const spec = makeSpec();
-      const b = await engine.priceUpdate(spec, spec, PRORATE_CTX);
+      const b = pricedUpdate(await engine.priceUpdate(spec, spec, PRORATE_CTX));
       // legacy "on net": (1,140,000 - 500,000) x 0.9 = 576,000
       expect(b.chargeableMicrodollars).to.equal(576000);
       // the rejected "on gross" form would be 1,140,000 x 0.9 - 500,000 = 526,000
@@ -1258,7 +1312,7 @@ describe('PricingEngine', () => {
     it('gives no credit when no time remains, charging the discounted new price', async () => {
       const engine = makeEngine();
       const spec = makeSpec();
-      const b = await engine.priceUpdate(spec, spec, { ...PRORATE_CTX, remainingSeconds: 0 });
+      const b = pricedUpdate(await engine.priceUpdate(spec, spec, { ...PRORATE_CTX, remainingSeconds: 0 }));
       expect(b.creditMicrodollars).to.equal(0);
       // 1,140,000 x 0.9 = 1,026,000
       expect(b.chargeableMicrodollars).to.equal(1026000);
@@ -1267,9 +1321,9 @@ describe('PricingEngine', () => {
     it('caps the credit at the full old price when remaining exceeds oldTtl', async () => {
       const engine = makeEngine();
       const spec = makeSpec();
-      const b = await engine.priceUpdate(spec, spec, {
+      const b = pricedUpdate(await engine.priceUpdate(spec, spec, {
         ...PRORATE_CTX, remainingSeconds: ONE_PERIOD * 2,
-      });
+      }));
       // capped credit = 1,000,000; net = 140,000; x 0.9 = 126,000
       expect(b.creditMicrodollars).to.equal(1000000);
       expect(b.chargeableMicrodollars).to.equal(126000);
@@ -1278,8 +1332,8 @@ describe('PricingEngine', () => {
     it('lets the updateDiscountBp modifier drive the discount', async () => {
       const spec = makeSpec();
       const noCredit = { ...PRORATE_CTX, remainingSeconds: 0 };
-      const none = await makeEngine({ updateDiscountBp: 0 }).priceUpdate(spec, spec, noCredit);
-      const twenty = await makeEngine({ updateDiscountBp: 2000 }).priceUpdate(spec, spec, noCredit);
+      const none = pricedUpdate(await makeEngine({ updateDiscountBp: 0 }).priceUpdate(spec, spec, noCredit));
+      const twenty = pricedUpdate(await makeEngine({ updateDiscountBp: 2000 }).priceUpdate(spec, spec, noCredit));
       expect(none.chargeableMicrodollars).to.equal(1140000);
       expect(twenty.chargeableMicrodollars).to.equal(912000); // 1,140,000 x 0.8
     });
@@ -1291,7 +1345,7 @@ describe('PricingEngine', () => {
       const ctx = {
         ...CTX, duration: ONE_PERIOD, oldMetered: new Map(), recentEvents: [],
       };
-      const b = await engine.priceUpdate(spec, spec, ctx);
+      const b = pricedUpdate(await engine.priceUpdate(spec, spec, ctx));
       expect(b.creditMicrodollars).to.equal(0);
       expect(b.updateDiscountBp).to.equal(0);
       expect(b.chargeableMicrodollars).to.equal(1140000);
@@ -1306,16 +1360,16 @@ describe('PricingEngine', () => {
       });
       const spec = makeSpec();
       // credit larger than the new price -> net 0 -> floored to minPrice.
-      const b = await engine.priceUpdate(spec, spec, {
+      const b = pricedUpdate(await engine.priceUpdate(spec, spec, {
         ...PRORATE_CTX, oldScaledPriceMicrodollars: 5000000, remainingSeconds: ONE_PERIOD,
-      });
+      }));
       expect(b.adjustedMicrodollars).to.equal(FIXTURE_RATES.minPrice);
     });
 
     it('treats a ttl=0 update as a free cancellation, even when not otherwise free', async () => {
       const engine = makeEngine();
       const spec = makeSpec();
-      const b = await engine.priceUpdate(spec, spec, { ...PRORATE_CTX, duration: 0 });
+      const b = freeVerdict(await engine.priceUpdate(spec, spec, { ...PRORATE_CTX, duration: 0 }));
       expect(b.free).to.equal(true);
       expect(b.reason).to.equal('cancellation');
     });
@@ -1327,7 +1381,7 @@ describe('PricingEngine', () => {
       const ctx = {
         ...CTX, duration: ONE_PERIOD, oldMetered: new Map(), recentEvents: [],
       };
-      const updateResult = await engine.priceUpdate(oldSpec, newSpec, ctx);
+      const updateResult = pricedUpdate(await engine.priceUpdate(oldSpec, newSpec, ctx));
       const directResult = await engine.price(newSpec, ctx);
       expect(updateResult.total).to.equal(directResult.total);
       expect(updateResult.commodity.subtotal).to.equal(directResult.commodity.subtotal);
@@ -1339,6 +1393,7 @@ describe('PricingEngine', () => {
         await makeEngine().priceUpdate(makeSpec(), makeSpec(), { ...PRORATE_CTX, oldTtl: 2640000.5 });
       } catch (e) { caught = e; }
       expect(caught).to.be.instanceOf(TypeError);
+      if (!(caught instanceof TypeError)) throw caught;
       expect(caught.message).to.match(/oldTtl/);
     });
 
@@ -1348,6 +1403,7 @@ describe('PricingEngine', () => {
         await makeEngine().priceUpdate(makeSpec(), makeSpec(), { ...PRORATE_CTX, remainingSeconds: 1320000.5 });
       } catch (e) { caught = e; }
       expect(caught).to.be.instanceOf(TypeError);
+      if (!(caught instanceof TypeError)) throw caught;
       expect(caught.message).to.match(/remainingSeconds/);
     });
 
@@ -1355,9 +1411,9 @@ describe('PricingEngine', () => {
     // point: a price is rounded on its way into the arithmetic, a count of seconds is
     // not, because a fraction of a second is a caller's mistake rather than a value.
     it('still takes a fractional old price, which is rounded rather than refused', async () => {
-      const b = await makeEngine().priceUpdate(makeSpec(), makeSpec(), {
+      const b = pricedUpdate(await makeEngine().priceUpdate(makeSpec(), makeSpec(), {
         ...PRORATE_CTX, oldScaledPriceMicrodollars: 1000000.4,
-      });
+      }));
       expect(b.adjustedMicrodollars).to.be.a('number');
     });
 
@@ -1374,9 +1430,11 @@ describe('PricingEngine', () => {
       const spec = makeSpec();
       let caught = null;
       try {
+        // @ts-expect-error a caller in plain JavaScript can put the update discount in the context
         await makeEngine().priceUpdate(spec, spec, { ...PRORATE_CTX, updateDiscountBp: 1000 });
       } catch (e) { caught = e; }
       expect(caught).to.be.instanceOf(TypeError);
+      if (!(caught instanceof TypeError)) throw caught;
       expect(caught.message).to.match(/read from modifiers\.updateDiscountBp/);
     });
   });
@@ -1397,12 +1455,18 @@ describe('meteredQuantities covers everything the pricer meters', () => {
 
   // A leaf the pricer meters is one carrying an amount it multiplies by a rate.
   // `units`, `count` and `present` are the three spellings the breakdown uses.
+  /**
+   * @param {object} node
+   * @param {string[]} [path]
+   * @returns {Array<{path: string, amount: unknown}>}
+   */
   function meteredLeaves(node, path = []) {
+    /** @type {Array<{path: string, amount: unknown}>} */
     const found = [];
     for (const [key, value] of Object.entries(node)) {
       if (key === 'subtotal' || value == null || typeof value !== 'object') continue;
       const amount = ['units', 'count', 'present'].find((k) => k in value);
-      if (amount) found.push({ path: [...path, key].join('.'), amount: value[amount] });
+      if (amount) found.push({ path: [...path, key].join('.'), amount: Reflect.get(value, amount) });
       else found.push(...meteredLeaves(value, [...path, key]));
     }
     return found;
@@ -1417,6 +1481,7 @@ describe('meteredQuantities covers everything the pricer meters', () => {
     expect(leaves.length, 'the walk found no metered commodity leaves').to.be.greaterThan(3);
 
     const map = meteredQuantities(b);
+    /** @type {Record<string, string>} */
     const names = {
       cpu: 'cpu',
       memory: 'memory',
@@ -1428,7 +1493,7 @@ describe('meteredQuantities covers everything the pricer meters', () => {
     for (const leaf of leaves) {
       expect(names, `commodity leaf ${leaf.path} is metered and has no entry in meteredQuantities`)
         .to.have.property(leaf.path);
-      expect(map.has(names[leaf.path]), `${leaf.path} missing from the map`).to.equal(true);
+      expect(map.has(names[leaf.path] ?? ''), `${leaf.path} missing from the map`).to.equal(true);
     }
   });
 
@@ -1448,6 +1513,7 @@ describe('meteredQuantities covers everything the pricer meters', () => {
     const perUnit = FEATURE_REGISTRY.filter((f) => f.feeKind === 'perUnit').map((f) => f.key);
     expect(perUnit, 'no per-unit features — this test has stopped testing anything').to.not.be.empty;
 
+    /** @param {string[]} domains */
     const withDomains = (domains) => makeSpec({
       components: {
         web: makeComponent({
@@ -1468,8 +1534,11 @@ describe('meteredQuantities covers everything the pricer meters', () => {
   });
 
   it('refuses anything that is not a breakdown', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass a non-breakdown
     expect(() => meteredQuantities(null)).to.throw(TypeError);
+    // @ts-expect-error a caller in plain JavaScript can pass a non-breakdown
     expect(() => meteredQuantities({})).to.throw(TypeError);
+    // @ts-expect-error a caller in plain JavaScript can pass a non-breakdown
     expect(() => meteredQuantities({ commodity: {} })).to.throw(TypeError);
   });
 });

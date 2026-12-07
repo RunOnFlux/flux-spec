@@ -69,8 +69,17 @@ describe('Placement', () => {
             .to.throw(TypeError, new RegExp(`${field} must be an array.*assignment shape`));
         }
       }
+      // @ts-expect-error a caller in plain JavaScript can pass targets in the assignment shape
       expect(() => Placement.from({ targetIps: { '1.2.3.4': null } }), 'from() is the same door')
         .to.throw(TypeError, /targetIps must be an array/);
+    });
+
+    it('refuses a targeting field left out, rather than failing on first use', () => {
+      const base = { staticIp: false, dataCenter: false, geoAllow: null, geoDeny: null, targetIps: [], targetOutpoints: [], targetOperators: [], mode: /** @type {const} */ ('none') };
+      for (const field of /** @type {const} */ (['targetIps', 'targetOutpoints', 'targetOperators'])) {
+        const { [field]: _left, ...without } = base;
+        expect(() => new Placement(/** @type {any} */ (without)), field).to.throw(TypeError, new RegExp(`${field} must be an array`));
+      }
     });
   });
 
@@ -144,6 +153,16 @@ describe('Placement', () => {
     it("omits mode when it is the default 'none'", () => {
       expect(Placement.none().serialize()).to.not.have.property('mode');
     });
+
+    it("is the caller's own copy: changing it changes neither the placement nor its next form", () => {
+      const allow = [{ continent: 'EU', country: 'DE' }];
+      const p = placement({ geoAllow: allow, targetIps: ['1.2.3.4'], mode: 'candidate' });
+      const s = p.serialize();
+      s.targetIps?.push('5.6.7.8');
+      s.geoAllow?.push({ continent: 'NA' });
+      expect(p.serialize().targetIps).to.deep.equal(['1.2.3.4']);
+      expect(p.serialize().geoAllow).to.deep.equal(allow);
+    });
   });
 
   describe('equals', () => {
@@ -195,7 +214,9 @@ describe('Placement', () => {
     });
 
     it('rejects non-Placement', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Placement.none().equals({})).to.be.false;
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Placement.none().equals(null)).to.be.false;
     });
   });
@@ -552,9 +573,9 @@ describe('Placement', () => {
     });
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('fills all target/geo fields from null (mode is NOT filled — it is derived)', () => {
-      const blob = Placement.fillDefaults(null);
+      const blob = Placement.withDefaults(null);
       expect(blob).to.deep.equal({
         staticIp: false, dataCenter: false, geoAllow: null, geoDeny: null,
         targetIps: [], targetOutpoints: [], targetOperators: [],
@@ -563,7 +584,7 @@ describe('Placement', () => {
     });
 
     it('fills missing fields on partial object', () => {
-      const blob = Placement.fillDefaults({ staticIp: true });
+      const blob = Placement.withDefaults({ staticIp: true });
       expect(blob.staticIp).to.equal(true);
       expect(blob.targetIps).to.deep.equal([]);
       expect(blob.targetOutpoints).to.deep.equal([]);
@@ -571,7 +592,7 @@ describe('Placement', () => {
     });
 
     it('preserves existing target values', () => {
-      const blob = Placement.fillDefaults({ targetIps: ['1.2.3.4'] });
+      const blob = Placement.withDefaults({ targetIps: ['1.2.3.4'] });
       expect(blob.targetIps).to.deep.equal(['1.2.3.4']);
     });
   });

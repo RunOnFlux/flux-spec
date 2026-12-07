@@ -1,14 +1,25 @@
-import { FluxAppSpecBase, Placement, expireAllowanceEntry, MAX_SUBSCRIPTION_SECONDS, requireChain } from '@runonflux/flux-spec';
+import { Placement, expireAllowanceEntry, MAX_SUBSCRIPTION_SECONDS, requireChain } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
+import { present, LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV6 } from '../component/AppComponentV6.js';
 import { buildComposeContext } from '../component/composeContext.js';
-import { assertLegacyWireBounds, validateCommonFields, validateOwnerIdentity, validateCompose, validateInstances, validateContactsGeo, validateExpire, rejectUnknownKeys, rejectUnknownComponentKeys, rejectDeprecatedComponentKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, rangeEntry, patternEntry, reservedNameEntry, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { parseComposeDocument } from '../validation/legacyDocument.js';
 import { COMPOSE_TEN_COMPONENTS } from '../legacy/consensusFacts.js';
 import { validateComposeResources, validateResourceCapacity, composeComponentPath, composeEntryPath } from '../legacy/resourceValidation.js';
 import { validateMountLayout } from '../legacy/mountValidation.js';
 import { convertGeolocation } from '../conversion/geolocation.js';
 import { cancellationExpire } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
-import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
+
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { DoorContext, ValidationContext } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { LegacyReadContext } from './types.js' */
+/** @import { ComposeComponentV4Stored } from '../component/types.js' */
+/** @import { SpecDocumentV6 } from './types.js' */
+/** @import { FluxAppSpecV6Fields } from './types.js' */
 
 /**
  * v6 app spec. Compose-based.
@@ -18,17 +29,30 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *   geolocation, expire
  *
  * v6 added: expire
+ * @extends {LegacySpecBase<FluxAppSpecV6Fields>}
  */
-export class FluxAppSpecV6 extends FluxAppSpecBase {
+export class FluxAppSpecV6 extends LegacySpecBase {
+  /** @override */
   static get specVersion() { return 6; }
+
+  /** @override */
+  static get message() { return LEGACY_MESSAGE; }
+
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV6; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; }
 
+  /** @type {Set<string>} */
   static knownKeys = new Set([
     'version', 'name', 'description', 'owner', 'compose', 'instances',
     'contacts', 'geolocation', 'expire',
   ]);
 
+  /** @type {Set<string>} */
   static knownComponentKeys = new Set([
     'name', 'description', 'repotag', 'ports', 'domains', 'environmentParameters',
     'commands', 'containerPorts', 'containerData', 'cpu', 'ram', 'hdd',
@@ -38,9 +62,16 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     'hddbasic', 'hddsuper', 'hddbamf',
   ]);
 
+  /** @type {Set<string>} */
   static deprecatedComponentKeys = DEPRECATED_TIERED_KEYS;
 
-  /** The bounds the network holds a v6 spec to. A component's own are on AppComponentV6. */
+  /**
+   * The bounds the network holds a v6 spec to. A component's own are on AppComponentV6.
+   * @type {Readonly<{nameMaxLength: number, namePattern: RegExp, reservedNamePrefixes: readonly string[],
+   *   reservedNames: readonly string[], descriptionMaxLength: number,
+   *   componentsMaxUntilTenComponentsHeight: number, componentsMax: number, instancesMin: number, instancesMax: number,
+   *   contactsMax: number, contactMaxLength: number, geolocationMax: number, geolocationEntryMaxLength: number, expireMaxSeconds: number}>}
+   */
   static limits = Object.freeze({
     nameMaxLength: 32,
     namePattern: /^[a-zA-Z0-9]+$/,
@@ -58,22 +89,30 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     expireMaxSeconds: MAX_SUBSCRIPTION_SECONDS,
   });
 
+  /** @type {Readonly<Record<string, AppComponentV6>>} */
   #componentsByName;
+  /** @type {string[]} the components' names in `compose` order */
   #componentOrder;
 
-  static fromSubmission(blob, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV6.fromSubmission');
+  /**
+   * @param {SpecBlob} blob - the document as its owner wrote it
+   * @param {DoorContext} context
+   * @returns {FluxAppSpecV6}
+   * @throws {ValidationError}
+   * @override
+   */
+  static fromSubmission(blob, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV6.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectUnknownKeys(blob, this.knownKeys);
-    validateCommonFields(blob, 6);
+    const { knownComponentKeys, deprecatedComponentKeys } = this;
+    parseComposeDocument(blob, 6, {
+      known: knownComponentKeys,
+      deprecated: deprecatedComponentKeys,
+      stillSigned: TIERED_STILL_SIGNED,
+    });
     validateOwnerIdentity(blob.owner);
-    validateCompose(blob.compose);
-    rejectUnknownComponentKeys(blob.compose, this.knownComponentKeys);
-    rejectDeprecatedComponentKeys(blob.compose, this.deprecatedComponentKeys, TIERED_STILL_SIGNED);
-    validateInstances(blob.instances);
-    validateContactsGeo(blob);
-    validateExpire(blob.expire);
-    const instance = new FluxAppSpecV6({
+    const instance = new this({
       version: blob.version,
       name: blob.name,
       description: blob.description || '',
@@ -84,20 +123,20 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
       expire: blob.expire,
     }, blob.compose, chain);
     assertRestrictionsValid(instance, context.height);
-    assertSemanticValid(instance, context);
-    return instance;
+    return assertSemanticValid(instance, context);
   }
 
-  static deserialize(doc, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV6.deserialize');
+  /**
+   * Construct from a stored or gossiped document, judged at its own height.
+   * @param {SpecBlob} doc
+   * @param {LegacyReadContext} context
+   * @returns {FluxAppSpecV6}
+   * @throws {ValidationError}
+   */
+  static deserialize(doc, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV6.deserialize');
     assertLegacyWireBounds(doc);
-    validateCommonFields(doc, 6);
-    validateCompose(doc.compose);
-    rejectUnknownComponentKeys(doc.compose, this.knownComponentKeys);
-    validateInstances(doc.instances);
-    validateContactsGeo(doc);
-    validateExpire(doc.expire);
-    const compose = doc.compose;
+    parseComposeDocument(doc, 6, { known: this.knownComponentKeys });
     const instance = new FluxAppSpecV6({
       version: doc.version,
       name: doc.name,
@@ -109,37 +148,63 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
       expire: doc.expire,
       _hash: doc.hash,
       _height: doc.height,
-    }, compose, chain);
+    }, doc.compose, chain);
     assertRestrictionsValid(instance, doc.height ?? context.height);
     assertCapacityValid(instance);
     return instance;
   }
 
+  /**
+   * @param {FluxAppSpecV6Fields} fields - the spec's fields, validated
+   * @param {ComposeComponentV4Stored[]} compose - the document's components, in order
+   * @param {Chain} chain - the chain the spec was checked against
+   */
   constructor(fields, compose, chain) {
     super(fields, chain);
     const context = buildComposeContext(compose);
-    const byName = {};
-    const order = [];
-    for (const blob of compose) {
-      const comp = AppComponentV6.deserialize(blob, context);
-      byName[comp.name] = comp;
-      order.push(comp.name);
-    }
-    this.#componentsByName = Object.freeze(byName);
-    this.#componentOrder = order;
+    const components = compose.map((blob) => AppComponentV6.deserialize(blob, context));
+    this.#componentsByName = Object.freeze(Object.fromEntries(components.map((comp) => [comp.name, comp])));
+    this.#componentOrder = components.map((comp) => comp.name);
   }
 
+  /** @returns {AppComponentV6[]} the components in `compose` order */
+  #inOrder() {
+    return this.#componentOrder.map((name) => present(this.#componentsByName[name], `component ${name}`));
+  }
+
+  /**
+   * @returns {Readonly<Record<string, AppComponentV6>>} by name
+   * @override
+   */
   get components() { return this.#componentsByName; }
+
+  /**
+   * @returns {6}
+   * @override
+   */
+  get version() { return this._field('version'); }
+  /** @returns {string[]} */
   get contacts() { return this._field('contacts'); }
+  /** @returns {string[]} */
   get geolocation() { return this._field('geolocation'); }
+  /**
+   * @returns {number}
+   * @override
+   */
   get expire() { return this._field('expire'); }
 
-  /** This spec with the shortest term the chain sells, which is how a v6 app is ended early. */
+  /**
+   * This spec with the shortest term the chain sells, which is how a v6 app is ended early.
+   * @returns {FluxAppSpecV6}
+   * @override
+   */
   cancellation() {
     const { _hash, _height, ...fields } = this._fields();
-    return new FluxAppSpecV6({ ...fields, expire: cancellationExpire(this.chain) }, this.toCanonical().compose, this.chain);
+    const chain = this.chain;
+    return new FluxAppSpecV6({ ...fields, expire: cancellationExpire(chain) }, this.toCanonical().compose, chain);
   }
 
+  /** @override */
   get placement() {
     const { geoAllow, geoDeny } = convertGeolocation(this.geolocation);
     return new Placement({
@@ -156,22 +221,34 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     });
   }
 
-  get ttl() { return undefined; }
+  /** @returns {undefined} */
   get nodes() { return undefined; }
+  /** @returns {undefined} */
   get enterprise() { return undefined; }
+  /** @returns {undefined} */
   get network() { return undefined; }
+  /** @returns {undefined} */
   get marketplace() { return undefined; }
 
-  getComponent(name) { return this.#componentsByName[name]; }
+  /**
+   * @param {string} name
+   * @returns {AppComponentV6|undefined}
+   * @override
+   */
+  getComponent(name) { return Object.hasOwn(this.#componentsByName, name) ? this.#componentsByName[name] : undefined; }
 
+  /**
+   * @returns {SpecDocumentV6}
+   * @override
+   */
   serialize() {
     return {
       version: this.version,
       name: this.name,
       description: this.description,
       owner: this.owner,
-      compose: this.#componentOrder.map(
-        (name) => this.#componentsByName[name].toCanonical(),
+      compose: this.#inOrder().map(
+        (comp) => comp.toCanonical(),
       ),
       instances: this.instances,
       contacts: this.contacts,
@@ -180,6 +257,10 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     };
   }
 
+  /**
+   * @returns {SpecDocumentV6}
+   * @override
+   */
   toCanonical() { return this.serialize(); }
 
   /**
@@ -189,11 +270,13 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
    * and each component's own bounds under its place in `compose`.
    *
    * @param {number} height - a finite chain height
-   * @returns {Array<object>} error entries
+   * @returns {ErrorEntryInput[]}
    */
   validateRestrictions(height) {
     const { limits } = FluxAppSpecV6;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {?ErrorEntryInput} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
     push(lengthEntry(['name'], this.name, { max: limits.nameMaxLength }));
     push(patternEntry(['name'], this.name, limits.namePattern, 'letters and digits'));
@@ -214,26 +297,36 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
       max: limits.geolocationEntryMaxLength,
     })));
     push(expireAllowanceEntry(this.expire, { height, maxSeconds: limits.expireMaxSeconds, chain: this.chain }));
-    this.#componentOrder.forEach((name, index) => {
-      for (const entry of this.#componentsByName[name].validateRestrictions(height, { chain: this.chain })) {
-        errors.push({ ...entry, path: composeEntryPath(name, index, entry.path) });
+    this.#inOrder().forEach((comp, index) => {
+      for (const entry of comp.validateRestrictions(height, { chain: this.chain })) {
+        errors.push({ ...entry, path: composeEntryPath(comp.name, index, entry.path) });
       }
     });
     return errors;
   }
 
+  /** @returns {ErrorEntryInput[]} */
   validateCapacity() {
     return validateResourceCapacity(this.components);
   }
 
+  /**
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics() {
     return [
       ...validateComposeResources(this.components, composeComponentPath),
       ...validateMountLayout(this.components, composeComponentPath),
     ];
   }
-}
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV6);
-FluxAppSpecBase.registerUpgrade(FluxAppSpecV6.specVersion, upgradeToV9);
-FluxAppSpecBase.registerMessage(FluxAppSpecV6.specVersion, LEGACY_MESSAGE);
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').UpgradeOptions} options
+   * @returns {Promise<import('@runonflux/flux-spec').Upgrade>}
+   */
+  _upgradeDocument(options) {
+    return upgradeToV9(this, options);
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "type": "module",
   "description": "Flux app spec schema, validation, canonicalization, and current version spec classes",
   "license": "BlueOak-1.0.0",
@@ -14,13 +14,21 @@
     "url": "https://github.com/RunOnFlux/flux-spec/issues"
   },
   "exports": {
-    ".": "./src/index.js",
+    ".": {
+      "types": "./types/src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./internal": {
+      "types": "./types/src/internal.d.ts",
+      "default": "./src/internal.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "src",
     "schemas",
-    "vectors"
+    "vectors",
+    "types"
   ],
   "publishConfig": {
     "access": "public"
@@ -29,6 +37,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "build:types": "tsc -p tsconfig.types.json",
+    "prepack": "npm run build:types",
     "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/**/*.test.js' --fail-zero"
   },
   "dependencies": {

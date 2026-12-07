@@ -22,7 +22,8 @@ export class SpecConstraintsBase {
   /**
    * Maximum app resources allowed across all components.
    * Derived from the bound NodeTier subclass.
-   * @returns {{ cpu: number, memoryMb: number, diskGb: number }}
+   * @returns {import('./types.js').NodeTierResources}
+   * @throws {Error} on the base: each version defines its own
    */
   static get resourceLimits() {
     throw new Error('Not implemented: resourceLimits');

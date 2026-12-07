@@ -27,9 +27,20 @@ import { GENERATION_ROLES } from './ownerGenerationRecord.js';
  * the frontend calls standingNames to fill both blocks.
  */
 
+/** @import { StandingSpec } from './types.js' */
+
+/** @import { StandingSigned } from './types.js' */
+
+/** @import { Standing } from './types.js' */
+
 const ROLES = [GENERATION_ROLES.MASTER, GENERATION_ROLES.FOUNDER];
 
-/** The slot names a v9 spec's components declare. */
+/**
+ * The slot names a v9 spec's components declare.
+ *
+ * @param {StandingSpec} spec
+ * @returns {string[]}
+ */
 function declaredSlots(spec) {
   return Object.values(spec.components || {}).flatMap((component) => (
     component.persistentStorage?.getMountsWithContentSlot?.() ?? []
@@ -39,6 +50,11 @@ function declaredSlots(spec) {
 /**
  * Whether the owner the spec names signed a record in the ownership they hold:
  * the listed ownership when the spec names the listed owner, none for a sale.
+ *
+ * @param {StandingSpec} spec
+ * @param {Standing['listed']} listed
+ * @param {?StandingSigned | undefined} signed
+ * @returns {boolean}
  */
 function signedBySpecOwner(spec, listed, signed) {
   if (!signed || signed.specOwnerSigned !== true) return false;
@@ -46,14 +62,14 @@ function signedBySpecOwner(spec, listed, signed) {
   return signedInOwnership(signed.ownedFrom, { from: listed.from, original: listed.original });
 }
 
-const refusal = (message, meta) => ({ code: CODES.INVALID_VALUE, message, meta });
+const refusal = (/** @type {string} */ message, /** @type {Record<string, unknown>} */ meta) => ({ code: CODES.INVALID_VALUE, message, meta });
 
 /**
  * The `content` and `grants` blocks the spec must carry given what stands.
  *
- * @param {object} spec - the update, any spec version
- * @param {{listed: object, manifest: ?object, records: object}} standing
- * @returns {{content: ?{manifest: string}, grants: ?object}}
+ * @param {?StandingSpec | undefined} spec - the update, any spec version
+ * @param {?Standing | undefined} standing
+ * @returns {{content: ?{manifest: string}, grants: ?Record<string, string>}} `grants`: record hash by role
  */
 export function standingNames(spec, standing) {
   if (!spec || spec.version < 9) return { content: null, grants: null };
@@ -61,6 +77,7 @@ export function standingNames(spec, standing) {
   const content = declaredSlots(spec).length > 0 && manifest && !signedBySpecOwner(spec, listed, manifest)
     ? { manifest: manifest.hash }
     : null;
+  /** @type {Record<string, string>} */
   const grants = {};
   ROLES.forEach((role) => {
     const record = records[role];
@@ -74,9 +91,9 @@ export function standingNames(spec, standing) {
  * names exactly what it must. Content is judged before grants; the first rule
  * broken is named.
  *
- * @param {object} spec - the update, any spec version
- * @param {{listed: object, manifest: ?object, records: object}} standing
- * @returns {?{code: string, message: string, meta: object}}
+ * @param {?StandingSpec | undefined} spec - the update, any spec version
+ * @param {?Standing | undefined} standing
+ * @returns {?{code: string, message: string, meta: Record<string, unknown>}}
  */
 export function standingNamesRefusal(spec, standing) {
   if (!spec) return null;
@@ -106,8 +123,7 @@ export function standingNamesRefusal(spec, standing) {
     return refusal(`content names ${named}, not the manifest the update stands on, ${want}`, { reason: 'content-wrong', expected: want, named });
   }
 
-  for (let i = 0; i < ROLES.length; i += 1) {
-    const role = ROLES[i];
+  for (const role of ROLES) {
     const namedGrant = spec.grants?.[role] ?? null;
     const wantGrant = expected.grants?.[role] ?? null;
     if (wantGrant !== namedGrant) {

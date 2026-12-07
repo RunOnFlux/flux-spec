@@ -1,4 +1,7 @@
+import { asError } from '../asError.js';
 import { brandClass } from '../identity.js';
+
+/** @import { EncryptedPayload } from './types.js' */
 
 /**
  * CryptoProvider — abstract base for encryption/decryption operations.
@@ -42,9 +45,9 @@ export class CryptoProvider {
    * An implementation that is GIVEN an `aad` MUST authenticate it — see the
    * class docstring. v8 is never given one and has nothing to do.
    *
-   * @param {Uint8Array} plaintext - Data to encrypt
+   * @param {Uint8Array<ArrayBuffer>} plaintext - Data to encrypt
    * @param {Uint8Array} [aad] - Additional Authenticated Data (v9 GCM); bind it
-   * @returns {Promise<{ algorithm: string, ciphertext: string, nonce?: string, tag?: string }>}
+   * @returns {Promise<EncryptedPayload>}
    */
   async encrypt(plaintext, aad) {
     throw new Error('Not implemented: encrypt');
@@ -56,7 +59,7 @@ export class CryptoProvider {
    * An implementation that is GIVEN an `aad` MUST fail when it is not the one
    * the payload was sealed under.
    *
-   * @param {Object} encrypted - { algorithm, ciphertext, nonce?, tag? }
+   * @param {EncryptedPayload} encrypted
    * @param {Uint8Array} [aad] - Additional Authenticated Data (v9 GCM); check it
    * @returns {Promise<Uint8Array>} Decrypted plaintext
    */
@@ -103,7 +106,7 @@ export async function assertBindsAad(provider) {
     opened = await provider.decrypt(container, sealedUnder);
   } catch (cause) {
     throw new Error(
-      `${name} does not round-trip its own container (${cause?.message ?? cause}) — `
+      `${name} does not round-trip its own container (${asError(cause).message}) — `
       + 'the binding probe would prove nothing against it',
       { cause },
     );

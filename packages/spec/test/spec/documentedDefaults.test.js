@@ -2,11 +2,25 @@ import { expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import submissionSchema from '../../schemas/v9/submission.schema.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
+import { Chain } from '../../src/Chain.js';
+
+/** @typedef {Record<string, unknown>} SchemaNode */
+/** @typedef {import('../../src/v9Types.js').V9Submission} V9Submission */
+/**
+ * A submission, or a submission and the context it is submitted under.
+ * @typedef {V9Submission | [V9Submission, import('../../src/spec/types.js').ValidationContext]} Specimen
+ */
+
+/**
+ * @param {unknown} value
+ * @returns {value is SchemaNode}
+ */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * What an omitted field becomes is part of the contract.
  *
- * The canonical form requires every field, and `fillDefaults` is what puts them
+ * The canonical form requires every field, and `withDefaults` is what puts them
  * there — so a field the author leaves out still ends up in the document that
  * gets hashed and signed. An implementation reading our published schema has to
  * arrive at the same document from the same submission, and the only thing that
@@ -26,6 +40,10 @@ import { ValidationPurpose } from '../../src/ValidationPurpose.js';
 describe('documented defaults — an omitted field is the schema\'s answer, not the class\'s', () => {
   const OWNER = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
 
+  /**
+   * @param {Partial<V9Submission>} [overrides]
+   * @returns {V9Submission}
+   */
   const base = (overrides = {}) => ({
     version: 9,
     name: 'testapp',
@@ -44,6 +62,7 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
 
   // Between them these reach every field that has a default: a default is only
   // materialised once the object holding it exists.
+  /** @type {Record<string, Specimen>} */
   const SPECIMENS = {
     'nothing optional supplied': base(),
 
@@ -146,49 +165,73 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
     ['.dependencies.*.onRemove', 'forced by `strength`: wants detaches, boundTo cascades'],
   ]);
 
+  /**
+   * The node with its `$ref` chain followed, each referring node's own keywords kept over the target's.
+   * @param {unknown} node
+   * @returns {SchemaNode | undefined}
+   */
   const deref = (node) => {
+    if (!isRecord(node)) return undefined;
     let current = node;
     const seen = new Set();
-    while (current && current.$ref && !seen.has(current.$ref)) {
-      seen.add(current.$ref);
+    for (let ref = current['$ref']; typeof ref === 'string' && ref && !seen.has(ref); ref = current['$ref']) {
+      seen.add(ref);
+      /** @type {unknown} */
       let target = submissionSchema;
-      for (const segment of current.$ref.replace(/^#\//, '').split('/')) target = target?.[segment];
+      for (const segment of ref.replace(/^#\//, '').split('/')) target = isRecord(target) ? target[segment] : undefined;
       const { $ref, ...rest } = current;
-      current = { ...target, ...rest };
+      current = { ...(isRecord(target) ? target : undefined), ...rest };
     }
     return current;
   };
 
   // The branch of a oneOf/anyOf the VALUE took — the null one or the object one.
   // The choice carries the default, so it is read from the choice, not the branch.
+  /**
+   * @param {unknown} node
+   * @param {unknown} value
+   * @returns {SchemaNode | undefined}
+   */
   function branchFor(node, value) {
     const resolved = deref(node);
     if (!resolved) return undefined;
     // A node carrying its own `properties` alongside a oneOf is using the choice
     // to state a rule ACROSS its fields — contacts' email-XOR-storageRef — not to
     // offer alternative shapes. Its own properties are the field definitions.
-    if (resolved.properties) return resolved;
+    if (resolved['properties']) return resolved;
     for (const keyword of ['oneOf', 'anyOf']) {
-      if (!Array.isArray(resolved[keyword])) continue;
-      const branches = resolved[keyword].map(deref);
+      const alternatives = resolved[keyword];
+      if (!Array.isArray(alternatives)) continue;
+      /** @type {SchemaNode[]} */
+      const branches = alternatives.map(deref).filter(isRecord);
       if (value === null) {
-        const nullBranch = branches.find((b) => b.type === 'null');
-        if (nullBranch) return { ...nullBranch, default: resolved.default };
+        const nullBranch = branches.find((b) => b['type'] === 'null');
+        if (nullBranch) return { ...nullBranch, default: resolved['default'] };
       }
-      const candidates = branches.filter((b) => b.type !== 'null');
+      const candidates = branches.filter((b) => b['type'] !== 'null');
       // A discriminated union: the branch whose constant field the value carries.
       // Without this, telemetry's otlp sink is read against the datadog branch
       // and every field only otlp declares goes unchecked.
-      const discriminated = candidates.find((b) => Object.entries(b.properties || {})
-        .some(([name, prop]) => 'const' in deref(prop) && value?.[name] === deref(prop).const));
+      const discriminated = candidates.find((b) => Object.entries(b['properties'] || {})
+        .some(([name, prop]) => {
+          const resolvedProp = deref(prop);
+          return resolvedProp !== undefined && 'const' in resolvedProp
+            && isRecord(value) && value[name] === resolvedProp['const'];
+        }));
       const chosen = discriminated || candidates[0];
-      if (chosen) return { ...chosen, default: resolved.default };
+      if (chosen) return { ...chosen, default: resolved['default'] };
     }
     return resolved;
   }
 
+  /** @param {string} path */
   const generalise = (path) => path.replace(/\.(components|mounts|crossComponentMounts|ports|meshPorts|loadBalancing|dependencies|replicaOverrides)\.[^.]+/g, '.$1.*');
 
+  /**
+   * A specimen and the context it is submitted under.
+   * @param {Specimen} specimen
+   * @returns {[unknown, import('../../src/spec/types.js').ValidationContext]}
+   */
   const split = (specimen) => (Array.isArray(specimen) ? specimen : [specimen, {}]);
 
   /**
@@ -198,21 +241,35 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
    * @returns {{problems: string[], checked: Set<string>}} what disagrees, and
    *   which fields were actually looked at — the second is what stops a
    *   specimen that supplies a field from being mistaken for coverage of it.
+   * @param {Specimen} specimen
    */
   function inspect(specimen) {
     const [submission, context] = split(specimen);
 
+    /** @type {Set<string>} */
     const authored = new Set();
-    (function mark(value, path) {
+    /**
+     * @param {unknown} value
+     * @param {string} path
+     */
+    const mark = (value, path) => {
       authored.add(path);
       if (value && typeof value === 'object' && !Array.isArray(value)) {
         for (const [key, child] of Object.entries(value)) mark(child, `${path}.${key}`);
       }
-    }(submission, ''));
+    };
+    mark(submission, '');
 
+    /** @type {string[]} */
     const problems = [];
+    /** @type {Set<string>} */
     const checked = new Set();
-    (function walk(value, node, path) {
+    /**
+     * @param {unknown} value
+     * @param {unknown} node
+     * @param {string} path
+     */
+    const walk = (value, node, path) => {
       const schema = branchFor(node, value);
       if (!schema) return;
       const general = generalise(path);
@@ -221,18 +278,20 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
         if (!DERIVED.has(general) && !DERIVED.has(path)) {
           if (!('default' in schema)) {
             problems.push(`${general} is filled with ${JSON.stringify(value)} and the schema says nothing`);
-          } else if (JSON.stringify(schema.default) !== JSON.stringify(value)) {
-            problems.push(`${general}: schema says ${JSON.stringify(schema.default)}, the class fills ${JSON.stringify(value)}`);
+          } else if (JSON.stringify(schema['default']) !== JSON.stringify(value)) {
+            problems.push(`${general}: schema says ${JSON.stringify(schema['default'])}, the class fills ${JSON.stringify(value)}`);
           }
         }
       }
       if (value && typeof value === 'object' && !Array.isArray(value)) {
         for (const [key, child] of Object.entries(value)) {
-          const childSchema = schema.properties?.[key] ?? schema.additionalProperties;
+          const { properties } = schema;
+          const childSchema = (isRecord(properties) ? properties[key] : undefined) ?? schema['additionalProperties'];
           if (childSchema) walk(child, childSchema, `${path}.${key}`);
         }
       }
-    }(FluxAppSpecV9.fromSubmission(submission, context).toCanonical(), submissionSchema, ''));
+    };
+    walk(FluxAppSpecV9.fromSubmission(submission, { chain: Chain.MAIN, ...context }).toCanonical(), submissionSchema, '');
 
     return { problems: [...new Set(problems)], checked };
   }
@@ -245,24 +304,33 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
 
   it('every default the schema declares is one a specimen exercises', () => {
     // A `default` no specimen reaches is a claim nothing checks.
+    /** @type {Set<string>} */
     const declared = new Set();
-    (function walk(node, instancePath, seen) {
+    /**
+     * @param {unknown} node
+     * @param {string} instancePath
+     * @param {Set<string>} seen
+     */
+    const walk = (node, instancePath, seen) => {
       const resolved = deref(node);
       if (!resolved || typeof resolved !== 'object') return;
       if ('default' in resolved) declared.add(instancePath);
-      const key = `${instancePath}|${JSON.stringify(node.$ref ?? '')}`;
+      const key = `${instancePath}|${JSON.stringify((isRecord(node) ? node['$ref'] : undefined) ?? '')}`;
       if (seen.has(key)) return;
       const next = new Set(seen).add(key);
-      for (const [name, child] of Object.entries(resolved.properties || {})) {
+      for (const [name, child] of Object.entries(resolved['properties'] || {})) {
         walk(child, `${instancePath}.${name}`, next);
       }
-      if (resolved.additionalProperties && typeof resolved.additionalProperties === 'object') {
-        walk(resolved.additionalProperties, `${instancePath}.*`, next);
+      const { additionalProperties } = resolved;
+      if (additionalProperties && typeof additionalProperties === 'object') {
+        walk(additionalProperties, `${instancePath}.*`, next);
       }
       for (const keyword of ['oneOf', 'anyOf', 'allOf']) {
-        for (const branch of resolved[keyword] || []) walk(branch, instancePath, next);
+        const branches = resolved[keyword] || [];
+        if (Array.isArray(branches)) for (const branch of branches) walk(branch, instancePath, next);
       }
-    }(submissionSchema, '', new Set()));
+    };
+    walk(submissionSchema, '', new Set());
 
     const exercised = new Set();
     for (const specimen of Object.values(SPECIMENS)) {
@@ -276,15 +344,21 @@ describe('documented defaults — an omitted field is the schema\'s answer, not 
 
   it('every exemption names a field some specimen actually reaches', () => {
     // An exemption for a field nothing produces is a rule nobody is checking.
+    /** @type {Set<string>} */
     const reached = new Set();
+    /**
+     * @param {unknown} value
+     * @param {string} path
+     */
+    const walk = (value, path) => {
+      reached.add(generalise(path));
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        for (const [key, child] of Object.entries(value)) walk(child, `${path}.${key}`);
+      }
+    };
     for (const specimen of Object.values(SPECIMENS)) {
       const [submission, context] = split(specimen);
-      (function walk(value, path) {
-        reached.add(generalise(path));
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          for (const [key, child] of Object.entries(value)) walk(child, `${path}.${key}`);
-        }
-      }(FluxAppSpecV9.fromSubmission(submission, context).toCanonical(), ''));
+      walk(FluxAppSpecV9.fromSubmission(submission, { chain: Chain.MAIN, ...context }).toCanonical(), '');
     }
     const unreached = [...DERIVED.keys()].filter((path) => !reached.has(path));
     expect(unreached, 'exemptions for fields no specimen produces').to.deep.equal([]);

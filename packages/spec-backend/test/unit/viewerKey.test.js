@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { authorizeViewerKey, buildViewerKeyMessage, OwnerAuthorizedViewerKey } from '@runonflux/flux-spec';
 import { verifySignature } from '../../src/index.js';
 import { TestNodeKey } from '../../src/testing/index.js';
@@ -16,12 +16,16 @@ describe('a viewer key signed by the app\'s owner', () => {
     const key = await authorizeViewerKey({
       appName: 'myapp', owner: owner.address, publicKey, timestamp, signature, maxAgeMs: 60_000,
     }, verifySignature);
-    expect(key).to.be.instanceOf(OwnerAuthorizedViewerKey);
+    assert.instanceOf(key, OwnerAuthorizedViewerKey);
     expect(key.publicKey).to.deep.equal(publicKey);
   });
 
   it('refuses a signature by anyone else, or over another key or app', async () => {
     const stranger = TestNodeKey.generate();
+    /**
+     * @param {TestNodeKey} signer
+     * @param {Partial<Parameters<typeof authorizeViewerKey>[0]>} [overrides]
+     */
     const authorize = async (signer, overrides = {}) => authorizeViewerKey({
       appName: 'myapp', owner: owner.address, publicKey, timestamp, signature: await signer.sign(message), maxAgeMs: 60_000, ...overrides,
     }, verifySignature);

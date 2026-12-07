@@ -1,7 +1,7 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import {
-  FluxAppSpecV9, Chain, UpdatePolicy, OpenedSpec,
+  FluxAppSpecV9, Chain, UpdatePolicy,
 } from '@runonflux/flux-spec';
 import { fromLegacy } from '../../src/conversion/fromLegacy.js';
 import { REGION_NAME_COUNT } from '../helpers/regionResolver.js';
@@ -15,6 +15,29 @@ import {
 const require = createRequire(import.meta.url);
 const rawSpecs = require('../../../spec/test/fixtures/production-specs.json');
 const messages = require('../../../spec/test/fixtures/production-messages.json');
+
+/**
+ * The first element of a list the corpus or a conversion holds at least one of.
+ * @template T
+ * @param {readonly T[]} list
+ * @returns {T}
+ */
+function first(list) {
+  const [value] = list;
+  assert.exists(value, 'a first element');
+  return value;
+}
+
+/**
+ * A converted component, which the conversion names.
+ * @param {{components: Record<string, import('@runonflux/flux-spec').AppComponentV9Wire>}} spec
+ * @param {string} name
+ */
+function componentOf(spec, name) {
+  const component = spec.components[name];
+  assert.exists(component, `a component ${name}`);
+  return component;
+}
 
 // v8 has two wire variants: cleartext (handled by FluxAppSpecV8) and
 // encrypted (handled by SealedSpecV8). fromLegacy only converts
@@ -37,6 +60,14 @@ const specs = {
 // and a hook inside one of them leaves the other two without it.
 
 describe('parseContainerData', () => {
+  it('refuses a component index that names no component', () => {
+    for (const ref of ['c:-1:sub:/shared', 'cf:-1:conf:/shared/app.conf']) {
+      expect(() => parseContainerData(`/data|${ref}`, 1, ['a', 'b'], 1), ref).to.throw(/Invalid component index/);
+    }
+    expect(parseContainerData('/data|c:0:sub:/shared', 1, ['a', 'b'], 1).persistentStorage.crossComponentMounts['/shared'])
+      .to.deep.equal({ sourceComponent: 'a', source: 'sub', destination: '/shared' });
+  });
+
   it('writes a destination as docker mounts it: no trailing slash, no empty or dot segment', () => {
     const { persistentStorage } = parseContainerData('/var/www/html/|m:logs:/data//./log/', 10, [], 0);
     expect(Object.keys(persistentStorage.mounts)).to.deep.equal(['/var/www/html', '/data/log']);
@@ -56,7 +87,7 @@ describe('parseContainerData', () => {
 
   it('parses sync flag g: \u2192 activeStandby', () => {
     const { persistentStorage } = parseContainerData('g:/data', 30, [], 0);
-    expect(persistentStorage.sync.mode).to.equal('activeStandby');
+    expect(persistentStorage.sync?.mode).to.equal('activeStandby');
     expect(persistentStorage.mounts['/data']).to.deep.equal({
       source: 'appdata', destination: '/data',
     });
@@ -64,12 +95,12 @@ describe('parseContainerData', () => {
 
   it('parses sync flag r: \u2192 syncFirst', () => {
     const { persistentStorage } = parseContainerData('r:/primary', 10, [], 0);
-    expect(persistentStorage.sync.mode).to.equal('syncFirst');
+    expect(persistentStorage.sync?.mode).to.equal('syncFirst');
   });
 
   it('parses sync flag s: \u2192 sync', () => {
     const { persistentStorage } = parseContainerData('s:/app', 10, [], 0);
-    expect(persistentStorage.sync.mode).to.equal('sync');
+    expect(persistentStorage.sync?.mode).to.equal('sync');
   });
 
   it('parses m: directory mount', () => {
@@ -128,11 +159,11 @@ describe('parseContainerData', () => {
     const { persistentStorage } = parseContainerData(
       'g:/app/game|0:/steamcmd/game', 50, names, 1,
     );
-    expect(persistentStorage.sync.mode).to.equal('activeStandby');
+    expect(persistentStorage.sync?.mode).to.equal('activeStandby');
     expect(persistentStorage.mounts['/app/game']).to.deep.equal({
       source: 'appdata', destination: '/app/game',
     });
-    expect(persistentStorage.crossComponentMounts['/steamcmd/game'].sourceComponent).to.equal('game');
+    expect(persistentStorage.crossComponentMounts['/steamcmd/game']?.sourceComponent).to.equal('game');
   });
 
   // ── ml: a directory that does not replicate ─────────────────────────
@@ -164,12 +195,12 @@ describe('parseContainerData', () => {
       'g:/data|ml:a:/x|m:logs:/l|ml:b:/y', 50, [], 0,
     );
     expect(Object.keys(persistentStorage.mounts)).to.deep.equal(['/data', '/x', '/l', '/y']);
-    expect(persistentStorage.sync.exclude).to.deep.equal(['/a', '/b']);
+    expect(persistentStorage.sync?.exclude).to.deep.equal(['/a', '/b']);
   });
 
   it('leaves a component that replicates nothing with no exclusions to make', () => {
     const { persistentStorage } = parseContainerData('/data|ml:cache:/steam', 50, [], 0);
-    expect(persistentStorage.mounts['/steam'].source).to.equal('cache');
+    expect(persistentStorage.mounts['/steam']?.source).to.equal('cache');
     expect(persistentStorage.sync).to.be.null;
   });
 
@@ -212,8 +243,8 @@ describe('parseContainerData', () => {
     const { persistentStorage } = parseContainerData(
       '/data|m:data:/other', 50, [], 0,
     );
-    expect(persistentStorage.mounts['/data'].source).to.equal('appdata');
-    expect(persistentStorage.mounts['/other'].source).to.equal('data');
+    expect(persistentStorage.mounts['/data']?.source).to.equal('appdata');
+    expect(persistentStorage.mounts['/other']?.source).to.equal('data');
   });
 
   // Strictness: everything the production mount parser and volume constructor
@@ -319,7 +350,7 @@ describe('parseContainerData — the platform\'s entries at the volume root', ()
     // merely starts with the staging prefix was never the platform's.
     for (const name of ['backups', '.flux-op-backups', '.flux-op-not-an-id', 'data']) {
       const { persistentStorage } = parseContainerData(`/data|m:${name}:/x`, 50, [], 0);
-      expect(persistentStorage.mounts['/x'].source, name).to.equal(name);
+      expect(persistentStorage.mounts['/x']?.source, name).to.equal(name);
     }
   });
 });
@@ -340,41 +371,41 @@ describe('fromLegacy', () => {
     });
 
     it('converts components with correct field mapping', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const compName = doc.compose[0].name.toLowerCase();
-      const v9Comp = spec.components[compName];
-      expect(v9Comp.image).to.equal(doc.compose[0].repotag);
-      expect(v9Comp.memory).to.equal(doc.compose[0].ram);
-      expect(v9Comp.cpu).to.equal(doc.compose[0].cpu);
+      const compName = first(doc.compose).name.toLowerCase();
+      const v9Comp = componentOf(spec, compName);
+      expect(v9Comp.image).to.equal(first(doc.compose).repotag);
+      expect(v9Comp.memory).to.equal(first(doc.compose).ram);
+      expect(v9Comp.cpu).to.equal(first(doc.compose).cpu);
     });
 
     it('sets persistentStorage from hdd', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const comp = Object.values(spec.components)[0];
-      expect(comp.persistentStorage.sizeGb).to.equal(doc.compose[0].hdd);
+      const comp = first(Object.values(spec.components));
+      expect(comp.persistentStorage?.sizeGb).to.equal(first(doc.compose).hdd);
       expect(comp.rootFsGb).to.equal(10);
     });
 
     // The field is `swapGb`.
     it('carries the swap the legacy component reserves', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const legacyComp = Object.values(oldSpec.components)[0];
-      const comp = Object.values(spec.components)[0];
+      const legacyComp = first(Object.values(oldSpec.components));
+      const comp = first(Object.values(spec.components));
       expect(legacyComp.swapGb).to.equal(2);
       expect(comp.swapGb).to.equal(legacyComp.swapGb);
     });
 
     it('converts to the host disk the app reserves today', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
@@ -387,21 +418,21 @@ describe('fromLegacy', () => {
           + (c.swapGb || 0),
         0,
       );
-      expect(draftHostDisk).to.equal(oldSpec.resourceTotals().hostDiskGb);
+      expect(draftHostDisk).to.equal(oldSpec.resourceTotals()?.hostDiskGb);
     });
 
     it('converts ports to named tcp entries (no UDP doubling)', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const comp = Object.values(spec.components)[0];
-      const blob = doc.compose[0];
+      const comp = first(Object.values(spec.components));
+      const blob = first(doc.compose);
       for (let i = 0; i < blob.ports.length; i++) {
         const cp = blob.containerPorts[i];
         const hp = blob.ports[i];
-        expect(comp.ports[`tcp_${hp}`]).to.deep.equal({ containerPort: cp, hostPort: hp });
-        expect(comp.ports[`udp_${cp}`]).to.be.undefined;
+        expect(comp.ports?.[`tcp_${hp}`]).to.deep.equal({ containerPort: cp, hostPort: hp });
+        expect(comp.ports?.[`udp_${cp}`]).to.be.undefined;
       }
     });
 
@@ -409,53 +440,53 @@ describe('fromLegacy', () => {
       // A v9 port name has to be unique per port, not per container port, or
       // the conversion hands the owner a draft with a container missing a
       // published port they are paying for.
-      const doc = structuredClone(specs.v8[0]);
+      const doc = structuredClone(first(specs.v8));
       doc.compose = [{
-        ...doc.compose[0], ports: [34325, 35002, 37060, 39886], containerPorts: [25, 587, 587, 993], domains: ['', '', '', ''],
+        ...first(doc.compose), ports: [34325, 35002, 37060, 39886], containerPorts: [25, 587, 587, 993], domains: ['', '', '', ''],
       }];
       const { spec } = fromLegacy(FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN }), { confirmationHeight: doc.height });
-      const comp = Object.values(spec.components)[0];
-      expect(Object.keys(comp.ports)).to.have.lengthOf(4);
-      expect(comp.ports.tcp_35002).to.deep.equal({ containerPort: 587, hostPort: 35002 });
-      expect(comp.ports.tcp_37060).to.deep.equal({ containerPort: 587, hostPort: 37060 });
+      const comp = first(Object.values(spec.components));
+      expect(Object.keys(comp.ports ?? {})).to.have.lengthOf(4);
+      expect(comp.ports?.['tcp_35002']).to.deep.equal({ containerPort: 587, hostPort: 35002 });
+      expect(comp.ports?.['tcp_37060']).to.deep.equal({ containerPort: 587, hostPort: 37060 });
     });
 
     it('converts environmentParameters to env object', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const comp = Object.values(spec.components)[0];
-      for (const entry of doc.compose[0].environmentParameters) {
-        const [key, ...rest] = entry.split('=');
-        expect(comp.env[key]).to.equal(rest.join('='));
+      const comp = first(Object.values(spec.components));
+      for (const entry of first(doc.compose).environmentParameters) {
+        const [key = '', ...rest] = entry.split('=');
+        expect(comp.env?.[key]).to.equal(rest.join('='));
       }
     });
 
     it('keeps a variable named with dots and hyphens, and drops one v9 cannot name', () => {
-      const doc = structuredClone(specs.v8[0]);
+      const doc = structuredClone(first(specs.v8));
       doc.compose = [{
-        ...doc.compose[0], environmentParameters: ['discovery.type=single-node', 'my-setting=1', 'has space=x'],
+        ...first(doc.compose), environmentParameters: ['discovery.type=single-node', 'my-setting=1', 'has space=x'],
       }];
       const { spec, warnings } = fromLegacy(FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN }), { confirmationHeight: doc.height });
-      const comp = Object.values(spec.components)[0];
+      const comp = first(Object.values(spec.components));
       expect(comp.env).to.deep.equal({ 'discovery.type': 'single-node', 'my-setting': '1' });
       expect(warnings.join(' ')).to.match(/dropped invalid env key "has space"/);
-      expect(() => FluxAppSpecV9.fromSubmission({ ...spec, contacts: { email: ['ops@example.com'] } })).to.not.throw();
+      expect(() => FluxAppSpecV9.fromSubmission({ ...spec, contacts: { email: ['ops@example.com'] } }, { chain: Chain.MAIN })).to.not.throw();
     });
 
     it('converts contacts with F_S_CONTACTS to storageRef', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      expect(spec.contacts.storageRef).to.include('storage.runonflux.io');
+      expect(spec.contacts?.storageRef).to.include('storage.runonflux.io');
     });
 
     it('converts expire to ttl at the block rate in force at that height', () => {
       // Read from `blockSecondsAt` rather than re-derived here: the rates are
       // pinned against literals once, in the spec package's expiry tests.
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
@@ -463,7 +494,7 @@ describe('fromLegacy', () => {
     });
 
     it('refuses to convert a stated term without the height it was confirmed at', () => {
-      const oldSpec = FluxAppSpecV8.deserialize(specs.v8[0], { chain: Chain.MAIN });
+      const oldSpec = FluxAppSpecV8.deserialize(first(specs.v8), { chain: Chain.MAIN });
 
       expect(() => fromLegacy(oldSpec)).to.throw(/confirmationHeight is required/);
     });
@@ -471,7 +502,7 @@ describe('fromLegacy', () => {
     it('converts the same expire differently either side of the fork', () => {
       // The control: a conversion that ignored the height would give one answer
       // for both, and one that read only its own constant would give the same.
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const fork = 2_020_000;
       const before = fromLegacy(oldSpec, { confirmationHeight: fork - 1 }).spec.ttl;
@@ -483,7 +514,7 @@ describe('fromLegacy', () => {
     });
 
     it('does not emit a network field (v9 dropped network in favor of implicit isolated mode)', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
       expect(spec).to.not.have.property('network');
@@ -497,33 +528,33 @@ describe('fromLegacy', () => {
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const comp = Object.values(spec.components)[0];
-      const blob = doc.compose[0];
+      const comp = first(Object.values(spec.components));
+      const blob = first(doc.compose);
       const domain = blob.domains.find((d) => d && d !== '');
       if (domain) {
         const hp = blob.ports[blob.domains.indexOf(domain)];
-        const lb = comp.loadBalancing[`tcp_${hp}`];
-        expect(lb).to.exist;
+        const lb = comp.loadBalancing?.[`tcp_${hp}`];
+        assert.exists(lb);
         expect(lb.provider).to.equal('haproxy');
         expect(lb.mode).to.equal('http');
-        expect(lb.customDomains).to.deep.equal([domain]);
-        expect(lb.managedCertificates).to.equal(true);
+        expect('customDomains' in lb ? lb.customDomains : undefined).to.deep.equal([domain]);
+        expect('managedCertificates' in lb ? lb.managedCertificates : undefined).to.equal(true);
       }
     });
 
     it('routes every port even with empty domain strings, with customDomains null', () => {
       const doc = specs.v8.find((s) =>
-        s.compose[0].ports && s.compose[0].ports.length
-        && s.compose[0].domains && s.compose[0].domains.every((d) => !d || d === ''),
+        first(s.compose).ports && first(s.compose).ports.length
+        && first(s.compose).domains && first(s.compose).domains.every((d) => !d || d === ''),
       );
       if (!doc) return;
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const comp = Object.values(spec.components)[0];
-      const entries = Object.values(comp.loadBalancing);
+      const comp = first(Object.values(spec.components));
+      const entries = Object.values(comp.loadBalancing ?? {});
       expect(entries.length).to.be.greaterThan(0);
-      entries.forEach((lb) => expect(lb.customDomains).to.be.null);
+      entries.forEach((lb) => expect('customDomains' in lb ? lb.customDomains : undefined).to.be.null);
     });
 
     it('creates loadBalancing only on the tcp port entry', () => {
@@ -534,7 +565,7 @@ describe('fromLegacy', () => {
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
-      const comp = Object.values(spec.components)[0];
+      const comp = first(Object.values(spec.components));
       if (comp.loadBalancing) {
         for (const key of Object.keys(comp.loadBalancing)) {
           expect(key).to.match(/^tcp_/);
@@ -543,7 +574,7 @@ describe('fromLegacy', () => {
     });
 
     it('omits placement when all defaults (no staticip, no datacenter, no geo)', () => {
-      const doc = specs.v8.find((s) => !s.staticip && !s.datacenter);
+      const doc = specs.v8.find((s) => !s.staticip && !Reflect.get(s, 'datacenter'));
       if (!doc) return;
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
@@ -553,14 +584,14 @@ describe('fromLegacy', () => {
     });
 
     it('includes placement when staticip or datacenter is set', () => {
-      const doc = specs.v8.find((s) => s.staticip || s.datacenter);
+      const doc = specs.v8.find((s) => s.staticip || Reflect.get(s, 'datacenter'));
       if (!doc) return;
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
 
       expect(spec.placement).to.exist;
-      if (doc.staticip) expect(spec.placement.staticIp).to.be.true;
-      if (doc.datacenter) expect(spec.placement.dataCenter).to.be.true;
+      if (doc.staticip) expect(spec.placement?.staticIp).to.be.true;
+      if (Reflect.get(doc, 'datacenter')) expect(spec.placement?.dataCenter).to.be.true;
     });
 
     it('omits contacts field for empty contacts array (user must add before signing)', () => {
@@ -576,14 +607,14 @@ describe('fromLegacy', () => {
     });
 
     it('omits marketplace (sparse output, default is null)', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
       expect(spec.marketplace).to.be.undefined;
     });
 
     it('warns when nodes are non-empty', () => {
-      const doc = { ...specs.v8[0], nodes: ['10.0.0.1', '10.0.0.2'] };
+      const doc = { ...first(specs.v8), nodes: ['10.0.0.1', '10.0.0.2'] };
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { warnings } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
       expect(warnings.some((w) => w.includes('Node whitelist'))).to.be.true;
@@ -592,13 +623,15 @@ describe('fromLegacy', () => {
     // A legacy node publishes every port on tcp and udp; the conversion keeps
     // tcp, so the owner is told before signing.
     it('warns, for each component with ports, that its UDP bindings are dropped', () => {
-      const doc = specs.v8[0];
+      const doc = first(specs.v8);
       const oldSpec = FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN });
       const { spec, warnings } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
       const withPorts = doc.compose.filter((comp) => comp.ports.length > 0).map((comp) => comp.name);
       expect(withPorts).to.not.be.empty;
       for (const name of withPorts) {
-        expect(Object.values(spec.components[name].ports).every((port) => (port.protocol ?? 'tcp') === 'tcp'), name).to.be.true;
+        const { ports } = componentOf(spec, name);
+        assert.exists(ports, name);
+        expect(Object.values(ports).every((port) => (port.protocol ?? 'tcp') === 'tcp'), name).to.be.true;
         expect(warnings, name).to.include(`${name}: ports converted as TCP only. If your app requires UDP, edit port entries before signing.`);
       }
     });
@@ -614,7 +647,7 @@ describe('fromLegacy', () => {
         const hasInvalidRef = doc.compose && doc.compose.some(
           (c, i) => (c.containerData || '').split('|').some((seg) => {
             const ref = seg.match(/^(\d+):/);
-            return ref && parseInt(ref[1], 10) >= i;
+            return ref && parseInt(ref[1] ?? '', 10) >= i;
           }),
         );
         const oldSpec = FluxAppSpecV7.deserialize(doc, { chain: Chain.MAIN });
@@ -639,8 +672,8 @@ describe('fromLegacy', () => {
       if (doc) {
         const oldSpec = FluxAppSpecV7.deserialize(doc, { chain: Chain.MAIN });
         const { spec } = fromLegacy(oldSpec, { confirmationHeight: doc.height });
-        const comp = Object.values(spec.components)[0];
-        expect(comp.persistentStorage.sync.mode).to.equal('activeStandby');
+        const comp = first(Object.values(spec.components));
+        expect(comp.persistentStorage?.sync?.mode).to.equal('activeStandby');
       }
     });
 
@@ -704,7 +737,7 @@ describe('fromLegacy', () => {
         const { spec } = fromLegacy(oldSpec);
         // placement included because geolocation is non-empty
         expect(spec.placement).to.exist;
-        const hasGeo = spec.placement.geoAllow !== undefined || spec.placement.geoDeny !== undefined;
+        const hasGeo = spec.placement?.geoAllow !== undefined || spec.placement?.geoDeny !== undefined;
         expect(hasGeo).to.be.true;
       }
     });
@@ -722,7 +755,7 @@ describe('fromLegacy', () => {
     it('converts a v4 spec (no expire field) to the default lifetime the chain gives it', () => {
       // 22,000 blocks at the 120 s base rate, the same length after the fork
       // (88,000 blocks at 30 s): 30.56 days.
-      const doc = specs.v4[0];
+      const doc = first(specs.v4);
       const oldSpec = FluxAppSpecV4.deserialize(doc, { chain: Chain.MAIN });
 
       expect(fromLegacy(oldSpec).spec.ttl).to.equal(2_640_000);
@@ -752,11 +785,12 @@ describe('fromLegacy', () => {
     });
 
     it('handles string ports', () => {
-      const doc = specs.v2[0]; // v2 has string ports
+      const doc = first(specs.v2); // v2 has string ports
       const oldSpec = FluxAppSpecV2.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec);
-      const comp = Object.values(spec.components)[0];
+      const comp = first(Object.values(spec.components));
       // All port values should be numbers in v9
+      assert.exists(comp.ports);
       for (const portEntry of Object.values(comp.ports)) {
         expect(portEntry.containerPort).to.be.a('number');
         expect(portEntry.hostPort).to.be.a('number');
@@ -777,11 +811,11 @@ describe('fromLegacy', () => {
     });
 
     it('converts singular port/containerPort', () => {
-      const doc = v1Specs[0];
+      const doc = first(v1Specs);
       const oldSpec = FluxAppSpecV1.deserialize(doc, { chain: Chain.MAIN });
       const { spec } = fromLegacy(oldSpec);
-      const comp = Object.values(spec.components)[0];
-      expect(comp.ports[`tcp_${doc.port}`]).to.deep.equal({
+      const comp = first(Object.values(spec.components));
+      expect(comp.ports?.[`tcp_${doc.port}`]).to.deep.equal({
         containerPort: doc.containerPort, hostPort: doc.port,
       });
     });
@@ -791,6 +825,10 @@ describe('fromLegacy', () => {
     // v8 has no fields for inter-app linking, dependency-only life or a graceful
     // stop window, so owners write them as description tokens; the v8 classes
     // parse them into v9's shape, and the conversion carries them.
+    /**
+     * @param {string} appDescription
+     * @param {string} componentDescription
+     */
     const carrier = (appDescription, componentDescription) => FluxAppSpecV8.deserialize({
       version: 8,
       name: 'carrier',
@@ -818,6 +856,10 @@ describe('fromLegacy', () => {
       nodes: [],
       staticip: false,
     }, { chain: Chain.MAIN });
+    /**
+     * @param {string} appDescription
+     * @param {string} [componentDescription]
+     */
     const convert = (appDescription, componentDescription = 'a component') => fromLegacy(
       carrier(appDescription, componentDescription), { confirmationHeight: 2_500_000 },
     );
@@ -828,7 +870,7 @@ describe('fromLegacy', () => {
       const { spec } = convert('a normal app', 'a normal component');
       expect(spec.dependencies, 'dependencies').to.equal(undefined);
       expect(spec.activation, 'activation').to.equal(undefined);
-      expect(spec.components.web.shutdown, 'shutdown').to.equal(undefined);
+      expect(componentOf(spec, 'web').shutdown, 'shutdown').to.equal(undefined);
     });
 
     it('carries networkWith across as v9 dependency edges', () => {
@@ -855,7 +897,7 @@ describe('fromLegacy', () => {
 
     it('carries gracefulShutdownSec across onto the component', () => {
       const { spec } = convert('a normal app', 'api gracefulShutdownSec:45');
-      expect(spec.components.web.shutdown).to.deep.equal({ gracefulTimeout: 45 });
+      expect(componentOf(spec, 'web').shutdown).to.deep.equal({ gracefulTimeout: 45 });
     });
 
     it('carries all three off one spec', () => {
@@ -864,14 +906,14 @@ describe('fromLegacy', () => {
       );
       expect(spec.dependencies).to.have.property('otherapp');
       expect(spec.activation).to.deep.equal({ standalone: false, stopWhenUnneeded: true });
-      expect(spec.components.web.shutdown).to.deep.equal({ gracefulTimeout: 45 });
+      expect(componentOf(spec, 'web').shutdown).to.deep.equal({ gracefulTimeout: 45 });
     });
 
     it('lowercases a dependency target, so the edge points at a name that exists', () => {
       // The target app converts under the same name rule. An edge keyed on the
       // original would point at an app that never exists under that spelling.
       const { spec, warnings } = convert('runs networkWith:[OtherApp]');
-      expect(Object.keys(spec.dependencies)).to.deep.equal(['otherapp']);
+      expect(Object.keys(spec.dependencies ?? {})).to.deep.equal(['otherapp']);
       expect(warnings.some((w) => /lowercased to "otherapp"/.test(w))).to.be.true;
     });
 
@@ -915,27 +957,27 @@ describe('fromLegacy', () => {
 
   describe('a component whose name changes in v9', () => {
     // A production v7 app whose one component is named with a capital.
-    const doc = rawSpecs.v7[0];
+    const doc = first(rawSpecs.v7);
     const minecraft = () => FluxAppSpecV7.deserialize(doc, { chain: Chain.MAIN });
 
     it('names the legacy component it continues, and says so', () => {
       expect(minecraft().componentNames(), 'the fixture this rests on').to.deep.equal(['Minecraft']);
       const { spec, warnings } = fromLegacy(minecraft(), { confirmationHeight: doc.height });
-      expect(spec.components.minecraft.renamedFrom).to.equal('Minecraft');
+      expect(componentOf(spec, 'minecraft').renamedFrom).to.equal('Minecraft');
       expect(warnings.some((w) => w.includes('Minecraft') && w.includes('"minecraft"') && w.includes('renamedFrom'))).to.equal(true);
     });
 
     it('converts to an update the network accepts in place of the legacy spec', () => {
       const { spec } = fromLegacy(minecraft(), { confirmationHeight: doc.height });
       expect(spec.contacts, 'the fixture carries contacts, so the draft is submittable as it is').to.exist;
-      const v9 = FluxAppSpecV9.fromSubmission(spec);
+      const v9 = FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN });
       expect(() => UpdatePolicy.assertCompatible(minecraft(), v9)).to.not.throw();
     });
 
     it('leaves renamedFrom off a component whose name v9 keeps', () => {
-      const { spec } = fromLegacy(FluxAppSpecV8.deserialize(rawSpecs.v8[0], { chain: Chain.MAIN }), { confirmationHeight: rawSpecs.v8[0].height });
+      const { spec } = fromLegacy(FluxAppSpecV8.deserialize(first(rawSpecs.v8), { chain: Chain.MAIN }), { confirmationHeight: first(rawSpecs.v8).height });
       expect(Object.keys(spec.components)).to.deep.equal(['cloudgit']);
-      expect(spec.components.cloudgit).to.not.have.property('renamedFrom');
+      expect(componentOf(spec, 'cloudgit')).to.not.have.property('renamedFrom');
     });
   });
 
@@ -944,6 +986,7 @@ describe('fromLegacy', () => {
     // component and the draft is a container short. The owner signs a spec
     // missing one, and the only warning says a name was lowercased.
     let nextPort = 31_000;
+    /** @param {string} name */
     const component = (name) => ({
       name,
       description: name,
@@ -958,6 +1001,10 @@ describe('fromLegacy', () => {
       ram: 500,
       hdd: 5,
     });
+    /**
+     * @param {string} first
+     * @param {string} second
+     */
     const twoComponents = (first, second) => FluxAppSpecV5.deserialize({
       version: 5,
       name: 'collide',
@@ -971,6 +1018,10 @@ describe('fromLegacy', () => {
     // Built without a door: no door admits a component name outside
     // [a-zA-Z0-9], so the sanitizer's own rule is exercised on an instance the
     // doors would refuse.
+    /**
+     * @param {string} first
+     * @param {string} second
+     */
     const twoComponentsUnchecked = (first, second) => new FluxAppSpecV5({
       version: 5,
       name: 'collide',
@@ -979,7 +1030,7 @@ describe('fromLegacy', () => {
       instances: 3,
       contacts: [],
       geolocation: [],
-    }, [component(first), component(second)]);
+    }, [component(first), component(second)], Chain.MAIN);
 
     it('converts two names that stay distinct', () => {
       // The control, and the second pair matters: both are transformed, and a
@@ -1005,8 +1056,10 @@ describe('fromLegacy', () => {
     it('names both components, so the owner knows which to rename', () => {
       // A refusal that named only the survivor would leave the owner guessing
       // which of their containers the conversion could not place.
+      /** @type {unknown} */
       let caught;
       try { fromLegacy(twoComponents('Web', 'web')); } catch (e) { caught = e; }
+      assert.instanceOf(caught, Error);
       expect(caught.message).to.include('"Web"');
       expect(caught.message).to.include('"web"');
       expect(caught.message).to.match(/rename one/i);
@@ -1016,9 +1069,10 @@ describe('fromLegacy', () => {
       // Disambiguating to `web-2` would silently change a name that
       // cross-component mounts and the loadBalancing map reach for, and only the
       // owner knows which container is which.
+      /** @type {unknown} */
       let caught;
       try { fromLegacy(twoComponents('Web', 'web')); } catch (e) { caught = e; }
-      expect(caught, 'the conversion must not succeed').to.be.an('error');
+      assert.instanceOf(caught, Error, 'the conversion must not succeed');
       expect(caught.message).to.not.match(/web-2|web2/);
     });
   });
@@ -1028,6 +1082,7 @@ describe('fromLegacy', () => {
       // Fake a v9 spec
       const fakeSpec = { version: 9, _fields: () => ({ version: 9 }) };
       Object.setPrototypeOf(fakeSpec, { version: 9 });
+      // @ts-expect-error a caller in plain JavaScript can pass something that is not a spec
       expect(() => fromLegacy({ version: 9 })).to.throw('only converts v1-v8');
     });
   });
@@ -1045,6 +1100,9 @@ describe('fromLegacy', () => {
 // spec that has none needs the owner to supply one before submitting either way.
 
 describe('fromLegacy output passes fromSubmission', () => {
+  /**
+   * @type {Record<string, {deserialize(doc: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): import('../../src/conversion/fromLegacy.js').LegacySpec}|undefined>}
+   */
   const CLASS_FOR_VERSION = {
     v2: FluxAppSpecV2,
     v3: FluxAppSpecV3,
@@ -1058,6 +1116,7 @@ describe('fromLegacy output passes fromSubmission', () => {
   // Apps the network would refuse on their own content, not on a shape the converter
   // chose. They are named rather than skipped so a spec that starts failing for a new
   // reason surfaces instead of being absorbed by a blanket allowance.
+  /** @type {Record<string, string|RegExp>} */
   const REJECTED_ON_CONTENT = {};
 
   // Counted across versions, then asserted once: contacts only became a legacy field
@@ -1086,13 +1145,13 @@ describe('fromLegacy output passes fromSubmission', () => {
 
         const expectedRejection = REJECTED_ON_CONTENT[doc.name];
         if (expectedRejection) {
-          expect(() => FluxAppSpecV9.fromSubmission(converted), doc.name)
+          expect(() => FluxAppSpecV9.fromSubmission(converted, { chain: Chain.MAIN }), doc.name)
             .to.throw(expectedRejection);
           continue;
         }
 
         expect(
-          () => FluxAppSpecV9.fromSubmission(converted),
+          () => FluxAppSpecV9.fromSubmission(converted, { chain: Chain.MAIN }),
           `${version} "${doc.name}" converted to a v9 spec the network would reject`,
         ).to.not.throw();
       }
@@ -1104,31 +1163,22 @@ describe('fromLegacy output passes fromSubmission', () => {
   });
 
   it('gives a port with no custom domain a route the schema accepts', () => {
-    const doc = specs.v8.find((s) => s.compose[0].ports && s.compose[0].ports.length
-      && s.compose[0].domains && s.compose[0].domains.every((d) => !d || d === ''));
+    const doc = specs.v8.find((s) => first(s.compose).ports && first(s.compose).ports.length
+      && first(s.compose).domains && first(s.compose).domains.every((d) => !d || d === ''));
     if (!doc) return;
 
     const { spec: converted } = fromLegacy(FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN }), { confirmationHeight: doc.height });
     const entries = Object.values(converted.components).flatMap((c) => Object.values(c.loadBalancing || {}));
 
     expect(entries.length).to.be.greaterThan(0);
-    entries.forEach((lb) => expect(lb.customDomains).to.be.null);
-    if (converted.contacts) expect(() => FluxAppSpecV9.fromSubmission(converted)).to.not.throw();
+    entries.forEach((lb) => expect('customDomains' in lb ? lb.customDomains : undefined).to.be.null);
+    if (converted.contacts) expect(() => FluxAppSpecV9.fromSubmission(converted, { chain: Chain.MAIN })).to.not.throw();
   });
 });
 
-// ── Converting a decrypted app ──────────────────────────────────────────────
+// ── Placement ───────────────────────────────────────────────────────────────
 
-/**
- * An encrypted legacy app is converted from its decrypted view.
- *
- * `OpenedSpec` delegates the whole public surface of the spec it holds and
- * withholds the internals, so spec-level fields are read through getters.
- * Component fields stay on `_field`: `_hdd`, `_ports`, `_secrets` are legacy raw
- * values with no public equivalent, and components pass through the wrapper
- * unchanged.
- */
-describe('fromLegacy converts the class it is given, not its insides', () => {
+describe('fromLegacy carries a v8 spec\'s placement', () => {
   const legacyDoc = () => ({
     version: 8,
     name: 'geoapp',
@@ -1141,17 +1191,6 @@ describe('fromLegacy converts the class it is given, not its insides', () => {
     }],
     instances: 3, contacts: [], geolocation: ['ac_EU_GB'], expire: 22000,
     nodes: [], staticip: false,
-  });
-
-  it('accepts an OpenedSpec and produces what the inner spec would', async () => {
-    const spec = FluxAppSpecV8.deserialize(legacyDoc(), { chain: Chain.MAIN });
-    const wrapper = new OpenedSpec({ spec, sealedSpec: null });
-
-    const viaInner = fromLegacy(spec, { confirmationHeight: 1000 });
-    const viaWrapper = fromLegacy(wrapper, { confirmationHeight: 1000 });
-
-    expect(viaWrapper.spec).to.deep.equal(viaInner.spec);
-    expect(viaWrapper.warnings).to.deep.equal(viaInner.warnings);
   });
 
   it('carries the geolocation through, so the read is not vacuously equal', () => {
@@ -1170,7 +1209,8 @@ describe('fromLegacy converts the class it is given, not its insides', () => {
     // country, because the draft is what they sign.
     // A real v8 production fixture with its geolocation swapped, so everything
     // except the field under test is exactly what the network produced.
-    const base = specs.v8[0];
+    const base = first(specs.v8);
+    /** @param {string[]} geo */
     const legacyWith = (geo) => FluxAppSpecV8.deserialize({ ...base, geolocation: geo }, { chain: Chain.MAIN });
 
     it('reports the name and leaves the pin out of the draft', () => {
@@ -1180,7 +1220,7 @@ describe('fromLegacy converts the class it is given, not its insides', () => {
       // Absent from the list, not widened to all of Finland; and the list is
       // left empty, placeable nowhere, which the v9 schema refuses so the
       // draft cannot be signed until the region is restated.
-      expect(spec.placement.geoAllow).to.deep.equal([]);
+      expect(spec.placement?.geoAllow).to.deep.equal([]);
     });
 
     it('converts a name the vocabulary does carry, and reports nothing', () => {
@@ -1188,7 +1228,7 @@ describe('fromLegacy converts the class it is given, not its insides', () => {
       // would satisfy the assertion above just as well.
       const { spec, unresolvedRegions } = fromLegacy(legacyWith(['acEU_FI_Uusimaa']), { confirmationHeight: base.height });
       expect(unresolvedRegions).to.be.empty;
-      expect(spec.placement.geoAllow).to.deep.equal([{ continent: 'EU', country: 'FI', region: 'FI-18' }]);
+      expect(spec.placement?.geoAllow).to.deep.equal([{ continent: 'EU', country: 'FI', region: 'FI-18' }]);
     });
 
     it('converts the rest of the spec regardless', () => {

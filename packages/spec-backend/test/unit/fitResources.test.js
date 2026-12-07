@@ -6,6 +6,7 @@ import { FluxAppSpecV3 } from '../../src/spec/FluxAppSpecV3.js';
 
 const OWNER = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
 
+/** @param {{cpu: unknown, ram: unknown, hdd: unknown}} resources */
 const v8Doc = (resources) => ({
   version: 8,
   name: 'myapp',
@@ -33,6 +34,7 @@ const v8Doc = (resources) => ({
   enterprise: '',
 });
 
+/** @param {{cpu: unknown, ram: unknown, hdd: unknown}} resources */
 const v3Doc = (resources) => ({
   version: 3,
   name: 'oldapp',
@@ -49,6 +51,7 @@ const v3Doc = (resources) => ({
   ...resources,
 });
 
+/** @param {{cpu: number, memory: number, sizeGb: number}} resources */
 const v9Doc = ({ cpu, memory, sizeGb }) => ({
   version: 9,
   name: 'myapp',
@@ -70,6 +73,10 @@ const v9Doc = ({ cpu, memory, sizeGb }) => ({
 });
 
 const chain = Chain.MAIN;
+/**
+ * @param {{fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context: import('@runonflux/flux-spec').DoorContext): unknown}} Class
+ * @param {import('@runonflux/flux-spec').SpecBlob} doc
+ */
 const registers = (Class, doc) => Class.fromSubmission(doc, { purpose: ValidationPurpose.REGISTRATION, chain });
 
 describe('fitResources', () => {

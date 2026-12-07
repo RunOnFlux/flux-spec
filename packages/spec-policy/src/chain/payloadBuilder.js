@@ -1,4 +1,5 @@
 import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { hasOwnKey, present } from '@runonflux/flux-spec/internal';
 import * as PriceMessage from './PriceMessage.js';
 import * as RateMessage from './RateMessage.js';
 import * as PriceModifierMessage from './PriceModifierMessage.js';
@@ -7,6 +8,28 @@ import * as UnclaimedPaymentMessage from './UnclaimedPaymentMessage.js';
 import * as PolicyGroupMessage from './PolicyGroupMessage.js';
 import { dispatch } from './messageDispatch.js';
 import { encodeGrantBitmap, decodeGrantBitmap } from './featureBits.js';
+
+/** @import { PriceFields } from './types.js' */
+/** @import { PriceFieldName } from './types.js' */
+/** @import { ModifierFields } from './types.js' */
+/** @import { PayloadSummary } from './types.js' */
+/** @import { PriceSummary } from './types.js' */
+/** @import { ModifierSummary } from './types.js' */
+/** @import { RateSummary } from './types.js' */
+/** @import { OracleKeySummary } from './types.js' */
+/** @import { UnclaimedPaymentSummary } from './types.js' */
+/** @import { GroupDefinitionSummary } from './types.js' */
+/** @import { GroupMembershipSummary } from './types.js' */
+/** @import { RateConfig } from './types.js' */
+/** @import { GroupDefinitionInput } from './types.js' */
+/** @import { GroupMembershipInput } from './types.js' */
+/** @import { GroupConfig } from './types.js' */
+/** @import { BootstrapConfig } from './types.js' */
+/** @import { BuiltConfig } from './types.js' */
+/** @import { BuiltGroup } from './types.js' */
+/** @import { BroadcastStep } from './types.js' */
+/** @import { BroadcastPlan } from './types.js' */
+/** @import { VerifiedPayload } from './types.js' */
 
 /**
  * Bytes an OP_RETURN output can carry, and therefore the size past which a
@@ -18,6 +41,10 @@ import { encodeGrantBitmap, decodeGrantBitmap } from './featureBits.js';
 export const OP_RETURN_LIMIT = 80;
 const OP_RETURN = 0x6a;
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string[]}
+ */
 function warnings(bytes) {
   const out = [];
   if (bytes.length > OP_RETURN_LIMIT) {
@@ -26,6 +53,12 @@ function warnings(bytes) {
   return out;
 }
 
+/**
+ * Wrap a payload in an OP_RETURN script: the opcode, its push, the payload.
+ *
+ * @param {Uint8Array} payload - at most 255 bytes
+ * @returns {Uint8Array}
+ */
 export function buildOpReturnScript(payload) {
   const len = payload.length;
   if (len <= 75) {
@@ -52,6 +85,10 @@ export function buildOpReturnScript(payload) {
 //
 // Bytes only, so everything this function rejects is a ValidationError on the wire form.
 // Decoding an operator's hex argument, a different error class, is verifyPayload's job.
+/**
+ * @param {Uint8Array} scriptBytes
+ * @returns {Uint8Array} the payload
+ */
 export function unwrapOpReturnScript(scriptBytes) {
   if (!(scriptBytes instanceof Uint8Array)) {
     throw new TypeError('unwrapOpReturnScript requires a Uint8Array (hex strings go through verifyPayload)');
@@ -64,9 +101,11 @@ export function unwrapOpReturnScript(scriptBytes) {
       meta: { expectedLeadByte: OP_RETURN, actualLeadByte: scriptBytes[0], scriptLength: scriptBytes.length },
     }]);
   }
+  // The length check above holds the push opcode's index.
+  const pushOpcode = present(scriptBytes[1], "an OP_RETURN script's push opcode");
   let pushLen;
   let dataStart;
-  if (scriptBytes[1] === 0x4c) { // OP_PUSHDATA1
+  if (pushOpcode === 0x4c) { // OP_PUSHDATA1
     if (scriptBytes.length < 3) {
       throw new ValidationError([{
         path: [],
@@ -77,15 +116,15 @@ export function unwrapOpReturnScript(scriptBytes) {
     }
     pushLen = scriptBytes[2];
     dataStart = 3;
-  } else if (scriptBytes[1] <= 75) {
-    pushLen = scriptBytes[1];
+  } else if (pushOpcode <= 75) {
+    pushLen = pushOpcode;
     dataStart = 2;
   } else {
     throw new ValidationError([{
       path: [],
       code: CODES.MALFORMED_ENCODING,
-      message: `unsupported push opcode 0x${scriptBytes[1].toString(16)} in OP_RETURN script`,
-      meta: { opcode: scriptBytes[1] },
+      message: `unsupported push opcode 0x${pushOpcode.toString(16)} in OP_RETURN script`,
+      meta: { opcode: pushOpcode },
     }]);
   }
   const payload = scriptBytes.slice(dataStart);
@@ -100,18 +139,31 @@ export function unwrapOpReturnScript(scriptBytes) {
   return payload;
 }
 
+/**
+ * @param {number} v
+ * @returns {string}
+ */
 function microdollarsToUsd(v) {
   return `$${(v / 1e6).toFixed(6)}`;
 }
 
+/**
+ * @param {PriceFields | ModifierFields} fields
+ * @param {(name: string, value: number) => string} formatter
+ * @returns {Record<string, string>}
+ */
 function annotateFields(fields, formatter) {
-  const out = {};
-  for (const [name, value] of Object.entries(fields)) {
-    out[name] = formatter(name, value);
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => [name, formatter(name, value)]),
+  );
 }
 
+/**
+ * @template {PayloadSummary} S
+ * @param {Uint8Array} bytes
+ * @param {S} summary
+ * @returns {import('./types.js').BuiltPayload<S>}
+ */
 function result(bytes, summary) {
   const script = buildOpReturnScript(bytes);
   return {
@@ -125,6 +177,10 @@ function result(bytes, summary) {
 
 // ── Builders ──────────────────────────────────────────────────────────
 
+/**
+ * @param {PriceFields} fields
+ * @returns {import('./types.js').BuiltPayload<PriceSummary>}
+ */
 export function buildPriceMessage(fields) {
   const bytes = PriceMessage.encode(fields);
   const annotations = annotateFields(fields, (name, value) => {
@@ -143,13 +199,6 @@ export function buildPriceMessage(fields) {
   });
 }
 
-function priceTagNumber(name) {
-  if (!Object.hasOwn(PriceMessage.TAG_BY_NAME, name)) {
-    throw new Error(`encodePriceBatched: unknown price field "${name}"`);
-  }
-  return PriceMessage.TAG_BY_NAME[name];
-}
-
 /**
  * Encode a price message, splitting it into the minimum number of <=80-byte
  * PriceMessages when one field set won't fit a single OP_RETURN. Each price tag
@@ -157,33 +206,41 @@ function priceTagNumber(name) {
  * messages folds to the same resolved rates in any order. Returns an array of
  * build results — length 1 when the fields already fit.
  *
- * @param {Object<string, number>} fields
- * @returns {Array<ReturnType<typeof buildPriceMessage>>}
+ * @param {PriceFields} fields
+ * @returns {Array<import('./types.js').BuiltPayload<PriceSummary>>}
  */
 export function encodePriceBatched(fields) {
   if (fields == null || typeof fields !== 'object') {
     throw new TypeError('encodePriceBatched: fields must be an object');
   }
-  const names = Object.keys(fields);
-  if (names.length === 0) {
+  const given = Object.keys(fields);
+  if (given.length === 0) {
     throw new Error('encodePriceBatched: at least one rate field is required');
   }
-  // Reject an unknown field up front (a 1-field sort never calls the comparator),
-  // then order by tag — deterministic and groups related fees; order is
-  // irrelevant to the on-chain fold.
-  for (const name of names) priceTagNumber(name);
-  names.sort((a, b) => priceTagNumber(a) - priceTagNumber(b));
+  /** @type {PriceFieldName[]} */
+  const names = [];
+  for (const name of given) {
+    if (!hasOwnKey(PriceMessage.TAG_BY_NAME, name)) {
+      throw new Error(`encodePriceBatched: unknown price field "${name}"`);
+    }
+    names.push(name);
+  }
+  // Ordered by tag: deterministic, and groups related fees; order is irrelevant
+  // to the on-chain fold.
+  names.sort((a, b) => PriceMessage.TAG_BY_NAME[a] - PriceMessage.TAG_BY_NAME[b]);
 
   const batches = [];
+  /** @type {PriceFields} */
   let current = {};
   for (const name of names) {
-    const candidate = { ...current, [name]: fields[name] };
+    const value = fields[name];
+    const candidate = { ...current, [name]: value };
     if (PriceMessage.encode(candidate).length > OP_RETURN_LIMIT) {
       if (Object.keys(current).length === 0) {
         throw new RangeError(`encodePriceBatched: field "${name}" alone exceeds the ${OP_RETURN_LIMIT}-byte limit`);
       }
       batches.push(buildPriceMessage(current));
-      current = { [name]: fields[name] };
+      current = { [name]: value };
     } else {
       current = candidate;
     }
@@ -192,6 +249,10 @@ export function encodePriceBatched(fields) {
   return batches;
 }
 
+/**
+ * @param {ModifierFields} fields
+ * @returns {import('./types.js').BuiltPayload<ModifierSummary>}
+ */
 export function buildModifierMessage(fields) {
   const bytes = PriceModifierMessage.encode(fields);
   const annotations = annotateFields(fields, (name, value) => {
@@ -212,6 +273,10 @@ export function buildModifierMessage(fields) {
   });
 }
 
+/**
+ * @param {RateConfig} rate
+ * @returns {import('./types.js').BuiltPayload<RateSummary>}
+ */
 export function buildRateMessage({ fluxUsdPriceE4, timestamp = Math.floor(Date.now() / 1000) }) {
   const bytes = RateMessage.encode({ timestamp, fluxUsdPriceE4 });
   return result(bytes, {
@@ -227,10 +292,12 @@ export function buildRateMessage({ fluxUsdPriceE4, timestamp = Math.floor(Date.n
  * @param {Object} opts
  * @param {Uint8Array | string} opts.pubkey 33-byte compressed pubkey, as bytes or hex
  * @param {number | string} opts.role a value of OracleKeyMessage.ROLE, or its name
+ * @returns {import('./types.js').BuiltPayload<OracleKeySummary>}
  */
 export function buildOracleKeyMessage({ pubkey, role }) {
   const pubkeyBytes = typeof pubkey === 'string' ? hexToBytes(pubkey) : pubkey;
   const roleByte = typeof role === 'string' ? OracleKeyMessage.roleFromName(role) : role;
+  OracleKeyMessage.assertRole(roleByte);
   const bytes = OracleKeyMessage.encode({ role: roleByte, pubkey: pubkeyBytes });
   return result(bytes, {
     type: 'OracleKeyMessage',
@@ -243,6 +310,7 @@ export function buildOracleKeyMessage({ pubkey, role }) {
 /**
  * @param {Object} opts
  * @param {Uint8Array | string} opts.hash the app message hash, as bytes or hex
+ * @returns {import('./types.js').BuiltPayload<UnclaimedPaymentSummary>}
  */
 export function buildUnclaimedPaymentMessage({ hash }) {
   const bytes = UnclaimedPaymentMessage.encode({ hash });
@@ -253,6 +321,10 @@ export function buildUnclaimedPaymentMessage({ hash }) {
   });
 }
 
+/**
+ * @param {GroupDefinitionInput} definition
+ * @returns {import('./types.js').BuiltPayload<GroupDefinitionSummary>}
+ */
 export function buildGroupDefinition({ groupId, grants, action = 'upsert' }) {
   const bitmap = typeof grants === 'number' ? grants : encodeGrantBitmap(grants);
   const bytes = PolicyGroupMessage.encodeDefinition({ groupId, bitmap, action });
@@ -269,6 +341,10 @@ export function buildGroupDefinition({ groupId, grants, action = 'upsert' }) {
   });
 }
 
+/**
+ * @param {GroupMembershipInput} membership
+ * @returns {import('./types.js').BuiltPayload<GroupMembershipSummary>}
+ */
 export function buildGroupMembership({ groupId, fluxids, action = 'upsert' }) {
   const encodedFluxids = fluxids.map((f) => {
     if (typeof f === 'string') return PolicyGroupMessage.encodeFluxid(f);
@@ -289,6 +365,13 @@ export function buildGroupMembership({ groupId, fluxids, action = 'upsert' }) {
 
 // ── Verify ────────────────────────────────────────────────────────────
 
+/**
+ * Decode a payload, or the OP_RETURN script carrying one, for a reader to check
+ * before broadcast.
+ *
+ * @param {Uint8Array | string} input - bytes, or hex
+ * @returns {VerifiedPayload}
+ */
 export function verifyPayload(input) {
   let bytes = typeof input === 'string' ? hexToBytes(input) : input;
   // Accept either a bare payload or the OP_RETURN scriptHex we emit — 0x6a can't start a payload.
@@ -296,67 +379,94 @@ export function verifyPayload(input) {
     bytes = unwrapOpReturnScript(bytes);
   }
   const result = dispatch(bytes);
+  const base = { firstByte: result.firstByte, byteLength: bytes.length, warnings: warnings(bytes) };
 
-  const out = {
-    kind: result.kind,
-    firstByte: result.firstByte,
-    byteLength: bytes.length,
-    warnings: warnings(bytes),
-  };
-
-  if (result.kind === 'price' && result.message) {
-    out.fields = result.message.fields;
-    out.annotations = annotateFields(result.message.fields, (name, value) => {
-      if (name === 'minPriceFluxSats') return `${value} satoshi (${(value / 1e8).toFixed(8)} FLUX)`;
-      if (name === 'standardPeriodSeconds') return `${value}s (${(value / 86400).toFixed(2)} days, the priced period)`;
-      return `${value} microdollars (${microdollarsToUsd(value)})`;
-    });
-    if (result.message.unknown.size > 0) {
-      out.unknownTags = Object.fromEntries(result.message.unknown);
+  switch (result.kind) {
+    case 'price': {
+      const { fields, unknown } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        fields,
+        annotations: annotateFields(fields, (name, value) => {
+          if (name === 'minPriceFluxSats') return `${value} satoshi (${(value / 1e8).toFixed(8)} FLUX)`;
+          if (name === 'standardPeriodSeconds') return `${value}s (${(value / 86400).toFixed(2)} days, the priced period)`;
+          return `${value} microdollars (${microdollarsToUsd(value)})`;
+        }),
+        ...(unknown.size > 0 ? { unknownTags: Object.fromEntries(unknown) } : {}),
+      };
     }
-  } else if (result.kind === 'price-modifier' && result.message) {
-    out.fields = result.message.fields;
-    out.annotations = annotateFields(result.message.fields, (name, value) => {
-      if (name.endsWith('SurchargeBp')) return `${value / 100}% surcharge`;
-      if (name.endsWith('Bp')) return `${value / 100}%`;
-      if (name.endsWith('MinSeconds')) return `${value}s (${Math.round(value / 86400)} days)`;
-      if (name.endsWith('Breakpoint')) return `${value} instances`;
-      return String(value);
-    });
-    if (result.message.unknown.size > 0) {
-      out.unknownTags = Object.fromEntries(result.message.unknown);
+    case 'price-modifier': {
+      const { fields, unknown } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        fields,
+        annotations: annotateFields(fields, (name, value) => {
+          if (name.endsWith('SurchargeBp')) return `${value / 100}% surcharge`;
+          if (name.endsWith('Bp')) return `${value / 100}%`;
+          if (name.endsWith('MinSeconds')) return `${value}s (${Math.round(value / 86400)} days)`;
+          if (name.endsWith('Breakpoint')) return `${value} instances`;
+          return String(value);
+        }),
+        ...(unknown.size > 0 ? { unknownTags: Object.fromEntries(unknown) } : {}),
+      };
     }
-  } else if (result.kind === 'rate' && result.message) {
-    out.timestamp = result.message.timestamp;
-    out.fluxUsdPriceE4 = result.message.fluxUsdPriceE4;
-    out.usdPerFlux = `$${(result.message.fluxUsdPriceE4 / 10000).toFixed(4)}`;
-    out.timestampIso = new Date(result.message.timestamp * 1000).toISOString();
-  } else if (result.kind === 'oracle-key' && result.message) {
-    out.role = OracleKeyMessage.ROLE_NAME[result.message.role];
-    out.pubkeyHex = bytesToHex(result.message.pubkey);
-    out.pubkeyPrefix = result.message.pubkey[0] === 0x02 ? 'even' : 'odd';
-  } else if (result.kind === 'unclaimed-payment' && result.message) {
-    out.hashHex = result.message.hashHex;
-  } else if (result.kind === 'policy-group' && result.message) {
-    out.subtype = result.message.subtype;
-    out.groupId = result.message.groupId;
-    out.action = result.message.action;
-    if (result.message.subtype === 'definition') {
-      out.bitmap = result.message.bitmap;
-      out.bitmapHex = `0x${(result.message.bitmap >>> 0).toString(16).padStart(8, '0')}`;
-      const decoded = decodeGrantBitmap(result.message.bitmap);
-      out.features = Object.keys(decoded.features);
-      out.unknownBits = decoded.unknownBits;
-    } else if (result.message.subtype === 'membership') {
-      out.fluxids = result.message.fluxids.map((z) => ({
-        type: z.addrTypeName || 'unknown',
-        hex: bytesToHex(z.bytes),
-      }));
-      out.fluxidCount = result.message.fluxids.length;
+    case 'rate': {
+      const { timestamp, fluxUsdPriceE4 } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        timestamp,
+        fluxUsdPriceE4,
+        usdPerFlux: `$${(fluxUsdPriceE4 / 10000).toFixed(4)}`,
+        timestampIso: new Date(timestamp * 1000).toISOString(),
+      };
     }
+    case 'oracle-key': {
+      const { role, pubkey } = result.message;
+      return {
+        kind: result.kind,
+        ...base,
+        role: OracleKeyMessage.ROLE_NAME[role],
+        pubkeyHex: bytesToHex(pubkey),
+        pubkeyPrefix: pubkey[0] === 0x02 ? 'even' : 'odd',
+      };
+    }
+    case 'unclaimed-payment':
+      return { kind: result.kind, ...base, hashHex: result.message.hashHex };
+    case 'policy-group': {
+      const { message } = result;
+      if (message.subtype === 'definition') {
+        const decoded = decodeGrantBitmap(message.bitmap);
+        return {
+          kind: result.kind,
+          ...base,
+          subtype: message.subtype,
+          groupId: message.groupId,
+          action: message.action,
+          bitmap: message.bitmap,
+          bitmapHex: `0x${(message.bitmap >>> 0).toString(16).padStart(8, '0')}`,
+          features: Object.keys(decoded.features),
+          unknownBits: decoded.unknownBits,
+        };
+      }
+      return {
+        kind: result.kind,
+        ...base,
+        subtype: message.subtype,
+        groupId: message.groupId,
+        action: message.action,
+        fluxids: message.fluxids.map((z) => ({
+          type: z.addrTypeName || 'unknown',
+          hex: bytesToHex(z.bytes),
+        })),
+        fluxidCount: message.fluxids.length,
+      };
+    }
+    default:
+      return { kind: result.kind, ...base };
   }
-
-  return out;
 }
 
 // ── Config-driven batch builder ───────────────────────────────────────
@@ -365,13 +475,14 @@ const CONFIG_BUILDERS = {
   // A price block can carry a full fee schedule that overflows one 80-byte
   // OP_RETURN, so it builds to a LIST of <=80-byte PriceMessages (length 1 when
   // it fits). Tags fold additively on chain, so the split is order-independent.
-  price: (fields) => encodePriceBatched(fields),
+  price: (/** @type {PriceFields} */ fields) => encodePriceBatched(fields),
   modifier: buildModifierMessage,
   rate: buildRateMessage,
   // The config's oracleKey is the oracle's: the availability key is
   // established by its own build, with its role named.
-  oracleKey: (fields) => buildOracleKeyMessage({ ...fields, role: OracleKeyMessage.ROLE.ORACLE }),
-  groups: (entries) => entries.map((entry) => {
+  oracleKey: (/** @type {{pubkey: Uint8Array | string}} */ fields) => buildOracleKeyMessage({ ...fields, role: OracleKeyMessage.ROLE.ORACLE }),
+  groups: (/** @type {GroupConfig[]} */ entries) => entries.map((entry) => {
+    /** @type {BuiltGroup} */
     const out = { definition: buildGroupDefinition(entry) };
     // No `fluxids` key is a group with no membership by design. An empty list
     // is a config not yet filled in, and a plan built from it would grant to
@@ -379,7 +490,7 @@ const CONFIG_BUILDERS = {
     if (Array.isArray(entry.fluxids) && entry.fluxids.length === 0) {
       throw new Error(`buildFromConfig: group ${entry.groupId} has an empty fluxids list; omit the key for a group with no membership, or fill it in`);
     }
-    if (entry.fluxids?.length > 0) {
+    if (entry.fluxids && entry.fluxids.length > 0) {
       out.membership = buildGroupMembership({
         groupId: entry.groupId,
         fluxids: entry.fluxids,
@@ -390,11 +501,18 @@ const CONFIG_BUILDERS = {
   }),
 };
 
+/**
+ * Build every message a bootstrap config names.
+ *
+ * @param {BootstrapConfig} config
+ * @returns {BuiltConfig}
+ */
 export function buildFromConfig(config) {
   if (config == null || typeof config !== 'object') {
     throw new TypeError('buildFromConfig: config must be an object');
   }
 
+  /** @type {BuiltConfig} */
   const results = {};
 
   if (config.price) {
@@ -420,34 +538,49 @@ export function buildFromConfig(config) {
 
 const FOUNDATION_SENDER = 'Foundation multisig (messageAuthorityAddress)';
 
-// The decoded payload contents — what the message actually sets — minus the bits already carried
-// at the step level (type/versionByte) and the build-time warnings array.
-function planContents(summary) {
-  const { type, versionByte, warnings, ...contents } = summary;
-  return contents;
-}
-
-function planStep(step, id, message, versionByte, built, { dependsOn = [], note } = {}) {
-  const out = {
+/**
+ * A step of the plan: the built message, what it sets without the type and
+ * version byte the step states, and the steps it waits for.
+ * @template {string} K
+ * @template {PayloadSummary} S
+ * @param {number} step
+ * @param {string} id
+ * @param {K} kind
+ * @param {string} message
+ * @param {string} versionByte
+ * @param {import('./types.js').BuiltPayload<S>} built
+ * @param {{dependsOn?: string[]|undefined, note?: string|undefined}} [opts]
+ * @returns {import('./types.js').BroadcastStepOf<K, S>}
+ */
+function planStep(step, id, kind, message, versionByte, built, { dependsOn = [], note } = {}) {
+  const {
+    type, versionByte: summaryVersionByte, warnings, ...contents
+  } = built.summary;
+  return {
     step,
     id,
     message,
+    kind,
     versionByte,
     byteLength: built.byteLength,
-    contents: planContents(built.summary),
+    contents,
     scriptHex: built.scriptHex,
     payloadHex: built.payloadHex,
     dependsOn,
+    ...(note ? { note } : {}),
   };
-  if (note) out.note = note;
-  return out;
 }
 
 // Ordered, dependency-correct broadcast plan for the foundation bootstrap messages in a config.
 // Every step is sent from the foundation multisig. The oracle RateMessage (0x03) is excluded: the
 // oracle publishes it under its own key, so it is not part of the foundation broadcast.
+/**
+ * @param {BootstrapConfig} config
+ * @returns {BroadcastPlan}
+ */
 export function buildBroadcastPlan(config) {
   const built = buildFromConfig(config);
+  /** @type {BroadcastStep[]} */
   const steps = [];
   let n = 1;
 
@@ -457,14 +590,14 @@ export function buildBroadcastPlan(config) {
       const note = i === 0
         ? 'Commodity rates + floors. Seeds PriceMessageHistory; the modifier and on-chain pricing activation depend on this.'
         : `Additional fee tags split off to fit the 80-byte OP_RETURN. Broadcast with the first price step: a batch mined before the one before it counts takes effect with it, and one mined later than that leaves the schedule in force without its tags until it counts.`;
-      steps.push(planStep(n++, id, 'PriceMessage', '0x02', pm, { note }));
+      steps.push(planStep(n++, id, 'price', 'PriceMessage', '0x02', pm, { note }));
     });
   }
   if (built.oracleKey) {
-    steps.push(planStep(n++, 'oracleKey', 'OracleKeyMessage', '0x05', built.oracleKey));
+    steps.push(planStep(n++, 'oracleKey', 'oracle-key', 'OracleKeyMessage', '0x05', built.oracleKey));
   }
   if (built.modifier) {
-    steps.push(planStep(n++, 'modifier', 'PriceModifierMessage', '0x04', built.modifier, {
+    steps.push(planStep(n++, 'modifier', 'price-modifier', 'PriceModifierMessage', '0x04', built.modifier, {
       dependsOn: built.price ? ['price'] : [],
       note: 'Must land at or after the PriceMessage height, else on-chain pricing reads inactive.',
     }));
@@ -473,9 +606,9 @@ export function buildBroadcastPlan(config) {
     for (const group of built.groups) {
       const groupId = group.definition.summary.groupId;
       const defId = `group-${groupId}-definition`;
-      steps.push(planStep(n++, defId, `PolicyGroup g${groupId} definition`, '0x20', group.definition));
+      steps.push(planStep(n++, defId, 'policy-group', `PolicyGroup g${groupId} definition`, '0x20', group.definition));
       if (group.membership) {
-        steps.push(planStep(n++, `group-${groupId}-membership`, `PolicyGroup g${groupId} membership`, '0x20', group.membership, {
+        steps.push(planStep(n++, `group-${groupId}-membership`, 'policy-group', `PolicyGroup g${groupId} membership`, '0x20', group.membership, {
           dependsOn: [defId],
         }));
       }
@@ -487,10 +620,14 @@ export function buildBroadcastPlan(config) {
 
 // ── Hex / UUID helpers ────────────────────────────────────────────────
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 function bytesToHex(bytes) {
   let hex = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    hex += bytes[i].toString(16).padStart(2, '0');
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, '0');
   }
   return hex;
 }
@@ -498,6 +635,10 @@ function bytesToHex(bytes) {
 // Operator input only (a pasted hex argument, an oracle pubkey), so a bad string is
 // a ValidationError on input. Only the type guard stays bare: a non-string means a
 // caller is broken.
+/**
+ * @param {string} hex
+ * @returns {Uint8Array}
+ */
 function hexToBytes(hex) {
   if (typeof hex !== 'string') throw new TypeError('hexToBytes: expected a hex string');
   const clean = hex.startsWith('0x') ? hex.slice(2) : hex;

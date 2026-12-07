@@ -4,7 +4,9 @@ import {
   IDENTITY_MAJOR, sharedKey, brandClass, reportDuplicateCopy,
 } from '../src/identity.js';
 import { FluxAppSpecBase } from '../src/spec/FluxAppSpecBase.js';
+import { Chain } from '../src/Chain.js';
 import { ValidationError } from '../src/ValidationError.js';
+import { TransportCryptoProvider } from '../src/transport/TransportCryptoProvider.js';
 
 const require = createRequire(import.meta.url);
 
@@ -51,10 +53,12 @@ describe('cross-copy identity', () => {
 
     it('rejects an unrelated object, null and a primitive', () => {
       const cls = makeCopy();
+      /** @param {unknown} value */
+      const isInstance = (value) => value instanceof cls;
       expect({} instanceof cls).to.equal(false);
-      expect(null instanceof cls).to.equal(false);
-      expect(7 instanceof cls).to.equal(false);
-      expect('s' instanceof cls).to.equal(false);
+      expect(isInstance(null)).to.equal(false);
+      expect(isInstance(7)).to.equal(false);
+      expect(isInstance('s')).to.equal(false);
     });
 
     it('rejects a look-alike with the same shape but no mark', () => {
@@ -104,17 +108,25 @@ describe('cross-copy identity', () => {
       // A real duplicate carries the mark; the mark is what travels, not the class.
       const twin = Object.create({ [sharedKey('FluxAppSpecBase')]: true });
       expect(twin instanceof FluxAppSpecBase).to.equal(true);
-      expect(new Twin() instanceof FluxAppSpecBase).to.equal(true);
+      // A double holding no fields: the brand is all this reads.
+      const noFields = /** @type {import('../src/spec/types.js').FluxAppSpecBaseFields} */ ({});
+      expect(new Twin(noFields, Chain.MAIN) instanceof FluxAppSpecBase).to.equal(true);
     });
 
     it('ValidationError recognises one thrown by a duplicate copy', () => {
       const fromCopy = Object.create({ [sharedKey('ValidationError')]: true });
       expect(fromCopy instanceof ValidationError).to.equal(true);
     });
+
+    it('TransportCryptoProvider recognises a provider built on a duplicate copy', () => {
+      const fromCopy = Object.create({ [sharedKey('TransportCryptoProvider')]: true });
+      expect(fromCopy instanceof TransportCryptoProvider).to.equal(true);
+    });
   });
 
   describe('duplicate reporting', () => {
     it('warns once per process, then stays quiet', () => {
+      /** @type {unknown[]} */
       const seen = [];
       const original = console.warn;
       console.warn = (m) => seen.push(m);
@@ -128,39 +140,6 @@ describe('cross-copy identity', () => {
       // "at most one", not "exactly one on this call".
       expect(seen.length).to.be.at.most(1);
       if (seen.length) expect(seen[0]).to.include('two copies of this package');
-    });
-  });
-
-  describe('the version registry is shared, not per-copy', () => {
-    it('lives on globalThis under the shared key', () => {
-      const registry = globalThis[sharedKey('versionRegistry')];
-      expect(registry).to.be.instanceOf(Map);
-      expect(registry.get(9)).to.equal(FluxAppSpecBase.getVersionClass(9));
-    });
-
-    it('keeps the first registration and reports the second copy', () => {
-      class FirstV42 extends FluxAppSpecBase { static get specVersion() { return 42; } }
-      class SecondV42 extends FluxAppSpecBase { static get specVersion() { return 42; } }
-      const registry = globalThis[sharedKey('versionRegistry')];
-      try {
-        FluxAppSpecBase.registerVersion(FirstV42);
-        FluxAppSpecBase.registerVersion(SecondV42);
-        expect(FluxAppSpecBase.getVersionClass(42)).to.equal(FirstV42);
-      } finally {
-        registry.delete(42);
-      }
-    });
-
-    it('re-registering the identical class is a no-op, not a duplicate report', () => {
-      class OnlyV43 extends FluxAppSpecBase { static get specVersion() { return 43; } }
-      const registry = globalThis[sharedKey('versionRegistry')];
-      try {
-        FluxAppSpecBase.registerVersion(OnlyV43);
-        FluxAppSpecBase.registerVersion(OnlyV43);
-        expect(FluxAppSpecBase.getVersionClass(43)).to.equal(OnlyV43);
-      } finally {
-        registry.delete(43);
-      }
     });
   });
 });

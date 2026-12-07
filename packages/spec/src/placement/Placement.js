@@ -3,6 +3,20 @@ import { deepEqual } from '../compare.js';
 import { brandClass } from '../identity.js';
 import { nodeAddressesMatch } from '../nodeAddress.js';
 import { DomainObject } from '../DomainObject.js';
+import { given } from '../given.js';
+
+/** @import { PlacementMode } from './types.js' */
+
+/** @import { GeoEntry } from '../v9Types.js' */
+
+/** @import { GeoLocation } from './types.js' */
+
+/** @import { PlacementData } from '../v9Types.js' */
+
+/** @import { FrozenPlacementData } from './types.js' */
+
+/** @import { NodeIdentity } from './types.js' */
+/** @import { PlacementWire } from '../v9Types.js' */
 
 /**
  * Placement — the cleartext node-selection constraints for app deployment.
@@ -48,8 +62,9 @@ import { DomainObject } from '../DomainObject.js';
 export class Placement extends DomainObject {
   /**
    * Default values for placement fields. Single source of truth — both
-   * `fillDefaults` and `serialize` consume this. Deeply frozen, allocated
+   * `withDefaults` and `serialize` consume this. Deeply frozen, allocated
    * once at module load. Any change here must be matched by the walkers.
+   * @type {Readonly<PlacementData>}
    */
   static DEFAULTS = deepFreeze({
     staticIp: false,
@@ -63,60 +78,56 @@ export class Placement extends DomainObject {
   });
 
   /**
-   * Fill missing placement fields with their defaults. Mutates `blob` in
-   * place, returns it. If called with `undefined`/`null`, produces a fresh
-   * mutable all-default object (not a reference to the frozen DEFAULTS).
+   * A placement with each absent field at its default; every default for none.
    *
-   * `mode` is NOT filled here — it is a derived summary of the assignment,
-   * materialized by `FluxAppSpecV9.derive` (the submission-time derive step),
-   * not a static default. Leaving it absent lets `derive` distinguish
-   * "author omitted mode" (compute it) from "author stated it" (verify it).
+   * `mode` is not defaulted: it summarizes the assignment and
+   * `FluxAppSpecV9.derive` computes it, or verifies it where the author stated it.
    *
-   * @param {Object} [blob]
-   * @returns {Object}
+   * @param {PlacementWire|null} [wire]
+   * @returns {Omit<PlacementData, 'mode'> & {mode?: PlacementMode}}
    */
-  static fillDefaults(blob) {
+  static withDefaults(wire) {
     const d = Placement.DEFAULTS;
-    if (blob === undefined || blob === null) {
-      return {
-        staticIp: d.staticIp,
-        dataCenter: d.dataCenter,
-        geoAllow: d.geoAllow,
-        geoDeny: d.geoDeny,
-        targetIps: [],
-        targetOutpoints: [],
-        targetOperators: [],
-      };
-    }
-    if (blob.staticIp === undefined) blob.staticIp = d.staticIp;
-    if (blob.dataCenter === undefined) blob.dataCenter = d.dataCenter;
-    if (blob.geoAllow === undefined) blob.geoAllow = d.geoAllow;
-    if (blob.geoDeny === undefined) blob.geoDeny = d.geoDeny;
-    if (blob.targetIps === undefined) blob.targetIps = [...d.targetIps];
-    if (blob.targetOutpoints === undefined) blob.targetOutpoints = [...d.targetOutpoints];
-    if (blob.targetOperators === undefined) blob.targetOperators = [...d.targetOperators];
-    return blob;
+    return {
+      ...wire,
+      staticIp: given(wire?.staticIp, d.staticIp),
+      dataCenter: given(wire?.dataCenter, d.dataCenter),
+      geoAllow: given(wire?.geoAllow, d.geoAllow),
+      geoDeny: given(wire?.geoDeny, d.geoDeny),
+      targetIps: given(wire?.targetIps, [...d.targetIps]),
+      targetOutpoints: given(wire?.targetOutpoints, [...d.targetOutpoints]),
+      targetOperators: given(wire?.targetOperators, [...d.targetOperators]),
+    };
   }
 
+  /** @type {boolean} */
   #staticIp;
+  /** @type {boolean} */
   #dataCenter;
+  /** @type {readonly GeoEntry[]|null} */
   #geoAllow;
+  /** @type {readonly GeoEntry[]|null} */
   #geoDeny;
+  /** @type {readonly string[]} */
   #targetIps;
+  /** @type {readonly string[]} */
   #targetOutpoints;
+  /** @type {readonly string[]} */
   #targetOperators;
+  /** @type {PlacementMode} */
   #mode;
 
   /**
    * @param {Object} opts
    * @param {boolean} opts.staticIp
    * @param {boolean} opts.dataCenter
-   * @param {Array|null} opts.geoAllow - Array of geoEntry or null
-   * @param {Array|null} opts.geoDeny - Array of geoEntry or null
-   * @param {string[]} opts.targetIps - ip (or ip:port) identities
-   * @param {string[]} opts.targetOutpoints - txid:vout identities
-   * @param {string[]} opts.targetOperators - operator pubkeys (candidate only)
-   * @param {'none'|'candidate'|'pinned'} opts.mode
+   * @param {readonly GeoEntry[]|null} opts.geoAllow
+   * @param {readonly GeoEntry[]|null} opts.geoDeny
+   * @param {readonly string[]} opts.targetIps - ip (or ip:port) identities
+   * @param {readonly string[]} opts.targetOutpoints - txid:vout identities
+   * @param {readonly string[]} opts.targetOperators - operator pubkeys (candidate only)
+   * @param {PlacementMode} opts.mode
+   * @throws {TypeError} when a targeting field is not an array
    */
   constructor({
     staticIp, dataCenter, geoAllow, geoDeny, targetIps, targetOutpoints, targetOperators, mode,
@@ -136,7 +147,7 @@ export class Placement extends DomainObject {
       ['targetOutpoints', targetOutpoints],
       ['targetOperators', targetOperators],
     ]) {
-      if (value !== undefined && !Array.isArray(value)) {
+      if (!Array.isArray(value)) {
         throw new TypeError(
           `Placement: ${field} must be an array of node identities, got ${
             value === null ? 'null' : typeof value
@@ -169,7 +180,7 @@ export class Placement extends DomainObject {
   /**
    * Construct from a plain object (spec or submission). Missing fields fall
    * back to DEFAULTS — never to hardcoded literals.
-   * @param {Object} blob
+   * @param {Partial<PlacementData>|Partial<FrozenPlacementData>|null|undefined} blob
    * @returns {Placement}
    */
   static from(blob) {
@@ -206,23 +217,23 @@ export class Placement extends DomainObject {
   /** @returns {boolean} */
   get dataCenter() { return this.#dataCenter; }
 
-  /** @returns {Array|null} */
+  /** @returns {Readonly<GeoEntry[]>|null} frozen; null for no allow list */
   get geoAllow() {
     return this.#geoAllow;
   }
 
-  /** @returns {Array|null} */
+  /** @returns {Readonly<GeoEntry[]>|null} frozen; null for no deny list */
   get geoDeny() {
     return this.#geoDeny;
   }
 
-  /** @returns {string[]} */
+  /** @returns {readonly string[]} frozen */
   get targetIps() { return this.#targetIps; }
 
-  /** @returns {string[]} */
+  /** @returns {readonly string[]} frozen */
   get targetOutpoints() { return this.#targetOutpoints; }
 
-  /** @returns {string[]} */
+  /** @returns {readonly string[]} frozen */
   get targetOperators() { return this.#targetOperators; }
 
 
@@ -253,7 +264,7 @@ export class Placement extends DomainObject {
   /**
    * Would this location pass the allow list?
    * Returns true if no allow list is set (all locations eligible).
-   * @param {{ continent: string, country?: string, region?: string }} location
+   * @param {GeoLocation} location
    * @returns {boolean}
    */
   isAllowedIn(location) {
@@ -264,7 +275,7 @@ export class Placement extends DomainObject {
   /**
    * Would this location be blocked by the deny list?
    * Returns false if no deny list is set.
-   * @param {{ continent: string, country?: string, region?: string }} location
+   * @param {GeoLocation} location
    * @returns {boolean}
    */
   isDeniedIn(location) {
@@ -278,7 +289,7 @@ export class Placement extends DomainObject {
    * Targeting mode — the derived, materialized summary. See the class doc for
    * the value semantics. Carried in the clear so a node can distinguish a
    * pinned app (declarative) from a candidate one without decrypting.
-   * @returns {'none'|'candidate'|'pinned'}
+   * @returns {PlacementMode}
    */
   mode() {
     return this.#mode;
@@ -298,10 +309,7 @@ export class Placement extends DomainObject {
    * target the node; which named replicas run there is `Assignment.replicasFor`'s
    * question.
    *
-   * @param {Object} nodeInfo
-   * @param {string} [nodeInfo.ip] - Node IP or socket address
-   * @param {string} [nodeInfo.outpoint] - Collateral outpoint (txid:vout)
-   * @param {string} [nodeInfo.operator] - Operator public key
+   * @param {NodeIdentity} nodeInfo
    * @returns {boolean}
    */
   matchesTarget(nodeInfo) {
@@ -325,7 +333,7 @@ export class Placement extends DomainObject {
    * matchesTarget is vacuously true for an untargeted spec (run anywhere),
    * which must never read as "targeted".
    *
-   * @param {Object} nodeInfo - same shape as matchesTarget
+   * @param {NodeIdentity} nodeInfo
    * @returns {boolean}
    */
   isPinnedTo(nodeInfo) {
@@ -340,7 +348,7 @@ export class Placement extends DomainObject {
    * @param {Object} nodeInfo
    * @param {boolean} nodeInfo.hasStaticIp
    * @param {boolean} nodeInfo.isDataCenter
-   * @param {Object} [nodeInfo.location] - { continent, country?, region? }
+   * @param {GeoLocation} [nodeInfo.location] - absent when unknown, which no geo rule admits
    * @returns {boolean}
    */
   matches(nodeInfo) {
@@ -352,18 +360,19 @@ export class Placement extends DomainObject {
     // so a guard on those alone would leave the one method the spawner actually
     // calls answering from a geo rule it knows is incomplete.
     if (this.#geoAllow !== null || this.#geoDeny !== null) {
-      if (!nodeInfo.location) return false;
+      const { location } = nodeInfo;
+      if (!location) return false;
 
       // Deny first — if node matches ANY deny entry, rejected
       if (this.#geoDeny !== null) {
         for (const entry of this.#geoDeny) {
-          if (this.#entryMatches(entry, nodeInfo.location)) return false;
+          if (this.#entryMatches(entry, location)) return false;
         }
       }
 
       // If allow is set, node must match at least one allow entry
       if (this.#geoAllow !== null) {
-        if (!this.#geoAllow.some((entry) => this.#entryMatches(entry, nodeInfo.location))) {
+        if (!this.#geoAllow.some((entry) => this.#entryMatches(entry, location))) {
           return false;
         }
       }
@@ -385,8 +394,8 @@ export class Placement extends DomainObject {
    * only on proof — a ban that cannot be proven must not widen to the whole
    * country.
    *
-   * @param {Object} entry - { continent, country?, region? }
-   * @param {Object} nodeLocation - { continent, country?, region? }
+   * @param {GeoEntry} entry
+   * @param {GeoLocation} nodeLocation
    * @returns {boolean}
    */
   #entryMatches(entry, nodeLocation) {
@@ -399,44 +408,46 @@ export class Placement extends DomainObject {
   // ── Serialization ──────────────────────────────────────────────────────
 
   /**
-   * Returns the canonical plain object — every field present.
+   * The canonical plain object, every field present, the caller's own copy.
    * Used for signing and contentHash computation.
-   * @returns {Object}
+   * @returns {PlacementData}
    */
   toCanonical() {
+    /** @param {?readonly GeoEntry[]} entries */
+    const geo = (entries) => (entries === null ? null : entries.map((entry) => ({ ...entry })));
     return {
       staticIp: this.#staticIp,
       dataCenter: this.#dataCenter,
-      geoAllow: this.#geoAllow,
-      geoDeny: this.#geoDeny,
-      targetIps: this.#targetIps,
-      targetOutpoints: this.#targetOutpoints,
-      targetOperators: this.#targetOperators,
+      geoAllow: geo(this.#geoAllow),
+      geoDeny: geo(this.#geoDeny),
+      targetIps: [...this.#targetIps],
+      targetOutpoints: [...this.#targetOutpoints],
+      targetOperators: [...this.#targetOperators],
       mode: this.#mode,
     };
   }
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults` (plus `derive` for `mode`). Used for
+   * omitted. Inverse of `withDefaults` (plus `derive` for `mode`). Used for
    * wire/storage representation. May return an empty object if every field is
    * at its default; callers can use `isDefault()` to decide whether to omit
    * the entire placement field from their own sparse output.
-   * @returns {Object}
+   * @returns {PlacementWire} the caller's own copy
    */
   serialize() {
-    // The wire/storage form, for the same reason as toCanonical().
     const d = Placement.DEFAULTS;
-    const out = {};
-    if (!deepEqual(this.#staticIp, d.staticIp)) out.staticIp = this.#staticIp;
-    if (!deepEqual(this.#dataCenter, d.dataCenter)) out.dataCenter = this.#dataCenter;
-    if (!deepEqual(this.#geoAllow, d.geoAllow)) out.geoAllow = this.#geoAllow;
-    if (!deepEqual(this.#geoDeny, d.geoDeny)) out.geoDeny = this.#geoDeny;
-    if (!deepEqual(this.#targetIps, d.targetIps)) out.targetIps = this.#targetIps;
-    if (!deepEqual(this.#targetOutpoints, d.targetOutpoints)) out.targetOutpoints = this.#targetOutpoints;
-    if (!deepEqual(this.#targetOperators, d.targetOperators)) out.targetOperators = this.#targetOperators;
-    if (!deepEqual(this.#mode, d.mode)) out.mode = this.#mode;
-    return out;
+    const c = this.toCanonical();
+    return {
+      ...(deepEqual(c.staticIp, d.staticIp) ? {} : { staticIp: c.staticIp }),
+      ...(deepEqual(c.dataCenter, d.dataCenter) ? {} : { dataCenter: c.dataCenter }),
+      ...(deepEqual(c.geoAllow, d.geoAllow) ? {} : { geoAllow: c.geoAllow }),
+      ...(deepEqual(c.geoDeny, d.geoDeny) ? {} : { geoDeny: c.geoDeny }),
+      ...(deepEqual(c.targetIps, d.targetIps) ? {} : { targetIps: c.targetIps }),
+      ...(deepEqual(c.targetOutpoints, d.targetOutpoints) ? {} : { targetOutpoints: c.targetOutpoints }),
+      ...(deepEqual(c.targetOperators, d.targetOperators) ? {} : { targetOperators: c.targetOperators }),
+      ...(deepEqual(c.mode, d.mode) ? {} : { mode: c.mode }),
+    };
   }
 
   /**

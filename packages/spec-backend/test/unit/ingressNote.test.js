@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { x25519 } from '@noble/curves/ed25519.js';
 import { ValidationError, CODES } from '@runonflux/flux-spec';
 import { X25519SealProvider } from '@runonflux/flux-spec-crypto';
@@ -20,6 +20,10 @@ const keypair = () => {
   return { publicKey: x25519.getPublicKey(privateKey), privateKey };
 };
 
+/**
+ * @param {() => Promise<unknown>} fn
+ * @returns {Promise<unknown>}
+ */
 async function refusal(fn) {
   try {
     await fn();
@@ -32,6 +36,10 @@ async function refusal(fn) {
 describe('ingress note', () => {
   const { publicKey, privateKey } = keypair();
   // Sealed without the note check, the way anyone holding the public key can.
+  /**
+   * @param {unknown} value
+   * @param {import('../../src/signature/types.js').SealPurpose} [purpose]
+   */
   const sealRaw = (value, purpose = SEAL_PURPOSE.INGRESS_NOTE) => seal(
     typeof value === 'string' ? value : JSON.stringify(value), publicKey, { kid: 't', purpose, provider },
   );
@@ -49,6 +57,7 @@ describe('ingress note', () => {
   });
 
   describe('refuses a note an ingress node would not seal', () => {
+    /** @type {Array<[string, unknown, string, Array<string|number>]>} */
     const cases = [
       ['a field naming the attesting node', { ...NOTE, node: '04ab' }, CODES.UNKNOWN_FIELD, ['node']],
       ['a field naming the message', { ...NOTE, hash: 'd'.repeat(64) }, CODES.UNKNOWN_FIELD, ['hash']],
@@ -66,10 +75,11 @@ describe('ingress note', () => {
       it(`${label}, when opening`, async () => {
         const sealed = await sealRaw(value);
         const err = await refusal(() => openIngressNote(sealed, privateKey, { provider }));
-        expect(err).to.be.instanceOf(ValidationError);
+        assert.instanceOf(err, ValidationError);
         expect(err.errors.map((e) => [e.code, e.path])).to.deep.include([code, path]);
       });
       it(`${label}, when sealing`, async () => {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the note
         const err = await refusal(() => sealIngressNote(value, publicKey, { kid: 't', provider }));
         expect(err).to.be.instanceOf(ValidationError);
       });
@@ -78,8 +88,8 @@ describe('ingress note', () => {
     it('text that is not JSON', async () => {
       const sealed = await sealRaw('not json');
       const err = await refusal(() => openIngressNote(sealed, privateKey, { provider }));
-      expect(err).to.be.instanceOf(ValidationError);
-      expect(err.errors[0].code).to.equal(CODES.MALFORMED_ENCODING);
+      assert.instanceOf(err, ValidationError);
+      expect(err.errors[0]?.code).to.equal(CODES.MALFORMED_ENCODING);
     });
   });
 
@@ -101,6 +111,7 @@ describe('ingress note', () => {
   describe('IngressAttestation.open', () => {
     const nodeKey = TestNodeKey.generate();
 
+    /** @param {import('../../src/signature/types.js').SealedEnvelope} sealed */
     async function attestation(sealed) {
       const fields = {
         hash: 'c'.repeat(64), observedAt: 1_700_000_000_000, node: nodeKey.publicKey, sealed,
@@ -120,7 +131,7 @@ describe('ingress note', () => {
       const record = await attestation(await sealRaw({ ...NOTE, node: TestNodeKey.generate().publicKey, hash: 'd'.repeat(64) }));
       expect(await record.verify(verifySignature)).to.equal(true);
       const err = await refusal(() => record.open(privateKey, { provider }));
-      expect(err).to.be.instanceOf(ValidationError);
+      assert.instanceOf(err, ValidationError);
       expect(err.errors.map((e) => e.path[0])).to.have.members(['node', 'hash']);
     });
   });

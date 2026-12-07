@@ -1,77 +1,85 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
+import { loadBalancerFrom, loadBalancingWithDefaults } from '../../src/lb/variants.js';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
-// Side-effect imports — register variants with the factory
-import '../../src/lb/HAProxyHttpLoadBalancer.js';
-import '../../src/lb/HAProxyTcpLoadBalancer.js';
-import '../../src/lb/PowerDnsLoadBalancer.js';
+
+/**
+ * An entry carrying only what the factory dispatches on, standing in for the
+ * full canonical entry: the factory and the getters read here ask nothing else.
+ * @param {{provider: 'haproxy', mode: 'http' | 'tcp'}} entry
+ */
+const dispatchOnly = (entry) => /** @type {import('../../src/v9Types.js').LoadBalancingEntryData} */ (entry);
 
 describe('LoadBalancerProvider (base + factory)', () => {
   describe('factory', () => {
     it('resolves (haproxy, http) variant', () => {
-      const lb = LoadBalancerProvider.from({ provider: 'haproxy', mode: 'http' });
+      const lb = loadBalancerFrom(dispatchOnly({ provider: 'haproxy', mode: 'http' }));
       expect(lb.provider).to.equal('haproxy');
       expect(lb.mode).to.equal('http');
     });
 
     it('resolves (haproxy, tcp) variant', () => {
-      const lb = LoadBalancerProvider.from({ provider: 'haproxy', mode: 'tcp' });
+      const lb = loadBalancerFrom(dispatchOnly({ provider: 'haproxy', mode: 'tcp' }));
       expect(lb.provider).to.equal('haproxy');
       expect(lb.mode).to.equal('tcp');
     });
 
     it('throws for unknown (provider, mode) pair', () => {
-      expect(() => LoadBalancerProvider.from({ provider: 'nginx', mode: 'http' }))
+      // @ts-expect-error a caller in plain JavaScript can name an unknown provider
+      expect(() => loadBalancerFrom({ provider: 'nginx', mode: 'http' }))
         .to.throw('unknown variant');
     });
 
     it('throws for unknown mode', () => {
-      expect(() => LoadBalancerProvider.from({ provider: 'haproxy', mode: 'udp' }))
+      // @ts-expect-error a caller in plain JavaScript can name an unknown mode
+      expect(() => loadBalancerFrom({ provider: 'haproxy', mode: 'udp' }))
         .to.throw('unknown variant');
     });
 
     it('throws for missing provider', () => {
-      expect(() => LoadBalancerProvider.from({ mode: 'http' }))
+      // @ts-expect-error a caller in plain JavaScript can leave out the provider
+      expect(() => loadBalancerFrom({ mode: 'http' }))
         .to.throw('missing provider');
     });
 
     it('throws for missing mode', () => {
-      expect(() => LoadBalancerProvider.from({ provider: 'haproxy' }))
+      // @ts-expect-error a caller in plain JavaScript can leave out the mode
+      expect(() => loadBalancerFrom({ provider: 'haproxy' }))
         .to.throw('missing mode');
     });
 
     it('throws for null entry', () => {
-      expect(() => LoadBalancerProvider.from(null))
+      // @ts-expect-error a caller in plain JavaScript can pass null
+      expect(() => loadBalancerFrom(null))
         .to.throw('missing provider');
     });
   });
 
   describe('abstract base', () => {
     it('cannot be instantiated directly', () => {
+      // @ts-expect-error a caller in plain JavaScript can construct the abstract base with an unknown variant
       expect(() => new LoadBalancerProvider({ provider: 'x', mode: 'y' }))
         .to.throw('abstract');
     });
   });
 
-  describe('fillDefaults dispatch', () => {
+  describe('withDefaults dispatch', () => {
     it('dispatches to (haproxy, http) variant', () => {
-      const filled = LoadBalancerProvider.fillDefaults({ provider: 'haproxy', mode: 'http' });
+      const filled = loadBalancingWithDefaults({ provider: 'haproxy', mode: 'http' });
+      assert(filled.provider === 'haproxy' && filled.mode === 'http');
       expect(filled.scheme).to.equal('httpsRedirect'); // http-only field present
     });
 
     it('dispatches to (haproxy, tcp) variant', () => {
-      const filled = LoadBalancerProvider.fillDefaults({ provider: 'haproxy', mode: 'tcp' });
+      const filled = loadBalancingWithDefaults({ provider: 'haproxy', mode: 'tcp' });
       expect(filled).to.not.have.property('scheme'); // http-only field absent
     });
 
-    it('passes through entries with unknown provider/mode unchanged', () => {
-      const entry = { provider: 'unknown', mode: 'x' };
-      const result = LoadBalancerProvider.fillDefaults(entry);
-      expect(result).to.equal(entry);
-    });
   });
 
   describe('equals', () => {
-    const lb = (entry) => LoadBalancerProvider.from(LoadBalancerProvider.fillDefaults(structuredClone(entry)));
+    /** @param {import('../../src/v9Types.js').LoadBalancingEntryWire} entry */
+    const lb = (entry) => loadBalancerFrom(loadBalancingWithDefaults(structuredClone(entry)));
+    /** @type {import('../../src/v9Types.js').HAProxyHttpWire} */
     const http = { provider: 'haproxy', mode: 'http', healthCheck: { path: '/healthz' }, drain: { timeout: 120 } };
 
     it('is true for the same entry, the defaults it leaves out included', () => {
@@ -80,7 +88,9 @@ describe('LoadBalancerProvider (base + factory)', () => {
     });
 
     it('is false when a field differs, at the top or nested', () => {
-      expect(lb(http).equals(lb({ ...http, balancing: 'leastconn' }))).to.equal(false);
+      /** @type {import('../../src/v9Types.js').HAProxyHttpWire} */
+      const leastconn = { ...http, balancing: 'leastconn' };
+      expect(lb(http).equals(lb(leastconn))).to.equal(false);
       expect(lb(http).equals(lb({ ...http, healthCheck: { path: '/ready' } }))).to.equal(false);
       expect(lb(http).equals(lb({ ...http, drain: { timeout: 300 } }))).to.equal(false);
     });
@@ -91,7 +101,9 @@ describe('LoadBalancerProvider (base + factory)', () => {
     });
 
     it('is false for anything that is not a provider, its own canonical form included', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(lb(http).equals(null)).to.equal(false);
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(lb(http).equals(lb(http).toCanonical())).to.equal(false);
     });
   });

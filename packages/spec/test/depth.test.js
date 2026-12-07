@@ -1,15 +1,37 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { assertMaxDepth, withinMaxDepth, MAX_DOCUMENT_DEPTH } from '../src/depth.js';
+import { assertWireBounds } from '../src/inputGuards.js';
 import { canonicalJson } from '../src/canonicalJson.js';
 import { findReservedKeys } from '../src/reservedKeys.js';
-import { validateContentManifest, MAX_MANIFEST_SLOTS } from '../src/contentManifest.js';
+import { ContentManifest, MAX_MANIFEST_SLOTS } from '../src/contentManifest.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { CODES } from '../src/errorCodes.js';
+import { ValidationError } from '../src/ValidationError.js';
+import { Chain } from '../src/Chain.js';
 
+/** @typedef {{n?: Nest}} Nest */
+
+/**
+ * What reading a plain manifest refuses: every failure, or none.
+ * @param {unknown} m
+ * @returns {import('../src/types.js').ErrorEntry[]}
+ */
+function manifestErrors(m) {
+  try {
+    ContentManifest.from(m);
+    return [];
+  } catch (error) {
+    if (ValidationError.isValidationError(error)) return error.errors;
+    throw error;
+  }
+}
+
+/** @param {number} depth */
 const nest = (depth) => {
+  /** @type {Nest} */
   const root = {};
   let cursor = root;
-  for (let i = 0; i < depth; i += 1) { cursor.n = {}; cursor = cursor.n; }
+  for (let i = 0; i < depth; i += 1) { const next = {}; cursor.n = next; cursor = next; }
   return root;
 };
 
@@ -38,9 +60,16 @@ describe('document depth bound', () => {
     it('handles arrays and primitives', () => {
       expect(() => assertMaxDepth(null)).to.not.throw();
       expect(() => assertMaxDepth('a string')).to.not.throw();
+      /** @typedef {Nested[]} Nested */
+      /** @type {Nested} */
       let arr = [];
       const root = arr;
-      for (let i = 0; i < 5000; i += 1) { const next = []; arr.push(next); arr = next; }
+      for (let i = 0; i < 5000; i += 1) {
+        /** @type {Nested} */
+        const next = [];
+        arr.push(next);
+        arr = next;
+      }
       expect(() => assertMaxDepth(root)).to.throw(RangeError);
     });
 
@@ -73,31 +102,33 @@ describe('document depth bound', () => {
   });
 
   describe('entry points reject instead of crashing', () => {
-    it('validateContentManifest returns an error, honouring its contract', () => {
-      const errors = validateContentManifest(manifest({ padding: nest(200000) }));
+    it('ContentManifest.from refuses it with an error, honouring its contract', () => {
+      const errors = manifestErrors(manifest({ padding: nest(200000) }));
       // Assert the code, not the prose — the prose is explicitly not contract.
       expect(errors.map((e) => e.code)).to.deep.equal([CODES.DOCUMENT_TOO_DEEP]);
-      expect(errors[0].meta).to.deep.equal({ maxDepth: MAX_DOCUMENT_DEPTH });
+      expect(errors[0]?.meta).to.deep.equal({ maxDepth: MAX_DOCUMENT_DEPTH });
     });
 
     it('a manifest within the bound still validates', () => {
-      expect(validateContentManifest(manifest())).to.deep.equal([]);
+      expect(manifestErrors(manifest())).to.deep.equal([]);
     });
 
-    it('validateContentManifest bounds the slot count', () => {
+    it('ContentManifest.from bounds the slot count', () => {
+      /** @type {Record<string, {hash: string}>} */
       const slots = {};
       for (let i = 0; i <= MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
-      const errors = validateContentManifest(manifest({ slots }));
+      const errors = manifestErrors(manifest({ slots }));
       expect(errors.map((e) => [e.field, e.code]))
         .to.deep.include(['slots', CODES.OUT_OF_RANGE]);
-      expect(errors.find((e) => e.field === 'slots').meta)
+      expect(errors.find((e) => e.field === 'slots')?.meta)
         .to.deep.equal({ count: MAX_MANIFEST_SLOTS + 1, maximum: MAX_MANIFEST_SLOTS });
     });
 
     it('a manifest at exactly the slot cap is accepted', () => {
+      /** @type {Record<string, {hash: string}>} */
       const slots = {};
       for (let i = 0; i < MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
-      expect(validateContentManifest(manifest({ slots }))).to.deep.equal([]);
+      expect(manifestErrors(manifest({ slots }))).to.deep.equal([]);
     });
 
     it('fromSubmission rejects before the size check serializes the blob', () => {
@@ -105,10 +136,29 @@ describe('document depth bound', () => {
       // document the guard overflows while measuring what it meant to reject.
       // Nesting costs ~5 bytes a level, so the byte cap never bounds depth.
       let err;
-      try { FluxAppSpecV9.fromSubmission({ version: 9, deep: nest(200000) }); } catch (e) { err = e; }
-      expect(err, 'must throw').to.exist;
+      try { FluxAppSpecV9.fromSubmission({ version: 9, deep: nest(200000) }, { chain: Chain.MAIN }); } catch (e) { err = e; }
+      assert.exists(err, 'must throw');
       expect(err.constructor.name, 'a rejection, not a RangeError crash').to.equal('ValidationError');
-      expect(err.errors[0].message).to.match(/nests deeper/);
+      assert.instanceOf(err, ValidationError);
+      expect(err.errors[0]?.message).to.match(/nests deeper/);
     });
+  });
+});
+
+describe('a document the depth walk cannot read', () => {
+  const unreadable = () => ({ inner: new Proxy({}, { ownKeys() { throw new TypeError('keys refused'); } }) });
+
+  it('is not reported as too deep: what it threw propagates', () => {
+    expect(() => assertMaxDepth(unreadable())).to.throw(TypeError, 'keys refused');
+    expect(() => withinMaxDepth(unreadable())).to.throw(TypeError, 'keys refused');
+    expect(() => assertWireBounds(unreadable(), 1024 * 1024, 'document')).to.throw(TypeError, 'keys refused');
+  });
+
+  it('a document that is too deep is still refused as one', () => {
+    let caught;
+    try { assertWireBounds(nest(MAX_DOCUMENT_DEPTH + 1), 1024 * 1024, 'document'); } catch (err) { caught = err; }
+    assert.instanceOf(caught, ValidationError);
+    expect(caught.errors[0]?.code).to.equal(CODES.DOCUMENT_TOO_DEEP);
+    expect(caught.errors[0]?.message).to.equal(`document nests deeper than the maximum of ${MAX_DOCUMENT_DEPTH} levels`);
   });
 });

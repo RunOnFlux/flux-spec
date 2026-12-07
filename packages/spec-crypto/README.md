@@ -14,19 +14,25 @@ ESM only, Node 24+, and browser-safe. Depends on `@runonflux/flux-spec`.
 
 | Provider | Implements | Seals |
 |---|---|---|
-| `EnterpriseSealProvider` | `CryptoProvider` | a v8 enterprise (private) app's contents, from a client, to the node key `/apps/getpublickey` returns for its owner and name. Pass it as the seal of the private spec's message (`appEventFor`). A client cannot open what it seals. |
+| `RsaWrapProvider` | `CryptoProvider` | a v8 private app's contents, from a client, to the node key `/apps/getpublickey` returns for an app and owner. Pass it as the seal of the private spec's message (`appEventFor`), sealed to the owner the spec names. It also reads the app back as its owner: `viewKey()` is the `enterprise-key` header, under the app's original owner's key, and it opens what the node answers. |
 | `HpkeTransportProvider` | `TransportCryptoProvider` | a client's v9 transport channel: a submission sealed to a node's attested key (`verifyTransportPubkeyAttestation`), and a view the node seals to the provider's throwaway key, which the owner signs (`buildViewerKeyMessage`) and the request carries. `HpkeTransportProvider.create()` makes one; `publicKey` is that key. On `@hpke/core`, as the node is. |
 | `X25519SealProvider` | `SealProvider` | sealed boxes (`x25519-xchacha20poly1305`): the ingress attestation note and the playground audit record, to the fluxteam key. |
 
 ```js
-import { OpenedSpec, appEventFor } from '@runonflux/flux-spec';
-import '@runonflux/flux-spec-backend'; // registers the v1-v8 spec classes and their messages
-import { EnterpriseSealProvider } from '@runonflux/flux-spec-crypto';
+import { appEventFor } from '@runonflux/flux-spec';
+import { RegisteredSpec, versionClassFor } from '@runonflux/flux-spec-backend';
+import { RsaWrapProvider } from '@runonflux/flux-spec-crypto';
 
-const spec = OpenedSpec.fromSubmission(document, { purpose, chain, height });
+// Seal a private v8 spec into its message, to the key for the owner the spec names.
+const spec = versionClassFor(document.version).fromPrivateSubmission(document, { purpose, chain, height });
 const message = await appEventFor({
-  type, spec, timestamp, seal: { provider: await EnterpriseSealProvider.fromPublicKey(nodePublicKey) },
+  type, spec, timestamp, seal: { provider: await RsaWrapProvider.fromPublicKey(ownerKey) },
 });
+
+// Read it back as its owner, with the key for its original owner (GET /apps/apporiginalowner/:name).
+const viewer = await RsaWrapProvider.fromPublicKey(originalOwnerKey);
+const answer = await get(`/apps/appspecifications/${name}/true`, { headers: { 'enterprise-key': await viewer.viewKey() } });
+const opened = await RegisteredSpec.deserialize(answer, { chain }).spec.decrypt(viewer);   // the owner's OpenedSpec
 ```
 
 ## The node's half of the transport channel
@@ -49,3 +55,5 @@ const signature = signBtcMessage(signaturePayload, privateKey, { compressed });
 `@runonflux/flux-spec-crypto/testing` exports `InsecureTestCryptoProvider` (v9's sealed shape) and `InsecureLegacyTestCryptoProvider` (v8's single `enterprise` blob): real AES-256-GCM under a fixed key published in this package. They exist so a test can build real sealed specs without reimplementing the wire shape or the AAD binding. Never seal anything real with them; they are unreachable from the main entry.
 
 `TestTransportNode` is an ArcaneOS node's side of the transport channel for testing a client against: it offers a transport key attested on its own test chain (`chain`, mainnet's rules) as `/apps/transportpubkey` answers it, opens submissions and seals views with the node functions above.
+
+`buildSessionGrantVectors()` builds `@runonflux/flux-spec`'s `vectors/sessionGrants.json` from fixed seeds, byte for byte (`npm run generate:session-grant-vectors` in this package). Every key it uses is public.

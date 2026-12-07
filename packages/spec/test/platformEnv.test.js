@@ -60,6 +60,7 @@ describe('platform env token regex', () => {
     expect(platformEnvNames({ namedPorts: {} }).size, 'the resolvable set').to.be.greaterThan(0);
     expect(platformEnvNames({ namedPorts: { http: { hostPort: 31000 } } }).has('FLUX_PORT_http')).to.equal(true);
     // A port map keyed by labels the library made up names no variable.
+    // @ts-expect-error a caller in plain JavaScript can pass the ports under another name
     expect(platformEnvNames({ ports: { tcp_31000: { hostPort: 31000 } } }).has('FLUX_PORT_tcp_31000')).to.equal(false);
   });
 });

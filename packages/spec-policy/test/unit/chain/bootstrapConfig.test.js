@@ -12,6 +12,7 @@ describe('validateBootstrapConfig', () => {
 
   const LAUNCH_CONFIGS = ['bootstrap.json'];
 
+  /** @param {string} f */
   function launchConfig(f) {
     return JSON.parse(readFileSync(new URL(`../../../config/${f}`, import.meta.url), 'utf8'));
   }

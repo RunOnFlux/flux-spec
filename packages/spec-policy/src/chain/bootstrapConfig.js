@@ -1,4 +1,4 @@
-import Ajv from 'ajv';
+import { Ajv } from 'ajv';
 import { readFileSync } from 'node:fs';
 
 /**
@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
  */
 let validate = null;
 
+/** @returns {import('ajv').ValidateFunction} */
 function getValidator() {
   if (validate) return validate;
 

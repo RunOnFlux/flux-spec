@@ -7,9 +7,11 @@
  * replay what they signed the first time.
  */
 
+/** @import { OwnerSignedRank } from './types.js' */
+
 /**
- * @param {{ownedFrom: number, number: number}} a
- * @param {{ownedFrom: number, number: number}} b
+ * @param {OwnerSignedRank} a
+ * @param {OwnerSignedRank} b
  * @returns {number} negative when a ranks below b, positive when above, 0 when equal
  */
 export function compareOwnerSigned(a, b) {
@@ -18,17 +20,31 @@ export function compareOwnerSigned(a, b) {
   return 0;
 }
 
-/** @returns {boolean} whether a ranks strictly above b */
+/**
+ * @param {OwnerSignedRank} a
+ * @param {OwnerSignedRank} b
+ * @returns {boolean} whether a ranks strictly above b
+ */
 export function outranks(a, b) {
   return compareOwnerSigned(a, b) > 0;
 }
 
-/** The pair a manifest ranks by. */
+/**
+ * The pair a manifest ranks by.
+ *
+ * @param {{ownedFrom: number, version: number}} manifest
+ * @returns {OwnerSignedRank}
+ */
 export function manifestRank(manifest) {
   return { ownedFrom: manifest.ownedFrom, number: manifest.version };
 }
 
-/** The pair a generation record ranks by. */
+/**
+ * The pair a generation record ranks by.
+ *
+ * @param {{ownedFrom: number, generation: number}} record
+ * @returns {OwnerSignedRank}
+ */
 export function generationRecordRank(record) {
   return { ownedFrom: record.ownedFrom, number: record.generation };
 }

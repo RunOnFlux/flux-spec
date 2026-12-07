@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import {
   networkSurcharges, networkDiscounts, networkFreeUpdate,
 } from '../../../src/pricing/networkAdjustments.js';
@@ -38,8 +38,9 @@ const CTX = {
   height: 1000, duration: 2640000, asOf: Date.parse('2026-01-01T00:00:00Z'), isEncrypted: true,
 };
 
+/** @param {Record<string, unknown>} [overrides] */
 function makeSpec(overrides = {}) {
-  return OpenedSpec.fromSubmission({
+  return FluxAppSpecV9.fromPrivateSubmission({
     version: 9,
     name: 'test-app',
     description: 'fixture',
@@ -58,10 +59,15 @@ function makeSpec(overrides = {}) {
       },
     },
     ...overrides,
-  });
+  }, { chain: Chain.MAIN });
 }
 
-/** The single entry a rule returns, or null when it returns none. */
+/**
+ * The single entry a rule returns, or null when it returns none.
+ * @template T
+ * @param {T[]} entries
+ * @returns {T | null}
+ */
 const only = (entries) => {
   expect(entries.length, 'at most one entry').to.be.at.most(1);
   return entries[0] ?? null;
@@ -69,6 +75,7 @@ const only = (entries) => {
 
 describe('networkAdjustments', () => {
   describe('networkDiscounts', () => {
+    /** @type {Array<[string, 1 | 2 | 3, number]>} */
     const cases = [
       ['duration-90d', 1, 300],
       ['duration-180d', 2, 600],
@@ -96,7 +103,7 @@ describe('networkAdjustments', () => {
 
     it('applies only the longest bucket the term reaches', () => {
       const entry = only(networkDiscounts(10 * MODIFIERS.durationBucket3MinSeconds, MODIFIERS));
-      expect(entry.name).to.equal('duration-365d');
+      expect(entry?.name).to.equal('duration-365d');
     });
 
     it('applies nothing with no modifiers', () => {
@@ -105,6 +112,7 @@ describe('networkAdjustments', () => {
   });
 
   describe('networkSurcharges', () => {
+    /** @type {Array<[string, 1 | 2 | 3, number]>} */
     const cases = [
       ['instance-tier-1', 1, 500],
       ['instance-tier-2', 2, 1000],
@@ -131,15 +139,7 @@ describe('networkAdjustments', () => {
     });
 
     it('applies only the highest tier the count reaches', () => {
-      expect(only(networkSurcharges({ instances: 1000 }, MODIFIERS)).name).to.equal('instance-tier-3');
-    });
-
-    it('counts a spec without an instance count as one instance', () => {
-      const from = (first) => ({
-        ...MODIFIERS, instanceTier1Breakpoint: first, instanceTier2Breakpoint: 25, instanceTier3Breakpoint: 50,
-      });
-      expect(only(networkSurcharges({}, from(1))).name).to.equal('instance-tier-1');
-      expect(networkSurcharges({}, from(2))).to.deep.equal([]);
+      expect(only(networkSurcharges({ instances: 1000 }, MODIFIERS))?.name).to.equal('instance-tier-3');
     });
 
     it('applies nothing with no modifiers', () => {
@@ -148,6 +148,7 @@ describe('networkAdjustments', () => {
   });
 
   describe('in the engine', () => {
+    /** @param {import('../../../src/chain/types.js').ModifierFields} modifiers */
     const engine = (modifiers) => new PricingEngine({
       commodityRates: RATES, featureFees: {}, modifiers,
     });
@@ -177,10 +178,19 @@ describe('networkAdjustments', () => {
   describe('networkFreeUpdate', () => {
     const engine = new PricingEngine({ commodityRates: RATES, featureFees: {}, modifiers: {} });
     const spec = makeSpec();
+    /**
+     * @param {{oldMetered?: Map<string, number>, recentEvents?: import('../../../src/pricing/types.js').AppEvent[]}} [extra]
+     */
     async function ctxFor(extra = {}) {
       const metered = meteredQuantities(await engine.price(spec, CTX));
       return {
-        oldMetered: metered, newMetered: metered, recentEvents: [], asOf: CTX.asOf, ...extra,
+        oldTermSeconds: CTX.duration,
+        newTermSeconds: CTX.duration,
+        oldMetered: metered,
+        newMetered: metered,
+        recentEvents: [],
+        asOf: CTX.asOf,
+        ...extra,
       };
     }
 
@@ -209,10 +219,18 @@ describe('networkAdjustments', () => {
   describe('PricingEngine.at', () => {
     const AT = { time: 1_800_000_000, height: 2_000_000 };
 
-    /** A history whose resolveAt records the moment it was asked about. */
+    /**
+     * A history whose resolveAt records the moment it was asked about.
+     * @template T
+     * @param {T} value
+     */
     function history(value) {
+      /** @type {import('../../../src/chain/types.js').PriceMoment[]} */
       const asked = [];
-      return { asked, resolveAt: (at) => { asked.push(at); return value; } };
+      return {
+        asked,
+        resolveAt: (/** @type {import('../../../src/chain/types.js').PriceMoment} */ at) => { asked.push(at); return value; },
+      };
     }
 
     it('resolves each history at the moment priced', async () => {
@@ -247,6 +265,10 @@ describe('networkAdjustments', () => {
     it('applies a modifier only once it counts at the moment', async () => {
       const h = new PriceModifierHistory();
       h.add({ fields: MODIFIERS, unknown: new Map(), bytesConsumed: 0 }, 1000, 0, 1000 * PRICE_NOTICE_SECONDS);
+      /**
+       * @param {number} height
+       * @returns {import('../../../src/chain/types.js').PriceMoment}
+       */
       const atHeight = (height) => ({ time: height * PRICE_NOTICE_SECONDS, height });
       const spec = makeSpec({ instances: 50 });
       const before = PricingEngine.at({ prices: history(RATES), rates: null, modifiers: h }, atHeight(1000 + SOFT_FORK_EFFECTIVE_DEPTH - 1));
@@ -258,6 +280,10 @@ describe('networkAdjustments', () => {
 
   describe('PricingEngine.inForceAt and PricingEngine.from', () => {
     const AT = { time: 1_800_000_000, height: 2_000_000 };
+    /**
+     * @template T
+     * @param {T} value
+     */
     const resolved = (value) => ({ resolveAt: () => value });
     // The private fixture spec pays the encryptedSpec fee, so a feature fee shows.
     const PRICES = { ...RATES, encryptedSpecFee: 2_000_000 };
@@ -298,6 +324,10 @@ describe('networkAdjustments', () => {
     // 1.4 FLUX at $1/FLUX: $1.40, which rounds up to 1.49; a 10% markup takes
     // it to $1.54, which rounds up to 1.99.
     const FEE = 140000000;
+    /**
+     * @param {import('../../../src/chain/types.js').ModifierFields} modifiers
+     * @param {number | null} [fluxUsdPriceE4]
+     */
     const engine = (modifiers, fluxUsdPriceE4 = 10000) => new PricingEngine({
       commodityRates: RATES, featureFees: {}, modifiers, fluxUsdPriceE4,
     });

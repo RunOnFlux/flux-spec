@@ -23,8 +23,13 @@ import { FluxAppSpecV7, FluxAppSpecV8, OpenedSpec } from '../../src/index.js';
  * is what would be needed first if that ever changed.
  */
 
-/** Public members, excluding `_`-prefixed internals which are never delegated. */
+/**
+ * Public members, excluding `_`-prefixed internals which are never delegated.
+ * @param {Function} Class
+ * @returns {Set<string>}
+ */
 function publicMembers(Class) {
+  /** @type {Set<string>} */
   const found = new Set();
   let proto = Class.prototype;
   while (proto && proto !== Object.prototype) {
@@ -58,11 +63,13 @@ const WITHHELD = new Map([
 describe('OpenedSpec is a complete stand-in for what it holds', () => {
   const wrapper = publicMembers(OpenedSpec);
 
-  for (const [name, Class] of [
+  /** @type {Array<[string, Function]>} */
+  const classes = [
     ['FluxAppSpecV9', FluxAppSpecV9],
     ['FluxAppSpecV8', FluxAppSpecV8],
     ['FluxAppSpecV7', FluxAppSpecV7],
-  ]) {
+  ];
+  for (const [name, Class] of classes) {
     it(`delegates every public member of ${name}, or withholds it on purpose`, () => {
       const missing = [...publicMembers(Class)]
         .filter((m) => !wrapper.has(m) && !WITHHELD.has(m))

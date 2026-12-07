@@ -14,7 +14,7 @@
  * (`@runonflux/flux-spec-backend/testing`, LEGACY_RULE_ROWS).
  */
 
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import {
   ValidationError, CODES, ValidationPurpose, Chain, OpenedSpec,
 } from '@runonflux/flux-spec';
@@ -28,16 +28,50 @@ const OWNER = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
 // version carries.
 const NOW = 2_500_000;
 
-const CLASSES = {
-  1: FluxAppSpecV1,
-  2: FluxAppSpecV2,
-  3: FluxAppSpecV3,
-  4: FluxAppSpecV4,
-  5: FluxAppSpecV5,
-  6: FluxAppSpecV6,
-  7: FluxAppSpecV7,
-  8: FluxAppSpecV8,
-};
+/**
+ * A v1-v8 document as a case mutates it: any field, of any type.
+ * @typedef {import('@runonflux/flux-spec').SpecBlob & {compose?: import('@runonflux/flux-spec').SpecBlob[]}} LegacyDoc
+ */
+
+/**
+ * A legacy spec class, read for its three doors.
+ * @typedef {{
+ *   deserialize(doc: import('@runonflux/flux-spec').SpecBlob, context: {chain: Chain}): unknown,
+ *   fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context: {chain: Chain, height?: number}): unknown,
+ *   fromPrivateSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context: {chain: Chain, height?: number}): unknown,
+ * }} LegacyDoors
+ */
+
+/**
+ * One rule a version is held to: the mutation, and the refusal or acceptance it earns.
+ * @typedef {{
+ *   name: string, mutate: (d: LegacyDoc) => void, code?: string, path?: Array<string|number>,
+ *   accepted?: boolean, height?: number, noValue?: boolean, context?: {isPrivate?: boolean},
+ * }} RestrictionCase
+ */
+
+/** @type {Array<[number, LegacyDoors]>} */
+const CLASS_ENTRIES = [
+  [1, FluxAppSpecV1],
+  [2, FluxAppSpecV2],
+  [3, FluxAppSpecV3],
+  [4, FluxAppSpecV4],
+  [5, FluxAppSpecV5],
+  [6, FluxAppSpecV6],
+  [7, FluxAppSpecV7],
+  [8, FluxAppSpecV8],
+];
+const CLASSES = new Map(CLASS_ENTRIES);
+
+/**
+ * The first component of a compose document.
+ * @param {LegacyDoc} doc
+ */
+function firstComponent(doc) {
+  const component = doc.compose?.[0];
+  assert.exists(component, 'the document has a component');
+  return component;
+}
 
 const flatContainer = () => ({
   repotag: 'nginx:latest',
@@ -49,6 +83,10 @@ const flatContainer = () => ({
   hdd: 5,
 });
 
+/**
+ * @param {string} [name]
+ * @param {number} [port]
+ */
 const component = (name = 'web', port = 31000) => ({
   name,
   description: 'c',
@@ -64,7 +102,11 @@ const component = (name = 'web', port = 31000) => ({
   hdd: 5,
 });
 
-/** A minimal document every door of the version accepts. */
+/**
+ * A minimal document every door of the version accepts.
+ * @param {number} v
+ * @returns {LegacyDoc}
+ */
 function minimal(v) {
   const common = { description: 'd', owner: OWNER };
   switch (v) {
@@ -92,7 +134,11 @@ function minimal(v) {
   }
 }
 
-/** The entries a door refused with, or null when it accepted. */
+/**
+ * The entries a door refused with, or null when it accepted.
+ * @param {() => unknown} run
+ * @returns {import('@runonflux/flux-spec').ErrorEntry[]|null}
+ */
 function errorsAt(run) {
   try {
     run();
@@ -103,33 +149,67 @@ function errorsAt(run) {
   }
 }
 
+/**
+ * @param {LegacyDoors} Cls
+ * @param {LegacyDoc} doc
+ * @param {number} height
+ * @param {{isPrivate?: boolean}} [options]
+ */
 const atDoors = (Cls, doc, height, { isPrivate = false } = {}) => ({
   deserialize: errorsAt(() => Cls.deserialize({ ...doc, hash: 'h', height }, { chain: Chain.MAIN })),
-  fromSubmission: errorsAt(() => (isPrivate ? OpenedSpec : Cls).fromSubmission(doc, { chain: Chain.MAIN, height })),
+  fromSubmission: errorsAt(() => (isPrivate ? Cls.fromPrivateSubmission(doc, { chain: Chain.MAIN, height }) : Cls.fromSubmission(doc, { chain: Chain.MAIN, height }))),
 });
 
+/**
+ * @param {unknown} a
+ * @param {unknown} b
+ */
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Every case a version is held to. */
+/**
+ * Every case a version is held to.
+ * @param {number} v
+ * @returns {RestrictionCase[]}
+ */
 function casesFor(v) {
   const flat = v <= 3;
-  const comp = (doc) => (flat ? doc : doc.compose[0]);
+  /** @param {LegacyDoc} doc */
+  const comp = (doc) => (flat ? doc : firstComponent(doc));
   // A compose component is addressed by its index in the owner's order.
   // A component is addressed by its name, and by its position for an entry
   // about the name itself.
+  /**
+   * @param {...(string|number)} rest
+   * @returns {Array<string|number>}
+   */
   const at = (...rest) => {
     if (flat) return rest;
-    return ['compose', rest[0] === 'name' ? 0 : minimal(v).compose[0].name, ...rest];
+    const { name } = firstComponent(minimal(v));
+    if (typeof name !== 'string') throw new TypeError('the minimal component is named');
+    return ['compose', rest[0] === 'name' ? 0 : name, ...rest];
   };
   const envKey = flat ? 'enviromentParameters' : 'environmentParameters';
   const strPorts = v === 2 || v === 3;
   const nameMax = v === 8 ? 63 : 32;
   // A cleartext v8 spec selects no nodes, so its node bounds are judged on a private one.
   const sealed = v === 8 ? { context: { isPrivate: true } } : {};
+  /** @type {RestrictionCase[]} */
   const cases = [];
+  /**
+   * @param {string} name
+   * @param {(d: LegacyDoc) => void} mutate
+   * @param {string} code
+   * @param {Array<string|number>} path
+   * @param {Partial<RestrictionCase>} [opts]
+   */
   const refuse = (name, mutate, code, path, opts = {}) => cases.push({
     name, mutate, code, path, ...opts,
   });
+  /**
+   * @param {string} name
+   * @param {(d: LegacyDoc) => void} mutate
+   * @param {Partial<RestrictionCase>} [opts]
+   */
   const accept = (name, mutate, opts = {}) => cases.push({ name, mutate, accepted: true, ...opts });
 
   // ── name and description ────────────────────────────────────────────
@@ -154,10 +234,14 @@ function casesFor(v) {
   accept('a description of 256 characters', (d) => { d.description = 'a'.repeat(256); });
 
   // ── host ports ──────────────────────────────────────────────────────
+  /**
+   * @param {LegacyDoc} d
+   * @param {number} port
+   */
   const setHostPort = (d, port) => {
     if (v === 1) d.port = port;
     else if (flat) d.ports = [String(port)];
-    else d.compose[0].ports = [port];
+    else firstComponent(d).ports = [port];
   };
   const hostPortPath = v === 1 ? ['port'] : at('ports', 0);
   refuse('a host port below the legacy range, before the range opened', (d) => setHostPort(d, 30999), CODES.OUT_OF_RANGE, hostPortPath, { height: 1_419_999 });
@@ -181,6 +265,10 @@ function casesFor(v) {
     refuse('container port 0', (d) => { d.containerPorts = ['0']; }, CODES.OUT_OF_RANGE, ['containerPorts', 0]);
   }
   if (v >= 2) {
+    /**
+     * @param {LegacyDoc} d
+     * @param {number} n
+     */
     const withPorts = (d, n) => {
       const c = comp(d);
       const ports = Array.from({ length: n }, (_, i) => 31000 + i);
@@ -227,8 +315,13 @@ function casesFor(v) {
 
   // ── the compose ─────────────────────────────────────────────────────
   if (v >= 4) {
+    /**
+     * @param {LegacyDoc} d
+     * @param {number} n
+     */
     const withComponents = (d, n) => {
-      d.compose = Array.from({ length: n }, (_, i) => ({ ...d.compose[0], name: `web${i}`, ports: [31000 + i] }));
+      const first = firstComponent(d);
+      d.compose = Array.from({ length: n }, (_, i) => ({ ...first, name: `web${i}`, ports: [31000 + i] }));
     };
     refuse('11 components', (d) => withComponents(d, 11), CODES.OUT_OF_RANGE, ['compose']);
     accept('10 components', (d) => withComponents(d, 10));
@@ -236,13 +329,13 @@ function casesFor(v) {
     accept('six components at the ten-component height', (d) => withComponents(d, 6), { height: 1_300_000 });
     accept('five components before the ten-component height', (d) => withComponents(d, 5), { height: 1_299_999 });
     const long = 'a'.repeat(nameMax + 1);
-    refuse(`a component name of ${nameMax + 1} characters`, (d) => { d.compose[0].name = long; }, CODES.OUT_OF_RANGE, ['compose', 0, 'name']);
-    accept(`a component name of ${nameMax} characters`, (d) => { d.compose[0].name = 'a'.repeat(nameMax); });
+    refuse(`a component name of ${nameMax + 1} characters`, (d) => { firstComponent(d).name = long; }, CODES.OUT_OF_RANGE, ['compose', 0, 'name']);
+    accept(`a component name of ${nameMax} characters`, (d) => { firstComponent(d).name = 'a'.repeat(nameMax); });
     // The legacy charset, at every version: v8 widened the app name only.
-    refuse('a component name with a hyphen', (d) => { d.compose[0].name = 'web-1'; }, CODES.INVALID_VALUE, ['compose', 0, 'name']);
-    refuse('a component name starting with zel', (d) => { d.compose[0].name = 'zelweb'; }, CODES.RESERVED_NAME, ['compose', 0, 'name']);
-    refuse('a component name starting with flux', (d) => { d.compose[0].name = 'fluxweb'; }, CODES.RESERVED_NAME, ['compose', 0, 'name']);
-    refuse('a component description of 257 characters', (d) => { d.compose[0].description = 'a'.repeat(257); }, CODES.OUT_OF_RANGE, at('description'), { noValue: true });
+    refuse('a component name with a hyphen', (d) => { firstComponent(d).name = 'web-1'; }, CODES.INVALID_VALUE, ['compose', 0, 'name']);
+    refuse('a component name starting with zel', (d) => { firstComponent(d).name = 'zelweb'; }, CODES.RESERVED_NAME, ['compose', 0, 'name']);
+    refuse('a component name starting with flux', (d) => { firstComponent(d).name = 'fluxweb'; }, CODES.RESERVED_NAME, ['compose', 0, 'name']);
+    refuse('a component description of 257 characters', (d) => { firstComponent(d).description = 'a'.repeat(257); }, CODES.OUT_OF_RANGE, at('description'), { noValue: true });
   }
 
   // ── instances ───────────────────────────────────────────────────────
@@ -295,34 +388,38 @@ function casesFor(v) {
 
   // ── v7 secrets and registry credential: encrypted to the selected nodes ──
   if (v === 7) {
-    refuse('secrets on an app that selects no nodes', (d) => { d.compose[0].secrets = 'x'; }, CODES.UNSUPPORTED_COMBINATION, at('secrets'), { noValue: true });
-    refuse('a registry credential on an app that selects no nodes', (d) => { d.compose[0].repoauth = 'x'; }, CODES.UNSUPPORTED_COMBINATION, at('repoauth'), { noValue: true });
+    refuse('secrets on an app that selects no nodes', (d) => { firstComponent(d).secrets = 'x'; }, CODES.UNSUPPORTED_COMBINATION, at('secrets'), { noValue: true });
+    refuse('a registry credential on an app that selects no nodes', (d) => { firstComponent(d).repoauth = 'x'; }, CODES.UNSUPPORTED_COMBINATION, at('repoauth'), { noValue: true });
     refuse('secrets of 15,001 characters on an app that selects nodes', (d) => {
-      d.nodes = ['node1']; d.compose[0].secrets = 'x'.repeat(15001);
+      d.nodes = ['node1']; firstComponent(d).secrets = 'x'.repeat(15001);
     }, CODES.OUT_OF_RANGE, at('secrets'), { noValue: true });
     accept('secrets of 15,000 characters on an app that selects nodes', (d) => {
-      d.nodes = ['node1']; d.compose[0].secrets = 'x'.repeat(15000);
+      d.nodes = ['node1']; firstComponent(d).secrets = 'x'.repeat(15000);
     });
     refuse('a registry credential of 15,001 characters on an app that selects nodes', (d) => {
-      d.nodes = ['node1']; d.compose[0].repoauth = 'x'.repeat(15001);
+      d.nodes = ['node1']; firstComponent(d).repoauth = 'x'.repeat(15001);
     }, CODES.OUT_OF_RANGE, at('repoauth'), { noValue: true });
   }
 
   // ── v8 registry credential: bounded on the component, at both doors ──
   if (v === 8) {
     refuse('a registry credential of 15,001 characters', (d) => {
-      d.compose[0].repoauth = 'x'.repeat(15001);
+      firstComponent(d).repoauth = 'x'.repeat(15001);
     }, CODES.OUT_OF_RANGE, at('repoauth'), { noValue: true, context: { isPrivate: true } });
     accept('a registry credential of 15,000 characters, on a private spec', (d) => {
-      d.compose[0].repoauth = 'x'.repeat(15000);
+      firstComponent(d).repoauth = 'x'.repeat(15000);
     }, { context: { isPrivate: true } });
   }
 
   return cases;
 }
 
+/** @type {Array<'deserialize'|'fromSubmission'>} */
+const DOORS = ['deserialize', 'fromSubmission'];
+
 for (const v of [1, 2, 3, 4, 5, 6, 7, 8]) {
-  const Cls = CLASSES[v];
+  const Cls = CLASSES.get(v);
+  assert.exists(Cls, `a class for v${v}`);
   describe(`FluxAppSpecV${v} restrictions`, () => {
     it('accepts the minimal document at both doors, so the refusals below are about the rule', () => {
       const doors = atDoors(Cls, minimal(v), NOW);
@@ -336,16 +433,15 @@ for (const v of [1, 2, 3, 4, 5, 6, 7, 8]) {
         const doc = minimal(v);
         c.mutate(doc);
         const doors = atDoors(Cls, doc, height, c.context);
-        for (const door of ['deserialize', 'fromSubmission']) {
+        for (const door of DOORS) {
           const errors = doors[door];
           if (c.accepted) {
             expect(errors, `${door} refused: ${JSON.stringify(errors)}`).to.equal(null);
             continue;
           }
-          expect(errors, `${door} accepted`).to.not.equal(null);
+          assert.isNotNull(errors, `${door} accepted`);
           const entry = errors.find((e) => e.code === c.code && same(e.path, c.path));
-          expect(entry, `${door} gave ${JSON.stringify(errors.map((e) => [e.code, e.path]))}, wanted ${c.code} at ${JSON.stringify(c.path)}`)
-            .to.not.equal(undefined);
+          assert.isDefined(entry, `${door} gave ${JSON.stringify(errors.map((e) => [e.code, e.path]))}, wanted ${c.code} at ${JSON.stringify(c.path)}`);
           if (c.noValue) {
             expect(entry, `${door} echoed the value`).to.not.have.property('value');
           }
@@ -358,20 +454,20 @@ for (const v of [1, 2, 3, 4, 5, 6, 7, 8]) {
 describe('a v8 registry credential on a cleartext spec', () => {
   const withCredential = () => {
     const doc = minimal(8);
-    doc.compose[0].repoauth = 'registry-token';
+    firstComponent(doc).repoauth = 'registry-token';
     return doc;
   };
 
   it('is refused on a registration, with the code that names the cure', () => {
     const errors = errorsAt(() => FluxAppSpecV8.fromSubmission(withCredential(), { chain: Chain.MAIN, height: NOW }));
-    expect(errors).to.not.equal(null);
+    assert.isNotNull(errors);
     const entry = errors.find((e) => e.code === CODES.ENCRYPTION_REQUIRED);
-    expect(entry.path).to.deep.equal(['compose', minimal(8).compose[0].name, 'repoauth']);
+    expect(entry?.path).to.deep.equal(['compose', firstComponent(minimal(8)).name, 'repoauth']);
     expect(entry).to.not.have.property('value');
   });
 
   it('is accepted on a private registration', () => {
-    expect(errorsAt(() => OpenedSpec.fromSubmission(withCredential(), { chain: Chain.MAIN, height: NOW }))).to.equal(null);
+    expect(errorsAt(() => FluxAppSpecV8.fromPrivateSubmission(withCredential(), { chain: Chain.MAIN, height: NOW }))).to.equal(null);
   });
 
   it('is accepted for a session, which broadcasts nothing', () => {
@@ -384,7 +480,7 @@ describe('a v8 registry credential on a cleartext spec', () => {
 
   it('refuses an unknown purpose rather than treating it as a weaker question', () => {
     const errors = errorsAt(() => FluxAppSpecV8.fromSubmission(withCredential(), { chain: Chain.MAIN, purpose: 'nonsense' }));
-    expect(errors.map((e) => e.code)).to.deep.equal([CODES.UNKNOWN_VALIDATION_PURPOSE]);
+    expect(errors?.map((e) => e.code)).to.deep.equal([CODES.UNKNOWN_VALIDATION_PURPOSE]);
   });
 });
 
@@ -398,24 +494,24 @@ describe('a cleartext v8 registration states enterprise as the empty string and 
 
   it('is refused without the field, and the entry names the type', () => {
     const errors = errorsAt(() => FluxAppSpecV8.fromSubmission(unstated(), { chain: Chain.MAIN, height: NOW }));
-    expect(errors).to.not.equal(null);
+    assert.isNotNull(errors);
     const entry = errors.find((e) => e.code === CODES.MISSING_FIELD);
-    expect(entry.path).to.deep.equal(['enterprise']);
-    expect(entry.meta.expected).to.equal('string');
+    expect(entry?.path).to.deep.equal(['enterprise']);
+    expect(entry?.meta?.['expected']).to.equal('string');
   });
 
   it('is refused with the field null', () => {
     const errors = errorsAt(() => FluxAppSpecV8.fromSubmission({ ...minimal(8), enterprise: null }, { chain: Chain.MAIN, height: NOW }));
-    expect(errors).to.not.equal(null);
+    assert.isNotNull(errors);
     expect(errors.some((e) => e.code === CODES.MISSING_FIELD && e.path[0] === 'enterprise')).to.equal(true);
   });
 
   it('is refused with the field false: it is a string', () => {
     const errors = errorsAt(() => FluxAppSpecV8.fromSubmission({ ...minimal(8), enterprise: false }, { chain: Chain.MAIN, height: NOW }));
-    expect(errors).to.not.equal(null);
+    assert.isNotNull(errors);
     const entry = errors.find((e) => e.code === CODES.WRONG_TYPE);
-    expect(entry.path).to.deep.equal(['enterprise']);
-    expect(entry.meta.expected).to.equal('string');
+    expect(entry?.path).to.deep.equal(['enterprise']);
+    expect(entry?.meta?.['expected']).to.equal('string');
   });
 
   it('is accepted with the empty string', () => {
@@ -428,15 +524,15 @@ describe('a cleartext v8 registration states enterprise as the empty string and 
 
   it('is refused when it selects nodes, with the code that names the cure', () => {
     const errors = errorsAt(() => FluxAppSpecV8.fromSubmission(selecting(), { chain: Chain.MAIN, height: NOW }));
-    expect(errors).to.not.equal(null);
+    assert.isNotNull(errors);
     const entry = errors.find((e) => e.code === CODES.ENCRYPTION_REQUIRED);
-    expect(entry.path).to.deep.equal(['nodes']);
-    expect(entry.meta.nodes).to.equal(1);
+    expect(entry?.path).to.deep.equal(['nodes']);
+    expect(entry?.meta?.['nodes']).to.equal(1);
     expect(entry).to.not.have.property('value');
   });
 
   it('is accepted, sentinel unstated and nodes selected, on a private registration', () => {
-    expect(errorsAt(() => OpenedSpec.fromSubmission({ ...unstated(), nodes: ['1.2.3.4'] }, { chain: Chain.MAIN, height: NOW }))).to.equal(null);
+    expect(errorsAt(() => FluxAppSpecV8.fromPrivateSubmission({ ...unstated(), nodes: ['1.2.3.4'] }, { chain: Chain.MAIN, height: NOW }))).to.equal(null);
   });
 
   it('is accepted for a session, which broadcasts nothing', () => {
@@ -449,6 +545,8 @@ describe('a cleartext v8 registration states enterprise as the empty string and 
 });
 
 describe('an unstated height is the current era', () => {
+  // Nothing here re-encrypts, so the sealed spec the opened one came from is a stand-in.
+  const SEALED_STAND_IN = /** @type {import('@runonflux/flux-spec').SealedSpecBase} */ ({});
   const singleInstance = () => ({ ...minimal(8), instances: 1 });
 
   it('a submission with no height is judged by the rules in force now', () => {
@@ -464,7 +562,7 @@ describe('an unstated height is the current era', () => {
   it('a decrypted spec is judged at the height its holder states, under either purpose', () => {
     const wrapped = new OpenedSpec({
       spec: FluxAppSpecV8.deserialize(singleInstance(), { chain: Chain.MAIN }),
-      sealedSpec: {},
+      sealedSpec: SEALED_STAND_IN,
     });
     expect(errorsAt(() => wrapped.validateContents({ purpose: 'gossip' }))).to.equal(null);
     expect(errorsAt(() => wrapped.validateContents({ purpose: 'gossip', height: 2_176_518 }))).to.not.equal(null);
@@ -475,11 +573,16 @@ describe('an unstated height is the current era', () => {
   it('a decrypted spec refuses a purpose other than gossip or submission', () => {
     const wrapped = new OpenedSpec({
       spec: FluxAppSpecV8.deserialize(singleInstance(), { chain: Chain.MAIN }),
-      sealedSpec: {},
+      sealedSpec: SEALED_STAND_IN,
     });
     for (const purpose of ['Submission', 'registration', 42, null]) {
       let code;
-      try { wrapped.validateContents({ purpose }); } catch (error) { code = error.errors?.[0]?.code; }
+      try {
+        // @ts-expect-error a caller in plain JavaScript can name any purpose
+        wrapped.validateContents({ purpose });
+      } catch (error) {
+        code = ValidationError.isValidationError(error) ? error.errors[0]?.code : undefined;
+      }
       expect(code, JSON.stringify(purpose)).to.equal('UNKNOWN_VALIDATION_PURPOSE');
     }
   });

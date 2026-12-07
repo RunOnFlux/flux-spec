@@ -23,7 +23,7 @@ export function encodeBase64(bytes) {
 
 /**
  * @param {string} text - padded base64 in its one canonical spelling
- * @returns {Uint8Array|null} null when the text is not that spelling of any bytes
+ * @returns {Uint8Array<ArrayBuffer>|null} null when the text is not that spelling of any bytes
  */
 export function decodeBase64(text) {
   if (typeof text !== 'string' || !BASE64.test(text)) return null;
@@ -41,7 +41,7 @@ export function encodeBase64url(bytes) {
 
 /**
  * @param {string} text - unpadded base64url in its one canonical spelling
- * @returns {Uint8Array|null} null when the text is not that spelling of any bytes
+ * @returns {Uint8Array<ArrayBuffer>|null} null when the text is not that spelling of any bytes
  */
 export function decodeBase64url(text) {
   if (typeof text !== 'string' || !BASE64URL.test(text) || text.length % 4 === 1) return null;

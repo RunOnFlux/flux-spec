@@ -3,8 +3,8 @@
 Legacy spec versions, encryption, app events, and the deployment projection.
 
 Where [`@runonflux/flux-spec`](https://www.npmjs.com/package/@runonflux/flux-spec) defines
-what a current spec is, this package handles everything around it: the seven older wire
-formats still on chain, encrypted (enterprise) apps, the signed event envelope, and the
+what a current spec is, this package handles everything around it: the eight older wire
+formats (v1–v8) still on chain, encrypted (enterprise) apps, the signed event envelope, and the
 view a node deploys from.
 
 ```
@@ -20,11 +20,16 @@ first, so an enterprise app arrives as a `SealedSpec` rather than being force-fe
 cleartext class:
 
 ```js
+import { Chain } from '@runonflux/flux-spec';
 import { deserializeSpec } from '@runonflux/flux-spec-backend';
 
-const spec = deserializeSpec(blob);
+const spec = deserializeSpec(blob, { chain: Chain.MAIN });  // every v1-v8 door reads the chain
 if (spec.sealed) { /* contents are still ciphertext */ }
 ```
+
+`versionClassFor(version)` answers the class of any spec version, v1–v9, for its doors:
+`versionClassFor(blob.version).fromSubmission(blob, { chain })`, or `fromPrivateSubmission` for a
+private one.
 
 **`sealed` and `isEncrypted` answer different questions**, and the difference matters:
 
@@ -58,7 +63,7 @@ kept off chain because they are secret. A sealed spec has no `upgradeDraft`: dec
 position. Content-hash verification is deliberately split:
 
 ```js
-event.verifyContentHash();                    // throws on an encrypted spec
+event.verifyContentHash();                    // throws on a sealed spec
 event.verifyContentHashFromDecrypted(spec);   // decrypt first, then verify
 ```
 

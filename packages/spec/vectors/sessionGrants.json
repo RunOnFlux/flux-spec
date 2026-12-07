@@ -927,6 +927,58 @@
       }
     },
     {
+      "name": "a delegation without its signature",
+      "form": "header",
+      "request": {
+        "method": "GET",
+        "target": "/apps/appstart/myapp",
+        "headers": {
+          "flux-target": "203.0.113.7:16127",
+          "content-digest": "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:",
+          "signature-input": "flux=(\"@method\" \"@path\" \"@query\" \"flux-target\" \"content-digest\");created=1764316800;nonce=\"GdUGX9OiIYlrSuONoJkyoQ\";keyid=\"5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA\";alg=\"ed25519\"",
+          "signature": "flux=:HKRXrfS4zVJuA+fBpEj2ZjA8xh7hrfL9Bt2rR1gAUekLN00YQErMtx9n+hHupBWE++DAEJHT96JZlskVEtkrCw==:",
+          "authorization": "FluxGrant grant=\"flux-session-grant v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU key=5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA issued=1764313200000 expires=1764320400000\", sig=\"IEiKUp5e1lxrrYLcMA367+aI6wa1QoVrbEv7iCb2x4z0KjqpWchCXVJHh2LPL89o1S1CDCMF1+AqfN0CBOL0sYk=\", key=\"eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6ImpXSmlPdWt2UTNrU205bnNWLXB2cm1FUFRnYy11MmVNLW9Oak5lZDVySEkifQ\", delegation=\"flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000\""
+        }
+      },
+      "options": {
+        "delegable": {
+          "app": "myapp",
+          "scope": "control",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegation signature without its delegation",
+      "form": "header",
+      "request": {
+        "method": "GET",
+        "target": "/apps/appstart/myapp",
+        "headers": {
+          "flux-target": "203.0.113.7:16127",
+          "content-digest": "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:",
+          "signature-input": "flux=(\"@method\" \"@path\" \"@query\" \"flux-target\" \"content-digest\");created=1764316800;nonce=\"YbuOw939badO53hcB7pjvA\";keyid=\"5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA\";alg=\"ed25519\"",
+          "signature": "flux=:0QWxapj1WBbl5hzF5yamF4+pv5yU8l4SFGGRVQzm5EMptwnI9zsTvro7g1kRqTaViPNSe2Heg/yGk84y1rXnCQ==:",
+          "authorization": "FluxGrant grant=\"flux-session-grant v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU key=5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA issued=1764313200000 expires=1764320400000\", sig=\"IEiKUp5e1lxrrYLcMA367+aI6wa1QoVrbEv7iCb2x4z0KjqpWchCXVJHh2LPL89o1S1CDCMF1+AqfN0CBOL0sYk=\", key=\"eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6ImpXSmlPdWt2UTNrU205bnNWLXB2cm1FUFRnYy11MmVNLW9Oak5lZDVySEkifQ\", delegation-sig=\"0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c\""
+        }
+      },
+      "options": {
+        "delegable": {
+          "app": "myapp",
+          "scope": "control",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
       "name": "a delegation on a route that cannot be delegated",
       "form": "header",
       "request": {
@@ -1515,6 +1567,25 @@
             "OMUpgW2wzwQOx_wTPAMOVw"
           ]
         ]
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegate whose delegation carries no signature",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
       },
       "expect": {
         "ok": false,

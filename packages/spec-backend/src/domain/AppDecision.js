@@ -1,17 +1,50 @@
+import { fromKeys } from '@runonflux/flux-spec/internal';
+import {
+  readRecord, required, orNull, isString, isText, isInteger,
+} from '../provider/fieldChecks.js';
+
 /**
  * The fields of a decision, in its stored order.
  */
-export const DECISION_FIELDS = Object.freeze([
+export const DECISION_FIELDS = Object.freeze(/** @type {const} */ ([
   'hash', 'name', 'height', 'txIndex', 'txid', 'valueSat', 'blockTime', 'type',
   'decision', 'reason', 'fee', 'uuid', 'identity', 'termStart', 'ruleVersion',
-]);
+]));
 
-const DECISIONS = new Set(['applied', 'refused']);
-const TYPES = new Set(['registration', 'update']);
+/** @import { AppDecisionFields } from './types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
 
-const isText = (value) => typeof value === 'string' && value.length > 0;
-const isTextOrNull = (value) => value === null || isText(value);
-const isNumberOrNull = (value) => value === null || Number.isFinite(value);
+/** @param {unknown} value @returns {value is number} */
+const isFinite = (value) => Number.isFinite(value);
+/** @param {unknown} value @returns {value is 'registration'|'update'} */
+const isType = (value) => value === 'registration' || value === 'update';
+/** @param {unknown} value @returns {value is 'applied'|'refused'} */
+const isDecision = (value) => value === 'applied' || value === 'refused';
+const isTextOrNull = orNull(isText);
+const isFiniteOrNull = orNull(isFinite);
+
+/**
+ * The check for each field of a decision's stored form. A stored decision
+ * holds every field; the constructor judges how they fit together.
+ * @type {FieldChecks<AppDecisionFields>}
+ */
+export const DECISION_CHECKS = Object.freeze({
+  hash: required(isText),
+  name: required(isString),
+  height: required(isInteger),
+  txIndex: required(isInteger),
+  txid: required(isText),
+  valueSat: required(isFinite),
+  blockTime: required(isFiniteOrNull),
+  type: required(isType),
+  decision: required(isDecision),
+  reason: required(orNull(isString)),
+  fee: required(isTextOrNull),
+  uuid: required(orNull(isString)),
+  identity: required(orNull(isString)),
+  termStart: required(isFiniteOrNull),
+  ruleVersion: required(isInteger),
+});
 
 /**
  * The network's verdict on one paid app message: applied, carrying the app it
@@ -34,34 +67,36 @@ const isNumberOrNull = (value) => value === null || Number.isFinite(value);
  *   ruleVersion         the rule version it was made under
  */
 export class AppDecision {
+  /** @type {Readonly<AppDecisionFields>} */
   #fields;
 
   /**
    * The decision a stored form holds.
-   * @param {Object} doc
+   * @param {object} doc
    * @returns {AppDecision}
    */
   static deserialize(doc) {
     if (!doc || typeof doc !== 'object') throw new Error('AppDecision: a decision is an object');
-    return new AppDecision(Object.fromEntries(DECISION_FIELDS.map((field) => [field, doc[field] ?? null])));
+    const hash = Reflect.get(doc, 'hash');
+    return new AppDecision(readRecord(doc, DECISION_CHECKS, typeof hash === 'string' ? `AppDecision ${hash}` : 'AppDecision'));
   }
 
   /**
-   * @param {Object} fields - every field in DECISION_FIELDS
+   * @param {AppDecisionFields} fields - every field in DECISION_FIELDS
    */
   constructor(fields) {
-    const f = Object.fromEntries(DECISION_FIELDS.map((field) => [field, fields?.[field] ?? null]));
+    const f = fromKeys(DECISION_FIELDS, (field) => fields?.[field] ?? null);
     const at = isText(f.hash) ? `AppDecision ${f.hash}` : 'AppDecision';
     if (!isText(f.hash)) throw new Error(`${at}: a decision names its message's hash`);
     if (typeof f.name !== 'string' || f.name !== f.name.toLowerCase()) throw new Error(`${at}: the name is lower-cased`);
-    if (!Number.isInteger(f.height) || !Number.isInteger(f.txIndex)) throw new Error(`${at}: a decision has its chain position`);
-    if (!isText(f.txid) || !Number.isFinite(f.valueSat)) throw new Error(`${at}: a decision has its payment`);
-    if (!isNumberOrNull(f.blockTime)) throw new Error(`${at}: blockTime is a time or null`);
-    if (!TYPES.has(f.type)) throw new Error(`${at}: type is registration or update`);
-    if (!DECISIONS.has(f.decision)) throw new Error(`${at}: a decision is applied or refused`);
+    if (!isInteger(f.height) || !isInteger(f.txIndex)) throw new Error(`${at}: a decision has its chain position`);
+    if (!isText(f.txid) || !isFinite(f.valueSat)) throw new Error(`${at}: a decision has its payment`);
+    if (!isFiniteOrNull(f.blockTime)) throw new Error(`${at}: blockTime is a time or null`);
+    if (!isType(f.type)) throw new Error(`${at}: type is registration or update`);
+    if (!isDecision(f.decision)) throw new Error(`${at}: a decision is applied or refused`);
     if (!isTextOrNull(f.fee) || (f.fee !== null && !/^\d+$/.test(f.fee))) throw new Error(`${at}: fee is a decimal string or null`);
-    if (!Number.isInteger(f.ruleVersion)) throw new Error(`${at}: a decision states its rule version`);
-    if (!isNumberOrNull(f.termStart)) throw new Error(`${at}: termStart is a time or null`);
+    if (!isInteger(f.ruleVersion)) throw new Error(`${at}: a decision states its rule version`);
+    if (!isFiniteOrNull(f.termStart)) throw new Error(`${at}: termStart is a time or null`);
     if (f.decision === 'applied') {
       if (f.reason !== null) throw new Error(`${at}: an applied decision has no reason`);
       if (!isText(f.uuid) || !isText(f.identity)) throw new Error(`${at}: an applied decision names its app`);
@@ -71,7 +106,23 @@ export class AppDecision {
         throw new Error(`${at}: a refused decision names no app and starts no term`);
       }
     }
-    this.#fields = Object.freeze(f);
+    this.#fields = Object.freeze({
+      hash: f.hash,
+      name: f.name,
+      height: f.height,
+      txIndex: f.txIndex,
+      txid: f.txid,
+      valueSat: f.valueSat,
+      blockTime: f.blockTime,
+      type: f.type,
+      decision: f.decision,
+      reason: f.reason,
+      fee: f.fee,
+      uuid: f.uuid,
+      identity: f.identity,
+      termStart: f.termStart,
+      ruleVersion: f.ruleVersion,
+    });
     Object.freeze(this);
   }
 
@@ -110,7 +161,7 @@ export class AppDecision {
 
   /**
    * The stored form: every field, in DECISION_FIELDS order.
-   * @returns {Object}
+   * @returns {AppDecisionFields}
    */
   serialize() {
     return { ...this.#fields };

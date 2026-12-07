@@ -57,12 +57,12 @@ export const COMMODITY_RATE_TAGS = Object.freeze({
  * Only the sticker keys present are calibrated; an unknown key is rejected so a
  * typo can't silently leave a rate stale.
  *
- * @param {Object<string, number>} stickerUsd - operational USD rates keyed by the
+ * @param {Record<string, number>} stickerUsd - operational USD rates keyed by the
  *   COMMODITY_RATE_TAGS inputs (cpu, memory, storage, stdPort, premPort, staticIp,
  *   minPrice)
  * @param {Object} [opts]
  * @param {number} [opts.fiatMarkupBp=500]
- * @returns {Object<string, number>} PriceMessage tag name -> microdollar value
+ * @returns {import('./types.js').PriceFields} PriceMessage tag name -> microdollar value
  */
 export function calibrateCommodityRates(stickerUsd, { fiatMarkupBp = DEFAULT_FIAT_MARKUP_BP } = {}) {
   if (stickerUsd == null || typeof stickerUsd !== 'object') {
@@ -73,10 +73,12 @@ export function calibrateCommodityRates(stickerUsd, { fiatMarkupBp = DEFAULT_FIA
       throw new Error(`calibrateCommodityRates: unknown sticker rate "${key}" (expected one of ${Object.keys(COMMODITY_RATE_TAGS).join(', ')})`);
     }
   }
+  /** @type {import('./types.js').PriceFields} */
   const out = {};
   for (const [input, tagName] of Object.entries(COMMODITY_RATE_TAGS)) {
-    if (stickerUsd[input] === undefined) continue;
-    out[tagName] = fluxNativeMicrodollars(stickerUsd[input], fiatMarkupBp);
+    const sticker = stickerUsd[input];
+    if (sticker === undefined) continue;
+    out[tagName] = fluxNativeMicrodollars(sticker, fiatMarkupBp);
   }
   return out;
 }

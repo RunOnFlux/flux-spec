@@ -1,6 +1,9 @@
 export { canonicalJson } from './canonicalJson.js';
 export { RESERVED_KEY_NAMES, findReservedKeys } from './reservedKeys.js';
 export { PLATFORM_VOLUME_ENTRIES, LEGACY_STAGING_ENTRY_PATTERN, isPlatformVolumeEntry } from './platformVolumeEntries.js';
+export {
+  BANNED_HOST_PORTS, isBannedHostPort, PREMIUM_HOST_PORTS, isPremiumHostPort,
+} from './hostPorts.js';
 export { MAX_DOCUMENT_DEPTH, assertMaxDepth, withinMaxDepth } from './depth.js';
 export { assertByteCap, assertWireBounds } from './inputGuards.js';
 export { decimalsOf } from './decimals.js';
@@ -14,12 +17,14 @@ export {
   BLOCKS_ALLOWANCE_INTERVAL, EXPIRE_INTERVAL_DROPPED, MIN_SUBSCRIPTION_BLOCKS,
   CURRENT_ERA_HEIGHT, expireAllowanceEntry, assertExpireWithinAllowance,
   expiresAtHeightFor, isExpiredByHeight, isExpiredByTtl, remainingSecondsByHeight, remainingSecondsByTtl, remainingSecondsAtTime,
-  expiryByHeight, expiryByTtl, isPastExpiry, termEndTimeByHeight, termEndTimeByTtl,
+  expiryByHeight, expiryByTtl, isPastExpiry, termEndTime,
 } from './expiry.js';
 export {
   APP_PAYMENT_ADDRESSES, APP_PAYMENTS_FROM, appPaymentAddress, appPaymentOutputs,
 } from './appPayment.js';
-export { APP_SUPPORT_SIGNERS, APP_EXTEND_SIGNERS } from './appSigners.js';
+export {
+  APP_SUPPORT_SIGNERS, APP_EXTEND_SIGNERS, appUpdateSigners, appRenewalSigners,
+} from './appSigners.js';
 export {
   sumResourceTotals,
   storedResourceTotals,
@@ -41,13 +46,10 @@ export {
   FEATURE_SUMMARY_KEYS,
 } from './featureSummary.js';
 export {
-  canonicalContentManifest,
-  contentManifestHash,
-  contentManifestSealAad,
-  validateContentManifest,
-  assertValidContentManifest,
-  sealedSlots,
-  SEALED_SLOTS_KEY,
+  ContentManifest,
+  SealedContentManifest,
+  UnsignedContentManifest,
+  contentManifestFrom,
   ROLLOUT_MIN_LEAD_SECONDS,
   ROLLOUT_MAX_LEAD_SECONDS,
   ROLLOUT_MAX_STAGGER_SECONDS,
@@ -68,7 +70,6 @@ export {
   componentContinuations, componentKeysFor, formerNamesFor, isComponentKey,
 } from './componentKeys.js';
 export { meshComponentSlot, MESH_NODE_SLOT } from './mesh.js';
-export { deepMerge } from './deepMerge.js';
 export { platformEnvTokenRe, platformEnvNames, substitutePlatformEnv } from './platformEnv.js';
 export {
   buildSignaturePayload, buildSignaturePayloadV2,
@@ -85,8 +86,9 @@ export { FluxAppSpecBase } from './spec/FluxAppSpecBase.js';
 export {
   FluxAppSpecV9, ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES, RESERVED_PLATFORM_TLS_PREFIX,
 } from './spec/FluxAppSpecV9.js';
+export { MarketplaceTemplate } from './spec/MarketplaceTemplate.js';
 export {
-  GENERATION_RECORD_DOMAIN, GENERATION_ROLES, generationRecordText, generationRecordHash, generationRecordWellFormed,
+  GENERATION_RECORD_DOMAIN, GENERATION_ROLES, OwnerGenerationRecord,
 } from './ownerGenerationRecord.js';
 export {
   compareOwnerSigned, outranks, manifestRank, generationRecordRank,
@@ -121,9 +123,13 @@ export { RenewalVerdict } from './RenewalVerdict.js';
 export { PricingModel } from './PricingModel.js';
 export { VIEW_MECHANISM } from './viewMechanism.js';
 export { OpenedSpec } from './spec/OpenedSpec.js';
+export { SealedSpecBase } from './spec/SealedSpecBase.js';
+export { SealedSpecV9 } from './spec/SealedSpecV9.js';
 export { SpecDraft, OpenedSpecDraft } from './spec/SpecDraft.js';
 export { AppEvent } from './event/AppEvent.js';
+export { AppEventLegacy } from './event/AppEventLegacy.js';
 export { appEventFor } from './event/appEventFor.js';
+export * from './types.js';
 export { assertSignature } from './event/assertSignature.js';
 export {
   DIGEST_HEX, isDigest, assertDigest, assertContentHashDigest,
@@ -131,12 +137,15 @@ export {
 export { submissionContext } from './spec/privateSubmission.js';
 export { UpdatePolicy } from './UpdatePolicy.js';
 export { LoadBalancerProvider } from './lb/LoadBalancerProvider.js';
+export { LegacyHttpRoute } from './lb/LegacyHttpRoute.js';
 export { HAProxyHttpLoadBalancer } from './lb/HAProxyHttpLoadBalancer.js';
 export { HAProxyTcpLoadBalancer } from './lb/HAProxyTcpLoadBalancer.js';
 export { PowerDnsLoadBalancer } from './lb/PowerDnsLoadBalancer.js';
+export { loadBalancingWithDefaults, loadBalancerFrom } from './lb/variants.js';
 export { TelemetryProvider } from './telemetry/TelemetryProvider.js';
 export { DatadogTelemetry } from './telemetry/DatadogTelemetry.js';
 export { OtlpTelemetry } from './telemetry/OtlpTelemetry.js';
+export { telemetryWithDefaults, telemetryFrom } from './telemetry/variants.js';
 export { deepFreeze } from './deepFreeze.js';
 export { Placement } from './placement/Placement.js';
 export { DEFAULT_NODE_API_PORT, canonicalNodeAddress, nodeAddressesMatch } from './nodeAddress.js';
@@ -200,7 +209,7 @@ export {
 export { targetsRoot, targetsProofs, verifyTargetProof } from './merkleTree.js';
 export {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  APP_INSTRUCTION_LINE, APP_CHANGES, SESSION_LIMITS, NETWORKS, DELEGATION_SCOPES, NONCE_BYTES, SIGNATURE_LABEL, REQUEST_COMPONENTS, URL_CREDENTIAL_PARAMS,
+  APP_INSTRUCTION_LINE, APP_CHANGES, SESSION_LIMITS, NETWORKS, DELEGATION_SCOPES, isSessionNetwork, isDelegationScope, isAppChange, NONCE_BYTES, SIGNATURE_LABEL, REQUEST_COMPONENTS, URL_CREDENTIAL_PARAMS,
   URL_TARGET_PARAM, AUTH_SCHEME, AUTH_PARAMS, isNonce, buildLine, parseLine, approvalRequest,
   encodeTargetProof, parseTargetProof, buildAuthorization, parseAuthorization, requestSignatureBase,
   requestSignatureFields, parseRequestSignature, splitSignedUrl, signedUrl,

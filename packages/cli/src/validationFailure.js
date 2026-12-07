@@ -72,7 +72,7 @@ export function asCliError(error) {
   if (error instanceof CliError) return error;
   const { failure } = classify(error);
   if (failure === FAILURE.INTERNAL_INVARIANT) {
-    // The message already reads as a full sentence about the library ("fillDefaults()
+    // The message already reads as a full sentence about the library ("withDefaults()
     // did not produce canonical form — ..."), so "Error: " in front of it would be the
     // tool announcing itself over its own diagnosis.
     return new CliError(error.message, {

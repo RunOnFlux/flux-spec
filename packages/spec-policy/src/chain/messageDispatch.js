@@ -5,6 +5,7 @@ import * as OracleKeyMessage from './OracleKeyMessage.js';
 import * as UnclaimedPaymentMessage from './UnclaimedPaymentMessage.js';
 import * as PolicyGroupMessage from './PolicyGroupMessage.js';
 import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 
 /**
  * First-byte dispatch to the right soft-fork message parser.
@@ -49,14 +50,7 @@ import { ValidationError, CODES } from '@runonflux/flux-spec';
  */
 export const LEGACY_PRICE_MESSAGE_FIRST_BYTE = 0x70; // ASCII 'p'
 
-/**
- * Dispatched result envelope.
- *
- * @typedef {Object} DispatchResult
- * @property {'price' | 'rate' | 'price-modifier' | 'oracle-key' | 'unclaimed-payment' | 'policy-group' | 'legacy-price' | 'unknown'} kind
- * @property {Object | null} message
- * @property {number} firstByte
- */
+/** @import { DispatchResult } from './types.js' */
 
 /**
  * Dispatch a raw OP_RETURN payload to the appropriate parser.
@@ -77,7 +71,7 @@ export function dispatch(bytes) {
     }]);
   }
 
-  const firstByte = bytes[0];
+  const firstByte = present(bytes[0], 'the first byte of a policy payload');
 
   if (firstByte === PriceMessage.PRICE_MESSAGE_VERSION_BYTE) {
     return {

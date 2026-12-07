@@ -8,14 +8,16 @@
  * storage. A viewer presents a throwaway key the owner signed, and the node
  * re-seals the cleartext to it; the storage key never leaves the node. v9.
  *
- * ENTERPRISE_KEY: the owner seals the spec to a node key for that owner and app
- * before signing, and the signature covers the sealed form. A viewer presents
- * a one-off key the node re-encrypts the payload to. v8.
+ * RSA_WRAP: the owner seals the spec under a one-off AES key wrapped with the
+ * node's RSA key for that app and owner, before signing, and the signature covers
+ * the sealed form. A viewer presents a one-off key wrapped the same way, which the
+ * node re-encrypts the payload to. v8; on the wire, the `enterprise` field and the
+ * `enterprise-key` header.
  *
  * Values are this library's contract, not any HTTP header. A client maps them
  * to the routes and headers it uses, and that mapping lives in the client.
  */
 export const VIEW_MECHANISM = Object.freeze({
   HPKE_VIEW: 'hpke-view',
-  ENTERPRISE_KEY: 'enterprise-key',
+  RSA_WRAP: 'rsa-wrap',
 });

@@ -14,6 +14,7 @@ import { encodeGrantBitmap } from '../../../src/chain/featureBits.js';
  */
 const INHERITED = Object.getOwnPropertyNames(Object.prototype);
 
+/** @type {Array<[string, (name: string) => unknown, RegExp]>} */
 const GUARDS = [
   ['PriceMessage.encode', (name) => PriceMessage.encode({ [name]: 5 }), /unknown field name/],
   ['PriceModifierMessage.encode', (name) => PriceModifierMessage.encode({ [name]: 5 }), /unknown field name/],

@@ -38,19 +38,33 @@ const MESSAGE_HASH_PATTERN = /^[a-f0-9]{64}$/;
 /**
  * Whether a string is a minted component key.
  *
- * @param {*} value
- * @returns {boolean}
+ * @param {unknown} value
+ * @returns {value is string}
  */
 export function isComponentKey(value) {
   return typeof value === 'string' && KEY_PATTERN.test(value);
 }
 
+/**
+ * @param {string} appIdentity
+ * @param {string} messageHash
+ * @param {string} name
+ * @param {number} attempt
+ * @returns {string}
+ */
 function mint(appIdentity, messageHash, name, attempt) {
   // consensus: component-key-mint-message
   const text = `${KEY_TAG}\n${appIdentity}\n${messageHash}\n${name}${attempt === 0 ? '' : `\n${attempt}`}`;
   return `c${base32Encode(sha256(utf8ToBytes(text)))}`;
 }
 
+/**
+ * @param {string} name
+ * @param {string} message
+ * @param {string} code
+ * @param {string} value
+ * @returns {import('./types.js').ErrorEntryInput}
+ */
 function renamedFromEntry(name, message, code, value) {
   return {
     path: ['components', name, 'renamedFrom'], code, message, value,
@@ -81,7 +95,7 @@ export function componentContinuations(spec, previousNames) {
   const continued = new Map();
   const claimedBy = new Map();
   for (const name of names) {
-    const from = spec.getComponent(name).renamedFrom ?? null;
+    const from = spec.getComponent(name)?.renamedFrom ?? null;
     if (from === null) continue;
     if (previous === null) {
       errors.push(renamedFromEntry(name, 'a registration continues no component', CODES.UNKNOWN_REFERENCE, from));
@@ -114,20 +128,27 @@ export function componentContinuations(spec, previousNames) {
  * predecessor (componentContinuations) takes its key, and the new ones, in
  * name order, are minted a key from this message whose mesh address is free.
  *
+ * @overload
  * @param {import('./spec/FluxAppSpecBase.js').FluxAppSpecBase} spec
  * @param {object} context
  * @param {?Map<string, string>} context.previous - the keys of the version this
  *   spec updates, by name; null for a registration. A v1-v8 predecessor's are
  *   its names.
- * @param {string} [context.appIdentity] - the identity of the app the spec is a
+ * @param {string|undefined} [context.appIdentity] - the identity of the app the spec is a
  *   version of: a v9 registration's minted identity, or the name of an app
  *   registered before v9. Needed only for a v9 spec, the only one that mints
- * @param {string} [context.messageHash] - the hash of the message carrying the spec;
+ * @param {string|undefined} [context.messageHash] - the hash of the message carrying the spec;
  *   needed only for a v9 spec
  * @returns {Map<string, string>}
  * @throws {ValidationError} as componentContinuations; DUPLICATE_VALUE for two
  *   continuing components whose keys give one mesh address, or one whose key
  *   gives the node's
+ */
+/**
+ * @param {import('./spec/FluxAppSpecBase.js').FluxAppSpecBase} spec
+ * @param {{previous?: ?Map<string, string>|undefined, appIdentity?: string|undefined, messageHash?: string|undefined}} [context]
+ *   absent only from an untyped caller, and refused below
+ * @returns {Map<string, string>}
  */
 export function componentKeysFor(spec, { previous, appIdentity, messageHash } = {}) {
   if (previous !== null && !(previous instanceof Map)) {
@@ -146,12 +167,14 @@ export function componentKeysFor(spec, { previous, appIdentity, messageHash } = 
   const continuations = componentContinuations(spec, previous === null ? null : [...previous.keys()]);
   const keys = new Map();
   // mesh address -> the component holding it, null for the node's own
+  /** @type {Map<number, ?string>} */
   const holders = new Map([[MESH_NODE_SLOT, null]]);
   const errors = [];
   for (const name of names) {
     const from = continuations.get(name);
-    if (from === null) continue;
-    const key = previous.get(from);
+    if (from === null || from === undefined) continue;
+    const key = previous?.get(from);
+    if (key === undefined) continue;
     const slot = meshComponentSlot(spec.name, key);
     if (holders.has(slot)) {
       const holder = holders.get(slot);

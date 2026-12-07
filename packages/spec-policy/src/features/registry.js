@@ -1,25 +1,28 @@
 import { ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '@runonflux/flux-spec';
+import { entriesOf, fromKeys } from '@runonflux/flux-spec/internal';
+import { FEATURE_FEE_TAGS } from '../chain/featureFeeTags.js';
+
+/** @import { FeatureRegistryEntry, FeatureDefinition, FeatureKey } from './types.js' */
+/** @import { PricingInputs } from '../pricing/types.js' */
 
 /**
- * The feature registry — one immutable entry per v9 feature, and the single
- * definition the rest of the package derives from.
+ * The feature registry — one immutable definition per v9 feature, keyed by its
+ * FeatureKey, so every feature has exactly one. The rest of the package derives
+ * from it: FEATURE_BIT and FEATURE_DETECTORS are projections of it
+ * (buildFeatureBitMap / buildFeatureDetectorMap), and each feature's fee is the
+ * FEATURE_FEE_TAGS entry it names.
  *
- * Each entry below is the one place a feature is defined; the tables
- * (TAG_BY_NAME, FEATURE_BIT, FEATURE_DETECTORS) are projections of it
- * (buildFeatureFeeTagMap / buildFeatureBitMap / buildFeatureDetectorMap).
- *
- * Wire discipline: feeTag and featureBit are on-chain identifiers, permanent
+ * Wire discipline: fee tags and featureBit are on-chain identifiers, permanent
  * once published, so they are explicit literals, never derived from position.
  * Entries may be reordered freely.
  *
- * Entry shape:
- *   key              canonical feature name — the single identity
+ * Definition shape:
  *   group            billing/display bucket, carried onto the breakdown leaf
  *   feeKind          'flat' (present-or-not) | 'perUnit' (count x rate)
  *   units(inputs)    quantity for pricing: flat -> 0|1, perUnit -> the count.
  *                    The usage detector is universally units(inputs) > 0.
- *   feeTag           on-chain price-message tag number (PriceMessage 0x02)
- *   feeTagName       the wire field name for that tag (non-uniform: Fee vs Rate)
+ *   feeTagName       the wire field name of its fee, a FEATURE_FEE_TAGS key
+ *                    (non-uniform: Fee vs Rate)
  *   featureBit       grant-bitmap position, or null for an ungated feature
  *   parent           strict gating parent (subtree disabled if parent ungranted)
  *   requiresAny      multi-mode hosts: at least one must be granted
@@ -36,94 +39,124 @@ import { ENCRYPTION_FORCING_FEATURES, ARCANE_REQUIRING_FEATURES } from '@runonfl
  *                    RegisteredSpec.requiresArcane().
  */
 
-/** Units accessor for a flat (present-or-not) feature: 1 when the flag is set. */
+/**
+ * Units accessor for a flat (present-or-not) feature: 1 when the flag is set.
+ * @param {keyof PricingInputs} field
+ * @returns {(inputs: PricingInputs) => number}
+ */
 const flagUnits = (field) => (inputs) => (inputs[field] === true ? 1 : 0);
 
-/** Units accessor for a per-unit feature: the count, clamped to a non-negative integer-ish. */
+/**
+ * Units accessor for a per-unit feature: the count, clamped to a non-negative integer-ish.
+ * @param {keyof PricingInputs} field
+ * @returns {(inputs: PricingInputs) => number}
+ */
 const countUnits = (field) => (inputs) => {
   const n = inputs[field];
   if (typeof n !== 'number' || n < 0) return 0;
   return n;
 };
 
-/**
- * @type {ReadonlyArray<Readonly<{
- *   key: string, group: string, feeKind: 'flat'|'perUnit',
- *   units: (inputs: object) => number, feeTag: number, feeTagName: string,
- *   featureBit: number|null, parent?: string, requiresAny?: string[],
- *   forcesEncryption?: true, requiresArcane?: true,
- * }>>}
- */
-export const FEATURE_REGISTRY = Object.freeze([
-  { key: 'httpLb', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasHttpLb'), feeTag: 128, feeTagName: 'httpLbFee', featureBit: 8 },
-  { key: 'tcpLb', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasTcpLb'), feeTag: 129, feeTagName: 'tcpLbFee', featureBit: 9 },
-  { key: 'customDomains', group: 'loadBalancing', feeKind: 'perUnit', units: countUnits('customDomainCount'), feeTag: 130, feeTagName: 'customDomainRate', featureBit: 11, requiresAny: ['httpLb', 'tcpLb'] },
-  { key: 'managedCerts', group: 'loadBalancing', feeKind: 'perUnit', units: countUnits('managedCertCount'), feeTag: 131, feeTagName: 'managedCertRate', featureBit: 12, parent: 'httpLb' },
-  { key: 'backendTls', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasBackendTls'), feeTag: 132, feeTagName: 'backendTlsFee', featureBit: 14, parent: 'httpLb', requiresArcane: true },
-  { key: 'stickySessions', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasStickySessions'), feeTag: 133, feeTagName: 'stickySessionFee', featureBit: 13, requiresAny: ['httpLb', 'tcpLb'] },
-  { key: 'dataCenter', group: 'placement', feeKind: 'flat', units: flagUnits('hasDataCenter'), feeTag: 134, feeTagName: 'dataCenterFee', featureBit: 15 },
-  { key: 'geoRestrict', group: 'placement', feeKind: 'flat', units: flagUnits('hasGeoRestrict'), feeTag: 135, feeTagName: 'geoRestrictFee', featureBit: null },
-  { key: 'encryptedSpec', group: 'security', feeKind: 'flat', units: flagUnits('hasEncryptedSpec'), feeTag: 136, feeTagName: 'encryptedSpecFee', featureBit: null, requiresArcane: true },
-  { key: 'gracefulShutdown', group: 'lifecycle', feeKind: 'flat', units: flagUnits('hasGracefulShutdown'), feeTag: 137, feeTagName: 'gracefulShutdownFee', featureBit: 20, requiresArcane: true },
-  { key: 'preStop', group: 'lifecycle', feeKind: 'flat', units: flagUnits('hasPreStop'), feeTag: 138, feeTagName: 'preStopFee', featureBit: 21, requiresArcane: true },
-  { key: 'telemetry', group: 'platform', feeKind: 'flat', units: flagUnits('hasTelemetry'), feeTag: 139, feeTagName: 'telemetryFee', featureBit: 19, forcesEncryption: true, requiresArcane: true },
-  { key: 'mesh', group: 'platform', feeKind: 'flat', units: flagUnits('hasMesh'), feeTag: 140, feeTagName: 'meshFee', featureBit: 16, requiresArcane: true },
-  { key: 'contentBlobs', group: 'platform', feeKind: 'flat', units: flagUnits('hasContentBlobs'), feeTag: 141, feeTagName: 'contentBlobsFee', featureBit: 18, forcesEncryption: true, requiresArcane: true },
-  { key: 'dnsLb', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasDnsLb'), feeTag: 142, feeTagName: 'dnsLbFee', featureBit: 10 },
-  { key: 'sync', group: 'storage', feeKind: 'flat', units: flagUnits('hasSync'), feeTag: 143, feeTagName: 'syncFee', featureBit: null },
+/** @type {Readonly<Record<FeatureKey, Readonly<FeatureDefinition>>>} */
+export const FEATURES = Object.freeze({
+  httpLb: { group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasHttpLb'), feeTagName: 'httpLbFee', featureBit: 8 },
+  tcpLb: { group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasTcpLb'), feeTagName: 'tcpLbFee', featureBit: 9 },
+  customDomains: { group: 'loadBalancing', feeKind: 'perUnit', units: countUnits('customDomainCount'), feeTagName: 'customDomainRate', featureBit: 11, requiresAny: ['httpLb', 'tcpLb'] },
+  managedCerts: { group: 'loadBalancing', feeKind: 'perUnit', units: countUnits('managedCertCount'), feeTagName: 'managedCertRate', featureBit: 12, parent: 'httpLb' },
+  backendTls: { group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasBackendTls'), feeTagName: 'backendTlsFee', featureBit: 14, parent: 'httpLb', requiresArcane: true },
+  stickySessions: { group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasStickySessions'), feeTagName: 'stickySessionFee', featureBit: 13, requiresAny: ['httpLb', 'tcpLb'] },
+  dataCenter: { group: 'placement', feeKind: 'flat', units: flagUnits('hasDataCenter'), feeTagName: 'dataCenterFee', featureBit: 15 },
+  geoRestrict: { group: 'placement', feeKind: 'flat', units: flagUnits('hasGeoRestrict'), feeTagName: 'geoRestrictFee', featureBit: null },
+  encryptedSpec: { group: 'security', feeKind: 'flat', units: flagUnits('hasEncryptedSpec'), feeTagName: 'encryptedSpecFee', featureBit: null, requiresArcane: true },
+  gracefulShutdown: { group: 'lifecycle', feeKind: 'flat', units: flagUnits('hasGracefulShutdown'), feeTagName: 'gracefulShutdownFee', featureBit: 20, requiresArcane: true },
+  preStop: { group: 'lifecycle', feeKind: 'flat', units: flagUnits('hasPreStop'), feeTagName: 'preStopFee', featureBit: 21, requiresArcane: true },
+  telemetry: { group: 'platform', feeKind: 'flat', units: flagUnits('hasTelemetry'), feeTagName: 'telemetryFee', featureBit: 19, forcesEncryption: true, requiresArcane: true },
+  mesh: { group: 'platform', feeKind: 'flat', units: flagUnits('hasMesh'), feeTagName: 'meshFee', featureBit: 16, requiresArcane: true },
+  contentBlobs: { group: 'platform', feeKind: 'flat', units: flagUnits('hasContentBlobs'), feeTagName: 'contentBlobsFee', featureBit: 18, forcesEncryption: true, requiresArcane: true },
+  dnsLb: { group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasDnsLb'), feeTagName: 'dnsLbFee', featureBit: 10 },
+  sync: { group: 'storage', feeKind: 'flat', units: flagUnits('hasSync'), feeTagName: 'syncFee', featureBit: null },
   // networkSharing is the `network: true` dial on a dependencies edge, so it is
   // a strict child of appRelationships:
   // a network-bearing edge needs both bits granted.
-  { key: 'networkSharing', group: 'platform', feeKind: 'flat', units: flagUnits('hasNetworkSharing'), feeTag: 144, feeTagName: 'networkSharingFee', featureBit: 17, parent: 'appRelationships' },
-  { key: 'contentSlots', group: 'platform', feeKind: 'flat', units: flagUnits('hasContentSlots'), feeTag: 145, feeTagName: 'contentSlotsFee', featureBit: 22 },
-  { key: 'namedReplicas', group: 'placement', feeKind: 'flat', units: flagUnits('hasNamedReplicas'), feeTag: 146, feeTagName: 'namedReplicasFee', featureBit: 23 },
-  { key: 'appRelationships', group: 'platform', feeKind: 'flat', units: flagUnits('hasDependencies'), feeTag: 147, feeTagName: 'appRelationshipsFee', featureBit: 24 },
-]);
+  networkSharing: { group: 'platform', feeKind: 'flat', units: flagUnits('hasNetworkSharing'), feeTagName: 'networkSharingFee', featureBit: 17, parent: 'appRelationships' },
+  contentSlots: { group: 'platform', feeKind: 'flat', units: flagUnits('hasContentSlots'), feeTagName: 'contentSlotsFee', featureBit: 22 },
+  namedReplicas: { group: 'placement', feeKind: 'flat', units: flagUnits('hasNamedReplicas'), feeTagName: 'namedReplicasFee', featureBit: 23 },
+  appRelationships: { group: 'platform', feeKind: 'flat', units: flagUnits('hasDependencies'), feeTagName: 'appRelationshipsFee', featureBit: 24 },
+});
+
+/** Every feature's key, in the registry's order. */
+export const FEATURE_KEYS = Object.freeze(entriesOf(FEATURES).map(([key]) => key));
+
+/** @type {ReadonlyArray<Readonly<FeatureRegistryEntry>>} */
+export const FEATURE_REGISTRY = Object.freeze(entriesOf(FEATURES).map(([key, { group, feeKind, units, ...rest }]) => Object.freeze({
+  key, group, feeKind, units, feeTag: FEATURE_FEE_TAGS[rest.feeTagName], ...rest,
+})));
 
 /**
  * key -> grant-bitmap position, for the gated features only (featureBit != null).
  * Sorted by bit so the projection reads in ascending bit order.
  */
+/**
+ * @param {Readonly<FeatureRegistryEntry>} e
+ * @returns {e is Readonly<FeatureRegistryEntry> & {featureBit: number}}
+ */
+const isGated = (e) => e.featureBit != null;
+
+/**
+ * @param {Readonly<FeatureRegistryEntry>} e
+ * @returns {e is Readonly<FeatureRegistryEntry> & {parent: FeatureKey}}
+ */
+const hasParent = (e) => e.parent != null;
+
+/**
+ * @param {Readonly<FeatureRegistryEntry>} e
+ * @returns {e is Readonly<FeatureRegistryEntry> & {requiresAny: readonly FeatureKey[]}}
+ */
+const isMultiMode = (e) => Array.isArray(e.requiresAny);
+
+/** @returns {Readonly<Record<string, number>>} */
 export function buildFeatureBitMap() {
-  const gated = FEATURE_REGISTRY.filter((e) => e.featureBit != null)
+  const gated = FEATURE_REGISTRY.filter(isGated)
     .sort((a, b) => a.featureBit - b.featureBit);
   return Object.freeze(Object.fromEntries(gated.map((e) => [e.key, e.featureBit])));
 }
 
-/** child key -> strict parent key. */
+/**
+ * child key -> strict parent key.
+ * @returns {Readonly<Record<string, string>>}
+ */
 export function buildFeatureParentMap() {
-  const withParent = FEATURE_REGISTRY.filter((e) => e.parent != null);
+  const withParent = FEATURE_REGISTRY.filter(hasParent);
   return Object.freeze(Object.fromEntries(withParent.map((e) => [e.key, e.parent])));
 }
 
-/** multi-mode key -> host keys (at least one must be granted). */
+/**
+ * multi-mode key -> host keys (at least one must be granted).
+ * @returns {Readonly<Record<string, readonly string[]>>}
+ */
 export function buildFeatureRequiresAnyMap() {
-  const multi = FEATURE_REGISTRY.filter((e) => Array.isArray(e.requiresAny));
-  return Object.freeze(Object.fromEntries(multi.map((e) => [e.key, Object.freeze([...e.requiresAny])])));
+  const multi = FEATURE_REGISTRY.filter(isMultiMode);
+  return Object.freeze(Object.fromEntries(multi.map((e) => [
+    e.key, Object.freeze([...e.requiresAny]),
+  ])));
 }
 
-/** keys of the always-on core — ungated features (featureBit == null). */
+/**
+ * keys of the always-on core — ungated features (featureBit == null).
+ * @returns {readonly string[]}
+ */
 export function buildUngatedFeatures() {
   return Object.freeze(FEATURE_REGISTRY.filter((e) => e.featureBit == null).map((e) => e.key));
 }
 
 /**
- * wire tag name -> tag number, for every feature fee. Merged with the commodity
- * tags inside PriceMessage to form the full TAG_BY_NAME.
- */
-export function buildFeatureFeeTagMap() {
-  const priced = FEATURE_REGISTRY.filter((e) => e.feeTag != null);
-  return Object.freeze(Object.fromEntries(priced.map((e) => [e.feeTagName, e.feeTag])));
-}
-
-/**
  * key -> usage detector (inputs => bool). Universally units(inputs) > 0, so the
  * detector can never disagree with the pricing quantity.
+ *
+ * @returns {Readonly<Record<import('./types.js').FeatureKey, (inputs: PricingInputs) => boolean>>}
  */
 export function buildFeatureDetectorMap() {
-  return Object.freeze(Object.fromEntries(
-    FEATURE_REGISTRY.map((e) => [e.key, (inputs) => e.units(inputs) > 0]),
-  ));
+  return Object.freeze(fromKeys(FEATURE_KEYS, (key) => (/** @type {PricingInputs} */ inputs) => FEATURES[key].units(inputs) > 0));
 }
 
 /**

@@ -1,15 +1,17 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import { computeMessageHash, computeMessageHashV2 } from '../../src/signature/signaturePayload.js';
 import { buildSignaturePayloadV2, Chain } from '@runonflux/flux-spec';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { FluxAppSpecBase } from '@runonflux/flux-spec';
-import '../../src/index.js'; // Register all version classes
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');
 
+/** @typedef {(typeof messages)[keyof typeof messages][number]} ProductionMessage */
+
 // Map version → fixture array
+/** @type {Array<{version: string, message: ProductionMessage}>} */
 const allMessages = [];
 for (const [ver, msgs] of Object.entries(messages)) {
   for (const msg of msgs) {
@@ -27,7 +29,7 @@ describe('computeMessageHash', () => {
 
 describe('ConfirmedAppEventLegacy.verifyHash — production messages', () => {
   for (const { version, message } of allMessages) {
-    const specBlob = message.appSpecifications || message.zelAppSpecifications;
+    const specBlob = message.appSpecifications;
 
     it(`${version} — ${specBlob.name} (hash: ${message.hash.slice(0, 8)}...)`, () => {
       const event = ConfirmedAppEventLegacy.deserialize(message, { chain: Chain.MAIN });
@@ -38,12 +40,28 @@ describe('ConfirmedAppEventLegacy.verifyHash — production messages', () => {
 });
 
 describe('ConfirmedAppEventLegacy.verifySignature', () => {
+  const firstMessage = () => {
+    const entry = allMessages[0];
+    assert.exists(entry, 'the corpus holds a message');
+    return entry.message;
+  };
+
   it('verifies against the provided signer', async () => {
-    const msg = allMessages[0].message;
+    const msg = firstMessage();
     const specBlob = msg.appSpecifications;
     const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
 
-    let capturedPayload, capturedAddress, capturedSig;
+    /** @type {string|undefined} */
+    let capturedPayload;
+    /** @type {string|undefined} */
+    let capturedAddress;
+    /** @type {string|undefined} */
+    let capturedSig;
+    /**
+     * @param {string} payload
+     * @param {string} address
+     * @param {string} signature
+     */
     const mockVerify = async (payload, address, signature) => {
       capturedPayload = payload;
       capturedAddress = address;
@@ -61,7 +79,7 @@ describe('ConfirmedAppEventLegacy.verifySignature', () => {
   });
 
   it('tries signers in order and returns the first match', async () => {
-    const msg = allMessages[0].message;
+    const msg = firstMessage();
     const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
 
     const result = await event.verifySignature(
@@ -73,7 +91,7 @@ describe('ConfirmedAppEventLegacy.verifySignature', () => {
   });
 
   it('returns false when no signer matches', async () => {
-    const msg = allMessages[0].message;
+    const msg = firstMessage();
     const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
 
     const result = await event.verifySignature(async () => false, ['nobody']);
@@ -82,13 +100,14 @@ describe('ConfirmedAppEventLegacy.verifySignature', () => {
   });
 
   it('throws when signers array is empty', async () => {
-    const msg = allMessages[0].message;
+    const msg = firstMessage();
     const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
 
     try {
       await event.verifySignature(async () => true, []);
       expect.fail('should have thrown');
     } catch (e) {
+      assert.instanceOf(e, Error);
       expect(e.message).to.include('signers array is required');
     }
   });
@@ -125,6 +144,7 @@ describe('computeMessageHashV2 — the v9 message identity', () => {
     expect(shift).to.not.equal(honest);
 
     const borrowed = buildSignaturePayloadV2(
+      // @ts-expect-error a caller in plain JavaScript can pass the timestamp as a string
       TYPE, VERSION, `${CONTENT_HASH}1`, String(TIMESTAMP).slice(1), true,
     );
     expect(borrowed).to.not.equal(buildSignaturePayloadV2(TYPE, VERSION, CONTENT_HASH, TIMESTAMP, true));
@@ -142,6 +162,7 @@ describe('computeMessageHashV2 — the v9 message identity', () => {
     // "0" is truthy: a non-boolean would read differently in the payload and in
     // `assessV2Renewal`, so it is refused.
     for (const bad of ['0', 'no', 1, 0, [], {}, null, undefined]) {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-boolean
       expect(() => buildSignaturePayloadV2(TYPE, VERSION, CONTENT_HASH, TIMESTAMP, bad),
         `extend=${JSON.stringify(bad) ?? String(bad)}`).to.throw(/must be a boolean/);
     }
@@ -170,7 +191,7 @@ describe('computeMessageHashV2 — the v9 message identity', () => {
     // the control: without it, a hash that ignored the signature entirely
     // would satisfy the test above
     const other = Buffer.from(Buffer.from(SIG, 'base64'));
-    other[30] ^= 0x01;
+    other[30] = (other[30] ?? 0) ^ 0x01;
     expect(computeMessageHashV2(TYPE, VERSION, CONTENT_HASH, TIMESTAMP, EXTEND, other.toString('base64')))
       .to.not.equal(computeMessageHashV2(TYPE, VERSION, CONTENT_HASH, TIMESTAMP, EXTEND, SIG));
   });

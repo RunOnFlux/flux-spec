@@ -3,12 +3,23 @@ import {
   assertChainPosition, insertByChainPosition, truncateFromHeight,
 } from '../../../src/chain/chainOrder.js';
 
-/** A positioned entry, tagged so the resulting order can be read back. */
+/** @typedef {import('../../../src/chain/types.js').ChainPosition & {tag: string}} Tagged */
+
+/**
+ * A positioned entry, tagged so the resulting order can be read back.
+ * @param {number} chainHeight
+ * @param {number} txIndex
+ * @param {string} tag
+ * @returns {Tagged}
+ */
 function at(chainHeight, txIndex, tag) {
   return { chainHeight, txIndex, tag };
 }
 
-/** The tags of a list, in the order the list holds them. */
+/**
+ * The tags of a list, in the order the list holds them.
+ * @param {Tagged[]} list
+ */
 function order(list) {
   return list.map((e) => e.tag).join(' ');
 }
@@ -22,6 +33,7 @@ describe('chainOrder', () => {
 
     it('refuses a height that cannot place a message', () => {
       for (const bad of [undefined, null, -1, 1.5, '100', NaN, Infinity]) {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the height
         expect(() => assertChainPosition('X.add', bad, 0), String(bad))
           .to.throw(TypeError, /chainHeight/);
       }
@@ -29,6 +41,7 @@ describe('chainOrder', () => {
 
     it('refuses a position that cannot order a message within its block', () => {
       for (const bad of [undefined, null, -1, 1.5, '0', NaN, Infinity]) {
+        // @ts-expect-error a caller in plain JavaScript can pass any value as the position
         expect(() => assertChainPosition('X.add', 100, bad), String(bad))
           .to.throw(TypeError, /txIndex/);
       }
@@ -42,6 +55,7 @@ describe('chainOrder', () => {
 
   describe('insertByChainPosition', () => {
     it('appends when messages arrive in chain order', () => {
+      /** @type {Tagged[]} */
       const list = [];
       insertByChainPosition(list, at(100, 0, 'a'));
       insertByChainPosition(list, at(100, 4, 'b'));
@@ -50,6 +64,7 @@ describe('chainOrder', () => {
     });
 
     it('places an out-of-order height where it belongs', () => {
+      /** @type {Tagged[]} */
       const list = [];
       insertByChainPosition(list, at(300, 0, 'high'));
       insertByChainPosition(list, at(100, 0, 'low'));
@@ -61,9 +76,12 @@ describe('chainOrder', () => {
     // whatever the feed path happened to deliver, and it decides which message is
     // in force. The position decides it instead, so both arrival orders agree.
     it('orders two messages in one block by position, either way round', () => {
+      /** @type {Tagged[]} */
       const forward = [];
       insertByChainPosition(forward, at(100, 3, 'first'));
       insertByChainPosition(forward, at(100, 7, 'second'));
+
+      /** @type {Tagged[]} */
 
       const backward = [];
       insertByChainPosition(backward, at(100, 7, 'second'));
@@ -74,6 +92,7 @@ describe('chainOrder', () => {
     });
 
     it('interleaves a whole block delivered after a later one', () => {
+      /** @type {Tagged[]} */
       const list = [];
       insertByChainPosition(list, at(200, 1, 'later-block'));
       insertByChainPosition(list, at(100, 9, 'earlier-b'));
@@ -84,6 +103,7 @@ describe('chainOrder', () => {
     it('keeps the arrival order of two entries at one position', () => {
       // A re-scan offering the same transaction twice must not reorder what is
       // already there — there is nothing left to order it by.
+      /** @type {Tagged[]} */
       const list = [];
       insertByChainPosition(list, at(100, 5, 'first-seen'));
       insertByChainPosition(list, at(100, 5, 'seen-again'));
@@ -93,6 +113,7 @@ describe('chainOrder', () => {
 
   describe('truncateFromHeight', () => {
     it('drops every position in the reorganised blocks and reports the count', () => {
+      /** @type {Tagged[]} */
       const list = [];
       insertByChainPosition(list, at(100, 0, 'keep'));
       insertByChainPosition(list, at(200, 0, 'drop-a'));
@@ -103,6 +124,7 @@ describe('chainOrder', () => {
     });
 
     it('takes a whole block or none of it — a position cannot survive its block', () => {
+      /** @type {Tagged[]} */
       const list = [];
       insertByChainPosition(list, at(200, 0, 'a'));
       insertByChainPosition(list, at(200, 9, 'b'));
@@ -111,6 +133,7 @@ describe('chainOrder', () => {
     });
 
     it('removes nothing above the tail, and says so', () => {
+      /** @type {Tagged[]} */
       const list = [];
       insertByChainPosition(list, at(100, 0, 'a'));
       expect(truncateFromHeight(list, 500)).to.equal(0);

@@ -12,7 +12,7 @@ import { buildSessionGrantVectors } from '../src/testing/index.js';
 
 const N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 const KEY = Uint8Array.from({ length: 32 }, (_, i) => i + 7);
-const sValue = (sig) => BigInt(`0x${Buffer.from(sig.subarray(32)).toString('hex')}`);
+const sValue = (/** @type {Uint8Array} */ sig) => BigInt(`0x${Buffer.from(sig.subarray(32)).toString('hex')}`);
 
 describe('session grant signing', () => {
   it('signs as personal_sign does: the signature recovers the key\'s address over the EIP-191 digest', () => {
@@ -23,7 +23,9 @@ describe('session grant signing', () => {
     expect([27, 28]).to.include(bytes[64]);
     const body = Buffer.from(message, 'utf8');
     const digest = keccak_256(Buffer.concat([Buffer.from(`\x19Ethereum Signed Message:\n${body.length}`), body]));
-    const recovered = secp256k1.recoverPublicKey(Uint8Array.from([bytes[64] - 27, ...bytes.subarray(0, 64)]), digest, { prehash: false });
+    const v = bytes[64];
+    if (v === undefined) expect.fail('the signature has no recovery byte');
+    const recovered = secp256k1.recoverPublicKey(Uint8Array.from([v - 27, ...bytes.subarray(0, 64)]), digest, { prehash: false });
     const address = `0x${Buffer.from(keccak_256(secp256k1.Point.fromBytes(recovered).toBytes(false).subarray(1)).subarray(-20)).toString('hex')}`;
     expect(address).to.equal(ethAddressOf(KEY));
     expect(signEthMessage(message, KEY)).to.equal(hex);
@@ -42,9 +44,16 @@ describe('session grant signing', () => {
   });
 
   it('a signed request and a signed URL carry a signature over the base the verifier rebuilds', async () => {
-    for (const crv of ['Ed25519', 'P-256']) {
+    /** @type {Array<'Ed25519' | 'P-256'>} */
+    const curves = ['Ed25519', 'P-256'];
+    for (const crv of curves) {
       const signer = rawSessionSigner(crv, KEY);
       const key = parseSessionKey(signer.key);
+      if (!key) expect.fail(`the ${crv} signer's key does not parse`);
+      /**
+       * @param {string} base
+       * @param {Uint8Array} sig
+       */
       const verify = (base, sig) => (crv === 'Ed25519'
         ? ed25519.verify(sig, new TextEncoder().encode(base), key.publicKey)
         : p256.verify(sig, new TextEncoder().encode(base), key.publicKey, { prehash: true, lowS: true }));
@@ -53,6 +62,7 @@ describe('session grant signing', () => {
         { signer, created: 1, nonce: 'AAECAwQFBgcICQoLDA0ODw', credential: { grant: 'g', sig: 's' } },
       );
       const parsed = parseRequestSignature(headers['signature-input'], headers.signature);
+      if (!parsed) expect.fail('the request signature does not parse');
       expect(parsed.params.keyid).to.equal(key.thumbprint);
       const base = requestSignatureBase({ method: 'POST', target: '/apps/appexec', headers }, parsed.params);
       expect(verify(base, parsed.signature)).to.equal(true);
@@ -61,8 +71,10 @@ describe('session grant signing', () => {
         { signer, created: 1, nonce: 'AAECAwQFBgcICQoLDA0ODw', credential: { grant: 'g', sig: 's' } },
       );
       const split = splitSignedUrl(url);
+      if (!split) expect.fail('the signed URL does not split');
       expect(split.target).to.equal('/apps/downloadfile/a/b/c?flux-target=1.2.3.4%3A16127');
       const urlParsed = parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url');
+      if (!urlParsed) expect.fail('the URL signature does not parse');
       expect(verify(requestSignatureBase({ method: 'GET', target: split.target }, urlParsed.params, 'url'), urlParsed.signature)).to.equal(true);
     }
   });

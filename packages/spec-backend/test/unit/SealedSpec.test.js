@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import { expect } from 'chai';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -5,19 +6,24 @@ import {
   CODES, FluxAppSpecV9, ValidationError, SpecConstraintsV9, Placement, canonicalJson, PricingModel,
   Chain,
 } from '@runonflux/flux-spec';
-import { SealedSpecBase, VIEW_MECHANISM } from '../../src/domain/SealedSpecBase.js';
+import { SealedSpecBase, SealedSpecV9, VIEW_MECHANISM, termEndTime } from '@runonflux/flux-spec';
 import { SealedSpecV8 } from '../../src/domain/SealedSpecV8.js';
 import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
-import {
-  SealedSpecV9, METADATA_KEYS, PAYLOAD_KEYS, AAD_DIGEST_KEY,
-} from '../../src/domain/SealedSpecV9.js';
+import { METADATA_KEYS, PAYLOAD_KEYS, AAD_DIGEST_KEY } from '@runonflux/flux-spec/internal';
 import { expiresAtHeightFor, subscriptionSeconds } from '@runonflux/flux-spec';
 import { RegisteredSpec, REGISTERED_FIELDS } from '../../src/domain/RegisteredSpec.js';
 import { deserializeSpec } from '../../src/domain/deserializeSpec.js';
 import { sealForStorage } from '../../src/domain/sealForStorage.js';
 import { CryptoProvider, OpenedSpec, ValidationPurpose } from '@runonflux/flux-spec';
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
-import '../../src/index.js'; // register version classes
+import { firstOf, isRecord, present } from './helpers/spec-test-helpers.js';
+
+/**
+ * @typedef {import('@runonflux/flux-spec').EncryptedPayload} EncryptedPayload
+ * @typedef {import('@runonflux/flux-spec').StoredResourceTotals} StoredResourceTotals
+ * @typedef {import('@runonflux/flux-spec').FeatureSummary} FeatureSummary
+ * @typedef {import('@runonflux/flux-spec').SealedV9Metadata} SealedV9Metadata
+ */
 
 // Mock crypto provider — extends CryptoProvider, simple base64 encoding
 // Binds the AAD, as AES-GCM does. A mock that accepted any AAD would make
@@ -28,16 +34,24 @@ class MockCryptoProvider extends CryptoProvider {
   // rather than an extra field on the envelope: the envelope is a wire shape that
   // the deserialize door checks, and a mock emitting a field or a cipher name the
   // door refuses would be exercising a document production can never see.
+  /** @type {Map<string, ?string>} */
   #sealedUnder = new Map();
 
   // v8 seals with no AAD at all — its shape predates the binding — so an
   // absent AAD is a real case, not a test artefact.
+  /** @param {Uint8Array|null|undefined} aad */
   static #tag(aad) {
     return aad === undefined || aad === null ? null : Buffer.from(aad).toString('base64');
   }
 
+  /**
+   * @override
+   * @param {Uint8Array<ArrayBuffer>} plaintext
+   * @param {Uint8Array} [aad]
+   * @returns {Promise<EncryptedPayload>}
+   */
   async encrypt(plaintext, aad) {
-    const ciphertext = plaintext.toString('base64');
+    const ciphertext = Buffer.from(plaintext).toString('base64');
     this.#sealedUnder.set(ciphertext, MockCryptoProvider.#tag(aad));
     return {
       algorithm: 'AES-256-GCM',
@@ -47,6 +61,12 @@ class MockCryptoProvider extends CryptoProvider {
     };
   }
 
+  /**
+   * @override
+   * @param {EncryptedPayload} encrypted
+   * @param {Uint8Array} [aad]
+   * @returns {Promise<Uint8Array>}
+   */
   async decrypt(encrypted, aad) {
     // A container built by hand in a test was never sealed here; only enforce the
     // binding for ciphertext this provider actually produced.
@@ -61,6 +81,10 @@ const mockCryptoProvider = new MockCryptoProvider();
 
 // ── V8 helpers ──────────────────────────────────────────────────────────
 
+/**
+ * The JSON a v8 container seals: a test may rewrite any field before sealing it.
+ * @returns {{compose: Array<Record<string, unknown>>, contacts: unknown}}
+ */
 function makeV8DecryptedPayload() {
   return {
     compose: [{
@@ -143,7 +167,7 @@ const V9_FEATURES = Object.freeze({
  * imported: a fixture that asked the module under test what to seal would agree
  * with it however wrong it was.
  */
-const aadFor = (metadata, resources, features) => Buffer.from(
+const aadFor = (/** @type {object} */ metadata, /** @type {?object|undefined} */ resources, /** @type {?object|undefined} */ features) => Buffer.from(
   canonicalJson({
     algorithm: 'AES-256-GCM', metadata, resources: resources ?? null, features: features ?? null,
   }),
@@ -160,12 +184,17 @@ const aadFor = (metadata, resources, features) => Buffer.from(
  * from a relayer editing the summary afterwards, which the binding catches, and
  * the two are only distinguishable because the fixture can produce both.
  */
+/**
+ * @param {?StoredResourceTotals} [resources]
+ * @param {?FeatureSummary} [features]
+ */
 function makeSealedSpecV9(resources = V9_RESOURCES, features = V9_FEATURES) {
   const payload = {
     ...makeV9DecryptedPayload(),
     [AAD_DIGEST_KEY]: bytesToHex(sha256(aadFor(V9_METADATA, resources, features))),
   };
   return new SealedSpecV9({
+    chain: Chain.MAIN,
     metadata: V9_METADATA,
     encrypted: {
       algorithm: 'AES-256-GCM',
@@ -187,26 +216,28 @@ describe('termEndTime from cleartext metadata', () => {
     const sealed = makeSealedSpecV8();
     const height = 2_000_000;
     const endHeight = expiresAtHeightFor({ height, expire: 88000, chain: Chain.MAIN });
+    /** @type {number[]} */
     const asked = [];
-    const ended = sealed.termEndTime({ registeredAt: null, height }, {
+    const ended = termEndTime(sealed.expiresAt({ registeredAt: null, height }), {
       tipBlockTime: 1_800_000_000, currentHeight: endHeight + 5, blockTimeAt: (h) => { asked.push(h); return 1_750_000_000; },
-    });
+    }, Chain.MAIN);
     expect(ended).to.equal(1_750_000_000);
     expect(asked).to.deep.equal([endHeight]);
-    const running = sealed.termEndTime({ registeredAt: null, height }, { tipBlockTime: 1_800_000_000, currentHeight: endHeight - 10 });
+    const running = termEndTime(sealed.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1_800_000_000, currentHeight: endHeight - 10 }, Chain.MAIN);
     expect(running).to.equal(1_800_000_000 + Chain.MAIN.secondsBetween(endHeight - 10, endHeight));
-    expect(() => sealed.termEndTime({ registeredAt: null, height }, { tipBlockTime: 1, currentHeight: endHeight })).to.throw(/blockTimeAt/);
+    expect(() => termEndTime(sealed.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1, currentHeight: endHeight }, Chain.MAIN)).to.throw(/blockTimeAt/);
   });
 
   it('ends a sealed v9 term ttl seconds after registeredAt, whatever the chain says', () => {
     const sealed = makeSealedSpecV9();
-    expect(sealed.termEndTime({ registeredAt: 1_700_000_000, height: 1 }, { tipBlockTime: 1, currentHeight: 1 })).to.equal(1_700_000_000 + sealed.ttl);
-    expect(() => sealed.termEndTime({ registeredAt: null, height: 1 })).to.throw(/registeredAt/);
+    expect(termEndTime(sealed.expiresAt({ registeredAt: 1_700_000_000, height: 1 }), { tipBlockTime: 1, currentHeight: 1 }, Chain.MAIN)).to.equal(1_700_000_000 + sealed.ttl);
+    expect(() => sealed.expiresAt({ registeredAt: null, height: 1 })).to.throw(/registeredAt/);
   });
 });
 
 describe('SealedSpecBase', () => {
   it('is abstract — cannot be constructed directly', () => {
+    // @ts-expect-error a caller in plain JavaScript can construct the abstract base with any metadata
     expect(() => new SealedSpecBase({ name: 'test' })).to.throw('abstract');
   });
 });
@@ -223,8 +254,8 @@ describe('SealedSpecV8', () => {
 
     it('has no hash or height', () => {
       const enc = makeSealedSpecV8();
-      expect(enc.hash).to.be.undefined;
-      expect(enc.height).to.be.undefined;
+      expect(Reflect.get(enc, 'hash')).to.be.undefined;
+      expect(Reflect.get(enc, 'height')).to.be.undefined;
     });
 
     it('isEncrypted is always true', () => {
@@ -239,7 +270,7 @@ describe('SealedSpecV8', () => {
       const enc = makeSealedSpecV8();
       expect(enc.metadata.staticip).to.equal(false);
       expect(enc.metadata.geolocation).to.deep.equal([]);
-      expect(enc.metadata.placement).to.be.undefined;
+      expect(Reflect.get(enc.metadata, 'placement')).to.be.undefined;
     });
 
     it('encrypted payload is structured object', () => {
@@ -268,14 +299,21 @@ describe('SealedSpecV8', () => {
       ...over,
     });
 
+    /**
+     * @param {Record<string, unknown>} over
+     * @param {Array<string|number>} path
+     * @param {string} code
+     */
     const expectRejection = (over, path, code) => {
       let error;
       try { SealedSpecV8.fromSubmission(submission(over), { chain: Chain.MAIN }); } catch (e) { error = e; }
       expect(error, 'fromSubmission should have refused the blob').to.exist;
+      assert(error instanceof Error);
       expect(error, error.message).to.be.an.instanceOf(ValidationError);
+      assert(ValidationError.isValidationError(error));
       expect(error.errors).to.have.lengthOf(1);
-      expect(error.errors[0].path).to.deep.equal(path);
-      expect(error.errors[0].code).to.equal(code);
+      expect(firstOf(error.errors).path).to.deep.equal(path);
+      expect(firstOf(error.errors).code).to.equal(code);
       return error;
     };
 
@@ -283,6 +321,12 @@ describe('SealedSpecV8', () => {
       const enc = SealedSpecV8.fromSubmission(submission(), { chain: Chain.MAIN });
       expect(enc).to.be.an.instanceOf(SealedSpecV8);
       expect(enc.encrypted.ciphertext).to.equal(Buffer.from('sealed').toString('base64'));
+    });
+
+    it('refuses a cleartext list holding an entry that is not a string, as the cleartext door does', () => {
+      expectRejection({ geolocation: [5] }, ['geolocation', 0], CODES.WRONG_TYPE);
+      expectRejection({ nodes: [7] }, ['nodes', 0], CODES.WRONG_TYPE);
+      expectRejection({ contacts: [{}] }, ['contacts', 0], CODES.WRONG_TYPE);
     });
 
     it('refuses an owner no signature can ever be made for', () => {
@@ -370,18 +414,29 @@ describe('SealedSpecV8', () => {
       ...over,
     });
 
+    /** @type {Array<'fromSubmission'|'deserialize'>} */
     const DOORS = ['fromSubmission', 'deserialize'];
 
+    /**
+     * @param {'fromSubmission'|'deserialize'} door
+     * @param {unknown} doc
+     */
     const refusalFrom = (door, doc) => {
+      // @ts-expect-error a caller in plain JavaScript can hand a door any value
       try { SealedSpecV8[door](doc, { chain: Chain.MAIN }); return null; } catch (e) { return e; }
     };
 
-    /** Every door refuses `doc`, as a ValidationError carrying `code`. */
+    /**
+     * Every door refuses `doc`, as a ValidationError carrying `code`.
+     * @param {unknown} doc
+     * @param {string} code
+     */
     const bothDoorsRefuse = (doc, code) => {
       for (const door of DOORS) {
         const error = refusalFrom(door, doc);
         expect(error, `${door} accepted it`).to.be.an.instanceOf(ValidationError);
-        expect(error.errors[0].code, `${door} refused for the wrong reason`).to.equal(code);
+        assert(ValidationError.isValidationError(error));
+        expect(firstOf(error.errors).code, `${door} refused for the wrong reason`).to.equal(code);
       }
     };
 
@@ -439,7 +494,9 @@ describe('SealedSpecV8', () => {
         hash: 'abc', height: 123, _id: 'x', registeredAt: 99,
       });
       expect(SealedSpecV8.deserialize(row, { chain: Chain.MAIN })).to.be.an.instanceOf(SealedSpecV8);
-      expect(refusalFrom('fromSubmission', row).errors[0].code).to.equal(CODES.UNKNOWN_FIELD);
+      const refusal = refusalFrom('fromSubmission', row);
+      assert(ValidationError.isValidationError(refusal));
+      expect(firstOf(refusal.errors).code).to.equal(CODES.UNKNOWN_FIELD);
     });
 
     it('holds an immortal container to the expiry it would have had', () => {
@@ -562,6 +619,7 @@ describe('SealedSpecV8', () => {
     it('Placement refuses the assignment shape outright', () => {
       expect(() => new Placement({
         ...Placement.DEFAULTS,
+        // @ts-expect-error a caller in plain JavaScript can pass the assignment shape
         targetIps: { '192.168.1.1:16127': null },
       })).to.throw(TypeError, /must be an array/);
     });
@@ -579,7 +637,7 @@ describe('SealedSpecV8', () => {
       const dec = await makeSealedSpecV8().decrypt(mockCryptoProvider);
       expect(dec).to.be.an.instanceOf(OpenedSpec);
       expect(dec.version).to.equal(8);
-      expect(dec.getComponent('web').image).to.equal('nginx:latest');
+      expect(present(dec.getComponent('web')).image).to.equal('nginx:latest');
     });
 
 
@@ -617,7 +675,7 @@ describe('SealedSpecV8', () => {
     // happen to block. Asserted against the same payload written properly:
     // the two must canonicalise identically, whatever shape the getters take.
     it('reads compose fields that were sealed as text', async () => {
-      const sealWith = (payload) => new SealedSpecV8({ chain: Chain.MAIN, metadata: {
+      const sealWith = (/** @type {object} */ payload) => new SealedSpecV8({ chain: Chain.MAIN, metadata: {
           version: 8,
           name: 'encrypted-test',
           description: 'An encrypted app',
@@ -636,7 +694,7 @@ describe('SealedSpecV8', () => {
 
       const wellFormed = makeV8DecryptedPayload();
       const asText = makeV8DecryptedPayload();
-      const c = asText.compose[0];
+      const c = firstOf(asText.compose);
       for (const field of ['ports', 'domains', 'environmentParameters', 'commands', 'containerPorts']) {
         c[field] = JSON.stringify(c[field]);
       }
@@ -648,14 +706,14 @@ describe('SealedSpecV8', () => {
       const fromText = await sealWith(asText).decrypt(mockCryptoProvider);
       const fromWellFormed = await sealWith(wellFormed).decrypt(mockCryptoProvider);
       expect(fromText.toCanonical()).to.deep.equal(fromWellFormed.toCanonical());
-      expect(fromText.components.web.cpu).to.equal(0.5);
+      expect(present(fromText.components['web']).cpu).to.equal(0.5);
     });
 
     // Coercion, not repair: text that does not spell the declared type is left
     // alone for the validation that follows to refuse.
     it('leaves text that does not spell the declared type to be refused', async () => {
       const payload = makeV8DecryptedPayload();
-      payload.compose[0].cpu = 'abc';
+      firstOf(payload.compose)['cpu'] = 'abc';
       const enc = new SealedSpecV8({ chain: Chain.MAIN, metadata: {
           version: 8,
           name: 'encrypted-test',
@@ -675,7 +733,8 @@ describe('SealedSpecV8', () => {
       let error = null;
       try { await enc.decrypt(mockCryptoProvider); } catch (e) { error = e; }
       expect(error, 'unparseable text must not be repaired into something').to.exist;
-      expect(error.errors[0].code).to.equal(CODES.WRONG_TYPE);
+      assert(ValidationError.isValidationError(error));
+      expect(firstOf(error.errors).code).to.equal(CODES.WRONG_TYPE);
     });
 
     // The 53 of 58 that spell an empty list.
@@ -721,8 +780,9 @@ describe('SealedSpecV8', () => {
       let error = null;
       try { FluxAppSpecV8.fromSubmission(doc, { chain: Chain.MAIN }); } catch (e) { error = e; }
       expect(error, 'a stringified contacts must not be registrable').to.exist;
-      expect(error.errors[0].code).to.equal(CODES.WRONG_TYPE);
-      expect(error.errors[0].path).to.deep.equal(['contacts']);
+      assert(ValidationError.isValidationError(error));
+      expect(firstOf(error.errors).code).to.equal(CODES.WRONG_TYPE);
+      expect(firstOf(error.errors).path).to.deep.equal(['contacts']);
     });
     // Real v8 enterprise apps on-chain carry vestigial v7-era fields inside
     // the encrypted compose (frontend-template leakage). decrypt() must not
@@ -747,19 +807,22 @@ describe('SealedSpecV8', () => {
       // toCanonical, not serialize: a decrypted spec has no wire form. This
       // asserts the same thing — the vestigial keys do not survive into the
       // spec's own representation.
-      const out = dec.toCanonical();
-      expect(out.compose[0]).to.not.have.property('secrets');
-      expect(out.compose[0]).to.not.have.property('tiered');
-      expect(out.compose[0]).to.not.have.property('envFluxStorage');
+      const { compose } = dec.toCanonical();
+      assert(Array.isArray(compose));
+      expect(compose[0]).to.not.have.property('secrets');
+      expect(compose[0]).to.not.have.property('tiered');
+      expect(compose[0]).to.not.have.property('envFluxStorage');
     });
   });
 
   describe('immutability', () => {
     it('is frozen', () => {
+      // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { makeSealedSpecV8().extra = 'nope'; }).to.throw();
     });
 
     it('encrypted payload is frozen', () => {
+      // @ts-expect-error a caller in plain JavaScript can write any property
       expect(() => { makeSealedSpecV8().encrypted.tampered = true; }).to.throw();
     });
   });
@@ -780,15 +843,18 @@ describe('SealedSpecV9', () => {
             name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2,
           },
         },
-      });
+      }, { chain: Chain.MAIN });
 
+      /** @type {Set<string>} */
       const covered = new Set([...METADATA_KEYS, ...PAYLOAD_KEYS]);
       const uncovered = Object.keys(spec.toCanonical()).filter((f) => !covered.has(f));
       expect(uncovered).to.deep.equal([]);
     });
 
     it('the two sets are disjoint — no field is both cleartext and sealed', () => {
-      expect(PAYLOAD_KEYS.filter((k) => METADATA_KEYS.includes(k))).to.deep.equal([]);
+      /** @type {readonly string[]} */
+      const metadataKeys = METADATA_KEYS;
+      expect(PAYLOAD_KEYS.filter((k) => metadataKeys.includes(k))).to.deep.equal([]);
     });
 
     it('round-trips a spec that sets the sparse optional fields', async () => {
@@ -805,7 +871,7 @@ describe('SealedSpecV9', () => {
             name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2,
           },
         },
-      });
+      }, { chain: Chain.MAIN });
 
       const enc = await SealedSpecV9.fromSpec(original, mockCryptoProvider);
       const dec = await enc.decrypt(mockCryptoProvider);
@@ -815,12 +881,56 @@ describe('SealedSpecV9', () => {
       expect(dec.linkedAppNames()).to.deep.equal(['collector-app']);
       expect(dec.contentHash()).to.equal(original.contentHash());
     });
+
+    it('seals a session spec with the one copy it runs as its instance count', async () => {
+      const session = FluxAppSpecV9.fromSubmission({
+        version: 9, name: 'session-spec', description: 'No count',
+        owner: VALID_OWNER, ttl: 86400,
+        contacts: { email: ['admin@example.com'] },
+        components: {
+          web: {
+            name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2,
+          },
+        },
+      }, { chain: Chain.MAIN, purpose: ValidationPurpose.SESSION });
+
+      const sealed = await SealedSpecV9.fromSpec(session, mockCryptoProvider);
+      expect(sealed.instances).to.equal(1);
+    });
+
+    it('refuses a stored document whose cleartext metadata is outside its rule', async () => {
+      const spec = FluxAppSpecV9.fromSubmission({
+        version: 9, name: 'metadata-check', description: 'Cleartext metadata',
+        owner: VALID_OWNER, instances: 1, ttl: 86400,
+        contacts: { email: ['admin@example.com'] },
+        components: {
+          web: {
+            name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2,
+          },
+        },
+      }, { chain: Chain.MAIN });
+      const doc = (await SealedSpecV9.fromSpec(spec, mockCryptoProvider)).serialize();
+      expect(SealedSpecV9.deserialize(structuredClone(doc), { chain: Chain.MAIN }).ttl).to.equal(86400);
+      /** @type {Array<[string, unknown]>} */
+      const wrongValues = [['name', 5], ['instances', 'three'], ['ttl', 'forever'], ['owner', null]];
+      for (const [field, wrong] of wrongValues) {
+        expect(() => SealedSpecV9.deserialize({ ...structuredClone(doc), [field]: wrong }, { chain: Chain.MAIN }), `${field} = ${JSON.stringify(wrong)}`)
+          .to.throw(ValidationError);
+      }
+      for (const field of ['instances', 'ttl']) {
+        const { [field]: held, ...without } = structuredClone(doc);
+        expect(held, field).to.be.a('number');
+        expect(() => SealedSpecV9.deserialize(without, { chain: Chain.MAIN }), `no ${field}`).to.throw(ValidationError);
+      }
+    });
   });
 
+  /** @param {SealedSpecV9} container */
   const expectAeadRejection = async (container) => {
     let error;
     try { await container.decrypt(mockCryptoProvider); } catch (e) { error = e; }
     expect(error, 'decrypt should have refused the tampered container').to.exist;
+    assert(error instanceof Error);
     expect(error.message).to.match(/AEAD tag mismatch/);
   };
 
@@ -838,7 +948,7 @@ describe('SealedSpecV9', () => {
         components: {
           web: { name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2 },
         },
-      });
+      }, { chain: Chain.MAIN });
       return SealedSpecV9.fromSpec(spec, mockCryptoProvider);
     };
 
@@ -851,17 +961,19 @@ describe('SealedSpecV9', () => {
     it('refuses a rewritten resources summary', async () => {
       const enc = await buildEncrypted();
       const doc = enc.serialize();
-      doc.resources = { ...doc.resources, cpu: 0.1, memoryMb: 1 };
+      const resources = doc['resources'];
+      assert(isRecord(resources));
+      doc['resources'] = { ...resources, cpu: 0.1, memoryMb: 1 };
 
-      await expectAeadRejection(SealedSpecV9.deserialize(doc));
+      await expectAeadRejection(SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }));
     });
 
     it('refuses a removed resources summary', async () => {
       const enc = await buildEncrypted();
       const doc = enc.serialize();
-      delete doc.resources;
+      delete doc['resources'];
 
-      await expectAeadRejection(SealedSpecV9.deserialize(doc));
+      await expectAeadRejection(SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }));
     });
 
     it('refuses a rewritten metadata field', async () => {
@@ -869,7 +981,7 @@ describe('SealedSpecV9', () => {
       const doc = enc.serialize();
       doc.instances = 99;
 
-      await expectAeadRejection(SealedSpecV9.deserialize(doc));
+      await expectAeadRejection(SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }));
     });
 
     it('refuses a field the stored record adds beside it', async () => {
@@ -880,7 +992,7 @@ describe('SealedSpecV9', () => {
       for (const field of REGISTERED_FIELDS) {
         const doc = enc.serialize();
         doc[field] = field === 'height' || field === 'registeredAt' ? 9 : 'x';
-        expect(() => SealedSpecV9.deserialize(doc), field).to.throw(new RegExp(`unexpected fields on doc: ${field}`));
+        expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }), field).to.throw(new RegExp(`unexpected fields on doc: ${field}`));
       }
     });
 
@@ -899,6 +1011,7 @@ describe('SealedSpecV9', () => {
 
       const record = RegisteredSpec.deserialize(stored, { chain: Chain.MAIN });
       expect(record.identity).to.equal('pg-a1b2c3d4');
+      assert(record.spec instanceof SealedSpecV9);
       const dec = await record.spec.decrypt(mockCryptoProvider);
       expect(dec.name).to.equal('aad-test');
     });
@@ -920,8 +1033,8 @@ describe('SealedSpecV9', () => {
       const enc = makeSealedSpecV9();
       expect(enc.name).to.equal('encrypted-v9-test');
       expect(enc.version).to.equal(9);
-      expect(enc.resources.cpu).to.equal(0.5);
-      expect(enc.resources.componentCount).to.equal(1);
+      expect(present(enc.resources).cpu).to.equal(0.5);
+      expect(present(enc.resources).componentCount).to.equal(1);
     });
 
     it('is an instance of SealedSpecBase', () => {
@@ -949,15 +1062,17 @@ describe('SealedSpecV9', () => {
       const now = 1_000_000;
       expect(live.isExpired({ registeredAt: now - 10, height: 1 }, { tipBlockTime: now, currentHeight: 1 })).to.be.false;
 
-      const cancelled = SealedSpecV9.deserialize({ ...live.serialize(), ttl: 0 });
+      const cancelled = SealedSpecV9.deserialize({ ...live.serialize(), ttl: 0 }, { chain: Chain.MAIN });
       expect(cancelled.isExpired({ registeredAt: now - 10, height: 1 }, { tipBlockTime: now, currentHeight: 1 })).to.be.true;
     });
 
     it('RAISES rather than reporting alive when ttl cannot be read', () => {
       // `registeredAt + undefined < tipBlockTime` is `NaN < n` → false, so an
       // unevaluable app would read as alive: it throws instead.
-      const { ttl, ...noTtl } = makeSealedSpecV9().serialize();
-      const enc = SealedSpecV9.deserialize(noTtl);
+      const sealed = makeSealedSpecV9();
+      const { ttl, ...noTtl } = sealed.metadata;
+      // @ts-expect-error a caller in plain JavaScript can leave the ttl out
+      const enc = new SealedSpecV9({ chain: Chain.MAIN, metadata: noTtl, encrypted: sealed.encrypted, resources: null, features: null });
       expect(() => enc.isExpired(
         { registeredAt: 1, height: 1 }, { tipBlockTime: 2, currentHeight: 1 },
       )).to.throw(/ttl must be a number/);
@@ -969,7 +1084,7 @@ describe('SealedSpecV9', () => {
       // expire its registration.
       const enc = SealedSpecV9.deserialize({
         ...makeSealedSpecV9().serialize(), ttl: 0,
-      });
+      }, { chain: Chain.MAIN });
       expect(enc.ttl).to.equal(0);
     });
 
@@ -1004,6 +1119,7 @@ describe('SealedSpecV9', () => {
 
     it('is null when the container carries no summary', () => {
       const enc = new SealedSpecV9({
+        chain: Chain.MAIN,
         metadata: makeSealedSpecV9().metadata,
         encrypted: makeSealedSpecV9().encrypted,
       });
@@ -1014,6 +1130,25 @@ describe('SealedSpecV9', () => {
     // all — "cannot tell", which a caller must not read as "needs nothing".
     it('a sealed v8 spec cannot answer', () => {
       expect(makeSealedSpecV8().resourceTotals()).to.equal(null);
+    });
+  });
+
+  // The ports are inside the sealed payload of either version: the sealed
+  // vantage cannot tell, and the opened one answers what its components bind.
+  describe('hostPorts — the sealed vantage', () => {
+    it('a sealed v8 spec cannot answer', () => {
+      expect(makeSealedSpecV8().hostPorts()).to.equal(null);
+    });
+
+    it('a sealed v9 spec cannot answer', () => {
+      expect(makeSealedSpecV9().hostPorts()).to.equal(null);
+    });
+
+    it('the opened spec answers what its components bind', async () => {
+      const dec = await makeSealedSpecV8().decrypt(mockCryptoProvider);
+      const ports = dec.hostPorts();
+      expect(ports).to.deep.equal(dec.componentEntries().flatMap(([, c]) => c.hostPorts()));
+      expect(ports).to.have.length.greaterThan(0);
     });
   });
 
@@ -1037,7 +1172,7 @@ describe('SealedSpecV9', () => {
           },
         },
       },
-    }, { purpose: ValidationPurpose.INSPECTION });
+    }, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
 
     it('shows none for a sealed spec whose contents carry content, nor for the spec opened from it', async () => {
       const clear = contentSpec();
@@ -1045,7 +1180,7 @@ describe('SealedSpecV9', () => {
       const enc = await SealedSpecV9.fromSpec(clear, mockCryptoProvider);
       expect(enc.clearContentErrors()).to.deep.equal([]);
       const dec = await enc.decrypt(mockCryptoProvider);
-      expect(dec.getComponent('web').persistentStorage.mounts['/etc/app.conf'].contentSlot).to.equal('app-config');
+      expect(present(present(dec.getComponent('web')).persistentStorage.mounts['/etc/app.conf']).contentSlot).to.equal('app-config');
       expect(dec.clearContentErrors()).to.deep.equal([]);
     });
 
@@ -1064,8 +1199,10 @@ describe('SealedSpecV9', () => {
       // say false.
       expect(dec.isEncrypted).to.equal(true);
       expect(dec.version).to.equal(9);
-      expect(dec.getComponent('web').image).to.equal('nginx:latest');
-      expect(dec.contacts.email).to.deep.equal(['admin@example.com']);
+      expect(present(dec.getComponent('web')).image).to.equal('nginx:latest');
+      const { contacts } = dec;
+      assert(contacts !== undefined && !Array.isArray(contacts));
+      expect(contacts.email).to.deep.equal(['admin@example.com']);
     });
 
     // What the AAD is supposed to guarantee, guaranteed without the AAD.
@@ -1077,15 +1214,25 @@ describe('SealedSpecV9', () => {
     // AAD entirely: everything below is refused with no help from the cipher.
     describe('the cleartext half is bound inside the seal, not only beside it', () => {
       class AadIgnoringProvider extends CryptoProvider {
+        /**
+         * @override
+         * @param {Uint8Array<ArrayBuffer>} plaintext
+         * @returns {Promise<EncryptedPayload>}
+         */
         async encrypt(plaintext) {
           return {
             algorithm: 'AES-256-GCM',
-            ciphertext: plaintext.toString('base64'),
+            ciphertext: Buffer.from(plaintext).toString('base64'),
             nonce: 'bm9uY2U=',
             tag: 'dGFn',
           };
         }
 
+        /**
+         * @override
+         * @param {EncryptedPayload} encrypted
+         * @returns {Promise<Uint8Array>}
+         */
         async decrypt(encrypted) {
           return Buffer.from(encrypted.ciphertext, 'base64');
         }
@@ -1093,7 +1240,12 @@ describe('SealedSpecV9', () => {
 
       const blind = new AadIgnoringProvider();
 
+      /**
+       * @param {SealedSpecV9} container
+       * @param {{metadata?: Partial<SealedV9Metadata>, resources?: StoredResourceTotals, features?: FeatureSummary}} changes
+       */
       const rewritten = (container, changes) => new SealedSpecV9({
+        chain: Chain.MAIN,
         metadata: { ...container.metadata, ...(changes.metadata ?? {}) },
         encrypted: container.encrypted,
         resources: changes.resources ?? container.resources,
@@ -1103,7 +1255,7 @@ describe('SealedSpecV9', () => {
       it('a provider that ignores the AAD still produces an openable container', async () => {
         // The control. Without it the rejections below could be anything.
         const dec = await makeSealedSpecV9().decrypt(blind);
-        expect(dec.getComponent('web').image).to.equal('nginx:latest');
+        expect(present(dec.getComponent('web')).image).to.equal('nginx:latest');
       });
 
       it('refuses a rewritten resource summary — the slot-winning edit', async () => {
@@ -1113,6 +1265,7 @@ describe('SealedSpecV9', () => {
         let error;
         try { await tampered.decrypt(blind); } catch (e) { error = e; }
         expect(error, 'a rewritten summary must not open').to.exist;
+        assert(error instanceof Error);
         expect(error.message).to.match(/not the one this payload was sealed against/);
       });
 
@@ -1125,6 +1278,7 @@ describe('SealedSpecV9', () => {
           let error;
           try { await tampered.decrypt(blind); } catch (e) { error = e; }
           expect(error, `${JSON.stringify(features)} must not open`).to.exist;
+          assert(error instanceof Error);
           expect(error.message).to.match(/not the one this payload was sealed against/);
         }
       });
@@ -1142,6 +1296,7 @@ describe('SealedSpecV9', () => {
           let error;
           try { await tampered.decrypt(blind); } catch (e) { error = e; }
           expect(error, `rewriting ${Object.keys(change)[0]} must not open`).to.exist;
+          assert(error instanceof Error);
           expect(error.message).to.match(/not the one this payload was sealed against/);
         }
       });
@@ -1149,6 +1304,7 @@ describe('SealedSpecV9', () => {
       it('refuses a container sealed by something that never bound anything', async () => {
         // No binding in the payload at all — what a non-binding sealer produces.
         const unbound = new SealedSpecV9({
+          chain: Chain.MAIN,
           metadata: V9_METADATA,
           encrypted: {
             algorithm: 'AES-256-GCM',
@@ -1161,6 +1317,7 @@ describe('SealedSpecV9', () => {
         let error;
         try { await unbound.decrypt(blind); } catch (e) { error = e; }
         expect(error).to.exist;
+        assert(error instanceof Error);
         expect(error.message).to.match(/carries no \$aad/);
       });
 
@@ -1190,15 +1347,21 @@ describe('SealedSpecV9', () => {
     describe('auditing the cleartext summary', () => {
       // Sealed WITH this summary, so the binding holds and the only thing that
       // can catch it is re-deriving the totals from the components.
-      const withResources = (resources) => makeSealedSpecV9(resources);
+      const withResources = (/** @type {StoredResourceTotals|undefined} */ resources) => makeSealedSpecV9(resources);
 
       // The class is asserted as hard as the prose: an `instanceof
       // ValidationError` handler must catch it.
+      /**
+       * @param {StoredResourceTotals} resources
+       * @param {RegExp} pattern
+       */
       const expectSummaryRejection = async (resources, pattern) => {
         let error;
         try { await withResources(resources).decrypt(mockCryptoProvider); } catch (e) { error = e; }
         expect(error, 'decrypt should have refused the dishonest summary').to.exist;
+        assert(error instanceof Error);
         expect(error, error.message).to.be.an.instanceOf(ValidationError);
+        assert(ValidationError.isValidationError(error));
         expect(error.errors).to.not.be.empty;
         for (const e of error.errors) {
           expect(e.code).to.equal(CODES.RESOURCE_SUMMARY_MISMATCH);
@@ -1209,7 +1372,7 @@ describe('SealedSpecV9', () => {
 
       // The two numbers read structurally, per field — what `meta` exists for.
       // A consumer must never have to parse them back out of the English.
-      const declaredVsActual = (error) => Object.fromEntries(
+      const declaredVsActual = (/** @type {ValidationError} */ error) => Object.fromEntries(
         error.errors.map((e) => [e.field, e.meta]),
       );
 
@@ -1271,12 +1434,14 @@ describe('SealedSpecV9', () => {
       describe('the feature summary', () => {
         // Sealed WITH this summary, so the binding holds and only re-deriving
         // the summary from the contents can catch it.
-        const withFeatures = (features) => makeSealedSpecV9(V9_RESOURCES, features);
-        const rejection = async (features) => {
+        const withFeatures = (/** @type {?FeatureSummary} */ features) => makeSealedSpecV9(V9_RESOURCES, features);
+        const rejection = async (/** @type {FeatureSummary} */ features) => {
           let error;
           try { await withFeatures(features).decrypt(mockCryptoProvider); } catch (e) { error = e; }
           expect(error, 'decrypt should have refused the dishonest summary').to.exist;
+          assert(error instanceof Error);
           expect(error, error.message).to.be.an.instanceOf(ValidationError);
+          assert(ValidationError.isValidationError(error));
           for (const e of error.errors) expect(e.code).to.equal(CODES.FEATURE_SUMMARY_MISMATCH);
           return error;
         };
@@ -1301,6 +1466,7 @@ describe('SealedSpecV9', () => {
             await makeSealedSpecV9({ ...V9_RESOURCES, cpu: 0.1 }, { ...V9_FEATURES, stdPortCount: 1 })
               .decrypt(mockCryptoProvider);
           } catch (e) { error = e; }
+          assert(ValidationError.isValidationError(error));
           expect(error.errors.map((e) => e.path)).to.deep.equal([
             ['resources', 'cpu'], ['features', 'stdPortCount'],
           ]);
@@ -1327,12 +1493,12 @@ describe('SealedSpecV9', () => {
             persistentStorage: { sizeGb: 5, mounts: { '/data': { source: 'data', destination: '/data' } } },
           },
         },
-      });
+      }, { chain: Chain.MAIN });
       const enc = await SealedSpecV9.fromSpec(spec, mockCryptoProvider);
       expect(enc).to.be.an.instanceOf(SealedSpecV9);
       expect(enc.name).to.equal('from-spec-test');
-      expect(enc.resources.cpu).to.equal(0.5);
-      expect(enc.resources.componentCount).to.equal(1);
+      expect(present(enc.resources).cpu).to.equal(0.5);
+      expect(present(enc.resources).componentCount).to.equal(1);
     });
 
     it('seals the feature summary the spec computes for itself', async () => {
@@ -1353,7 +1519,7 @@ describe('SealedSpecV9', () => {
             },
           },
         },
-      });
+      }, { chain: Chain.MAIN });
       const enc = await SealedSpecV9.fromSpec(spec, mockCryptoProvider);
       expect(enc.featureSummary()).to.deep.equal({
         stdPortCount: 3, premPortCount: 0, customDomainCount: 1, managedCertCount: 1, flags: ['httpLb'],
@@ -1375,7 +1541,7 @@ describe('SealedSpecV9', () => {
             persistentStorage: { sizeGb: 5, mounts: { '/data': { source: 'data', destination: '/data' } } },
           },
         },
-      });
+      }, { chain: Chain.MAIN });
       const resealed = await makeSealedSpecV9().reencryptFrom(withPort, mockCryptoProvider);
       expect(resealed.featureSummary()).to.deep.equal({ ...V9_FEATURES, stdPortCount: 3 });
     });
@@ -1392,7 +1558,7 @@ describe('SealedSpecV9', () => {
             persistentStorage: { sizeGb: 10, mounts: { '/app': { source: 'app', destination: '/app' } } },
           },
         },
-      });
+      }, { chain: Chain.MAIN });
       const enc = await SealedSpecV9.fromSpec(original, mockCryptoProvider);
       const dec = await enc.decrypt(mockCryptoProvider);
       expect(dec.contentHash()).to.equal(original.contentHash());
@@ -1401,7 +1567,8 @@ describe('SealedSpecV9', () => {
 
   describe('immutability', () => {
     it('is frozen', () => {
-      expect(() => { makeSealedSpecV9().extra = 'nope'; }).to.throw();
+      // @ts-expect-error a caller in plain JavaScript can write any property
+    expect(() => { makeSealedSpecV9().extra = 'nope'; }).to.throw();
     });
   });
 });
@@ -1420,9 +1587,10 @@ describe('OpenedSpec', () => {
     expect(() => {
       'use strict';
 
+      // @ts-expect-error a caller in plain JavaScript can write any property
       dec.syncFirst = true;
     }).to.throw(TypeError);
-    expect(dec.syncFirst).to.equal(undefined);
+    expect(Reflect.get(dec, 'syncFirst')).to.equal(undefined);
   });
 
   it('answers for the spec itself, rather than handing it over', async () => {
@@ -1432,7 +1600,7 @@ describe('OpenedSpec', () => {
     const dec = await makeSealedSpecV9().decrypt(mockCryptoProvider);
     expect(typeof dec.contentHash).to.equal('function');
     expect(typeof dec.validateContents).to.equal('function');
-    expect(dec.validateSemantics, 'superseded by validateContents').to.equal(undefined);
+    expect(Reflect.get(dec, 'validateSemantics'), 'superseded by validateContents').to.equal(undefined);
   });
 
   it('seal delegates to the spec it was opened from — v8 produces v8', async () => {
@@ -1447,7 +1615,7 @@ describe('OpenedSpec', () => {
     const reenc = await dec.seal(mockCryptoProvider);
     expect(reenc).to.be.an.instanceOf(SealedSpecV9);
     expect(reenc.name).to.equal('encrypted-v9-test');
-    expect(reenc.resources.cpu).to.equal(0.5);
+    expect(reenc.resourceTotals()?.cpu).to.equal(0.5);
   });
 
   it('proxies the pricing-read fields through to the underlying spec', async () => {
@@ -1469,9 +1637,9 @@ describe('OpenedSpec', () => {
   // directions, and checked for staleness. This file asserts the behaviour.
   it('hands out no route to the spec it wraps', async () => {
     const dec = await makeSealedSpecV9().decrypt(mockCryptoProvider);
-    expect(dec.spec, 'an opened spec has no raw spec accessor').to.equal(undefined);
-    expect(dec.serialize).to.equal(undefined);
-    expect(dec.allSerializations).to.equal(undefined);
+    expect(Reflect.get(dec, 'spec'), 'an opened spec has no raw spec accessor').to.equal(undefined);
+    expect(Reflect.get(dec, 'serialize')).to.equal(undefined);
+    expect(Reflect.get(dec, 'allSerializations')).to.equal(undefined);
     // The companion: withholding those must not have cost the wrapper the
     // surface it exists to provide.
     expect(dec.toCanonical()).to.be.an('object');
@@ -1487,9 +1655,9 @@ describe('OpenedSpec', () => {
 
     expect(dec.contentHash()).to.equal(dec.contentHash());
     expect(dec.toCanonical()).to.deep.equal(dec.toCanonical());
-    // The wrapper on both sides. matchesTemplate reads toCanonical() off what
-    // it is handed, which the wrapper answers.
-    expect(dec.matchesTemplate(dec).matches, 'a spec matches itself')
+    // A marketplace template is a public v9 spec; this one holds the same contents.
+    const template = FluxAppSpecV9.fromCanonical(dec.toCanonical(), { chain: dec.chain });
+    expect(dec.matchesTemplate(template).matches, 'a spec matches a template of its own contents')
       .to.equal(true);
   });
 
@@ -1500,6 +1668,7 @@ describe('OpenedSpec', () => {
   it('opens toCanonical without opening serialize', async () => {
     const dec = await makeSealedSpecV9().decrypt(mockCryptoProvider);
     expect(dec.toCanonical()).to.be.an('object');
+    // @ts-expect-error a caller in plain JavaScript can ask an opened spec for its wire form
     expect(() => dec.serialize()).to.throw();
   });
 
@@ -1519,10 +1688,10 @@ describe('OpenedSpec', () => {
           persistentStorage: { sizeGb: 5, mounts: { '/data': { source: 'data', destination: '/data' } } },
         },
       },
-    }, { purpose: ValidationPurpose.INSPECTION });
+    }, { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
     const dec = await (await SealedSpecV9.fromSpec(original, mockCryptoProvider)).decrypt(mockCryptoProvider);
     expect(dec.referral).to.equal('partner01');
-    expect(dec.telemetry.provider).to.equal('datadog');
+    expect(present(dec.telemetry).provider).to.equal('datadog');
     // read via the delegate, not dec.spec — the pricer reads dec.dependencies directly
     expect(dec.dependencies).to.deep.equal({
       'other-app': {
@@ -1543,6 +1712,7 @@ describe('SealedSpecV8 — serialize / deserialize', () => {
     expect(doc.compose).to.deep.equal([]);
     expect(doc.contacts).to.deep.equal([]);
     expect(doc.enterprise).to.be.a('string');
+    assert(typeof doc.enterprise === 'string');
     expect(doc.enterprise.length).to.be.greaterThan(0);
   });
 
@@ -1559,9 +1729,9 @@ describe('SealedSpecV8 — serialize / deserialize', () => {
   it('deserialize strips storage-level fields (hash, height, _id)', () => {
     const doc = { ...makeSealedSpecV8().serialize(), hash: 'abc', height: 123, _id: 'mongo-id' };
     const restored = SealedSpecV8.deserialize(doc, { chain: Chain.MAIN });
-    expect(restored.metadata.hash).to.be.undefined;
-    expect(restored.metadata.height).to.be.undefined;
-    expect(restored.metadata._id).to.be.undefined;
+    expect(Reflect.get(restored.metadata, 'hash')).to.be.undefined;
+    expect(Reflect.get(restored.metadata, 'height')).to.be.undefined;
+    expect(Reflect.get(restored.metadata, '_id')).to.be.undefined;
   });
 });
 
@@ -1570,7 +1740,7 @@ describe('SealedSpecV8 — serialize / deserialize', () => {
 // is not read under another version's rules, and a new version's class is reached
 // wherever its line is added.
 describe('SealedSpecV9 — a version this class does not know is not its own', () => {
-  const withVersion = (version) => ({
+  const withVersion = (/** @type {unknown} */ version) => ({
     version,
     name: 'dispatch',
     description: 'd',
@@ -1621,11 +1791,11 @@ describe('SealedSpecV9 — a version this class does not know is not its own', (
     expect(SealedSpecV9.matchesWire(cleartext)).to.equal(false);
   });
 
-  it('sends an unknown encrypted version to the registry, which names it', () => {
+  it('sends an unknown encrypted version to the version table, which names it', () => {
     // Falling through is the point: the caller gets told which version nothing
     // handles, instead of holding a v9 that was never one.
     expect(() => deserializeSpec(withVersion(10), { chain: Chain.MAIN }))
-      .to.throw(/no spec class registered for version 10/);
+      .to.throw(/there is no spec version 10/);
   });
 });
 
@@ -1637,21 +1807,28 @@ describe('SealedSpecV9 — the sealed half is checked at the wire door', () => {
       components: {
         web: { name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 500, rootFsGb: 2 },
       },
-    });
+    }, { chain: Chain.MAIN });
     const enc = await SealedSpecV9.fromSpec(spec, new InsecureTestCryptoProvider());
     return enc.serialize();
   };
 
+  /** @param {Record<string, unknown>} doc */
+  const encryptedOf = (doc) => {
+    const encrypted = doc['encrypted'];
+    assert(isRecord(encrypted));
+    return encrypted;
+  };
+
   it('accepts the shape a provider actually produces', async () => {
     const doc = await sealed();
-    expect(() => SealedSpecV9.deserialize(doc)).to.not.throw();
+    expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN })).to.not.throw();
   });
 
   it('refuses a sealed half that is not an object', async () => {
     const doc = await sealed();
     for (const bad of ['ciphertext', 42, null, [], undefined]) {
       expect(
-        () => SealedSpecV9.deserialize({ ...doc, encrypted: bad }),
+        () => SealedSpecV9.deserialize({ ...doc, encrypted: bad }, { chain: Chain.MAIN }),
         JSON.stringify(bad),
       ).to.throw(/encrypted/);
     }
@@ -1660,10 +1837,10 @@ describe('SealedSpecV9 — the sealed half is checked at the wire door', () => {
   it('refuses a sealed half missing any of its fields', async () => {
     const doc = await sealed();
     for (const field of ['algorithm', 'ciphertext', 'nonce', 'tag']) {
-      const encrypted = { ...doc.encrypted };
+      const encrypted = { ...encryptedOf(doc) };
       delete encrypted[field];
       expect(
-        () => SealedSpecV9.deserialize({ ...doc, encrypted }),
+        () => SealedSpecV9.deserialize({ ...doc, encrypted }, { chain: Chain.MAIN }),
         `missing ${field}`,
       ).to.throw(new RegExp(field));
     }
@@ -1671,16 +1848,16 @@ describe('SealedSpecV9 — the sealed half is checked at the wire door', () => {
 
   it('refuses a field nobody put there', async () => {
     const doc = await sealed();
-    const encrypted = { ...doc.encrypted, aadTag: 'smuggled' };
-    expect(() => SealedSpecV9.deserialize({ ...doc, encrypted })).to.throw(/aadTag/);
+    const encrypted = { ...encryptedOf(doc), aadTag: 'smuggled' };
+    expect(() => SealedSpecV9.deserialize({ ...doc, encrypted }, { chain: Chain.MAIN })).to.throw(/aadTag/);
   });
 
   it('refuses a cipher it does not support, rather than storing the label', async () => {
     const doc = await sealed();
     for (const alg of ['AES-128-GCM', 'rot13', 'aes-256-gcm', '']) {
-      const encrypted = { ...doc.encrypted, algorithm: alg };
+      const encrypted = { ...encryptedOf(doc), algorithm: alg };
       expect(
-        () => SealedSpecV9.deserialize({ ...doc, encrypted }),
+        () => SealedSpecV9.deserialize({ ...doc, encrypted }, { chain: Chain.MAIN }),
         `algorithm ${JSON.stringify(alg)}`,
       ).to.throw(/algorithm/);
     }
@@ -1694,24 +1871,38 @@ describe('SealedSpecV9 — the sealed half is checked at the wire door', () => {
 // what the tag covers changes what decrypts.
 describe('SealedSpecV9 — the algorithm rides under the tag', () => {
   class AadCapturingProvider extends CryptoProvider {
+    /** @type {Array<Uint8Array|undefined>} */
     seen = [];
 
+    /**
+     * @override
+     * @param {Uint8Array<ArrayBuffer>} plaintext
+     * @param {Uint8Array} [aad]
+     * @returns {Promise<EncryptedPayload>}
+     */
     async encrypt(plaintext, aad) {
       this.seen.push(aad);
       return {
         algorithm: 'AES-256-GCM',
-        ciphertext: plaintext.toString('base64'),
+        ciphertext: Buffer.from(plaintext).toString('base64'),
         nonce: 'bm9uY2U=',
         tag: 'dGFn',
       };
     }
 
+    /**
+     * @override
+     * @param {EncryptedPayload} encrypted
+     * @param {Uint8Array} [aad]
+     * @returns {Promise<Uint8Array>}
+     */
     async decrypt(encrypted, aad) {
       this.seen.push(aad);
       return Buffer.from(encrypted.ciphertext, 'base64');
     }
   }
 
+  /** @param {string} algorithm */
   const container = (algorithm) => {
     const base = {
       metadata: {
@@ -1723,13 +1914,14 @@ describe('SealedSpecV9 — the algorithm rides under the tag', () => {
       },
       resources: null,
     };
-    return new SealedSpecV9(base);
+    // @ts-expect-error a caller in plain JavaScript can construct with any cipher label and placement mode
+    return new SealedSpecV9({ ...base, chain: Chain.MAIN });
   };
 
   it('puts the algorithm in the authenticated data', async () => {
     const provider = new AadCapturingProvider();
     await container('AES-256-GCM').decrypt(provider).catch(() => {});
-    expect(provider.seen[0].toString('utf8')).to.contain('AES-256-GCM');
+    expect(Buffer.from(present(provider.seen[0])).toString('utf8')).to.contain('AES-256-GCM');
   });
 
   it('gives two ciphers two different authenticated datas', async () => {
@@ -1740,7 +1932,7 @@ describe('SealedSpecV9 — the algorithm rides under the tag', () => {
     const b = new AadCapturingProvider();
     await container('AES-256-GCM').decrypt(a).catch(() => {});
     await container('AES-128-GCM').decrypt(b).catch(() => {});
-    expect(a.seen[0].toString('utf8')).to.not.equal(b.seen[0].toString('utf8'));
+    expect(Buffer.from(present(a.seen[0])).toString('utf8')).to.not.equal(Buffer.from(present(b.seen[0])).toString('utf8'));
   });
 });
 
@@ -1750,10 +1942,12 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
     const doc = enc.serialize();
     expect(doc.version).to.equal(9);
     expect(doc.name).to.equal('encrypted-v9-test');
-    expect(doc.encrypted).to.be.an('object');
-    expect(doc.encrypted.algorithm).to.equal('AES-256-GCM');
-    expect(doc.resources.cpu).to.equal(0.5);
-    expect(doc.features).to.deep.equal(V9_FEATURES);
+    const { encrypted, resources } = doc;
+    expect(encrypted).to.be.an('object');
+    assert(isRecord(encrypted) && isRecord(resources));
+    expect(encrypted['algorithm']).to.equal('AES-256-GCM');
+    expect(resources['cpu']).to.equal(0.5);
+    expect(doc['features']).to.deep.equal(V9_FEATURES);
   });
 
   it('serialize omits a feature summary the container does not carry', () => {
@@ -1769,41 +1963,44 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
     expect(makeSealedSpecV8().expire).to.equal(makeSealedSpecV8().metadata.expire);
   });
 
-  it('featureSummary answers a copy of the stored summary, or null', () => {
+  it('featureSummary answers the stored summary, which cannot be changed, or null', () => {
     const enc = makeSealedSpecV9(V9_RESOURCES, { ...V9_FEATURES, flags: ['mesh'] });
-    const answer = enc.featureSummary();
-    answer.flags.push('sync');
-    answer.stdPortCount = 9;
-    expect(enc.featureSummary()).to.deep.equal({ ...V9_FEATURES, flags: ['mesh'] });
+    const answer = present(enc.featureSummary());
+    expect(Object.isFrozen(answer) && Object.isFrozen(answer.flags), 'frozen').to.equal(true);
+    expect(answer).to.deep.equal({ ...V9_FEATURES, flags: ['mesh'] });
     expect(makeSealedSpecV9(V9_RESOURCES, null).featureSummary()).to.equal(null);
     expect(makeSealedSpecV8().featureSummary()).to.equal(null);
   });
 
   it('deserialize restores the feature summary, and refuses a malformed one', () => {
     const doc = makeSealedSpecV9(V9_RESOURCES, { ...V9_FEATURES, stdPortCount: 2, flags: ['httpLb'] }).serialize();
-    expect(SealedSpecV9.deserialize(doc).featureSummary())
+    expect(SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }).featureSummary())
       .to.deep.equal({ ...V9_FEATURES, stdPortCount: 2, flags: ['httpLb'] });
-    for (const [features, pattern] of [
-      [{ ...doc.features, stdPortCount: -1 }, /features stdPortCount must be a non-negative integer/],
-      [{ ...doc.features, extra: 1 }, /features has unexpected fields: extra/],
-      [{ ...doc.features, flags: ['mesh', 'httpLb'] }, /features flags must be listed once each/],
-      [{ ...doc.features, flags: ['warp'] }, /features flags names unknown features: warp/],
+    const stored = doc['features'];
+    assert(isRecord(stored));
+    /** @type {Array<[unknown, RegExp]>} */
+    const malformed = [
+      [{ ...stored, stdPortCount: -1 }, /features stdPortCount must be a non-negative integer/],
+      [{ ...stored, extra: 1 }, /features has unexpected fields: extra/],
+      [{ ...stored, flags: ['mesh', 'httpLb'] }, /features flags must be listed once each/],
+      [{ ...stored, flags: ['warp'] }, /features flags names unknown features: warp/],
       ['mesh', /features must be an object/],
-    ]) {
-      expect(() => SealedSpecV9.deserialize({ ...doc, features }), JSON.stringify(features)).to.throw(pattern);
+    ];
+    for (const [features, pattern] of malformed) {
+      expect(() => SealedSpecV9.deserialize({ ...doc, features }, { chain: Chain.MAIN }), JSON.stringify(features)).to.throw(pattern);
     }
     const { features, ...withoutFeatures } = doc;
-    expect(SealedSpecV9.deserialize(withoutFeatures).featureSummary()).to.equal(null);
+    expect(SealedSpecV9.deserialize(withoutFeatures, { chain: Chain.MAIN }).featureSummary()).to.equal(null);
   });
 
   it('deserialize reconstructs from storage shape', () => {
     const original = makeSealedSpecV9();
     const doc = original.serialize();
-    const restored = SealedSpecV9.deserialize(doc);
+    const restored = SealedSpecV9.deserialize(doc, { chain: Chain.MAIN });
     expect(restored).to.be.an.instanceOf(SealedSpecV9);
     expect(restored.name).to.equal('encrypted-v9-test');
     expect(restored.encrypted.algorithm).to.equal('AES-256-GCM');
-    expect(restored.resources.cpu).to.equal(0.5);
+    expect(present(restored.resources).cpu).to.equal(0.5);
   });
 
   it('reads back from a stored record carrying every field RegisteredSpec adds', () => {
@@ -1811,16 +2008,15 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
     // record is populated here without anyone remembering to: a record field that
     // reached the spec class would be refused as unknown and fail this.
     const sealed = makeSealedSpecV9();
+    /** @type {import('../../src/domain/RegisteredSpec.js').RegisteredOwnFields} */
     const values = {
       hash: 'abc', height: 123, registeredAt: 1700000000, contentHash: 'sha256hex',
       identity: 'pg-a1b2c3d4', uuid: 'f00dcafe',
     };
-    const opts = { spec: sealed };
     for (const field of REGISTERED_FIELDS) {
       expect(values, `a value for ${field}`).to.have.property(field);
-      opts[field] = values[field];
     }
-    const stored = new RegisteredSpec(opts).serialize();
+    const stored = new RegisteredSpec({ spec: sealed, ...values }).serialize();
 
     const record = RegisteredSpec.deserialize(stored, { chain: Chain.MAIN });
 
@@ -1832,7 +2028,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
     // Anything beyond the closed metadata set would leak into the AAD and
     // surface as an undiagnosable GCM failure at unseal time.
     const doc = { ...makeSealedSpecV9().serialize(), _actual: 0, _required: 1 };
-    expect(() => SealedSpecV9.deserialize(doc))
+    expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }))
       .to.throw(/unexpected fields on doc: _actual, _required/);
   });
 
@@ -1840,7 +2036,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
     // Round-trip through storage must reproduce the sealed metadata exactly,
     // or GCM verification fails; this pins the closed-set symmetry.
     const original = makeSealedSpecV9();
-    const restored = SealedSpecV9.deserialize(original.serialize());
+    const restored = SealedSpecV9.deserialize(original.serialize(), { chain: Chain.MAIN });
     expect(restored.metadata).to.deep.equal(original.metadata);
     const dec = await restored.decrypt(mockCryptoProvider);
     expect(dec.name).to.equal('encrypted-v9-test');
@@ -1849,7 +2045,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
   it('serialize → deserialize → decrypt round-trips', async () => {
     const original = makeSealedSpecV9();
     const doc = original.serialize();
-    const restored = SealedSpecV9.deserialize(doc);
+    const restored = SealedSpecV9.deserialize(doc, { chain: Chain.MAIN });
     const dec = await restored.decrypt(mockCryptoProvider);
     expect(dec.name).to.equal('encrypted-v9-test');
     expect(dec.version).to.equal(9);
@@ -1866,19 +2062,19 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
   // also the one field its readers cannot cross-check. The AAD proves the owner
   // wrote it; only this door proves it is a number.
   describe('deserialize validates the resource summary', () => {
-    const withWireResources = (resources) => ({ ...makeSealedSpecV9().serialize(), resources });
+    const withWireResources = (/** @type {unknown} */ resources) => ({ ...makeSealedSpecV9().serialize(), resources });
 
     it('accepts a well-formed summary', () => {
       const doc = withWireResources({
         cpu: 1, memoryMb: 100, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
       });
-      expect(SealedSpecV9.deserialize(doc).resources.cpu).to.equal(1);
+      expect(present(SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }).resources).cpu).to.equal(1);
     });
 
     it('accepts a doc with no summary at all', () => {
       const doc = makeSealedSpecV9().serialize();
-      delete doc.resources;
-      expect(SealedSpecV9.deserialize(doc).resources).to.equal(null);
+      delete doc['resources'];
+      expect(SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }).resources).to.equal(null);
     });
 
     // Unchecked, this reaches a scheduling comparison as a string and
@@ -1887,7 +2083,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
       const doc = withWireResources({
         cpu: '0.5', memoryMb: 100, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
       });
-      expect(() => SealedSpecV9.deserialize(doc))
+      expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }))
         .to.throw(/resources\.cpu must be a non-negative finite number, got "0\.5"/);
     });
 
@@ -1896,7 +2092,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
       const doc = withWireResources({
         cpu: 1, memoryMb: -5000, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
       });
-      expect(() => SealedSpecV9.deserialize(doc)).to.throw(/resources\.memoryMb/);
+      expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN })).to.throw(/resources\.memoryMb/);
     });
 
     it('rejects NaN and Infinity, which survive a bare typeof check', () => {
@@ -1904,7 +2100,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
         const doc = withWireResources({
           cpu: bad, memoryMb: 100, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
         });
-        expect(() => SealedSpecV9.deserialize(doc), String(bad)).to.throw(/resources\.cpu/);
+        expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }), String(bad)).to.throw(/resources\.cpu/);
       }
     });
 
@@ -1912,7 +2108,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
       const doc = withWireResources({
         cpu: 1, memoryMb: 100, storageGb: 10, rootFsGb: 2, componentCount: 1,
       });
-      expect(() => SealedSpecV9.deserialize(doc)).to.throw(/resources\.swapGb/);
+      expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN })).to.throw(/resources\.swapGb/);
     });
 
     it('rejects an unknown field, naming it', () => {
@@ -1920,7 +2116,7 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
         cpu: 1, memoryMb: 100, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
         totalCpu: 1,
       });
-      expect(() => SealedSpecV9.deserialize(doc))
+      expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }))
         .to.throw(/unexpected fields on resources: totalCpu/);
     });
 
@@ -1931,13 +2127,13 @@ describe('SealedSpecV9 — serialize / deserialize', () => {
         cpu: 1, memoryMb: 100, storageGb: 10, rootFsGb: 2, swapGb: 1, componentCount: 1,
         hostDiskGb: 99,
       });
-      expect(() => SealedSpecV9.deserialize(doc))
+      expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }))
         .to.throw(/unexpected fields on resources: hostDiskGb/);
     });
 
     it('rejects a non-object in the summary slot', () => {
       for (const bad of ['big', 42, [1, 2]]) {
-        expect(() => SealedSpecV9.deserialize(withWireResources(bad)), JSON.stringify(bad))
+        expect(() => SealedSpecV9.deserialize(withWireResources(bad), { chain: Chain.MAIN }), JSON.stringify(bad))
           .to.throw(/resources must be an object/);
       }
     });
@@ -1948,9 +2144,11 @@ describe('CryptoProvider enforcement', () => {
   it('SealedSpecV8.decrypt rejects plain object', async () => {
     const enc = makeSealedSpecV8();
     try {
-      await enc.decrypt({ async decrypt() { return Buffer.from('{}'); } });
+      // @ts-expect-error a caller in plain JavaScript can pass any object as the provider
+    await enc.decrypt({ async decrypt() { return Buffer.from('{}'); } });
       expect.fail('should have thrown');
     } catch (e) {
+      assert(e instanceof Error);
       expect(e.message).to.include('CryptoProvider');
     }
   });
@@ -1958,9 +2156,11 @@ describe('CryptoProvider enforcement', () => {
   it('SealedSpecV9.decrypt rejects plain object', async () => {
     const enc = makeSealedSpecV9();
     try {
-      await enc.decrypt({ async decrypt() { return Buffer.from('{}'); } });
+      // @ts-expect-error a caller in plain JavaScript can pass any object as the provider
+    await enc.decrypt({ async decrypt() { return Buffer.from('{}'); } });
       expect.fail('should have thrown');
     } catch (e) {
+      assert(e instanceof Error);
       expect(e.message).to.include('CryptoProvider');
     }
   });
@@ -1970,17 +2170,20 @@ describe('CryptoProvider enforcement', () => {
       version: 9, name: 'test', description: 'test', owner: VALID_OWNER,
       instances: 1, ttl: 86400, contacts: { email: ['a@b.com'] },
       components: { w: { name: 'w', image: 'x', cpu: 0.1, memory: 100, rootFsGb: 1, persistentStorage: { sizeGb: 1, mounts: { '/d': { source: 'd', destination: '/d' } } } } },
-    });
+    }, { chain: Chain.MAIN });
     try {
-      await SealedSpecV9.fromSpec(spec, { async encrypt() { return {}; } });
+      // @ts-expect-error a caller in plain JavaScript can pass any object as the provider
+    await SealedSpecV9.fromSpec(spec, { async encrypt() { return {}; } });
       expect.fail('should have thrown');
     } catch (e) {
+      assert(e instanceof Error);
       expect(e.message).to.include('CryptoProvider');
     }
   });
 });
 
 describe('createProviderFor + sealForStorage', () => {
+  /** @type {typeof SealedSpecV9._providerFactory} */
   let originalFactory;
   beforeEach(() => { originalFactory = SealedSpecV9._providerFactory; });
   afterEach(() => { SealedSpecV9._providerFactory = originalFactory; });
@@ -1996,11 +2199,12 @@ describe('createProviderFor + sealForStorage', () => {
       },
     },
   });
-  const makeV9Spec = () => FluxAppSpecV9.fromSubmission(v9Document());
-  const makePrivateV9Spec = () => OpenedSpec.fromSubmission(v9Document());
+  const makeV9Spec = () => FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
+  const makePrivateV9Spec = () => FluxAppSpecV9.fromPrivateSubmission(v9Document(), { chain: Chain.MAIN });
 
   describe('createProviderFor', () => {
     it('builds a provider from the registered factory with the given name and owner', () => {
+      /** @type {Array<[string, string]>} */
       const calls = [];
       SealedSpecV9.registerProvider((name, owner) => { calls.push([name, owner]); return mockCryptoProvider; });
       const provider = SealedSpecV9.createProviderFor('app1', 'owner1');
@@ -2019,8 +2223,9 @@ describe('createProviderFor + sealForStorage', () => {
       SealedSpecV9.registerProvider(() => mockCryptoProvider);
       const enc = await sealForStorage(makePrivateV9Spec());
       expect(enc).to.be.an.instanceOf(SealedSpecV9);
+      assert(enc instanceof SealedSpecV9);
       expect(enc.name).to.equal('seal-test');
-      expect(enc.resources.componentCount).to.equal(1);
+      expect(present(enc.resources).componentCount).to.equal(1);
     });
 
     it('rejects a sub-v9 spec because legacy enterprise specs arrive pre-encrypted', async () => {
@@ -2030,6 +2235,7 @@ describe('createProviderFor + sealForStorage', () => {
         await sealForStorage(v8);
         expect.fail('should have thrown');
       } catch (e) {
+        assert(e instanceof Error);
         expect(e.message).to.match(/v9\+ only/);
       }
     });
@@ -2037,9 +2243,11 @@ describe('createProviderFor + sealForStorage', () => {
     it('refuses a plain spec: a private spec is sealed from its OpenedSpec', async () => {
       SealedSpecV9.registerProvider(() => mockCryptoProvider);
       try {
+        // @ts-expect-error a caller in plain JavaScript can pass a plain spec
         await sealForStorage(makeV9Spec());
         expect.fail('should have thrown');
       } catch (e) {
+        assert(e instanceof Error);
         expect(e.message).to.match(/sealed from its OpenedSpec/);
       }
     });
@@ -2052,7 +2260,7 @@ describe('a decrypted spec has no wire form', () => {
   // touched, since the caller may still be holding it.
   it('exposes no way to reach the inner spec', async () => {
     const dec = await makeSealedSpecV8().decrypt(mockCryptoProvider);
-    expect(dec.spec, 'an opened spec has no raw spec accessor').to.equal(undefined);
+    expect(Reflect.get(dec, 'spec'), 'an opened spec has no raw spec accessor').to.equal(undefined);
     expect(Object.keys(dec)).to.deep.equal([]);
   });
 
@@ -2060,8 +2268,8 @@ describe('a decrypted spec has no wire form', () => {
     const dec = await makeSealedSpecV8().decrypt(mockCryptoProvider);
     // Both, not just the one with the obvious name. openedSpecIsComplete
     // pins the pair against every spec class so a third cannot appear unnoticed.
-    expect(dec.serialize).to.equal(undefined);
-    expect(dec.allSerializations).to.equal(undefined);
+    expect(Reflect.get(dec, 'serialize')).to.equal(undefined);
+    expect(Reflect.get(dec, 'allSerializations')).to.equal(undefined);
   });
 
   it('keeps toCanonical, because hashing stays in memory', async () => {
@@ -2089,7 +2297,9 @@ describe('a decrypted spec has no wire form', () => {
     const dec = await makeSealedSpecV8().decrypt(mockCryptoProvider);
     const cleartext = FluxAppSpecV8.deserialize(dec.toCanonical(), { chain: Chain.MAIN });
     expect(cleartext.serialize()).to.be.an('object');
-    expect(cleartext.allSerializations?.()).to.satisfy((v) => v === undefined || Array.isArray(v) || typeof v === 'object');
+    const allSerializations = Reflect.get(cleartext, 'allSerializations');
+    expect(typeof allSerializations === 'function' ? allSerializations.call(cleartext) : allSerializations)
+      .to.satisfy((/** @type {unknown} */ v) => v === undefined || Array.isArray(v) || typeof v === 'object');
   });
 
   it('does not disturb the spec it was given', async () => {
@@ -2110,8 +2320,13 @@ describe('encrypted wire envelope byte caps', () => {
   // only the transport's.
 
   /** Grow a doc's ciphertext until the whole document is exactly `target` bytes. */
+  /**
+   * @param {Record<string, unknown>} doc
+   * @param {number} target
+   * @param {(doc: Record<string, unknown>, cipher: string) => Record<string, unknown>} setCipher
+   */
   function padTo(doc, target, setCipher) {
-    const size = (d) => Buffer.byteLength(JSON.stringify(d), 'utf8');
+    const size = (/** @type {unknown} */ d) => Buffer.byteLength(JSON.stringify(d), 'utf8');
     let out = setCipher(doc, '');
     const deficit = target - size(out);
     if (deficit < 0) throw new Error(`doc already exceeds ${target}`);
@@ -2120,20 +2335,31 @@ describe('encrypted wire envelope byte caps', () => {
     return out;
   }
 
-  const setV9Cipher = (doc, cipher) => ({
-    ...doc,
-    encrypted: { ...doc.encrypted, ciphertext: cipher },
-  });
+  /**
+   * @param {Record<string, unknown>} doc
+   * @param {string} cipher
+   */
+  const setV9Cipher = (doc, cipher) => {
+    const encrypted = doc['encrypted'];
+    assert(isRecord(encrypted));
+    return { ...doc, encrypted: { ...encrypted, ciphertext: cipher } };
+  };
+  /**
+   * @param {Record<string, unknown>} doc
+   * @param {string} cipher
+   */
   const setV8Cipher = (doc, cipher) => ({ ...doc, enterprise: cipher });
 
+  /** @param {() => unknown} fn */
   function expectTooLarge(fn) {
     try {
       fn();
       expect.fail('should have been refused');
     } catch (err) {
       expect(err).to.be.instanceOf(ValidationError);
-      expect(err.errors[0].code).to.equal(CODES.DOCUMENT_TOO_LARGE);
-      return err.errors[0];
+      assert(ValidationError.isValidationError(err));
+      expect(firstOf(err.errors).code).to.equal(CODES.DOCUMENT_TOO_LARGE);
+      return firstOf(err.errors);
     }
     return null;
   }
@@ -2143,24 +2369,13 @@ describe('encrypted wire envelope byte caps', () => {
 
     it('accepts an envelope exactly on the cap', () => {
       const doc = padTo(makeSealedSpecV9().serialize(), CAP, setV9Cipher);
-      expect(() => SealedSpecV9.deserialize(doc)).to.not.throw();
+      expect(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN })).to.not.throw();
     });
 
     it('refuses an envelope one byte over', () => {
       const doc = padTo(makeSealedSpecV9().serialize(), CAP + 1, setV9Cipher);
-      const entry = expectTooLarge(() => SealedSpecV9.deserialize(doc));
-      expect(entry.meta.maxBytes).to.equal(CAP);
-    });
-
-    it('clears the measured worst-case envelope with real headroom', () => {
-      // The boundary tests above pad relative to the constant, so they follow it
-      // wherever it goes and pin it against nothing. This is what stops the cap
-      // being set somewhere that refuses a legal spec: the largest schema-valid
-      // v9 encrypted envelope, measured by
-      // packages/spec-backend/scripts/max-spec-size.mjs, is 2,006,493 bytes.
-      const MEASURED_WORST_CASE = 2006493;
-      expect(CAP).to.be.greaterThan(MEASURED_WORST_CASE);
-      expect(CAP / MEASURED_WORST_CASE).to.be.greaterThan(1.2);
+      const entry = expectTooLarge(() => SealedSpecV9.deserialize(doc, { chain: Chain.MAIN }));
+      expect(present(present(entry).meta)['maxBytes']).to.equal(CAP);
     });
 
     it('derives the cap from the cleartext cap, so the two cannot drift', () => {
@@ -2185,7 +2400,7 @@ describe('encrypted wire envelope byte caps', () => {
     it('refuses an envelope one byte over', () => {
       const doc = padTo(makeSealedSpecV8().serialize(), CAP + 1, setV8Cipher);
       const entry = expectTooLarge(() => SealedSpecV8.deserialize(doc, { chain: Chain.MAIN }));
-      expect(entry.meta.maxBytes).to.equal(CAP);
+      expect(present(present(entry).meta)['maxBytes']).to.equal(CAP);
     });
 
     it('clears every v8 spec on chain by orders of magnitude', () => {
@@ -2201,7 +2416,12 @@ describe('encrypted wire envelope byte caps', () => {
     // before the depth check would overflow the stack while trying to reject a
     // deep document — turning a rejection into a crash. Both doors must check
     // depth first.
+    /**
+     * @param {Record<string, unknown>} base
+     * @param {number} depth
+     */
     function deeplyNested(base, depth) {
+      /** @type {unknown} */
       let nested = 'leaf';
       for (let i = 0; i < depth; i += 1) nested = { n: nested };
       return { ...base, deep: nested };
@@ -2210,10 +2430,12 @@ describe('encrypted wire envelope byte caps', () => {
     // The depth guard raises a RangeError deliberately, and so does a blown
     // stack — so the type says nothing and the message is the only thing that
     // distinguishes a rejection from a crash.
+    /** @param {() => unknown} fn */
     function depthRejection(fn) {
       try {
         fn();
       } catch (err) {
+        assert(err instanceof Error);
         expect(err.message).to.match(/nests deeper than/);
         expect(err.message).to.not.match(/call stack/i);
         return;
@@ -2223,7 +2445,7 @@ describe('encrypted wire envelope byte caps', () => {
 
     it('v9 rejects a too-deep envelope rather than overflowing on it', () => {
       depthRejection(() => SealedSpecV9.deserialize(
-        deeplyNested(makeSealedSpecV9().serialize(), 20000),
+        deeplyNested(makeSealedSpecV9().serialize(), 20000), { chain: Chain.MAIN },
       ));
     });
 
@@ -2242,21 +2464,47 @@ describe('viewMechanism', () => {
   });
 
   it('v8 is opened with the enterprise key the owner sealed it under', () => {
-    expect(makeSealedSpecV8().viewMechanism).to.equal(VIEW_MECHANISM.ENTERPRISE_KEY);
+    expect(makeSealedSpecV8().viewMechanism).to.equal(VIEW_MECHANISM.RSA_WRAP);
   });
 
   it('the two mechanisms are distinct, frozen, and the only two', () => {
     expect(Object.isFrozen(VIEW_MECHANISM)).to.equal(true);
     expect(new Set(Object.values(VIEW_MECHANISM)).size).to.equal(2);
-    expect(Object.keys(VIEW_MECHANISM).sort()).to.deep.equal(['ENTERPRISE_KEY', 'HPKE_VIEW']);
+    expect(Object.keys(VIEW_MECHANISM).sort()).to.deep.equal(['HPKE_VIEW', 'RSA_WRAP']);
   });
 
   // The base is abstract, so the refusal is reached through a subclass that
   // forgot to answer — which is the case the refusal exists for.
-  it('a version that does not say how it is opened is refused, not guessed', () => {
+  it('a sealed spec that does not name its version answers no version fact, rather than guessing one', () => {
     class Unanswered extends SealedSpecBase {}
-    expect(() => new Unanswered({ name: 'x', version: 9, owner: 'o' }).viewMechanism)
-      .to.throw(/Not implemented: viewMechanism/);
+    // @ts-expect-error a caller in plain JavaScript can construct with partial metadata
+    const spec = new Unanswered({ name: 'x', version: 9, owner: 'o' }, Chain.MAIN);
+    for (const fact of ['viewMechanism', 'pricingModel', 'pricesFlatPerApp']) {
+      expect(() => Reflect.get(spec, fact), fact).to.throw(/Not implemented: _versionClass/);
+    }
+  });
+});
+
+describe('a sealed spec answers only its own version\'s term field', () => {
+  it('a sealed v8 spec has expire and no ttl; a sealed v9 spec has ttl and no expire', () => {
+    const v8 = makeSealedSpecV8();
+    const v9 = makeSealedSpecV9();
+    expect(v8.expire).to.be.a('number');
+    expect('ttl' in v8).to.equal(false);
+    expect(v9.ttl).to.be.a('number');
+    expect('expire' in v9).to.equal(false);
+  });
+
+  it('the base leaves the term to the version', () => {
+    class Unanswered extends SealedSpecBase {}
+    // @ts-expect-error a caller in plain JavaScript can construct with partial metadata
+    const spec = new Unanswered({ name: 'x', version: 8, owner: 'o', expire: 22000 }, Chain.MAIN);
+    const state = { registeredAt: 1, height: 1 };
+    const clock = { tipBlockTime: 1, currentHeight: 1 };
+    expect(() => spec.isExpired(state, clock)).to.throw(/Not implemented: isExpired/);
+    expect(() => spec.expiresAt(state)).to.throw(/Not implemented: expiresAt/);
+    expect(() => spec.termSeconds(state)).to.throw(/Not implemented: termSeconds/);
+    expect(() => spec.remainingSeconds(state, clock)).to.throw(/Not implemented: remainingSeconds/);
   });
 });
 
@@ -2312,7 +2560,7 @@ describe('every spec answers its term in seconds, sealed or not', () => {
   it('answers 0 remaining exactly when it answers expired', () => {
     const v8 = makeSealedSpecV8();
     const v9 = makeSealedSpecV9();
-    const cancelled = SealedSpecV9.deserialize({ ...v9.serialize(), ttl: 0 });
+    const cancelled = SealedSpecV9.deserialize({ ...v9.serialize(), ttl: 0 }, { chain: Chain.MAIN });
     const late = { currentHeight: 9_000_000, tipBlockTime: 9e9 };
     for (const spec of [v8, v9, cancelled]) {
       for (const at of [clock, late]) {

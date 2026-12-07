@@ -6,12 +6,21 @@ import { specTransitions } from '../../src/testing/specTransitions.js';
 // an app updated once and plausible everywhere else, so the multi-update case is
 // pinned.
 
+const OWNER = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
+
+/**
+ * @param {string} name
+ * @param {number} height
+ * @param {?number} [expire]
+ * @param {number} [version]
+ * @returns {import('../../src/testing/types.js').PermanentAppMessage}
+ */
 const message = (name, height, expire = null, version = 8) => ({
   hash: `${name}-${height}`,
   height,
   appSpecifications: expire === null
-    ? { name, version }
-    : { name, version, expire },
+    ? { name, version, owner: OWNER }
+    : { name, version, owner: OWNER, expire },
 });
 
 describe('specTransitions', () => {
@@ -31,10 +40,10 @@ describe('specTransitions', () => {
     ]);
 
     expect(rows).to.have.lengthOf(2);
-    expect(rows[0].from.height).to.equal(100);
-    expect(rows[0].to.height).to.equal(200);
-    expect(rows[1].from.height, 'the second transition comes from the first update').to.equal(200);
-    expect(rows[1].to.height).to.equal(300);
+    expect(rows[0]?.from.height).to.equal(100);
+    expect(rows[0]?.to.height).to.equal(200);
+    expect(rows[1]?.from.height, 'the second transition comes from the first update').to.equal(200);
+    expect(rows[1]?.to.height).to.equal(300);
   });
 
   it('carries the replaced spec, not just its height', () => {
@@ -59,8 +68,8 @@ describe('specTransitions', () => {
     expect(rows).to.have.lengthOf(2);
     const alpha = rows.find((r) => r.name === 'alpha');
     const beta = rows.find((r) => r.name === 'beta');
-    expect(alpha.from.expire).to.equal(1_000);
-    expect(beta.from.expire).to.equal(2_000);
+    expect(alpha?.from.expire).to.equal(1_000);
+    expect(beta?.from.expire).to.equal(2_000);
   });
 
   it('orders by height whatever order it is handed', () => {
@@ -78,18 +87,18 @@ describe('specTransitions', () => {
   it('orders two messages in one block by their signed timestamp, not their hash', () => {
     // The hash order is the reverse of the timestamp order: the earlier-signed
     // message is the one that was current when the later landed.
-    const later = { hash: 'aaa', height: 500, timestamp: 2_000, appSpecifications: { name: 'app', version: 8, expire: 2 } };
-    const earlier = { hash: 'bbb', height: 500, timestamp: 1_000, appSpecifications: { name: 'app', version: 8, expire: 1 } };
+    const later = { hash: 'aaa', height: 500, timestamp: 2_000, appSpecifications: { name: 'app', version: 8, owner: OWNER, expire: 2 } };
+    const earlier = { hash: 'bbb', height: 500, timestamp: 1_000, appSpecifications: { name: 'app', version: 8, owner: OWNER, expire: 1 } };
     const [row] = specTransitions([later, earlier]);
-    expect(row.from.expire).to.equal(1);
-    expect(row.to.expire).to.equal(2);
+    expect(row?.from.expire).to.equal(1);
+    expect(row?.to.expire).to.equal(2);
   });
 
   it('is stable for messages sharing a height and a timestamp', () => {
     // The hash keeps the sort total, so two runs over one corpus produce the
     // same list rather than whatever the sort happened to do.
-    const a = { hash: 'aaa', height: 500, timestamp: 1_000, appSpecifications: { name: 'app', version: 8, expire: 1 } };
-    const b = { hash: 'bbb', height: 500, timestamp: 1_000, appSpecifications: { name: 'app', version: 8, expire: 2 } };
+    const a = { hash: 'aaa', height: 500, timestamp: 1_000, appSpecifications: { name: 'app', version: 8, owner: OWNER, expire: 1 } };
+    const b = { hash: 'bbb', height: 500, timestamp: 1_000, appSpecifications: { name: 'app', version: 8, owner: OWNER, expire: 2 } };
     expect(specTransitions([a, b])).to.deep.equal(specTransitions([b, a]));
   });
 
@@ -97,13 +106,14 @@ describe('specTransitions', () => {
     // v1-v5 have no such field. Null keeps one row shape, so a reader cannot
     // mistake absent for zero.
     const [row] = specTransitions([message('app', 100, null, 5), message('app', 200, null, 5)]);
-    expect(row.from).to.have.property('expire', null);
+    expect(row?.from).to.have.property('expire', null);
   });
 
   it('reads the zelAppSpecifications spelling too', () => {
     // The older messages on chain carry it, and skipping them would silently
     // shorten every early app's history.
-    const zel = (height) => ({ hash: `z${height}`, height, zelAppSpecifications: { name: 'old', version: 1 } });
+    /** @param {number} height */
+    const zel = (height) => ({ hash: `z${height}`, height, zelAppSpecifications: { name: 'old', version: 1, owner: OWNER } });
     expect(specTransitions([zel(100), zel(200)])).to.have.lengthOf(1);
   });
 
@@ -113,16 +123,18 @@ describe('specTransitions', () => {
     const rows = specTransitions([
       message('app', 100, 1_000),
       { hash: 'x', height: 150 },
-      { hash: 'y', appSpecifications: { name: 'app', version: 8 } },
+      // @ts-expect-error a caller in plain JavaScript can pass a message with no height
+      { hash: 'y', appSpecifications: { name: 'app', version: 8, owner: OWNER } },
       message('app', 200, 2_000),
     ]);
     expect(rows).to.have.lengthOf(1);
-    expect(rows[0].from.height).to.equal(100);
-    expect(rows[0].to.height).to.equal(200);
+    expect(rows[0]?.from.height).to.equal(100);
+    expect(rows[0]?.to.height).to.equal(200);
   });
 
   it('refuses anything that is not a list of messages', () => {
     for (const bad of [undefined, null, 'x', 42, {}]) {
+      // @ts-expect-error a caller in plain JavaScript can pass something that is not a list
       expect(() => specTransitions(bad)).to.throw(/specTransitions: messages must be an array/);
     }
   });

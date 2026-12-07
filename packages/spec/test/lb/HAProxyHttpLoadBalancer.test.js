@@ -1,24 +1,22 @@
-import { expect } from 'chai';
+import { loadBalancerFrom } from '../../src/lb/variants.js';
+import { assert, expect } from 'chai';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import { HAProxyHttpLoadBalancer } from '../../src/lb/HAProxyHttpLoadBalancer.js';
 
+/** @param {Partial<import('../../src/v9Types.js').HAProxyHttpWire>} [overrides] */
 function make(overrides = {}) {
-  return LoadBalancerProvider.from({
-    provider: 'haproxy',
-    mode: 'http',
-    ...HAProxyHttpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'http', ...overrides }),
+  const lb = loadBalancerFrom({
+    ...HAProxyHttpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'http', ...overrides }),
   });
+  assert.instanceOf(lb, HAProxyHttpLoadBalancer);
+  return lb;
 }
 
 describe('HAProxyHttpLoadBalancer', () => {
-  it('is registered as the (haproxy, http) variant', () => {
-    expect(LoadBalancerProvider.getVariantClass('haproxy', 'http')).to.equal(HAProxyHttpLoadBalancer);
-  });
-
   it('factory constructs the correct subclass', () => {
     const lb = make();
-    expect(lb).to.be.an.instanceOf(HAProxyHttpLoadBalancer);
-    expect(lb).to.be.an.instanceOf(LoadBalancerProvider);
+    assert.instanceOf(lb, HAProxyHttpLoadBalancer);
+    assert.instanceOf(lb, LoadBalancerProvider);
   });
 
   it('exposes provider and mode discriminators', () => {
@@ -27,9 +25,9 @@ describe('HAProxyHttpLoadBalancer', () => {
     expect(lb.mode).to.equal('http');
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('materializes tunable sub-objects and leaves toggles nullable', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'http' });
+      const filled = HAProxyHttpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'http' });
       expect(filled.customDomains).to.be.null;
       expect(filled.managedCertificates).to.equal(false);
       expect(filled.scheme).to.equal('httpsRedirect');
@@ -57,7 +55,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('fills stickySessions sub-defaults when non-null', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         stickySessions: {},
       });
@@ -69,17 +67,17 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('preserves user-set stickySessions fields', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         stickySessions: { cookieName: 'MYSESS', maxIdle: '1h' },
       });
-      expect(filled.stickySessions.cookieName).to.equal('MYSESS');
-      expect(filled.stickySessions.maxIdle).to.equal('1h');
-      expect(filled.stickySessions.maxLife).to.equal('8h'); // default
+      expect(filled.stickySessions?.cookieName).to.equal('MYSESS');
+      expect(filled.stickySessions?.maxIdle).to.equal('1h');
+      expect(filled.stickySessions?.maxLife).to.equal('8h'); // default
     });
 
     it('fills healthCheck sub-defaults when non-null', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         healthCheck: { path: '/health' },
       });
@@ -96,7 +94,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('fills timeouts sub-defaults', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         timeouts: { server: '120s' },
       });
@@ -109,7 +107,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('fills retries sub-defaults', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         retries: { count: 3 },
       });
@@ -121,7 +119,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('fills backendTls sub-defaults when non-null', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         backendTls: {},
       });
@@ -132,7 +130,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('preserves user-set backendTls.verify, and materializes reload as null', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         backendTls: { verify: 'none' },
       });
@@ -143,31 +141,31 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('preserves an owner-set backendTls.reload signal', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         backendTls: { verify: 'required', reload: { action: 'signal', signal: 'SIGUSR1' } },
       });
-      expect(filled.backendTls.reload).to.deep.equal({ action: 'signal', signal: 'SIGUSR1' });
+      expect(filled.backendTls?.reload).to.deep.equal({ action: 'signal', signal: 'SIGUSR1' });
     });
 
     it('preserves an explicit backendTls.reload: null (self-watch)', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         backendTls: { verify: 'required', reload: null },
       });
-      expect(filled.backendTls.reload).to.equal(null);
+      expect(filled.backendTls?.reload).to.equal(null);
     });
 
     it('preserves a restart reload reaction', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         backendTls: { verify: 'required', reload: { action: 'restart' } },
       });
-      expect(filled.backendTls.reload).to.deep.equal({ action: 'restart' });
+      expect(filled.backendTls?.reload).to.deep.equal({ action: 'restart' });
     });
 
     it('does NOT add an enabled field to toggles', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         stickySessions: {},
         healthCheck: {},
@@ -179,7 +177,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('fills drain.waitForConnections default to true when drain is populated', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         drain: { timeout: 180 },
       });
@@ -190,7 +188,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('fills drain.timeout default to 120 when drain is enabled bare ({})', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         drain: {},
       });
@@ -201,7 +199,7 @@ describe('HAProxyHttpLoadBalancer', () => {
     });
 
     it('preserves user-set drain.waitForConnections=false', () => {
-      const filled = HAProxyHttpLoadBalancer.fillDefaults({
+      const filled = HAProxyHttpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'http',
         drain: { timeout: 300, waitForConnections: false },
       });

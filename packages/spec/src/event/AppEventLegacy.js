@@ -1,7 +1,12 @@
-import { assertSignature, buildSignaturePayload } from '@runonflux/flux-spec';
+import { buildSignaturePayload } from '../signaturePayload.js';
+import { CryptoProvider } from '../provider/CryptoProvider.js';
+import { OpenedSpec } from '../spec/OpenedSpec.js';
+import { assertSignature } from './assertSignature.js';
+
+/** @import { SpecDocument, MessageBuilder, LegacyEventFields } from '../spec/types.js' */
 
 /** The envelope version a v1-v8 message is carried in. */
-const LEGACY_ENVELOPE_VERSION = 1;
+const LEGACY_ENVELOPE_VERSION = /** @type {const} */ (1);
 
 /**
  * AppEventLegacy — an unsigned v1-v8 message (envelope version 1): what an
@@ -13,15 +18,15 @@ const LEGACY_ENVELOPE_VERSION = 1;
  * term it buys is the spec's own `expire`.
  */
 export class AppEventLegacy {
+  /** @type {LegacyEventFields['type']} */
   #type;
+  /** @type {LegacyEventFields['spec']} */
   #spec;
+  /** @type {number} */
   #timestamp;
 
   /**
-   * @param {Object} fields
-   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - a v1-v8 spec instance, cleartext or sealed
-   * @param {number} fields.timestamp - milliseconds since epoch
+   * @param {LegacyEventFields} fields
    */
   constructor({ type, spec, timestamp }) {
     // A private v8 spec is sealed before its owner signs it, and the signature
@@ -41,6 +46,7 @@ export class AppEventLegacy {
   }
 
   get type() { return this.#type; }
+  /** @returns {1} */
   get version() { return LEGACY_ENVELOPE_VERSION; }
   get spec() { return this.#spec; }
   get timestamp() { return this.#timestamp; }
@@ -48,9 +54,22 @@ export class AppEventLegacy {
   get isRegistration() { return this.#type === 'fluxappregister'; }
   get isUpdate() { return this.#type === 'fluxappupdate'; }
 
-  /** The text the owner signs. */
+  /**
+   * The text the owner signs.
+   * @returns {string}
+   */
   get signaturePayload() {
-    return buildSignaturePayload(this.#type, LEGACY_ENVELOPE_VERSION, this.#spec.toCanonical(), this.#timestamp);
+    return buildSignaturePayload(this.#type, LEGACY_ENVELOPE_VERSION, this.#canonical(), this.#timestamp);
+  }
+
+  /**
+   * The spec's canonical form, which the constructor has seen is there.
+   * @returns {SpecDocument}
+   */
+  #canonical() {
+    const canonical = this.#spec.toCanonical();
+    if (canonical === null) throw new Error('AppEventLegacy: this spec has no canonical form for a legacy message to sign over');
+    return canonical;
   }
 
   /**
@@ -59,7 +78,7 @@ export class AppEventLegacy {
    * form the signature covers.
    *
    * @param {string} signature - the owner's signature, base64
-   * @returns {{type: string, version: number, appSpecification: Object,
+   * @returns {{type: 'fluxappregister'|'fluxappupdate', version: 1, appSpecification: SpecDocument,
    *   timestamp: number, signature: string}}
    */
   submission(signature) {
@@ -67,7 +86,7 @@ export class AppEventLegacy {
     return {
       type: this.#type,
       version: LEGACY_ENVELOPE_VERSION,
-      appSpecification: this.#spec.toCanonical(),
+      appSpecification: this.#canonical(),
       timestamp: this.#timestamp,
       signature,
     };
@@ -77,17 +96,17 @@ export class AppEventLegacy {
    * What a node's verify route takes to check this message before it is
    * signed: the spec, in the canonical form the signature will cover.
    *
-   * @returns {Object}
+   * @returns {SpecDocument}
    */
   verifyRequest() {
-    return this.#spec.toCanonical();
+    return this.#canonical();
   }
 }
 
 /**
- * How a v1-v8 message is built: each legacy version registers it
- * (FluxAppSpecBase.registerMessage). `build` takes a spec carried as it is,
- * cleartext or sealed by its owner.
+ * How a v1-v7 message is built: each such version's `message`. `build` takes
+ * a spec carried as it is, cleartext or sealed by its owner.
+ * @type {Readonly<MessageBuilder>}
  */
 export const LEGACY_MESSAGE = Object.freeze({
   build: ({ type, spec, timestamp }) => new AppEventLegacy({ type, spec, timestamp }),
@@ -96,10 +115,15 @@ export const LEGACY_MESSAGE = Object.freeze({
 /**
  * How a v8 message is built: as a v1-v8 one, and a private v8 spec sealed to
  * the node key under the enterprise key, its signature over the sealed form.
+ * @type {Readonly<MessageBuilder>}
  */
 export const V8_MESSAGE = Object.freeze({
   ...LEGACY_MESSAGE,
-  seal: async ({ type, spec, timestamp }, { provider }) => new AppEventLegacy({
-    type, spec: await spec.seal(provider), timestamp,
-  }),
+  seal: async ({ type, spec, timestamp }, { provider }) => {
+    if (!(spec instanceof OpenedSpec)) throw new TypeError('V8_MESSAGE.seal: a private spec is sealed from its OpenedSpec');
+    if (!(provider instanceof CryptoProvider)) {
+      throw new TypeError('V8_MESSAGE.seal: a v8 private spec is sealed by the enterprise key\'s CryptoProvider');
+    }
+    return new AppEventLegacy({ type, spec: await spec.seal(provider), timestamp });
+  },
 });

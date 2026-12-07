@@ -3,13 +3,26 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 import { assertCanonical } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
+import { given } from '../given.js';
 
-/** The fields of a mount's canonical form whose values are scalars. */
+/** @import { MountOnUpdate } from './types.js' */
+
+/** @import { MountData } from '../v9Types.js' */
+
+/** @import { MountWire } from '../v9Types.js' */
+
+/**
+ * The fields of a mount's canonical form whose values are scalars.
+ * @type {readonly ('source'|'destination'|'type'|'contentSlot'|'atomic'|'readOnly'|'uid'|'gid'|'mode')[]}
+ */
 const SCALAR_FIELDS = Object.freeze([
   'source', 'destination', 'type', 'contentSlot', 'atomic', 'readOnly', 'uid', 'gid', 'mode',
 ]);
 
-/** The fields whose values are small data objects, or null. */
+/**
+ * The fields whose values are small data objects, or null.
+ * @type {readonly ('contentRef'|'onUpdate')[]}
+ */
 const DATA_FIELDS = Object.freeze(['contentRef', 'onUpdate']);
 
 /**
@@ -21,8 +34,9 @@ const DATA_FIELDS = Object.freeze(['contentRef', 'onUpdate']);
  */
 export class Mount extends DomainObject {
   /**
-   * Default values for a mount's fields. Single source of truth: `fillDefaults`
+   * Default values for a mount's fields. Single source of truth: `withDefaults`
    * applies them and `serialize` omits them. Deeply frozen.
+   * @type {Readonly<Pick<import('../v9Types.js').MountData, 'type'|'contentRef'|'contentSlot'|'onUpdate'|'atomic'|'readOnly'|'uid'|'gid'|'mode'>>}
    */
   static DEFAULTS = deepFreeze({
     type: 'directory',
@@ -37,23 +51,33 @@ export class Mount extends DomainObject {
   });
 
   /**
-   * Fill a mount's missing fields with their defaults. Mutates `blob` in
-   * place and returns it.
-   * @param {Object} blob - one mount's plain object
-   * @returns {Object}
+   * A mount with each absent field at its default.
+   * @param {MountWire} wire - one mount as submitted
+   * @returns {MountData}
    */
-  static fillDefaults(blob) {
-    for (const [field, value] of Object.entries(Mount.DEFAULTS)) {
-      if (blob[field] === undefined) blob[field] = value;
-    }
-    return blob;
+  static withDefaults(wire) {
+    const d = Mount.DEFAULTS;
+    const fields = {
+      ...wire,
+      type: given(wire.type, d.type),
+      contentRef: given(wire.contentRef, d.contentRef),
+      onUpdate: given(wire.onUpdate, d.onUpdate),
+      readOnly: given(wire.readOnly, d.readOnly),
+      uid: given(wire.uid, d.uid),
+      gid: given(wire.gid, d.gid),
+      mode: given(wire.mode, d.mode),
+    };
+    return wire.atomic === true
+      ? { ...fields, atomic: true, contentSlot: wire.contentSlot }
+      : { ...fields, atomic: false, contentSlot: given(wire.contentSlot, d.contentSlot) };
   }
 
+  /** @type {Readonly<MountData>} */
   #fields;
 
   /**
-   * @param {Object} data - the canonical form, every field present, as
-   *   `ComponentPersistentStorage.fillDefaults` leaves it
+   * @param {MountData} data - the canonical form, every field present, as
+   *   `ComponentPersistentStorage.withDefaults` leaves it
    * @returns {Mount}
    * @throws {TypeError} when a field is missing
    */
@@ -62,34 +86,51 @@ export class Mount extends DomainObject {
     return new Mount(data);
   }
 
+  /** @param {MountData} data - the canonical form, every field present */
   constructor(data) {
 
     super();
-    const fields = {};
-    for (const field of SCALAR_FIELDS) fields[field] = data[field];
-    for (const field of DATA_FIELDS) fields[field] = data[field] === null ? null : deepFreeze(structuredClone(data[field]));
-    this.#fields = Object.freeze(fields);
+    this.#fields = Object.freeze({
+      source: data.source,
+      destination: data.destination,
+      type: data.type,
+      contentSlot: data.contentSlot,
+      atomic: data.atomic,
+      readOnly: data.readOnly,
+      uid: data.uid,
+      gid: data.gid,
+      mode: data.mode,
+      contentRef: data.contentRef === null ? null : deepFreeze(structuredClone(data.contentRef)),
+      onUpdate: data.onUpdate === null ? null : deepFreeze(structuredClone(data.onUpdate)),
+    });
   }
 
+  /** @returns {string} a path on the component's volume */
   get source() { return this.#fields.source; }
+  /** @returns {string} an absolute path in the container */
   get destination() { return this.#fields.destination; }
   /** @returns {'directory'|'file'} */
   get type() { return this.#fields.type; }
-  /** @returns {{hash: string}|null} the signed content the node writes here */
+  /** @returns {Readonly<{hash: string}>|null} the signed content the node writes here */
   get contentRef() { return this.#fields.contentRef; }
   /** @returns {string|null} the manifest key whose content the node writes here */
   get contentSlot() { return this.#fields.contentSlot; }
-  /** @returns {Object|null} how the container is told its slot changed */
+  /** @returns {Readonly<MountOnUpdate>|null} how the container is told its slot changed */
   get onUpdate() { return this.#fields.onUpdate; }
+  /** @returns {boolean} */
   get atomic() { return this.#fields.atomic; }
+  /** @returns {boolean} */
   get readOnly() { return this.#fields.readOnly; }
+  /** @returns {number|null} */
   get uid() { return this.#fields.uid; }
+  /** @returns {number|null} */
   get gid() { return this.#fields.gid; }
+  /** @returns {string|null} octal permission digits */
   get mode() { return this.#fields.mode; }
 
   /**
    * Every field the same; `contentRef` and `onUpdate` compared as data.
-   * @param {*} other
+   * @param {Mount} other
    * @returns {boolean}
    */
   equals(other) {
@@ -100,7 +141,7 @@ export class Mount extends DomainObject {
 
   /**
    * Every field present. Used for signing and the content hash.
-   * @returns {Object}
+   * @returns {MountData}
    */
   toCanonical() {
     return { ...this.#fields };
@@ -108,19 +149,36 @@ export class Mount extends DomainObject {
 
   /**
    * The sparse form: source and destination, and each field off its default.
-   * @returns {Object}
+   * @returns {MountWire}
    */
   serialize() {
-    const out = { source: this.source, destination: this.destination };
-    for (const [field, fallback] of Object.entries(Mount.DEFAULTS)) {
-      if (!deepEqual(this[field], fallback)) out[field] = this[field];
-    }
-    return out;
+    const d = Mount.DEFAULTS;
+    const f = this.#fields;
+    const head = {
+      source: f.source,
+      destination: f.destination,
+      ...(f.type === d.type ? {} : { type: f.type }),
+      ...(f.contentRef === d.contentRef ? {} : { contentRef: f.contentRef }),
+    };
+    const onUpdate = f.onUpdate === d.onUpdate ? {} : { onUpdate: f.onUpdate };
+    const tail = {
+      ...(f.readOnly === d.readOnly ? {} : { readOnly: f.readOnly }),
+      ...(f.uid === d.uid ? {} : { uid: f.uid }),
+      ...(f.gid === d.gid ? {} : { gid: f.gid }),
+      ...(f.mode === d.mode ? {} : { mode: f.mode }),
+    };
+    // An atomic mount always names its content slot.
+    return f.atomic
+      ? { ...head, contentSlot: f.contentSlot, ...onUpdate, atomic: true, ...tail }
+      : { ...head, ...(f.contentSlot === d.contentSlot ? {} : { contentSlot: f.contentSlot }), ...onUpdate, ...tail };
   }
 }
 
 brandClass(Mount, 'Mount');
 
+/** @import { CrossComponentMountData } from '../v9Types.js' */
+
+/** @type {readonly (keyof CrossComponentMountData)[]} */
 const CROSS_FIELDS = Object.freeze(['sourceComponent', 'source', 'destination']);
 
 /**
@@ -128,10 +186,11 @@ const CROSS_FIELDS = Object.freeze(['sourceComponent', 'source', 'destination'])
  * Every field is required, so its canonical and wire forms are the same.
  */
 export class CrossComponentMount extends DomainObject {
+  /** @type {Readonly<CrossComponentMountData>} */
   #fields;
 
   /**
-   * @param {{sourceComponent: string, source: string, destination: string}} data
+   * @param {CrossComponentMountData} data
    * @returns {CrossComponentMount}
    * @throws {TypeError} when a field is missing
    */
@@ -140,21 +199,22 @@ export class CrossComponentMount extends DomainObject {
     return new CrossComponentMount(data);
   }
 
+  /** @param {CrossComponentMountData} data */
   constructor(data) {
 
     super();
-    const fields = {};
-    for (const field of CROSS_FIELDS) fields[field] = data[field];
-    this.#fields = Object.freeze(fields);
+    this.#fields = Object.freeze({ sourceComponent: data.sourceComponent, source: data.source, destination: data.destination });
   }
 
   /** @returns {string} the sibling component whose volume holds the source */
   get sourceComponent() { return this.#fields.sourceComponent; }
+  /** @returns {string} a path on the sibling's volume */
   get source() { return this.#fields.source; }
+  /** @returns {string} an absolute path in the container */
   get destination() { return this.#fields.destination; }
 
   /**
-   * @param {*} other
+   * @param {CrossComponentMount} other
    * @returns {boolean}
    */
   equals(other) {
@@ -162,12 +222,12 @@ export class CrossComponentMount extends DomainObject {
     return CROSS_FIELDS.every((field) => this[field] === other[field]);
   }
 
-  /** @returns {{sourceComponent: string, source: string, destination: string}} */
+  /** @returns {CrossComponentMountData} */
   toCanonical() {
     return { ...this.#fields };
   }
 
-  /** @returns {{sourceComponent: string, source: string, destination: string}} */
+  /** @returns {CrossComponentMountData} */
   serialize() {
     return { ...this.#fields };
   }

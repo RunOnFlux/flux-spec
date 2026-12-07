@@ -1,5 +1,21 @@
 import path from 'node:path';
 import { SyncMode, isPlatformVolumeEntry } from '@runonflux/flux-spec';
+import { hasOwnKey, present } from '@runonflux/flux-spec/internal';
+
+/** @import { SyncModeName } from '@runonflux/flux-spec' */
+/** @import { LegacyMount } from './types.js' */
+/** @import { LegacyCrossMount } from './types.js' */
+/** @import { ParsedContainerData } from './types.js' */
+
+/**
+ * One segment of a mount string, parsed.
+ * @typedef {Object} ParsedSegment
+ * @property {SyncModeName} [syncMode] - the primary segment's declaration
+ * @property {LegacyMount} [mount]
+ * @property {LegacyCrossMount} [crossMount]
+ * @property {string} [unsyncedSource] - a local directory's name, kept out of sync
+ * @property {boolean} [explicitName] - the mount's source is a name the string states
+ */
 
 /**
  * The host directory a legacy primary mount binds to, under the component's
@@ -29,6 +45,7 @@ function canonicalizeDestination(dest) {
   return normalized === '/' ? normalized : normalized.replace(/\/+$/, '');
 }
 
+/** @type {Readonly<Record<'g'|'r'|'s', SyncModeName>>} */
 const SYNC_FLAG_MODES = Object.freeze({
   g: SyncMode.ACTIVE_STANDBY,
   r: SyncMode.SYNC_FIRST,
@@ -40,12 +57,13 @@ const SYNC_FLAG_MODES = Object.freeze({
  * The declaration is one leading letter; a segment without one is all path.
  *
  * @param {string} segment
- * @returns {{syncMode: string|null, mountPath: string}}
+ * @returns {{syncMode: SyncModeName|null, mountPath: string}}
  */
 function splitPrimarySegment(segment) {
   const match = segment.match(/^([grs]):(.*)$/);
-  return match
-    ? { syncMode: SYNC_FLAG_MODES[match[1]], mountPath: match[2] }
+  const flag = match?.[1];
+  return match && flag !== undefined && hasOwnKey(SYNC_FLAG_MODES, flag)
+    ? { syncMode: SYNC_FLAG_MODES[flag], mountPath: present(match[2], "a primary segment's mount path") }
     : { syncMode: null, mountPath: segment };
 }
 
@@ -57,11 +75,11 @@ function splitPrimarySegment(segment) {
  * without the layout.
  *
  * @param {string} containerData
- * @returns {string|null} a SyncMode value
+ * @returns {SyncModeName|null}
  */
 export function declaredSyncMode(containerData) {
-  const primary = String(containerData ?? '').split('|')[0].trim();
-  return splitPrimarySegment(primary).syncMode;
+  const [primary = ''] = String(containerData ?? '').split('|');
+  return splitPrimarySegment(primary.trim()).syncMode;
 }
 
 // Rejection rules and messages below mirror the production mount parser and
@@ -70,6 +88,7 @@ export function declaredSyncMode(containerData) {
 // place invalid specs can land (the network spawner keeps offering a spec
 // until somebody accepts it).
 
+/** @param {string} mountPath */
 function assertValidMountPath(mountPath) {
   if (!mountPath || typeof mountPath !== 'string') {
     throw new Error('Mount path must be a non-empty string');
@@ -85,6 +104,7 @@ function assertValidMountPath(mountPath) {
   }
 }
 
+/** @param {string} name */
 function assertValidSubdirOrFilename(name) {
   if (!name || typeof name !== 'string') {
     throw new Error('Subdirectory/filename must be a non-empty string');
@@ -109,6 +129,10 @@ function assertValidSubdirOrFilename(name) {
   }
 }
 
+/**
+ * @param {number} refIndex
+ * @param {number} ownIndex
+ */
 function assertReferencedIndexIsLower(refIndex, ownIndex) {
   if (ownIndex <= refIndex) {
     throw new Error(
@@ -139,12 +163,13 @@ function assertReferencedIndexIsLower(refIndex, ownIndex) {
  * @param {number} hdd - The hdd value (becomes sizeGb)
  * @param {string[]} composeNames - Names of compose components (for index→name resolution)
  * @param {number} ownIndex - This component's index in the compose array (reference rule)
- * @returns {{ persistentStorage: Object, warnings: string[] }}
+ * @returns {ParsedContainerData}
  */
 export function parseContainerData(containerData, hdd, composeNames, ownIndex) {
   if (!Number.isInteger(ownIndex) || ownIndex < 0) {
     throw new Error('parseContainerData requires the component\'s own compose index');
   }
+  /** @type {string[]} */
   const warnings = [];
 
   if (!containerData || containerData.trim() === '') {
@@ -175,10 +200,14 @@ export function parseContainerData(containerData, hdd, composeNames, ownIndex) {
     explicitSources.add(parsed.mount.source);
   }
 
+  /** @type {Record<string, LegacyMount>} */
   const mounts = {};
+  /** @type {Record<string, LegacyCrossMount>} */
   const crossComponentMounts = {};
+  /** @type {SyncModeName|null} */
   let syncMode = null;
   const seenDestinations = new Set();
+  /** @param {string} dest */
   const trackDestination = (dest) => {
     if (seenDestinations.has(dest)) {
       throw new Error(`Duplicate container paths found: ${dest}`);
@@ -186,6 +215,7 @@ export function parseContainerData(containerData, hdd, composeNames, ownIndex) {
     seenDestinations.add(dest);
   };
 
+  /** @type {string[]} */
   const unsyncedSources = [];
   for (const parsed of parsedSegments) {
     if (parsed.syncMode) {
@@ -228,11 +258,18 @@ export function parseContainerData(containerData, hdd, composeNames, ownIndex) {
  * Parse a single pipe-separated segment. Position-aware: sync flags are only
  * legal on the primary (index 0) segment, component references only on
  * additional segments.
+ *
+ * @param {string} segment
+ * @param {number} index - its position in the string
+ * @param {number} ownIndex - the component's position in the compose
+ * @param {string[]} composeNames
+ * @returns {ParsedSegment}
  */
 function parseSegment(segment, index, ownIndex, composeNames) {
   if (!segment) {
     throw new Error(`Invalid mount definition at index ${index}`);
   }
+  /** @type {ParsedSegment} */
   const result = {};
 
   // Primary mount: [flags]:<path>  e.g., g:/data, r:/primary, /app
@@ -250,17 +287,21 @@ function parseSegment(segment, index, ownIndex, composeNames) {
   }
 
   const parts = segment.split(':');
+  // split yields at least one part
+  const kind = present(parts[0], "a containerData segment's first part");
 
   // Component reference: <number>:<path>  e.g., 0:/shared
-  if (/^\d+$/.test(parts[0])) {
+  if (/^\d+$/.test(kind)) {
     if (parts.length !== 2) {
       throw new Error(`Invalid component reference syntax: ${segment}`);
     }
-    const refIndex = parseInt(parts[0], 10);
+    const [, destination = ''] = parts;
+    const refIndex = parseInt(kind, 10);
     assertReferencedIndexIsLower(refIndex, ownIndex);
-    assertValidMountPath(parts[1]);
-    const sourceComponent = composeNames[refIndex];
-    result.crossMount = { sourceComponent, source: PRIMARY_SOURCE, destination: parts[1] };
+    assertValidMountPath(destination);
+    // Below ownIndex, so a position in composeNames.
+    const sourceComponent = present(composeNames[refIndex], 'the component a mount reference names');
+    result.crossMount = { sourceComponent, source: PRIMARY_SOURCE, destination };
     return result;
   }
 
@@ -270,40 +311,42 @@ function parseSegment(segment, index, ownIndex, composeNames) {
   // every other form is replicated per instance; `ml:` is how a spec says this
   // part is scratch. v9 says the same thing as a pattern in
   // `persistentStorage.sync.exclude`, which is what it converts to.
-  if (parts[0] === 'm' || parts[0] === 'f' || parts[0] === 'ml') {
+  if (kind === 'm' || kind === 'f' || kind === 'ml') {
     if (parts.length !== 3) {
       const kinds = { m: 'directory', f: 'file', ml: 'local directory' };
-      const placeholder = parts[0] === 'f' ? '<filename>' : '<subdir>';
-      throw new Error(`Invalid ${kinds[parts[0]]} mount syntax: ${segment}. Expected ${parts[0]}:${placeholder}:<path>`);
+      const placeholder = kind === 'f' ? '<filename>' : '<subdir>';
+      throw new Error(`Invalid ${kinds[kind]} mount syntax: ${segment}. Expected ${kind}:${placeholder}:<path>`);
     }
-    assertValidSubdirOrFilename(parts[1]);
-    assertValidMountPath(parts[2]);
-    result.mount = { source: parts[1], destination: parts[2] };
-    if (parts[0] === 'f') {
+    const [, source = '', destination = ''] = parts;
+    assertValidSubdirOrFilename(source);
+    assertValidMountPath(destination);
+    result.mount = { source, destination };
+    if (kind === 'f') {
       result.mount.type = 'file';
     }
-    if (parts[0] === 'ml') {
-      result.unsyncedSource = parts[1];
+    if (kind === 'ml') {
+      result.unsyncedSource = source;
     }
     result.explicitName = true;
     return result;
   }
 
   // Component dir c:<number>:<subdir>:<path> / file cf:<number>:<filename>:<path>
-  if (parts[0] === 'c' || parts[0] === 'cf') {
+  if (kind === 'c' || kind === 'cf') {
     if (parts.length !== 4) {
-      const kind = parts[0] === 'c' ? 'component directory' : 'component file';
-      throw new Error(`Invalid ${kind} mount syntax: ${segment}. Expected ${parts[0]}:<number>:<subdir>:<path>`);
+      const description = kind === 'c' ? 'component directory' : 'component file';
+      throw new Error(`Invalid ${description} mount syntax: ${segment}. Expected ${kind}:<number>:<subdir>:<path>`);
     }
-    const refIndex = parseInt(parts[1], 10);
-    if (Number.isNaN(refIndex)) {
+    const [, ref = '', source = '', destination = ''] = parts;
+    const refIndex = parseInt(ref, 10);
+    if (Number.isNaN(refIndex) || refIndex < 0) {
       throw new Error(`Invalid component index in: ${segment}`);
     }
     assertReferencedIndexIsLower(refIndex, ownIndex);
-    assertValidSubdirOrFilename(parts[2]);
-    assertValidMountPath(parts[3]);
-    result.crossMount = { sourceComponent: composeNames[refIndex], source: parts[2], destination: parts[3] };
-    if (parts[0] === 'cf') {
+    assertValidSubdirOrFilename(source);
+    assertValidMountPath(destination);
+    result.crossMount = { sourceComponent: present(composeNames[refIndex], 'the component a mount reference names'), source, destination };
+    if (kind === 'cf') {
       result.crossMount.type = 'file';
     }
     return result;

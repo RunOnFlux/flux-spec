@@ -162,15 +162,22 @@ describe('Assignment', () => {
       expect(s).to.not.have.property('targetIps');
       expect(s.targetOutpoints).to.deep.equal({ [OUTPOINT]: ['s1'] });
     });
+
+    it("is the caller's own copy: changing it changes neither the assignment nor its next form", () => {
+      const a = assignment({ targetIps: { '1.2.3.4': ['s1'] } });
+      const s = a.serialize();
+      s.targetIps?.['1.2.3.4']?.push('s2');
+      expect(a.serialize().targetIps).to.deep.equal({ '1.2.3.4': ['s1'] });
+    });
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
     it('fills both maps from null', () => {
-      expect(Assignment.fillDefaults(null)).to.deep.equal({ targetIps: {}, targetOutpoints: {} });
+      expect(Assignment.withDefaults(null)).to.deep.equal({ targetIps: {}, targetOutpoints: {} });
     });
 
     it('fills missing maps on partial object, preserving existing', () => {
-      const blob = Assignment.fillDefaults({ targetIps: { '1.2.3.4': ['s1'] } });
+      const blob = Assignment.withDefaults({ targetIps: { '1.2.3.4': ['s1'] } });
       expect(blob.targetIps).to.deep.equal({ '1.2.3.4': ['s1'] });
       expect(blob.targetOutpoints).to.deep.equal({});
     });
@@ -209,7 +216,9 @@ describe('Assignment', () => {
     });
 
     it('rejects non-Assignment', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Assignment.none().equals({})).to.be.false;
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(Assignment.none().equals(null)).to.be.false;
     });
   });

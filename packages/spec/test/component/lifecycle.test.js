@@ -5,12 +5,14 @@ import { canonicalJson } from '../../src/canonicalJson.js';
 describe('ShutdownSettings', () => {
   it('reads its field, and refuses a form without it', () => {
     expect(ShutdownSettings.from({ gracefulTimeout: 45 }).gracefulTimeout).to.equal(45);
+    // @ts-expect-error a caller in plain JavaScript can leave out the field
     expect(() => ShutdownSettings.from({})).to.throw(TypeError, /gracefulTimeout/);
   });
 
   it('equals by its field', () => {
     expect(ShutdownSettings.from({ gracefulTimeout: 45 }).equals(ShutdownSettings.from({ gracefulTimeout: 45 }))).to.equal(true);
     expect(ShutdownSettings.from({ gracefulTimeout: 45 }).equals(ShutdownSettings.from({ gracefulTimeout: 46 }))).to.equal(false);
+    // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(ShutdownSettings.from({ gracefulTimeout: 45 }).equals({ gracefulTimeout: 45 })).to.equal(false);
   });
 
@@ -21,12 +23,14 @@ describe('ShutdownSettings', () => {
 });
 
 describe('PreStopHook', () => {
+  /** @type {import('../../src/v9Types.js').PreStopHookData} */
   const data = { type: 'exec', cmd: ['/bin/sh', '-c', 'flush'], timeout: 20 };
 
   it('reads its fields frozen, and refuses a form missing one', () => {
     const hook = PreStopHook.from(data);
     expect([hook.type, hook.cmd, hook.timeout]).to.deep.equal(['exec', ['/bin/sh', '-c', 'flush'], 20]);
     expect(Object.isFrozen(hook.cmd)).to.equal(true);
+    // @ts-expect-error a caller in plain JavaScript can leave out the timeout
     expect(() => PreStopHook.from({ type: 'exec', cmd: ['x'] })).to.throw(TypeError, /timeout/);
   });
 
@@ -35,9 +39,14 @@ describe('PreStopHook', () => {
       expect(PreStopHook.from(data).equals(PreStopHook.from(structuredClone(data)))).to.equal(true);
     });
 
-    for (const [field, value] of Object.entries({ cmd: ['/bin/sh', '-c', 'drain'], timeout: 30 })) {
+    /** @type {[string, import('../../src/v9Types.js').PreStopHookData][]} */
+    const variants = [
+      ['cmd', { ...data, cmd: ['/bin/sh', '-c', 'drain'] }],
+      ['timeout', { ...data, timeout: 30 }],
+    ];
+    for (const [field, changed] of variants) {
       it(`is false when ${field} differs`, () => {
-        expect(PreStopHook.from(data).equals(PreStopHook.from({ ...data, [field]: value }))).to.equal(false);
+        expect(PreStopHook.from(data).equals(PreStopHook.from(changed))).to.equal(false);
       });
     }
 
@@ -48,6 +57,7 @@ describe('PreStopHook', () => {
     });
 
     it('is false for anything that is not a pre-stop hook', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(PreStopHook.from(data).equals(data)).to.equal(false);
     });
   });
@@ -64,8 +74,9 @@ describe('LivenessProbe', () => {
   };
 
   it('fills its inner defaults, and refuses a form missing a field', () => {
-    expect(LivenessProbe.fillDefaults({ cmd: ['/bin/true'] })).to.deep.equal(full);
-    expect(LivenessProbe.fillDefaults({ cmd: ['/bin/true'], retries: 5 }).retries).to.equal(5);
+    expect(LivenessProbe.withDefaults({ cmd: ['/bin/true'] })).to.deep.equal(full);
+    expect(LivenessProbe.withDefaults({ cmd: ['/bin/true'], retries: 5 }).retries).to.equal(5);
+    // @ts-expect-error a caller in plain JavaScript can leave out the fields withDefaults supplies
     expect(() => LivenessProbe.from({ cmd: ['/bin/true'] })).to.throw(TypeError, /interval/);
   });
 
@@ -84,6 +95,7 @@ describe('LivenessProbe', () => {
     }
 
     it('is false for anything that is not a probe', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass anything
       expect(LivenessProbe.from(full).equals(full)).to.equal(false);
     });
   });

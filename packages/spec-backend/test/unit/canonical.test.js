@@ -13,8 +13,9 @@ import {
   signatureBytes,
 } from '../../src/signature/canonical.js';
 
+/** @param {bigint} n */
 const bytes32 = (n) => Uint8Array.from(
-  n.toString(16).padStart(64, '0').match(/../g).map((b) => parseInt(b, 16)),
+  (n.toString(16).padStart(64, '0').match(/../g) ?? []).map((b) => parseInt(b, 16)),
 );
 
 const ONE = bytes32(1n);
@@ -28,9 +29,19 @@ const ONE = bytes32(1n);
  */
 const N_LITERAL = BigInt('0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141');
 const HALF_N_LITERAL = BigInt('0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0');
+/**
+ * @param {number} header
+ * @param {Uint8Array} r
+ * @param {Uint8Array} s
+ */
 const btcSig = (header, r, s) => Buffer.concat(
   [Buffer.from([header]), Buffer.from(r), Buffer.from(s)],
 ).toString('base64');
+/**
+ * @param {Uint8Array} r
+ * @param {Uint8Array} s
+ * @param {number} v
+ */
 const ethSig = (r, s, v) => `0x${Buffer.concat(
   [Buffer.from(r), Buffer.from(s), Buffer.from([v])],
 ).toString('hex')}`;
@@ -127,6 +138,7 @@ describe('canonical signature form', () => {
     });
 
     it('rejects a non-integer header', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-number
       expect(() => decodeP2pkhHeader(undefined)).to.throw(/not a P2PKH header/);
       expect(() => decodeP2pkhHeader(31.5)).to.throw(/not a P2PKH header/);
     });
@@ -227,6 +239,7 @@ describe('canonical signature form', () => {
       // A placeholder that is not a signature at all must not slip through on
       // the strength of a stubbed verifier downstream.
       for (const bad of ['1234356asdf', '', null, undefined, 42, {}]) {
+        // @ts-expect-error a caller in plain JavaScript can pass a non-string
         expect(isCanonicalSignature(bad, 'btc'), String(bad)).to.equal(false);
       }
     });
@@ -288,7 +301,7 @@ describe('canonical signature form', () => {
     const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
     const lastData = SIG.length - 2;
     const flippedTail = SIG.slice(0, lastData)
-      + ALPHABET[ALPHABET.indexOf(SIG[lastData]) ^ 1]
+      + ALPHABET[ALPHABET.indexOf(SIG.charAt(lastData)) ^ 1]
       + SIG.slice(lastData + 1);
 
     const respellings = {

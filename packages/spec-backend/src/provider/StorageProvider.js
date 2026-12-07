@@ -1,5 +1,13 @@
 import { brandClass } from '@runonflux/flux-spec';
 
+/** @import { StorageRecord } from './types.js' */
+/** @import { StorageQuery } from './types.js' */
+/** @import { StorageChange } from './types.js' */
+/** @import { StorageUpdate } from './types.js' */
+/** @import { FindOptions } from './types.js' */
+/** @import { ReplaceOptions } from './types.js' */
+/** @import { StorageIndex } from './types.js' */
+
 /**
  * StorageProvider — the port through which flux-spec's record collections store
  * and find records. A host implements it over its storage engine; a collection
@@ -17,7 +25,9 @@ import { brandClass } from '@runonflux/flux-spec';
  *                                          array field matches when it holds one
  *   { field: { ne: value } }               the field does not equal value
  *   { field: { exists: true|false } }      the field is present, or absent
- *   { field: { gt|gte|lt|lte: value } }    a range; several may be combined
+ *   { field: { gt|gte|lt|lte: value } }    a range; several may be combined. A range compares a
+ *                                          number with a number, a string with a string and a Date
+ *                                          with a Date, as MongoDB does; any other pair is outside it
  *   { or: [query, query, ...] }            at least one of the queries holds
  *
  * An equality condition on an array field holds when the array holds the value.
@@ -42,11 +52,9 @@ export class StorageProvider {
    * Records matching a query.
    *
    * @param {string} store
-   * @param {Object} [query]
-   * @param {{ fields?: string[], sort?: Object<string, 1|-1>, limit?: number }} [options]
-   *   fields: only these top-level fields are returned; sort: by field, 1 ascending,
-   *   -1 descending, in key order; limit: at most this many
-   * @returns {Promise<Object[]>}
+   * @param {StorageQuery} [query]
+   * @param {FindOptions} [options]
+   * @returns {Promise<StorageRecord[]>}
    */
   async find(store, query, options) {
     throw new Error('Not implemented: find');
@@ -56,9 +64,9 @@ export class StorageProvider {
    * The first record matching a query, or null.
    *
    * @param {string} store
-   * @param {Object} query
-   * @param {{ fields?: string[], sort?: Object<string, 1|-1> }} [options]
-   * @returns {Promise<Object|null>}
+   * @param {StorageQuery} query
+   * @param {Omit<FindOptions, 'limit'>} [options]
+   * @returns {Promise<StorageRecord|null>}
    */
   async findOne(store, query, options) {
     throw new Error('Not implemented: findOne');
@@ -68,7 +76,7 @@ export class StorageProvider {
    * How many records match a query.
    *
    * @param {string} store
-   * @param {Object} [query]
+   * @param {StorageQuery} [query]
    * @returns {Promise<number>}
    */
   async count(store, query) {
@@ -79,7 +87,7 @@ export class StorageProvider {
    * Adds records.
    *
    * @param {string} store
-   * @param {Object[]} records
+   * @param {readonly StorageRecord[]} records
    * @returns {Promise<void>}
    */
   async insert(store, records) {
@@ -91,9 +99,9 @@ export class StorageProvider {
    * when none matches.
    *
    * @param {string} store
-   * @param {Object} query
-   * @param {Object} record
-   * @param {{ upsert?: boolean }} [options]
+   * @param {StorageQuery} query
+   * @param {StorageRecord} record
+   * @param {ReplaceOptions} [options]
    * @returns {Promise<void>}
    */
   async replace(store, query, record, options) {
@@ -104,8 +112,8 @@ export class StorageProvider {
    * Sets and unsets fields, by dotted path, on every record matching a query.
    *
    * @param {string} store
-   * @param {Object} query
-   * @param {{ set?: Object<string, *>, unset?: string[] }} change
+   * @param {StorageQuery} query
+   * @param {StorageChange} change
    * @returns {Promise<number>} how many records matched the query
    */
   async update(store, query, change) {
@@ -117,7 +125,7 @@ export class StorageProvider {
    * engine.
    *
    * @param {string} store
-   * @param {Array<{ query: Object, change: { set?: Object<string, *>, unset?: string[] } }>} changes
+   * @param {readonly StorageUpdate[]} changes
    * @returns {Promise<number>} how many records the queries matched, summed
    */
   async updateEach(store, changes) {
@@ -128,7 +136,7 @@ export class StorageProvider {
    * Removes every record matching a query.
    *
    * @param {string} store
-   * @param {Object} query
+   * @param {StorageQuery} query
    * @returns {Promise<number>} how many records were removed
    */
   async remove(store, query) {
@@ -140,7 +148,7 @@ export class StorageProvider {
    * refuse a second record with the same values where the set is unique.
    *
    * @param {string} store
-   * @param {Array<{ fields: string[], unique?: boolean }>} indexes
+   * @param {readonly StorageIndex[]} indexes
    * @returns {Promise<void>}
    */
   async ensureIndexes(store, indexes) {

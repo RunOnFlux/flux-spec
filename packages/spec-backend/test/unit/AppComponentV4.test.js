@@ -1,14 +1,15 @@
 import { expect } from 'chai';
 import { createRequire } from 'module';
 import { AppComponentV4 } from '../../src/component/AppComponentV4.js';
-import '../../src/index.js';
+import { entryOf, firstOf, present } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
 
 describe('AppComponentV4', () => {
   const fixtures = specs.v4;
-  const doc = fixtures[0].compose[0];
+  const doc = firstOf(firstOf(fixtures).compose);
+  /** @type {AppComponentV4} */
   let comp;
 
   before(() => {
@@ -31,7 +32,7 @@ describe('AppComponentV4', () => {
     const env = comp.env;
     expect(env).to.be.an('object');
     for (const entry of doc.environmentParameters) {
-      const [key, ...rest] = entry.split('=');
+      const [key = '', ...rest] = entry.split('=');
       expect(env[key]).to.equal(rest.join('='));
     }
   });
@@ -41,8 +42,8 @@ describe('AppComponentV4', () => {
     for (let i = 0; i < doc.ports.length; i++) {
       const cp = doc.containerPorts[i];
       const hp = doc.ports[i];
-      expect(ports[`tcp_${hp}`].toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'tcp' });
-      expect(ports[`udp_${hp}`].toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'udp' });
+      expect(entryOf(ports, `tcp_${hp}`).toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'tcp' });
+      expect(entryOf(ports, `udp_${hp}`).toCanonical()).to.deep.equal({ containerPort: cp, hostPort: hp, protocol: 'udp' });
     }
   });
 
@@ -66,9 +67,9 @@ describe('AppComponentV4', () => {
   it('toCanonical produces correct field order', () => {
     const canonical = comp.toCanonical();
     const keys = Object.keys(canonical);
-    expect(keys[0]).to.equal('name');
-    expect(keys[1]).to.equal('description');
-    expect(keys[2]).to.equal('repotag');
+    expect(firstOf(keys)).to.equal('name');
+    expect(present(keys[1])).to.equal('description');
+    expect(present(keys[2])).to.equal('repotag');
     // tiered should be present
     expect(keys).to.include('tiered');
   });
@@ -111,7 +112,7 @@ describe('AppComponentV4', () => {
   });
 
   it('hasSyncthing returns true for g: containerData', () => {
-    const blob = { ...fixtures[0].compose[0], containerData: 'g:/data' };
+    const blob = { ...firstOf(firstOf(fixtures).compose), containerData: 'g:/data' };
     const compCtx = AppComponentV4.deserialize(blob, { composeNames: [blob.name] });
     expect(compCtx.hasSyncthing()).to.be.true;
     expect(compCtx.hasActiveStandbySyncthing()).to.be.true;

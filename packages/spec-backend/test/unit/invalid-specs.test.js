@@ -1,5 +1,5 @@
-import { expect } from 'chai';
-import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
+import { assert, expect } from 'chai';
+import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import {
   FluxAppSpecV1,
   FluxAppSpecV2,
@@ -12,8 +12,10 @@ import {
   SealedSpecV8,
   SealedSpecBase,
   deserializeSpec,
+  versionClassFor,
 } from '../../src/index.js';
 
+/** @returns {import('@runonflux/flux-spec').SpecBlob} */
 function minimalV1() {
   return {
     version: 1, name: 'test', description: 'test', owner: '1abc',
@@ -23,6 +25,7 @@ function minimalV1() {
   };
 }
 
+/** @returns {import('@runonflux/flux-spec').SpecBlob} */
 function minimalV4Compose() {
   return {
     name: 'web', description: 'test', repotag: 'nginx:latest',
@@ -32,12 +35,14 @@ function minimalV4Compose() {
   };
 }
 
+/** @returns {import('@runonflux/flux-spec').SpecBlob} */
 function minimalV7Compose() {
   return {
     ...minimalV4Compose(), tiered: false, repoauth: '', secrets: '',
   };
 }
 
+/** @returns {import('@runonflux/flux-spec').SpecBlob} */
 function minimalV8Compose() {
   const c = { ...minimalV4Compose() };
   delete c.tiered;
@@ -49,6 +54,7 @@ function minimalV8Compose() {
 
 describe('FluxAppSpecV1 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV1.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -105,6 +111,7 @@ describe('FluxAppSpecV1 — invalid input', () => {
 
 describe('FluxAppSpecV2 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV2.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -118,6 +125,7 @@ describe('FluxAppSpecV2 — invalid input', () => {
     const spec = FluxAppSpecV2.deserialize(doc, { chain: Chain.MAIN });
     // Ports should be normalized to numbers via base interface
     const comp = Object.values(spec.components)[0];
+    assert.exists(comp);
     for (const entry of Object.values(comp.ports)) {
       expect(entry.hostPort).to.be.a('number');
       expect(entry.containerPort).to.be.a('number');
@@ -129,6 +137,7 @@ describe('FluxAppSpecV2 — invalid input', () => {
 
 describe('FluxAppSpecV3 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV3.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -153,6 +162,7 @@ describe('FluxAppSpecV3 — invalid input', () => {
 
 describe('FluxAppSpecV4 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV4.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -188,6 +198,7 @@ describe('FluxAppSpecV4 — invalid input', () => {
 
 describe('FluxAppSpecV5 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV5.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -222,6 +233,7 @@ describe('FluxAppSpecV5 — invalid input', () => {
 
 describe('FluxAppSpecV6 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV6.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -244,6 +256,7 @@ describe('FluxAppSpecV6 — invalid input', () => {
 
 describe('FluxAppSpecV7 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV7.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -280,6 +293,7 @@ describe('FluxAppSpecV7 — invalid input', () => {
 
 describe('FluxAppSpecV8 — invalid input', () => {
   it('throws on null', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(() => FluxAppSpecV8.deserialize(null, { chain: Chain.MAIN })).to.throw();
   });
 
@@ -329,25 +343,20 @@ describe('FluxAppSpecV8 — invalid input', () => {
 
 // ── Version registry edge cases ─────────────────────────────────────
 
-describe('Version registry — edge cases', () => {
+describe('versionClassFor — edge cases', () => {
   it('returns undefined for version 0', () => {
-    expect(FluxAppSpecBase.getVersionClass(0)).to.be.undefined;
+    expect(versionClassFor(0)).to.be.undefined;
   });
 
-  it('answers version 9 with the v9 class or nothing, as import order decides', () => {
-    // V9 registers in @runonflux/flux-spec, whose registry this shares, so whether
-    // it is present here depends on import order; when it is, it is version 9.
-    const cls = FluxAppSpecBase.getVersionClass(9);
-    if (cls) {
-      expect(cls.specVersion).to.equal(9);
-    }
+  it('answers version 9 with the v9 class', () => {
+    expect(versionClassFor(9)).to.equal(FluxAppSpecV9);
   });
 
   it('returns undefined for negative version', () => {
-    expect(FluxAppSpecBase.getVersionClass(-1)).to.be.undefined;
+    expect(versionClassFor(-1)).to.be.undefined;
   });
 
   it('returns undefined for non-integer version', () => {
-    expect(FluxAppSpecBase.getVersionClass(1.5)).to.be.undefined;
+    expect(versionClassFor(1.5)).to.be.undefined;
   });
 });

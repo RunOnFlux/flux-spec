@@ -1,7 +1,9 @@
 import {
   assertChainPosition, insertByChainPosition, truncateFromHeight,
 } from './chainOrder.js';
+import { hasOwnKey } from '@runonflux/flux-spec/internal';
 import { assertBlockTime, assertPriceMoment, countsAt } from './priceMoment.js';
+import { TAG_BY_NAME } from './PriceModifierMessage.js';
 
 /**
  * In-memory accumulator of parsed PriceModifierMessages, resolved at a
@@ -21,15 +23,16 @@ import { assertBlockTime, assertPriceMoment, countsAt } from './priceMoment.js';
  * type (0x04).
  */
 export class PriceModifierHistory {
-  /** @type {Array<{chainHeight: number, txIndex: number, blockTime: number, message: import('./PriceModifierMessage.js').ParsedPriceModifierMessage}>} */
+  /** @type {Array<import('./types.js').PriceModifierEntry>} */
   #entries = [];
 
+  /** @returns {number} */
   get size() {
     return this.#entries.length;
   }
 
   /**
-   * @param {import('./PriceModifierMessage.js').ParsedPriceModifierMessage} message
+   * @param {import('./types.js').ParsedPriceModifierMessage} message
    * @param {number} chainHeight
    * @param {number} txIndex - index of its transaction within that block
    * @param {number} blockTime - that block's time, in seconds
@@ -65,27 +68,32 @@ export class PriceModifierHistory {
   /**
    * Resolve the tag values in force at a price moment.
    *
-   * @param {{time: number, height: number}} at - see priceMoment.js
-   * @returns {Object<string, number>}
+   * @param {import('./types.js').PriceMoment} at - see priceMoment.js
+   * @returns {import('./types.js').ModifierFields}
    */
   resolveAt(at) {
     assertPriceMoment('PriceModifierHistory.resolveAt', at);
+    /** @type {import('./types.js').ModifierFields} */
     const result = {};
-    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = this.#entries[i];
+    for (const entry of this.#entries.toReversed()) {
       // consensus: price-modifier-counts
       if (!countsAt(entry, at)) continue;
       const { fields } = entry.message;
-      for (const name of Object.keys(fields)) {
+      for (const [name, value] of Object.entries(fields)) {
         // consensus: price-modifier-newest-wins
-        if (!(name in result)) {
-          result[name] = fields[name];
+        if (hasOwnKey(TAG_BY_NAME, name) && !(name in result)) {
+          result[name] = value;
         }
       }
     }
     return result;
   }
 
+  /**
+   * Iterate stored entries in chain order (oldest first).
+   *
+   * @returns {Iterable<import('./types.js').PriceModifierEntry>}
+   */
   entries() {
     return this.#entries[Symbol.iterator]();
   }

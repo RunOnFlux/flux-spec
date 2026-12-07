@@ -1,24 +1,22 @@
-import { expect } from 'chai';
+import { loadBalancerFrom } from '../../src/lb/variants.js';
+import { assert, expect } from 'chai';
 import { LoadBalancerProvider } from '../../src/lb/LoadBalancerProvider.js';
 import { HAProxyTcpLoadBalancer } from '../../src/lb/HAProxyTcpLoadBalancer.js';
 
+/** @param {Partial<import('../../src/v9Types.js').HAProxyTcpWire>} [overrides] */
 function make(overrides = {}) {
-  return LoadBalancerProvider.from({
-    provider: 'haproxy',
-    mode: 'tcp',
-    ...HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp', ...overrides }),
+  const lb = loadBalancerFrom({
+    ...HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp', ...overrides }),
   });
+  assert.instanceOf(lb, HAProxyTcpLoadBalancer);
+  return lb;
 }
 
 describe('HAProxyTcpLoadBalancer', () => {
-  it('is registered as the (haproxy, tcp) variant', () => {
-    expect(LoadBalancerProvider.getVariantClass('haproxy', 'tcp')).to.equal(HAProxyTcpLoadBalancer);
-  });
-
   it('factory constructs the correct subclass', () => {
     const lb = make();
-    expect(lb).to.be.an.instanceOf(HAProxyTcpLoadBalancer);
-    expect(lb).to.be.an.instanceOf(LoadBalancerProvider);
+    assert.instanceOf(lb, HAProxyTcpLoadBalancer);
+    assert.instanceOf(lb, LoadBalancerProvider);
   });
 
   it('exposes provider and mode discriminators', () => {
@@ -27,9 +25,14 @@ describe('HAProxyTcpLoadBalancer', () => {
     expect(lb.mode).to.equal('tcp');
   });
 
-  describe('fillDefaults', () => {
+  describe('withDefaults', () => {
+    it('reads maxConnectionsPerServer 0 as unset, as the http variant does', () => {
+      expect(HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp', maxConnectionsPerServer: 0 }).maxConnectionsPerServer)
+        .to.equal(2000);
+    });
+
     it('fills all top-level scalars', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp' });
+      const filled = HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp' });
       expect(filled.customDomains).to.be.null;
       expect(filled.balancing).to.equal('roundrobin');
       expect(filled.stickySessions).to.be.null;
@@ -44,7 +47,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills drain.waitForConnections default to true when drain is populated', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         drain: { timeout: 240 },
       });
@@ -55,7 +58,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills drain.timeout default to 120 when drain is enabled bare ({})', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         drain: {},
       });
@@ -66,14 +69,14 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('does NOT add scheme, managedCertificates, or backendTls (http-only)', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({ provider: 'haproxy', mode: 'tcp' });
+      const filled = HAProxyTcpLoadBalancer.withDefaults({ provider: 'haproxy', mode: 'tcp' });
       expect(filled).to.not.have.property('scheme');
       expect(filled).to.not.have.property('managedCertificates');
       expect(filled).to.not.have.property('backendTls');
     });
 
     it('fills source-IP stickySessions sub-defaults', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         stickySessions: {},
       });
@@ -84,16 +87,16 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('preserves user-set stickySessions fields', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         stickySessions: { expire: '2h', tableSize: 50000 },
       });
-      expect(filled.stickySessions.expire).to.equal('2h');
-      expect(filled.stickySessions.tableSize).to.equal(50000);
+      expect(filled.stickySessions?.expire).to.equal('2h');
+      expect(filled.stickySessions?.tableSize).to.equal(50000);
     });
 
     it('fills tcp healthCheck sub-defaults (no http-specific fields)', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         healthCheck: {},
       });
@@ -110,18 +113,18 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('preserves probe send/expect when set', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         healthCheck: { probe: { send: 'PING\r\n', expect: '+PONG' } },
       });
-      expect(filled.healthCheck.probe).to.deep.equal({
+      expect(filled.healthCheck?.probe).to.deep.equal({
         send: 'PING\r\n',
         expect: '+PONG',
       });
     });
 
     it('fills tcp timeouts (no httpRequest)', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         timeouts: { server: '300s' },
       });
@@ -134,7 +137,7 @@ describe('HAProxyTcpLoadBalancer', () => {
     });
 
     it('fills retries, which carries no retryOn in tcp mode', () => {
-      const filled = HAProxyTcpLoadBalancer.fillDefaults({
+      const filled = HAProxyTcpLoadBalancer.withDefaults({
         provider: 'haproxy', mode: 'tcp',
         retries: { count: 2 },
       });

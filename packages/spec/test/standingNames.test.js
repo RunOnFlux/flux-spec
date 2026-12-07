@@ -3,6 +3,7 @@ import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { standingNames, standingNamesRefusal } from '../src/standingNames.js';
 import { CODES } from '../src/errorCodes.js';
 import { ValidationPurpose } from '../src/ValidationPurpose.js';
+import { Chain } from '../src/Chain.js';
 
 const alice = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
 const bob = '196GJWyLxzAw3MirTT7Bqs2iGpUQio29GH';
@@ -19,6 +20,7 @@ const SLOT_MOUNTS = {
   },
 };
 
+/** @param {Partial<import('../src/v9Types.js').V9Submission> & {slots?: boolean}} [options] */
 function document({ owner = alice, slots = true, ...overrides } = {}) {
   return {
     version: 9,
@@ -46,7 +48,8 @@ function document({ owner = alice, slots = true, ...overrides } = {}) {
     ...overrides,
   };
 }
-const spec = (options) => FluxAppSpecV9.fromSubmission(document(options), { purpose: ValidationPurpose.INSPECTION });
+/** @param {Parameters<typeof document>[0]} [options] */
+const spec = (options) => FluxAppSpecV9.fromSubmission(document(options), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
 
 // alice took the app at height 500, its original ownership
 const LISTED = { owner: alice, from: 500, original: true };
@@ -54,9 +57,14 @@ const signedByAlice = { specOwnerSigned: true, ownedFrom: 500 };
 const manifest = (overrides = {}) => ({
   hash: MANIFEST, slots: ['app-config', 'keys'], ...signedByAlice, ...overrides,
 });
+/**
+ * @param {string} hash
+ * @param {Record<string, unknown>} [overrides]
+ */
 const record = (hash, overrides = {}) => ({ hash, ...signedByAlice, ...overrides });
 
-const reasonOf = (refusal) => refusal?.meta?.reason ?? null;
+/** @param {{meta: Record<string, unknown>} | null} refusal */
+const reasonOf = (refusal) => refusal?.meta?.['reason'] ?? null;
 
 describe('standingNamesRefusal', () => {
   describe('content: the manifest an update stands on', () => {
@@ -66,7 +74,7 @@ describe('standingNamesRefusal', () => {
 
     it('naming a manifest the owner signed is refused: the block names exactly what needs naming', () => {
       const refusal = standingNamesRefusal(spec({ content: { manifest: MANIFEST } }), { listed: LISTED, manifest: manifest(), records: {} });
-      expect(refusal.code).to.equal(CODES.INVALID_VALUE);
+      expect(refusal?.code).to.equal(CODES.INVALID_VALUE);
       expect(reasonOf(refusal)).to.equal('content-unneeded');
     });
 
@@ -90,7 +98,7 @@ describe('standingNamesRefusal', () => {
       const sale = { listed: LISTED, manifest: manifest(), records: {} };
       const refusal = standingNamesRefusal(spec({ owner: bob }), sale);
       expect(reasonOf(refusal)).to.equal('content-unnamed');
-      expect(refusal.meta.expected).to.equal(MANIFEST);
+      expect(refusal?.meta['expected']).to.equal(MANIFEST);
       expect(standingNamesRefusal(spec({ owner: bob, content: { manifest: MANIFEST } }), sale)).to.equal(null);
       const buyerSigned = { ...sale, manifest: manifest({ specOwnerSigned: true }) };
       expect(reasonOf(standingNamesRefusal(spec({ owner: bob }), buyerSigned))).to.equal('content-unnamed');
@@ -99,7 +107,7 @@ describe('standingNamesRefusal', () => {
     it('naming another manifest than the one the update stands on is refused', () => {
       const refusal = standingNamesRefusal(spec({ owner: bob, content: { manifest: OTHER } }), { listed: LISTED, manifest: manifest(), records: {} });
       expect(reasonOf(refusal)).to.equal('content-wrong');
-      expect(refusal.meta).to.include({ expected: MANIFEST, named: OTHER });
+      expect(refusal?.meta).to.include({ expected: MANIFEST, named: OTHER });
     });
 
     it('an app declaring slots with no manifest to stand on is refused', () => {
@@ -110,7 +118,7 @@ describe('standingNamesRefusal', () => {
       const short = manifest({ slots: ['app-config'] });
       const refusal = standingNamesRefusal(spec(), { listed: LISTED, manifest: short, records: {} });
       expect(reasonOf(refusal)).to.equal('manifest-uncovered');
-      expect(refusal.meta.slots).to.deep.equal(['keys']);
+      expect(refusal?.meta['slots']).to.deep.equal(['keys']);
     });
 
     it('an app declaring no slots stands on no manifest', () => {
@@ -126,17 +134,17 @@ describe('standingNamesRefusal', () => {
       expect(standingNamesRefusal(spec(noContent), standing)).to.equal(null);
       const refusal = standingNamesRefusal(spec({ ...noContent, grants: { master: MASTER } }), standing);
       expect(reasonOf(refusal)).to.equal('grant-unneeded');
-      expect(refusal.meta.role).to.equal('master');
+      expect(refusal?.meta['role']).to.equal('master');
     });
 
     it('a sale names each standing record by its role', () => {
       const standing = { listed: LISTED, manifest: null, records: { master: record(MASTER), founder: record(FOUNDER) } };
       const unnamed = standingNamesRefusal(spec({ ...noContent, owner: bob }), standing);
       expect(reasonOf(unnamed)).to.equal('grant-unnamed');
-      expect(unnamed.meta).to.include({ role: 'master', expected: MASTER });
+      expect(unnamed?.meta).to.include({ role: 'master', expected: MASTER });
       const founderUnnamed = standingNamesRefusal(spec({ ...noContent, owner: bob, grants: { master: MASTER } }), standing);
       expect(reasonOf(founderUnnamed)).to.equal('grant-unnamed');
-      expect(founderUnnamed.meta).to.include({ role: 'founder', expected: FOUNDER });
+      expect(founderUnnamed?.meta).to.include({ role: 'founder', expected: FOUNDER });
       expect(standingNamesRefusal(spec({ ...noContent, owner: bob, grants: { master: MASTER, founder: FOUNDER } }), standing)).to.equal(null);
     });
 
@@ -144,13 +152,13 @@ describe('standingNamesRefusal', () => {
       const standing = { listed: LISTED, manifest: null, records: { master: record(MASTER) } };
       const refusal = standingNamesRefusal(spec({ ...noContent, owner: bob, grants: { master: OTHER } }), standing);
       expect(reasonOf(refusal)).to.equal('grant-wrong');
-      expect(refusal.meta).to.include({ role: 'master', expected: MASTER, named: OTHER });
+      expect(refusal?.meta).to.include({ role: 'master', expected: MASTER, named: OTHER });
     });
 
     it('naming a role with no standing record is refused', () => {
       const refusal = standingNamesRefusal(spec({ ...noContent, owner: bob, grants: { founder: FOUNDER } }), { listed: LISTED, manifest: null, records: {} });
       expect(reasonOf(refusal)).to.equal('grant-unneeded');
-      expect(refusal.meta.role).to.equal('founder');
+      expect(refusal?.meta['role']).to.equal('founder');
     });
 
     it('a record signed in an earlier ownership of the same owner must be named', () => {

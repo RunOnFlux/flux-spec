@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { SealProvider } from '../../src/index.js';
 
 describe('SealProvider', () => {
@@ -9,11 +9,14 @@ describe('SealProvider', () => {
   it('names every operation a subclass leaves out', async () => {
     class Empty extends SealProvider {}
     const empty = new Empty();
-    expect(empty).to.be.instanceOf(SealProvider);
+    assert.instanceOf(empty, SealProvider);
     expect(() => empty.alg).to.throw(/alg/);
-    for (const method of ['generateKeypair', 'publicKeyFor', 'seal', 'open']) {
+    /** @type {('generateKeypair' | 'publicKeyFor' | 'seal' | 'open')[]} */
+    const methods = ['generateKeypair', 'publicKeyFor', 'seal', 'open'];
+    for (const method of methods) {
       let error;
-      try { await empty[method]({}); } catch (e) { error = e; }
+      // @ts-expect-error a caller in plain JavaScript can call each operation with an empty argument
+      try { await empty[method]({}); } catch (e) { assert.instanceOf(e, Error); error = e; }
       expect(error?.message, method).to.match(new RegExp(`Not implemented: ${method}`));
     }
   });

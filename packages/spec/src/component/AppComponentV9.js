@@ -4,31 +4,43 @@ import { Port, MeshPort } from './Port.js';
 import { ShutdownSettings, PreStopHook, LivenessProbe } from './lifecycle.js';
 import { Dependency } from './Dependency.js';
 import { ReplicaOverride } from './ReplicaOverride.js';
-import { mapOf, formsOf } from './partMaps.js';
+import { mapOf, canonicalsOf, wiresOf } from './partMaps.js';
 import { LoadBalancerProvider } from '../lb/LoadBalancerProvider.js';
-// Side-effect imports: register LB provider variants with the factory
-import '../lb/HAProxyHttpLoadBalancer.js';
-import '../lb/HAProxyTcpLoadBalancer.js';
-import '../lb/PowerDnsLoadBalancer.js';
 import { deepFreeze } from '../deepFreeze.js';
-import { deepEqual, omit } from '../compare.js';
-import { deepMerge } from '../deepMerge.js';
+import { deepEqual } from '../compare.js';
 import { utf8ByteLength } from '../bytes.js';
+import { given } from '../given.js';
+import { loadBalancerFrom, loadBalancingWithDefaults } from '../lb/variants.js';
+
+/** @import { LoadBalancingEntryData } from '../v9Types.js' */
+/** @import { LoadBalancingEntryWire } from '../v9Types.js' */
+/** @import { DependencyCondition } from './types.js' */
+/** @import { ReplicaOverrideData } from '../v9Types.js' */
+/** @import { LivenessProbeData } from '../v9Types.js' */
+
+/** @import { AppComponentV9Data } from '../v9Types.js' */
+
+/** @import { AppComponentV9Wire } from '../v9Types.js' */
+
+/** @import { AppComponentV9Fields } from './types.js' */
 
 /**
  * v9 app component. Constructed from a plain object (the value in the
  * components map). Immutable after construction.
+ *
+ * @extends {AppComponentBase<AppComponentV9Fields>}
  */
 export class AppComponentV9 extends AppComponentBase {
   /**
    * Default values for component fields. Single source of truth — both
-   * `fillDefaults` and `serialize` consume this. Deeply frozen, allocated
+   * `withDefaults` and `serialize` consume this. Deeply frozen, allocated
    * once at module load.
    *
    * Top-level fields are keyed by their own name. Sub-field defaults for
    * structured fields use an `*Inner` key carrying a nested object with
    * the per-field defaults. A part's own defaults are its class's: `Port`,
    * `MeshPort` and `LivenessProbe` each carry `DEFAULTS`.
+   * @type {Readonly<Pick<import('../v9Types.js').AppComponentV9Data, 'renamedFrom'|'description'|'imageAuth'|'swapGb'|'rootFsGb'|'ports'|'meshPorts'|'loadBalancing'|'env'|'secretEnvironment'|'replicaOverrides'|'cmd'|'entrypoint'|'init'|'autoUpdate'|'restartPolicy'|'shutdown'|'preStop'|'livenessProbe'|'dependsOn'>>}
    */
   static DEFAULTS = deepFreeze({
     renamedFrom: null,
@@ -56,89 +68,80 @@ export class AppComponentV9 extends AppComponentBase {
   });
 
   /**
-   * Fill missing component fields with defaults. Mutates `blob` in place,
-   * returns it. Mutable defaults (objects, arrays) are cloned so the blob
-   * gets its own mutable copy — never a reference into frozen DEFAULTS.
+   * A component with each absent field at its default, and each of its parts
+   * with its own. A component that states no storage is stateless: sizeGb 0,
+   * nothing on it.
    *
-   * Delegates persistentStorage sub-defaults to
-   * `ComponentPersistentStorage.fillDefaults`. Delegates loadBalancing
-   * entry-level defaults to `LoadBalancerProvider.fillDefaults`.
-   *
-   * @param {Object} blob - A component plain object.
-   * @returns {Object}
+   * @param {AppComponentV9Wire} wire - one component as submitted
+   * @returns {AppComponentV9Data}
    */
-  static fillDefaults(blob) {
+  static withDefaults(wire) {
     const d = AppComponentV9.DEFAULTS;
-    if (blob.renamedFrom === undefined) blob.renamedFrom = d.renamedFrom;
-    if (blob.description === undefined) blob.description = d.description;
-    if (blob.imageAuth === undefined) blob.imageAuth = d.imageAuth;
-    if (blob.swapGb === undefined) blob.swapGb = d.swapGb;
-    if (blob.rootFsGb === undefined) blob.rootFsGb = d.rootFsGb;
-
-    // A component may omit persistentStorage entirely — that is how a stateless
-    // component is declared, and it materializes to sizeGb 0 with no mounts.
-    // Canonical still carries the whole sub-object (every field always present).
-    if (blob.persistentStorage === undefined) blob.persistentStorage = {};
-    ComponentPersistentStorage.fillDefaults(blob.persistentStorage);
-
-    if (blob.ports === undefined) blob.ports = { ...d.ports };
-    for (const port of Object.values(blob.ports)) Port.fillDefaults(port);
-
-    if (blob.meshPorts === undefined) blob.meshPorts = { ...d.meshPorts };
-    for (const port of Object.values(blob.meshPorts)) MeshPort.fillDefaults(port);
-
-    if (blob.loadBalancing === undefined) {
-      blob.loadBalancing = d.loadBalancing;
-    } else if (blob.loadBalancing !== null) {
-      for (const [portName, entry] of Object.entries(blob.loadBalancing)) {
-        blob.loadBalancing[portName] = LoadBalancerProvider.fillDefaults(entry);
-      }
-    }
-
-    if (blob.env === undefined) blob.env = { ...d.env };
-    if (blob.secretEnvironment === undefined) blob.secretEnvironment = { ...d.secretEnvironment };
-    if (blob.replicaOverrides === undefined) blob.replicaOverrides = { ...d.replicaOverrides };
-    if (blob.cmd === undefined) blob.cmd = [...d.cmd];
-    if (blob.entrypoint === undefined) blob.entrypoint = [...d.entrypoint];
-
-    if (blob.init === undefined) blob.init = d.init;
-    if (blob.autoUpdate === undefined) blob.autoUpdate = d.autoUpdate;
-    if (blob.restartPolicy === undefined) blob.restartPolicy = d.restartPolicy;
-    if (blob.shutdown === undefined) blob.shutdown = d.shutdown;
-    if (blob.preStop === undefined) blob.preStop = d.preStop;
-    if (blob.livenessProbe === undefined) {
-      blob.livenessProbe = d.livenessProbe;
-    } else if (blob.livenessProbe !== null) {
-      LivenessProbe.fillDefaults(blob.livenessProbe);
-    }
-    if (blob.dependsOn === undefined) blob.dependsOn = d.dependsOn;
-
-    return blob;
+    const loadBalancing = given(wire.loadBalancing, d.loadBalancing);
+    const livenessProbe = given(wire.livenessProbe, d.livenessProbe);
+    return {
+      ...wire,
+      renamedFrom: given(wire.renamedFrom, d.renamedFrom),
+      description: given(wire.description, d.description),
+      imageAuth: given(wire.imageAuth, d.imageAuth),
+      swapGb: given(wire.swapGb, d.swapGb),
+      rootFsGb: given(wire.rootFsGb, d.rootFsGb),
+      persistentStorage: ComponentPersistentStorage.withDefaults(wire.persistentStorage),
+      ports: Object.fromEntries(Object.entries(given(wire.ports, { ...d.ports }))
+        .map(([name, port]) => [name, Port.withDefaults(port)])),
+      meshPorts: Object.fromEntries(Object.entries(given(wire.meshPorts, { ...d.meshPorts }))
+        .map(([name, port]) => [name, MeshPort.withDefaults(port)])),
+      loadBalancing: loadBalancing === null ? null : Object.fromEntries(Object.entries(loadBalancing)
+        .map(([name, entry]) => [name, loadBalancingWithDefaults(entry)])),
+      env: given(wire.env, { ...d.env }),
+      secretEnvironment: given(wire.secretEnvironment, { ...d.secretEnvironment }),
+      replicaOverrides: given(wire.replicaOverrides, { ...d.replicaOverrides }),
+      cmd: given(wire.cmd, [...d.cmd]),
+      entrypoint: given(wire.entrypoint, [...d.entrypoint]),
+      init: given(wire.init, d.init),
+      autoUpdate: given(wire.autoUpdate, d.autoUpdate),
+      restartPolicy: given(wire.restartPolicy, d.restartPolicy),
+      shutdown: given(wire.shutdown, d.shutdown),
+      preStop: given(wire.preStop, d.preStop),
+      livenessProbe: livenessProbe === null ? null : LivenessProbe.withDefaults(livenessProbe),
+      dependsOn: given(wire.dependsOn, d.dependsOn),
+    };
   }
 
+  /** @type {ComponentPersistentStorage} */
   #persistentStorage;
+  /** @type {Readonly<Record<string, import('../lb/types.js').V9LoadBalancer>>|null} */
   #loadBalancing;
+  /** @type {Readonly<Record<string, Port>>} */
   #ports;
+  /** @type {Readonly<Record<string, MeshPort>>} */
   #meshPorts;
+  /** @type {ShutdownSettings | null} */
   #shutdown;
+  /** @type {PreStopHook | null} */
   #preStop;
+  /** @type {LivenessProbe | null} */
   #livenessProbe;
+  /** @type {Readonly<Record<string, Dependency>> | null} */
   #dependsOn;
+  /** @type {Readonly<Record<string, ReplicaOverride>>} */
   #replicaOverrides;
 
   /**
-   * Construct from a plain object (the component value from the spec).
+   * The component a v9 spec holds, from its canonical form: every field
+   * present, its load balancers built from their entries.
    *
-   * @param {Object} blob - The component plain object (must include `name`).
+   * @param {AppComponentV9Data} blob - the component's canonical form
    * @returns {AppComponentV9}
    */
   static fromBlob(blob) {
     // Convert loadBalancing entries to provider instances
+    /** @type {Record<string, import('../lb/types.js').V9LoadBalancer>|null} */
     let lbEntries = null;
     if (blob.loadBalancing !== null && blob.loadBalancing !== undefined) {
       lbEntries = {};
       for (const [portName, entry] of Object.entries(blob.loadBalancing)) {
-        lbEntries[portName] = LoadBalancerProvider.from(entry);
+        lbEntries[portName] = loadBalancerFrom(entry);
       }
     }
 
@@ -171,6 +174,11 @@ export class AppComponentV9 extends AppComponentBase {
     }, lbEntries);
   }
 
+  /**
+   * @param {AppComponentV9Data} fields - the canonical form
+   * @param {Readonly<Record<string, import('../lb/types.js').V9LoadBalancer>>|null} [lbEntries] - the
+   *   loadBalancing entries as v9 load balancers, by port name; `fields.loadBalancing` is not read
+   */
   constructor(fields, lbEntries = null) {
     // Strip complex fields that V9 promotes into wrapper objects.
     // The base #fields bag only needs the scalars that base getters serve.
@@ -195,38 +203,101 @@ export class AppComponentV9 extends AppComponentBase {
    * In an update, the name this component had in the version it updates; null
    * when it continues the component of its own name, or is new.
    * @returns {string|null}
+   * @override
    */
   get renamedFrom() { return this._field('renamedFrom'); }
 
-  /** @returns {Object<string, Dependency>|null} by sibling name, frozen; null when it depends on none */
+  /**
+   * @returns {number}
+   * @override
+   */
+  get swapGb() { return this._field('swapGb'); }
+
+  /**
+   * @returns {number}
+   * @override
+   */
+  get rootFsGb() { return this._field('rootFsGb'); }
+
+  /**
+   * @returns {Readonly<Record<string, string>>}
+   * @override
+   */
+  get env() { return this._field('env'); }
+
+  /**
+   * @returns {boolean}
+   * @override
+   */
+  get init() { return this._field('init'); }
+
+  /**
+   * @returns {boolean}
+   * @override
+   */
+  get autoUpdate() { return this._field('autoUpdate'); }
+
+  /**
+   * @returns {'always'|'onFailure'|'never'}
+   * @override
+   */
+  get restartPolicy() { return this._field('restartPolicy'); }
+
+  /**
+   * @returns {Readonly<Record<string, string>>}
+   * @override
+   */
+  get secretEnvironment() { return this._field('secretEnvironment'); }
+
+  /**
+   * @returns {Readonly<Record<string, Dependency>>|null} by sibling name, frozen; null when it depends on none
+   * @override
+   */
   get dependsOn() { return this.#dependsOn; }
 
-  /** @returns {ShutdownSettings|null} */
+  /**
+   * @returns {ShutdownSettings|null}
+   * @override
+   */
   get shutdown() { return this.#shutdown; }
 
-  /** @returns {PreStopHook|null} */
+  /**
+   * @returns {PreStopHook|null}
+   * @override
+   */
   get preStop() { return this.#preStop; }
 
-  /** @returns {LivenessProbe|null} */
+  /**
+   * @returns {LivenessProbe|null}
+   * @override
+   */
   get livenessProbe() { return this.#livenessProbe; }
 
-  /** @returns {Object<string, Port>} by name, frozen */
+  /**
+   * @returns {Readonly<Record<string, Port>>} by name, frozen
+   * @override
+   */
   get ports() { return this.#ports; }
 
-  /** @returns {Object<string, MeshPort>} by name, frozen */
+  /**
+   * @returns {Readonly<Record<string, MeshPort>>} by name, frozen
+   * @override
+   */
   get meshPorts() { return this.#meshPorts; }
 
   /**
    * Returns a ComponentPersistentStorage instance (not a plain object).
    * @returns {ComponentPersistentStorage}
+   * @override
    */
   get persistentStorage() {
     return this.#persistentStorage;
   }
 
   /**
-   * Returns loadBalancing as { [portName]: LoadBalancerProvider } or null.
-   * @returns {Object<string, LoadBalancerProvider>|null}
+   * Returns loadBalancing as { [portName]: V9LoadBalancer } or null.
+   * @returns {Readonly<Record<string, import('../lb/types.js').V9LoadBalancer>>|null}
+   * @override
    */
   get loadBalancing() {
     return this.#loadBalancing;
@@ -234,10 +305,13 @@ export class AppComponentV9 extends AppComponentBase {
 
   // ── LoadBalancing helpers ───────────────────────────────────────────────
 
-  /** @returns {import('../lb/LoadBalancerProvider.js').LoadBalancerProvider|undefined} */
+  /**
+   * @param {string} portName
+   * @returns {LoadBalancerProvider|undefined}
+   */
   getLoadBalancer(portName) { return this.#loadBalancing ? this.#loadBalancing[portName] : undefined; }
 
-  /** @returns {[string, import('../lb/LoadBalancerProvider.js').LoadBalancerProvider][]} */
+  /** @returns {[string, LoadBalancerProvider][]} */
   loadBalancingEntries() { return this.#loadBalancing ? Object.entries(this.#loadBalancing) : []; }
 
   /** @returns {boolean} */
@@ -248,17 +322,17 @@ export class AppComponentV9 extends AppComponentBase {
   /**
    * The overrides by replica name, frozen; empty on an effective view, which
    * is already resolved.
-   * @returns {Object<string, ReplicaOverride>}
+   * @returns {Readonly<Record<string, ReplicaOverride>>}
    */
   get replicaOverrides() { return this.#replicaOverrides; }
 
   /**
-   * The effective component view for a replica: the canonical form deep-merged
-   * with the replica's override entry. Maps merge per key (a port entry keeps
-   * containerPort/protocol and takes the override's hostPort; env merges per
-   * variable, replica wins); the merged view carries no replicaOverrides — it
-   * IS the resolved view. A loose instance (replicaName null/undefined) or a
-   * replica with no override entry is the component itself.
+   * The effective component view for a replica: the canonical form with the
+   * replica's override entry applied. A port entry keeps containerPort/protocol
+   * and takes the override's hostPort; env merges per variable, replica wins;
+   * the merged view carries no replicaOverrides — it IS the resolved view. A
+   * loose instance (replicaName null/undefined) or a replica with no override
+   * entry is the component itself.
    *
    * Always an AppComponentV9, so the full component interface is available for
    * any replica — `hostPorts()`, `hasSyncthing()`, a real
@@ -279,6 +353,8 @@ export class AppComponentV9 extends AppComponentBase {
    *
    * @param {string|null} [replicaName]
    * @returns {AppComponentV9} the effective component view
+   * @throws {TypeError} when the override names a port the component does not declare
+   * @override
    */
   effectiveForReplica(replicaName) {
     if (replicaName == null) return this;
@@ -286,8 +362,19 @@ export class AppComponentV9 extends AppComponentBase {
     // replica returns itself: resolving twice gives the same answer as once.
     const override = this.replicaOverrides[replicaName];
     if (override === undefined) return this;
-    const merged = deepMerge(omit(this.toCanonical(), ['replicaOverrides']), override.toCanonical());
-    return new AppComponentV9(merged, this.loadBalancing);
+    const canonical = this.toCanonical();
+    /** @type {AppComponentV9Data['ports']} */
+    const ports = { ...canonical.ports };
+    for (const [portName, { hostPort }] of Object.entries(override.ports ?? {})) {
+      const port = Object.hasOwn(ports, portName) ? ports[portName] : undefined;
+      if (port === undefined) {
+        throw new TypeError(`AppComponentV9: replica "${replicaName}" overrides port "${portName}", which the component does not declare`);
+      }
+      ports[portName] = { ...port, hostPort };
+    }
+    return new AppComponentV9({
+      ...canonical, ports, env: { ...canonical.env, ...override.env }, replicaOverrides: {},
+    }, this.loadBalancing);
   }
 
   /**
@@ -311,16 +398,21 @@ export class AppComponentV9 extends AppComponentBase {
    * v9 rootFsGb budgets the whole container root filesystem (image + writable),
    * so the writable-layer cap subtracts the measured image size.
    * @returns {boolean}
+   * @override
    */
   get rootFsIncludesImage() { return true; }
-  /** Every v9 port is keyed by the name the owner wrote. */
+  /**
+   * Every v9 port is keyed by the name the owner wrote.
+   * @returns {Readonly<Record<string, Port>>}
+   * @override
+   */
   get namedPorts() { return this.ports; }
 
   /**
    * The same component: the same canonical form, which each part builds from
    * its own fields, compared as data.
    *
-   * @param {*} other
+   * @param {AppComponentV9} other
    * @returns {boolean}
    */
   equals(other) {
@@ -331,10 +423,11 @@ export class AppComponentV9 extends AppComponentBase {
   /**
    * Returns the canonical plain object — every field present.
    * Used for signing and contentHash computation.
-   * @returns {Object}
+   * @returns {AppComponentV9Data}
    */
   toCanonical() {
     // Serialize provider instances back to plain objects
+    /** @type {Record<string, LoadBalancingEntryData>|null} */
     let lb = null;
     if (this.#loadBalancing) {
       lb = {};
@@ -355,12 +448,12 @@ export class AppComponentV9 extends AppComponentBase {
       swapGb: this.swapGb,
       rootFsGb: this.rootFsGb,
       persistentStorage: this.#persistentStorage.toCanonical(),
-      ports: formsOf(this.ports, 'toCanonical'),
-      meshPorts: formsOf(this.meshPorts, 'toCanonical'),
+      ports: canonicalsOf(this.ports),
+      meshPorts: canonicalsOf(this.meshPorts),
       loadBalancing: lb,
       env: this.env,
       secretEnvironment: this.secretEnvironment,
-      replicaOverrides: formsOf(this.replicaOverrides, 'toCanonical'),
+      replicaOverrides: canonicalsOf(this.replicaOverrides),
       cmd: this.cmd,
       entrypoint: this.entrypoint,
       init: this.init,
@@ -369,22 +462,23 @@ export class AppComponentV9 extends AppComponentBase {
       shutdown: this.shutdown === null ? null : this.shutdown.toCanonical(),
       preStop: this.preStop === null ? null : this.preStop.toCanonical(),
       livenessProbe: this.livenessProbe === null ? null : this.livenessProbe.toCanonical(),
-      dependsOn: this.dependsOn === null ? null : formsOf(this.dependsOn, 'toCanonical'),
+      dependsOn: this.dependsOn === null ? null : canonicalsOf(this.dependsOn),
     };
   }
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of `fillDefaults`. Used for wire/storage representation.
+   * omitted. Inverse of `withDefaults`. Used for wire/storage representation.
    *
    * Always emits: name, image, cpu, memory, persistentStorage (required,
    * no defaults). Sub-objects delegate to their own `serialize()`:
    * persistentStorage, LB providers.
    *
-   * @returns {Object}
+   * @returns {AppComponentV9Wire}
    */
   serialize() {
     const d = AppComponentV9.DEFAULTS;
+    /** @type {AppComponentV9Wire} */
     const out = {
       name: this.name,
       image: this.image,
@@ -400,12 +494,13 @@ export class AppComponentV9 extends AppComponentBase {
     if (!deepEqual(this.rootFsGb, d.rootFsGb)) out.rootFsGb = this.rootFsGb;
 
     // ports and meshPorts: omitted when empty, each entry in its own sparse form.
-    if (Object.keys(this.ports).length > 0) out.ports = formsOf(this.ports, 'serialize');
-    if (Object.keys(this.meshPorts).length > 0) out.meshPorts = formsOf(this.meshPorts, 'serialize');
+    if (Object.keys(this.ports).length > 0) out.ports = wiresOf(this.ports);
+    if (Object.keys(this.meshPorts).length > 0) out.meshPorts = wiresOf(this.meshPorts);
 
     // loadBalancing: omit if equal to default (null). When present, delegate
     // each entry to its provider's own sparse serialize().
     if (this.#loadBalancing !== null) {
+      /** @type {Record<string, LoadBalancingEntryWire>} */
       const lb = {};
       for (const [portName, provider] of Object.entries(this.#loadBalancing)) {
         lb[portName] = provider.serialize();
@@ -414,8 +509,9 @@ export class AppComponentV9 extends AppComponentBase {
     }
 
     if (!deepEqual(this.env, d.env)) out.env = this.env;
-    if (!deepEqual(this.secretEnvironment, d.secretEnvironment)) out.secretEnvironment = this.secretEnvironment;
-    if (Object.keys(this.replicaOverrides).length > 0) out.replicaOverrides = formsOf(this.replicaOverrides, 'serialize');
+    const { secretEnvironment } = this;
+    if (secretEnvironment !== undefined && !deepEqual(secretEnvironment, d.secretEnvironment)) out.secretEnvironment = secretEnvironment;
+    if (Object.keys(this.replicaOverrides).length > 0) out.replicaOverrides = wiresOf(this.replicaOverrides);
     if (!deepEqual(this.cmd, d.cmd)) out.cmd = this.cmd;
     if (!deepEqual(this.entrypoint, d.entrypoint)) out.entrypoint = this.entrypoint;
 
@@ -426,7 +522,7 @@ export class AppComponentV9 extends AppComponentBase {
     if (this.preStop !== null) out.preStop = this.preStop.serialize();
     if (this.livenessProbe !== null) out.livenessProbe = this.livenessProbe.serialize();
 
-    if (this.dependsOn !== null) out.dependsOn = formsOf(this.dependsOn, 'serialize');
+    if (this.dependsOn !== null) out.dependsOn = wiresOf(this.dependsOn);
 
     return out;
   }

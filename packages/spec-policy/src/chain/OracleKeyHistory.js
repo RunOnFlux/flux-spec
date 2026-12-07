@@ -20,7 +20,7 @@ export class OracleKeyHistory {
   /**
    * Entries in ascending chain order — `(chainHeight, txIndex)`, the ordering
    * `chainOrder.js` owns for every fork history.
-   * @type {Array<{chainHeight: number, txIndex: number, message: import('./OracleKeyMessage.js').ParsedOracleKeyMessage}>}
+   * @type {Array<import('./types.js').OracleKeyEntry>}
    */
   #entries = [];
 
@@ -34,7 +34,7 @@ export class OracleKeyHistory {
   /**
    * Add a parsed OracleKeyMessage observed at a specific chain height.
    *
-   * @param {import('./OracleKeyMessage.js').ParsedOracleKeyMessage} message
+   * @param {import('./types.js').ParsedOracleKeyMessage} message
    * @param {number} chainHeight
    * @param {number} txIndex - index of its transaction within that block
    */
@@ -81,7 +81,7 @@ export class OracleKeyHistory {
    *
    * @param {number} queryHeight
    * @param {number} role - a value of OracleKeyMessage.ROLE
-   * @returns {import('./OracleKeyMessage.js').ParsedOracleKeyMessage | null}
+   * @returns {import('./types.js').ParsedOracleKeyMessage | null}
    */
   resolveAt(queryHeight, role) {
     if (!Number.isInteger(queryHeight) || queryHeight < 0) {
@@ -93,20 +93,16 @@ export class OracleKeyHistory {
       throw new TypeError(`OracleKeyHistory.resolveAt: role must be a value of ROLE, got ${role}`);
     }
 
-    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = this.#entries[i];
-      if (entry.message.role === role && entry.chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight) {
-        return entry.message;
-      }
-    }
-    return null;
+    return this.#entries.findLast(
+      (entry) => entry.message.role === role && entry.chainHeight + SOFT_FORK_EFFECTIVE_DEPTH <= queryHeight,
+    )?.message ?? null;
   }
 
   /**
    * Iterate stored entries in chain order (oldest first). Exposed
    * for diagnostics and testing.
    *
-   * @returns {Iterable<{chainHeight: number, txIndex: number, message: import('./OracleKeyMessage.js').ParsedOracleKeyMessage}>}
+   * @returns {Iterable<import('./types.js').OracleKeyEntry>}
    */
   entries() {
     return this.#entries[Symbol.iterator]();

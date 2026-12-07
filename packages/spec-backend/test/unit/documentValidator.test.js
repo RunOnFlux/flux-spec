@@ -7,7 +7,7 @@
  * assertion per construction site.
  */
 
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { ValidationError, CODES, Chain } from '@runonflux/flux-spec';
 import { FluxAppSpecV1 } from '../../src/spec/FluxAppSpecV1.js';
 import { FluxAppSpecV2 } from '../../src/spec/FluxAppSpecV2.js';
@@ -36,17 +36,36 @@ import {
   DEPRECATED_TIERED_KEYS,
 } from '../../src/validation/documentValidator.js';
 
-/** The single entry a validator threw, or a failed assertion saying it did not. */
+/**
+ * A legacy spec class, read for the two doors every one of them has.
+ * @typedef {{
+ *   name: string,
+ *   fromSubmission(blob: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): unknown,
+ *   deserialize(doc: import('@runonflux/flux-spec').SpecBlob, context?: {chain?: Chain}): unknown,
+ * }} LegacyDoors
+ */
+
+/** @type {Array<'fromSubmission'|'deserialize'>} */
+const DOORS = ['fromSubmission', 'deserialize'];
+
+/**
+ * The single entry a validator threw, or a failed assertion saying it did not.
+ * @param {() => unknown} fn
+ * @returns {import('@runonflux/flux-spec').ErrorEntry}
+ */
 function entryOf(fn) {
+  /** @type {unknown} */
   let caught;
   try {
     fn();
   } catch (err) {
     caught = err;
   }
-  expect(caught, 'expected a ValidationError').to.be.instanceOf(ValidationError);
+  assert.instanceOf(caught, ValidationError, 'expected a ValidationError');
   expect(caught.errors).to.have.length(1);
-  return caught.errors[0];
+  const [entry] = caught.errors;
+  assert.exists(entry);
+  return entry;
 }
 
 function flatDoc(over = {}) {
@@ -77,12 +96,12 @@ describe('documentValidator — unknown and deprecated keys', () => {
     const entry = entryOf(() => rejectUnknownKeys({ version: 1, surprise: 1 }, known));
     expect(entry.code).to.equal(CODES.UNKNOWN_FIELD);
     expect(entry.path).to.deep.equal([]);
-    expect(entry.meta.fields).to.deep.equal(['surprise']);
+    expect(entry.meta?.['fields']).to.deep.equal(['surprise']);
   });
 
   it('carries every unknown key structurally, not only in the prose', () => {
     const entry = entryOf(() => rejectUnknownKeys({ a: 1, b: 2 }, known));
-    expect(entry.meta.fields).to.deep.equal(['a', 'b']);
+    expect(entry.meta?.['fields']).to.deep.equal(['a', 'b']);
     expect(entry.message).to.match(/a, b/);
   });
 
@@ -97,7 +116,7 @@ describe('documentValidator — unknown and deprecated keys', () => {
     expect(entry.code).to.equal(CODES.UNKNOWN_FIELD);
     expect(entry.path).to.deep.equal(['compose', 'web']);
     expect(entry.meta).to.include({ component: 'web' });
-    expect(entry.meta.fields).to.deep.equal(['surprise']);
+    expect(entry.meta?.['fields']).to.deep.equal(['surprise']);
   });
 
   it('separates a deprecated key from an unknown one by code alone', () => {
@@ -111,7 +130,7 @@ describe('documentValidator — unknown and deprecated keys', () => {
     expect(deprecated.path).to.deep.equal(unknown.path);
     expect(deprecated.code).to.equal(CODES.DEPRECATED_FIELD);
     expect(unknown.code).to.equal(CODES.UNKNOWN_FIELD);
-    expect(deprecated.meta.fields).to.deep.equal(['tiered']);
+    expect(deprecated.meta?.['fields']).to.deep.equal(['tiered']);
   });
 
   it('separates the same pair at component level', () => {
@@ -451,16 +470,17 @@ describe('documentValidator — semantic and capacity hooks', () => {
 
   it('surfaces the hook entries verbatim, field materialised by the class', () => {
     const semantic = { validateSemantics: () => [entry] };
+    /** @type {unknown} */
     let caught;
     try {
       assertSemanticValid(semantic);
     } catch (err) {
       caught = err;
     }
-    expect(caught).to.be.instanceOf(ValidationError);
-    expect(caught.errors[0].path).to.deep.equal(entry.path);
-    expect(caught.errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-    expect(caught.errors[0].field).to.equal('compose[0].cpu');
+    assert.instanceOf(caught, ValidationError);
+    expect(caught.errors[0]?.path).to.deep.equal(entry.path);
+    expect(caught.errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+    expect(caught.errors[0]?.field).to.equal('compose[0].cpu');
 
     const capacity = { validateCapacity: () => [entry] };
     expect(() => assertCapacityValid(capacity)).to.throw(ValidationError);
@@ -475,6 +495,7 @@ describe('a door is handed something that is not a document', () => {
   //
   // Asserted across all EIGHTEEN doors rather than one: a gap in this is
   // per-door and invisible from any other, and a class has more than one.
+  /** @type {LegacyDoors[]} */
   const CLASSES = [
     FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4,
     FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8,
@@ -483,15 +504,16 @@ describe('a door is handed something that is not a document', () => {
   const NOT_DOCUMENTS = [null, undefined, 'x', 42, true, []];
 
   for (const SpecClass of CLASSES) {
-    for (const door of ['fromSubmission', 'deserialize']) {
+    for (const door of DOORS) {
       it(`${SpecClass.name}.${door} answers with a ValidationError`, () => {
         for (const input of NOT_DOCUMENTS) {
+          /** @type {unknown} */
           let caught;
+          // @ts-expect-error a caller in plain JavaScript can pass a value that is not a document
           try { SpecClass[door](input, { chain: Chain.MAIN }); } catch (e) { caught = e; }
-          expect(caught, `${SpecClass.name}.${door} accepted ${String(input)}`).to.exist;
-          expect(caught, `${SpecClass.name}.${door} on ${String(input)}: ${caught.message}`)
-            .to.be.instanceOf(ValidationError);
-          expect(caught.errors[0].code).to.equal(CODES.WRONG_TYPE);
+          assert.exists(caught, `${SpecClass.name}.${door} accepted ${String(input)}`);
+          assert.instanceOf(caught, ValidationError, `${SpecClass.name}.${door} on ${String(input)}: ${caught instanceof Error ? caught.message : String(caught)}`);
+          expect(caught.errors[0]?.code).to.equal(CODES.WRONG_TYPE);
         }
       });
     }
@@ -500,8 +522,10 @@ describe('a door is handed something that is not a document', () => {
   it('does not echo the document back in the rejection', () => {
     // The document is the whole submission: quoting it turns one bad field into
     // a megabyte of error.
+    /** @type {unknown} */
     let caught;
     try { assertDocumentObject('x'.repeat(1000)); } catch (e) { caught = e; }
+    assert.instanceOf(caught, ValidationError);
     expect(caught.errors[0]).to.not.have.property('value');
   });
 
@@ -518,6 +542,7 @@ describe('an empty compose at every legacy door', () => {
   // The sealed v8 sentinel IS an empty compose and is not exempted here because
   // it never arrives here - SealedSpecV8 owns both its doors and asserts the
   // sentinel itself, which the control below pins.
+  /** @type {Array<LegacyDoors & {specVersion: number}>} */
   const COMPOSE_CLASSES = [
     FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8,
   ];
@@ -525,7 +550,9 @@ describe('an empty compose at every legacy door', () => {
   // Each version knows only the fields it introduced, and the submission doors
   // reject an unknown one before they reach the compose - so the document has
   // to be built per version or every case here fails for the wrong reason.
+  /** @param {number} version */
   const wire = (version) => {
+    /** @type {import('@runonflux/flux-spec').SpecBlob} */
     const doc = {
       version,
       name: 'nocomponents',
@@ -541,13 +568,14 @@ describe('an empty compose at every legacy door', () => {
   };
 
   for (const SpecClass of COMPOSE_CLASSES) {
-    for (const door of ['fromSubmission', 'deserialize']) {
+    for (const door of DOORS) {
       it(`${SpecClass.name}.${door} refuses it`, () => {
+        /** @type {unknown} */
         let caught;
         try { SpecClass[door](wire(SpecClass.specVersion), { chain: Chain.MAIN }); } catch (e) { caught = e; }
-        expect(caught, `${SpecClass.name}.${door} accepted it`).to.be.instanceOf(ValidationError);
-        expect(caught.errors[0].code).to.equal(CODES.OUT_OF_RANGE);
-        expect(caught.errors[0].path).to.deep.equal(['compose']);
+        assert.instanceOf(caught, ValidationError, `${SpecClass.name}.${door} accepted it`);
+        expect(caught.errors[0]?.code).to.equal(CODES.OUT_OF_RANGE);
+        expect(caught.errors[0]?.path).to.deep.equal(['compose']);
       });
     }
   }

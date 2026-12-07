@@ -1,14 +1,21 @@
 import { expect } from 'chai';
-import { FluxAppSpecV9, Placement, sumResourceTotals, OpenedSpec } from '@runonflux/flux-spec';
+import { FluxAppSpecV9, Placement, sumResourceTotals, Chain } from '@runonflux/flux-spec';
 import { extractPricingInputs } from '../../../src/pricing/extractPricingInputs.js';
 
 // isEncrypted is a required arg; most cases here don't exercise encryption, so
 // this wrapper supplies the default to keep each call focused on what it tests.
+/**
+ * @param {import('../../../src/pricing/types.js').PriceableSpec} spec
+ * @param {boolean} [isEncrypted]
+ */
 const extract = (spec, isEncrypted = false) => extractPricingInputs(spec, { isEncrypted });
 
 /**
  * Submission-shape component factory. Returns a plain component object
  * suitable for inclusion in a submission blob passed to fromSubmission().
+ * @param {{name?: string, cpu?: number, memory?: number, rootFsGb?: number, swapGb?: number,
+ *   persistentStorage?: unknown, ports?: unknown, loadBalancing?: unknown, imageAuth?: unknown,
+ *   shutdown?: unknown, preStop?: unknown, replicaOverrides?: unknown}} [overrides]
  */
 function makeComponent(overrides = {}) {
   return {
@@ -36,6 +43,7 @@ function makeComponent(overrides = {}) {
  * are merged into the submission blob before validation+construction.
  * For tests that need specific component layouts, pass `components`
  * in overrides.
+ * @param {Record<string, unknown>} [overrides]
  */
 function makeSpec(overrides = {}) {
   const {
@@ -44,6 +52,7 @@ function makeSpec(overrides = {}) {
     ...rest
   } = overrides;
 
+  /** @type {Record<string, unknown>} */
   const submission = {
     version: 9,
     name: 'test-app',
@@ -59,13 +68,13 @@ function makeSpec(overrides = {}) {
   };
 
   if (placementOverrides) {
-    submission.placement = placementOverrides;
+    submission['placement'] = placementOverrides;
   }
 
   // imageAuth, telemetry and contentRef all force encryption. Pricing and the
   // free-update rules are separate questions from confidentiality, so this
   // builder makes private specs, through the private door.
-  return OpenedSpec.fromSubmission(submission);
+  return FluxAppSpecV9.fromPrivateSubmission(submission, { chain: Chain.MAIN });
 }
 
 describe('extractPricingInputs', () => {
@@ -73,7 +82,12 @@ describe('extractPricingInputs', () => {
     // The shape a sealed container presents: summaries and cleartext fields,
     // no components. The pricer must read the summaries, not walk components
     // that are not there.
+    /**
+     * @param {Partial<import('../../../src/pricing/types.js').PriceableSpec>} [overrides]
+     * @returns {import('../../../src/pricing/types.js').PriceableSpec}
+     */
     const summarised = (overrides = {}) => ({
+      version: 9,
       instances: 2,
       placement: Placement.from({ staticIp: false, dataCenter: false, geoAllow: null, geoDeny: null }),
       resourceTotals: () => ({
@@ -217,6 +231,7 @@ describe('extractPricingInputs', () => {
     // replica's effective ports, its Placement.
     it('refuses a spec that is not constructed', () => {
       const canonical = makeSpec({ components: { web: makeComponent() } }).toCanonical();
+      // @ts-expect-error a caller in plain JavaScript can pass a serialized spec
       expect(() => extractPricingInputs(canonical, { isEncrypted: false }))
         .to.throw(TypeError, /constructed v9 spec/);
     });
@@ -276,6 +291,10 @@ describe('extractPricingInputs', () => {
     // the port its container is built with. The tier is decided on that port,
     // not on the one the component declares.
     describe('named replicas', () => {
+      /**
+       * @param {number} basePort
+       * @param {Record<string, unknown>} [replicaOverrides]
+       */
       function pinnedSpec(basePort, replicaOverrides) {
         return makeSpec({
           instances: 3,
@@ -534,7 +553,9 @@ describe('extractPricingInputs', () => {
 
     it('throws when isEncrypted is not supplied (no silent default)', () => {
       const spec = makeSpec();
+      // @ts-expect-error a caller in plain JavaScript can omit the options
       expect(() => extractPricingInputs(spec)).to.throw(TypeError);
+      // @ts-expect-error a caller in plain JavaScript can omit isEncrypted
       expect(() => extractPricingInputs(spec, {})).to.throw(TypeError);
     });
 
@@ -602,7 +623,9 @@ describe('extractPricingInputs', () => {
     });
 
     it('rejects null or non-object spec input', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass a non-spec
       expect(() => extractPricingInputs(null)).to.throw(TypeError);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-spec
       expect(() => extractPricingInputs('spec')).to.throw(TypeError);
     });
 

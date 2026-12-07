@@ -1,12 +1,26 @@
-import { AppDecision } from './AppDecision.js';
+import { AppDecision, DECISION_CHECKS } from './AppDecision.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
-/** Chain order of two decisions: height, then the transaction's place in the block. */
+/** @import { AppDecisionFields } from './types.js' */
+/** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
+
+/**
+ * Chain order of two decisions: height, then the transaction's place in the block.
+ * @param {AppDecision} a
+ * @param {AppDecision} b
+ * @returns {number}
+ */
 function inChainOrder(a, b) {
   return a.height - b.height || a.txIndex - b.txIndex;
 }
 
-/** The decision of each group that comes last in chain order. */
+/**
+ * The decision of each group that comes last in chain order.
+ * @param {AppDecision[]} decisions - at least one
+ * @returns {AppDecision}
+ */
 function latestOf(decisions) {
   return decisions.reduce((held, decision) => (inChainOrder(held, decision) < 0 ? decision : held));
 }
@@ -20,8 +34,10 @@ function latestOf(decisions) {
  * decision under the current rule version is undecided.
  */
 export class AppDecisions {
+  /** @type {string} */
   static STORE = 'appDecisions';
 
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['hash'], unique: true },
     { fields: ['name'] },
@@ -29,13 +45,18 @@ export class AppDecisions {
     { fields: ['identity'] },
   ]);
 
+  /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<AppDecisionFields>} */
+  #records;
+
+  /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: Object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored decision that cannot be read; the decision is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {
@@ -43,21 +64,31 @@ export class AppDecisions {
       throw new Error('AppDecisions requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, AppDecisions.STORE, DECISION_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 
+  /**
+   * @param {object} stored
+   * @returns {?AppDecision}
+   */
   #read(stored) {
     try {
       return AppDecision.deserialize(stored);
     } catch (error) {
-      this.#onUnreadable(stored, error);
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
+   * @returns {Promise<AppDecision[]>}
+   */
   async #find(query, options) {
-    const stored = await this.#provider.find(AppDecisions.STORE, query, options);
-    return stored.map((s) => this.#read(s)).filter(Boolean);
+    const stored = await this.#records.find(query, options);
+    return stored.map((s) => this.#read(s)).filter((decision) => decision !== null);
   }
 
   /** Creates the indexes the collection's queries are answered by. */
@@ -82,7 +113,7 @@ export class AppDecisions {
    * @returns {Promise<Set<string>>}
    */
   async decidedHashes(ruleVersion) {
-    const stored = await this.#provider.find(AppDecisions.STORE, { ruleVersion }, { fields: ['hash'] });
+    const stored = await this.#records.find({ ruleVersion }, { fields: ['hash'] });
     return new Set(stored.map((s) => s.hash));
   }
 
@@ -93,8 +124,10 @@ export class AppDecisions {
    * @returns {Promise<Map<string, AppDecision>>} by name
    */
   async latestApplied(names) {
+    /** @type {StorageQuery & {name?: StorageQuery}} */
     const query = { decision: 'applied' };
     if (names) query.name = { in: names };
+    /** @type {Map<string, AppDecision>} */
     const latest = new Map();
     for (const decision of await this.#find(query)) {
       const held = latest.get(decision.name);
@@ -125,6 +158,7 @@ export class AppDecisions {
     const decisions = await this.#find({ identity });
     if (decisions.length === 0) return null;
     const { name, uuid } = latestOf(decisions);
+    if (uuid === null) throw new Error('AppDecisions: a decision with an identity is applied, and names its app');
     return { name, uuid };
   }
 
@@ -135,8 +169,7 @@ export class AppDecisions {
    * @returns {Promise<string[]>} hashes
    */
   async otherAppsHashes(name, uuid) {
-    const stored = await this.#provider.find(
-      AppDecisions.STORE,
+    const stored = await this.#records.find(
       { name, decision: 'applied', uuid: { ne: uuid } },
       { fields: ['hash'] },
     );
@@ -151,13 +184,20 @@ export class AppDecisions {
    * @returns {Promise<string[]>} hashes
    */
   async earlierAppsHashes(names) {
+    /** @type {StorageQuery & {name?: StorageQuery}} */
     const query = { decision: 'applied' };
     if (names) query.name = { in: names };
+    /** @type {Map<string, AppDecision[]>} */
     const byName = new Map();
     for (const decision of await this.#find(query)) {
-      if (!byName.has(decision.name)) byName.set(decision.name, []);
-      byName.get(decision.name).push(decision);
+      let applied = byName.get(decision.name);
+      if (!applied) {
+        applied = [];
+        byName.set(decision.name, applied);
+      }
+      applied.push(decision);
     }
+    /** @type {string[]} */
     const hashes = [];
     for (const applied of byName.values()) {
       const { uuid } = latestOf(applied);

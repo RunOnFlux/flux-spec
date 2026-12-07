@@ -18,6 +18,8 @@ These files hold 64 specs and 38 messages from them, chosen to cover every wire 
 | `production-specs.json` | v2×2 v3×10 v4×10 v5×3 v6×10 v7×16 v8×13 |
 | `production-messages.json` | 3–5 signed events per version, v1 through v8 |
 | `synthetic-v9-specs.json` | hand-written v9 specs — not chain data |
+| `synthetic-v9-signed.json` | each synthetic spec's signing payload and content hash, pinning the signed form |
+| `ed25519-speccheck.json` | the twelve cases of ed25519-speccheck ("Taming the many EdDSAs"): signatures on which Ed25519 implementations disagree |
 
 ## What they carry
 
@@ -35,7 +37,7 @@ including the public node addresses some name in `nodes`.
 
 ## They are not published to npm
 
-`packages/spec` ships `files: ["src", "schemas", "vectors"]`. The `test/` tree, including
+`packages/spec` ships `files: ["src", "schemas", "vectors", "types"]`. The `test/` tree, including
 this directory, is not part of the package tarball.
 
 ## Refreshing

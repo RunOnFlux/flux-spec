@@ -23,14 +23,18 @@ import { deepEqual } from '../compare.js';
  * exists per spec.
  */
 
-/** @type {Map<string, typeof TelemetryProvider>} */
-const variants = new Map();
+/** @import { TelemetryEntry } from './types.js' */
 
+
+/**
+ * @template {TelemetryEntry} [E=TelemetryEntry] - the variant's canonical entry
+ */
 export class TelemetryProvider extends DomainObject {
+  /** @type {Readonly<E>} */
   #entry;
 
   /**
-   * @param {Object} entry - The full telemetry entry (includes provider and provider-specific fields)
+   * @param {E} entry - The full telemetry entry (includes provider and provider-specific fields)
    */
   constructor(entry) {
     super();
@@ -64,8 +68,9 @@ export class TelemetryProvider extends DomainObject {
   /**
    * Read a field from the underlying entry. Subclasses use this in
    * their own getters. Not part of the public interface.
-   * @param {string} name
-   * @returns {*}
+   * @template {keyof E} K
+   * @param {K} name
+   * @returns {E[K]}
    */
   _field(name) { return this.#entry[name]; }
 
@@ -77,12 +82,12 @@ export class TelemetryProvider extends DomainObject {
   //                   Used when signing / hashing the parent spec.
   //
   //   serialize()   — sparse wire form, fields equal to their default
-  //                   are omitted. Inverse of the variant's fillDefaults.
+  //                   are omitted. Inverse of the variant's withDefaults.
 
   /**
    * Serialize to canonical form for signing/storage. Every field present.
    * Subclasses may override for field-ordering or filtering concerns.
-   * @returns {Object}
+   * @returns {E}
    */
   toCanonical() {
     return { ...this.#entry };
@@ -91,7 +96,7 @@ export class TelemetryProvider extends DomainObject {
    * The same canonical entry, its provider included, which names the variant.
    * The entry is data, so its canonical forms are compared as data.
    *
-   * @param {*} other
+   * @param {TelemetryProvider} other
    * @returns {boolean}
    */
   equals(other) {
@@ -102,71 +107,12 @@ export class TelemetryProvider extends DomainObject {
 
   /**
    * Returns the sparse plain object — fields equal to their default are
-   * omitted. Inverse of the variant's `fillDefaults`. Each provider
+   * omitted. Inverse of the variant's `withDefaults`. Each provider
    * variant implements its own projection.
    *
-   * @returns {Object}
+   * @returns {TelemetryEntry}
    */
   serialize() {
     throw new Error('Not implemented: serialize — each telemetry provider variant must override');
-  }
-
-  // ── Factory + variant registry ──────────────────────────────────────
-
-  /**
-   * Register a provider variant class.
-   * @param {string} provider
-   * @param {typeof TelemetryProvider} VariantClass
-   */
-  static registerVariant(provider, VariantClass) {
-    variants.set(provider, VariantClass);
-  }
-
-  /**
-   * Get the variant class for a provider name.
-   * @param {string} provider
-   * @returns {typeof TelemetryProvider | undefined}
-   */
-  static getVariantClass(provider) {
-    return variants.get(provider);
-  }
-
-  /**
-   * Dispatch fillDefaults to the matching variant. Returns a new entry
-   * with all defaults filled. Called by FluxAppSpecV9.fillDefaults
-   * before instances are constructed.
-   *
-   * Accepts null/undefined (pass-through — the top-level toggle).
-   *
-   * @param {Object|null|undefined} entry
-   * @returns {Object|null}
-   */
-  static fillDefaults(entry) {
-    if (entry === null || entry === undefined) return null;
-    if (!entry.provider) return entry; // schema validation will reject
-    const VariantClass = variants.get(entry.provider);
-    if (!VariantClass || typeof VariantClass.fillDefaults !== 'function') return entry;
-    return VariantClass.fillDefaults(entry);
-  }
-
-  /**
-   * Construct the appropriate variant from a telemetry entry. Returns
-   * null when the spec has no telemetry (the top-level toggle).
-   *
-   * @param {Object|null|undefined} entry
-   * @returns {TelemetryProvider|null}
-   */
-  static from(entry) {
-    if (entry === null || entry === undefined) return null;
-    if (!entry.provider) {
-      throw new Error('TelemetryProvider: missing provider field');
-    }
-    const VariantClass = variants.get(entry.provider);
-    if (!VariantClass) {
-      throw new Error(
-        `TelemetryProvider: unknown variant (provider="${entry.provider}")`,
-      );
-    }
-    return new VariantClass(entry);
   }
 }

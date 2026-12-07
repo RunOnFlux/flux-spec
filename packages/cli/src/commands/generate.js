@@ -29,6 +29,7 @@ function randomDesc() {
  *   nothing else can say whose app it is
  * @param {string} [opts.profile] - minimal, typical or full
  * @param {boolean} [opts.canonical] - emit the canonical form, defaults filled
+ * @param {import('@runonflux/flux-spec').Chain} opts.chain - the network the spec is built for
  * @param {import('../output.js').Writer} w
  */
 export function generateSpec(opts, w) {
@@ -256,7 +257,7 @@ export function generateSpec(opts, w) {
   }
 
   if (opts.canonical) {
-    const canonical = FluxAppSpecV9.fromSubmission(spec);
+    const canonical = FluxAppSpecV9.fromSubmission(spec, { chain: opts.chain });
     w.json(canonical.toCanonical());
   } else {
     w.json(spec);

@@ -2,6 +2,7 @@ import { brandClass } from './identity.js';
 import { base64ToBytes } from './bytes.js';
 import { isPrimeOrderKey } from './ed25519.js';
 import { suppliableSchedule } from './suppliableSchedules.js';
+/** @import { BlockTimeChange } from './types.js' */
 
 /**
  * The purposes a network attestation key signs for. A node derives one
@@ -12,6 +13,7 @@ import { suppliableSchedule } from './suppliableSchedules.js';
 export const ATTESTATION_PURPOSE = Object.freeze({
   DEFAULT: 'default', APP: 'app', MESH: 'mesh', CDN: 'cdn',
 });
+/** @type {ReadonlySet<string>} */
 const PURPOSES = new Set(Object.values(ATTESTATION_PURPOSE));
 
 // The networks this module defines. Built only here, so a chain carrying one of
@@ -35,21 +37,37 @@ const BUILT_IN = Symbol('Chain.builtIn');
  * a named activation when its node starts (`withActivations`).
  */
 export class Chain {
+  /** @type {string} */
   #name;
 
-  /** Every change to the block time, oldest first. */
+  /**
+   * The block time: proof of work from height 0, then proof of node from its activation.
+   * @type {readonly [BlockTimeChange, BlockTimeChange]}
+   */
   #blockTimes;
 
-  /** The network whose rule heights this chain follows, or null for its own. */
+  /**
+   * The network whose rule heights this chain follows, or null for its own.
+   * @type {?string}
+   */
   #rulesOf;
 
-  /** Activation name → the height this chain was started with for it. */
+  /**
+   * Activation name → the height this chain was started with for it.
+   * @type {Readonly<Record<string, number>>}
+   */
   #activationHeights;
 
-  /** Attestation purpose → the network's public key for it, base64. */
+  /**
+   * Attestation purpose → the network's public key for it, base64.
+   * @type {Readonly<Record<string, string>>}
+   */
   #attestationKeys;
 
-  /** Suppliable schedule name → the entries this chain's deployment supplied. */
+  /**
+   * Suppliable schedule name → the entries this chain's deployment supplied.
+   * @type {Readonly<Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>>>}
+   */
   #schedules = Object.freeze({});
 
   /**
@@ -58,10 +76,11 @@ export class Chain {
    * @param {number} params.powBlockSeconds - the block time from genesis
    * @param {number} params.ponBlockSeconds - the block time from the PoN activation
    * @param {number} params.ponActivationHeight
-   * @param {string} [params.rulesOf] - a test chain: the network whose rule heights it follows
-   * @param {Object<string, number>} [params.activationHeights] - a test chain: activation name → height
-   * @param {Object<string, string>} [params.attestationKeys] - attestation purpose → the network's
+   * @param {?string} [params.rulesOf] - a test chain: the network whose rule heights it follows
+   * @param {Readonly<Record<string, number>>} [params.activationHeights] - a test chain: activation name → height
+   * @param {Readonly<Record<string, string>>} [params.attestationKeys] - attestation purpose → the network's
    *   Ed25519 public key for it, base64; each must be a prime-order key
+   * @param {symbol} [builtIn] - the module's own token, which only a built-in network is constructed with
    */
   constructor({
     name, powBlockSeconds, ponBlockSeconds, ponActivationHeight, rulesOf = null, activationHeights = {},
@@ -72,7 +91,7 @@ export class Chain {
     if (BUILT_IN_NAMES.has(name) && builtIn !== BUILT_IN) {
       throw new TypeError(`Chain: "${name}" is a built-in chain; use Chain.named('${name}')`);
     }
-    for (const [field, value] of [['powBlockSeconds', powBlockSeconds], ['ponBlockSeconds', ponBlockSeconds]]) {
+    for (const [field, value] of /** @satisfies {Array<[string, number]>} */ ([['powBlockSeconds', powBlockSeconds], ['ponBlockSeconds', ponBlockSeconds]])) {
       if (!Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Chain: ${field} must be a positive integer, got ${value}`);
     }
     if (!Number.isSafeInteger(ponActivationHeight) || ponActivationHeight <= 0) {
@@ -99,10 +118,10 @@ export class Chain {
     }
     this.#activationHeights = Object.freeze({ ...activationHeights });
     this.#attestationKeys = Object.freeze({ ...attestationKeys });
-    this.#blockTimes = Object.freeze([
+    this.#blockTimes = Object.freeze(/** @type {const} */ ([
       Object.freeze({ fromHeight: 0, seconds: powBlockSeconds }),
       Object.freeze({ fromHeight: ponActivationHeight, seconds: ponBlockSeconds }),
-    ]);
+    ]));
     Object.freeze(this);
   }
 
@@ -121,25 +140,27 @@ export class Chain {
    */
   attestationKey(purpose) {
     if (!PURPOSES.has(purpose)) throw new Error(`Chain.attestationKey: "${purpose}" is not an attestation purpose`);
-    if (!Object.hasOwn(this.#attestationKeys, purpose)) {
+    const key = Object.hasOwn(this.#attestationKeys, purpose) ? this.#attestationKeys[purpose] : undefined;
+    if (key === undefined) {
       throw new Error(`Chain.attestationKey: chain "${this.#name}" holds no ${purpose} attestation key`);
     }
-    return base64ToBytes(this.#attestationKeys[purpose]);
+    return base64ToBytes(key);
   }
 
   /**
-   * @param {string} activation - an activation's name
+   * @param {import('./Activation.js').Activation} activation
    * @returns {number|undefined} the height this chain was started with for it, if any
    */
   activationHeightFor(activation) {
-    return Object.hasOwn(this.#activationHeights, activation) ? this.#activationHeights[activation] : undefined;
+    const { name } = activation;
+    return name !== null && Object.hasOwn(this.#activationHeights, name) ? this.#activationHeights[name] : undefined;
   }
 
   /**
    * This test chain with named activations at the given heights, every other
    * rule still at the heights of the network it follows.
    *
-   * @param {Array<[{name: string}, number]>} entries - [Activation, height] pairs
+   * @param {Array<[import('./Activation.js').Activation, number]>} entries - [Activation, height] pairs
    * @returns {Chain}
    * @throws {TypeError} on a chain that follows its own rule heights, or an unnamed activation
    */
@@ -158,7 +179,7 @@ export class Chain {
    * result `equals` this chain. A chain that holds keys of its own keeps them,
    * so no deployment can make a verifier on that network trust other keys.
    *
-   * @param {Object<string, string>} attestationKeys - attestation purpose → Ed25519 public key, base64
+   * @param {Readonly<Record<string, string>>} attestationKeys - attestation purpose → Ed25519 public key, base64
    * @returns {Chain}
    * @throws {TypeError} on a chain that holds keys of its own, or a key the constructor refuses
    */
@@ -176,7 +197,7 @@ export class Chain {
    * result `equals` this chain. A schedule that defines the network keeps its
    * own values, so no deployment can change what a defined network follows.
    *
-   * @param {Object<string, Array<{from: number, value: *}>>} schedules - schedule name → entries, oldest first
+   * @param {Record<string, Array<import('./types.js').ScheduleEntry<unknown>>>} schedules - schedule name → entries, oldest first
    * @returns {Chain}
    * @throws {TypeError} for a name that is not a suppliable schedule, a schedule that defines this
    *   network, one this chain already carries, or entries the schedule refuses
@@ -186,6 +207,7 @@ export class Chain {
       throw new TypeError('Chain.withSchedules: schedules is an object of schedule name → entries');
     }
     const network = this.rulesNetwork;
+    /** @type {Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>>} */
     const supplied = { ...this.#schedules };
     for (const [name, entries] of Object.entries(schedules)) {
       const schedule = suppliableSchedule(name);
@@ -204,12 +226,17 @@ export class Chain {
 
   /**
    * @param {string} name - a suppliable schedule's name
-   * @returns {ReadonlyArray<{from: number, value: *}>|undefined} the entries this chain's deployment supplied
+   * @returns {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>|undefined} the entries this
+   *   chain's deployment supplied
    */
   suppliedEntries(name) {
     return Object.hasOwn(this.#schedules, name) ? this.#schedules[name] : undefined;
   }
 
+  /**
+   * @param {{activationHeights: Readonly<Record<string, number>>, attestationKeys: Readonly<Record<string, string>>}} params
+   * @returns {Chain} this chain with those heights and keys, carrying its supplied schedules
+   */
   #derive({ activationHeights, attestationKeys }) {
     const next = new Chain({
       name: this.#name,
@@ -224,7 +251,7 @@ export class Chain {
     return next;
   }
 
-  /** @returns {ReadonlyArray<{fromHeight: number, seconds: number}>} every block-time change, oldest first */
+  /** @returns {readonly [BlockTimeChange, BlockTimeChange]} proof of work's block time, then proof of node's */
   get blockTimes() { return this.#blockTimes; }
 
   /**
@@ -269,11 +296,12 @@ export class Chain {
 
     let seconds = 0;
     let cursor = fromHeight;
-    for (let i = 0; i < this.#blockTimes.length && cursor < toHeight; i += 1) {
+    for (const [i, change] of this.#blockTimes.entries()) {
+      if (cursor >= toHeight) break;
       const next = this.#blockTimes[i + 1];
       const segmentEnd = next ? Math.min(next.fromHeight, toHeight) : toHeight;
       if (segmentEnd > cursor) {
-        seconds += (segmentEnd - cursor) * this.#blockTimes[i].seconds;
+        seconds += (segmentEnd - cursor) * change.seconds;
         cursor = segmentEnd;
       }
     }
@@ -317,7 +345,7 @@ export class Chain {
   }
 
   /**
-   * @param {*} other
+   * @param {Chain} other
    * @returns {boolean} the same chain, whichever copy of this package built it
    */
   equals(other) {
@@ -326,6 +354,12 @@ export class Chain {
 }
 brandClass(Chain, 'Chain');
 
+/**
+ * @param {string} method - the caller, for the message
+ * @param {string} field - the argument's name, for the message
+ * @param {number} value
+ * @throws {Error} when the value is not a finite number
+ */
 function assertHeight(method, field, value) {
   if (!Number.isFinite(value)) {
     throw new Error(`Chain.${method}: ${field} must be a number, got ${typeof value} (${value})`);
@@ -336,7 +370,7 @@ function assertHeight(method, field, value) {
  * Asserts a value is a Chain. Every entry point that judges or converts a height
  * takes its chain explicitly: there is no default network.
  *
- * @param {*} chain
+ * @param {unknown} chain
  * @param {string} where - the caller, for the message
  * @returns {Chain}
  */

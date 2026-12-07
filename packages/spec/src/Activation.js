@@ -1,20 +1,34 @@
 import { requireChain } from './Chain.js';
 import { registerSuppliable } from './suppliableSchedules.js';
+import { present } from './present.js';
 
+/**
+ * @param {string} owner - the caller, for the message
+ * @param {unknown} byNetwork
+ */
 function assertNetworks(owner, byNetwork) {
   if (byNetwork === null || typeof byNetwork !== 'object' || Object.keys(byNetwork).length === 0) {
     throw new TypeError(`${owner}: needs an entry per network, keyed by fluxd chain name`);
   }
 }
 
+/**
+ * @template V
+ * @param {string} owner - the caller, for the message
+ * @param {Readonly<Record<string, V>>} byNetwork - fluxd chain name → entry
+ * @param {import('./Chain.js').Chain} chain
+ * @returns {V}
+ * @throws {Error} for a chain whose rules network has no entry
+ */
 function entryFor(owner, byNetwork, chain) {
   requireChain(chain, owner);
   const network = chain.rulesNetwork;
-  if (!Object.hasOwn(byNetwork, network)) {
+  const entry = Object.hasOwn(byNetwork, network) ? byNetwork[network] : undefined;
+  if (entry === undefined) {
     const follows = network === chain.name ? '' : ` (which follows "${network}")`;
     throw new Error(`${owner}: no entry for chain "${chain.name}"${follows}`);
   }
-  return byNetwork[network];
+  return entry;
 }
 
 /**
@@ -29,15 +43,18 @@ function entryFor(owner, byNetwork, chain) {
  * refused, and so is a test chain started with such a height.
  */
 export class Activation {
+  /** @type {Readonly<Record<string, ?number>>} */
   #heights;
 
+  /** @type {?string} */
   #name;
 
+  /** @type {?Activation} */
   #notBefore;
 
   /**
-   * @param {Object<string, ?number>} heights - fluxd chain name → activation height, null while unscheduled
-   * @param {{name?: string, notBefore?: Activation}} [options] - `name`: the name a test chain sets this
+   * @param {Record<string, ?number>} heights - fluxd chain name → activation height, null while unscheduled
+   * @param {{name?: string|null|undefined, notBefore?: Activation|null|undefined}} [options] - `name`: the name a test chain sets this
    *   height by; `notBefore`: the activation this one is never in force before
    */
   constructor(heights, { name = null, notBefore = null } = {}) {
@@ -62,26 +79,26 @@ export class Activation {
     Object.freeze(this);
   }
 
-  /** The name a test chain sets this height by, or null. */
+  /** @returns {?string} the name a test chain sets this height by, or null */
   get name() { return this.#name; }
 
   /**
-   * @param {import('./Chain.js').Chain} chain
+   * @param {import('./Chain.js').Chain|null|undefined} chain - refused when absent
    * @returns {?number} the height the rule takes effect at on that chain, null while it is not scheduled there
    * @throws {Error} for a chain with no entry, or one started with this below its `notBefore`
    */
   heightOn(chain) {
-    requireChain(chain, 'Activation');
-    const started = this.#name === null ? undefined : chain.activationHeightFor(this.#name);
-    const height = started ?? entryFor('Activation', this.#heights, chain);
+    const known = requireChain(chain, 'Activation');
+    const started = known.activationHeightFor(this);
+    const height = started ?? entryFor('Activation', this.#heights, known);
     if (height !== null && this.#notBefore !== null) {
-      assertNotBelow(this.#notBefore, chain.name, height, this.#notBefore.heightOn(chain));
+      assertNotBelow(this.#notBefore, known.name, height, this.#notBefore.heightOn(known));
     }
     return height;
   }
 
   /**
-   * @param {import('./Chain.js').Chain} chain
+   * @param {import('./Chain.js').Chain|null|undefined} chain - refused when absent
    * @param {number} height
    * @returns {boolean} whether the rule is in force at that height on that chain
    */
@@ -92,6 +109,13 @@ export class Activation {
   }
 }
 
+/**
+ * @param {Activation} predecessor - the activation `height` is never below
+ * @param {string} network
+ * @param {number} height
+ * @param {?number | undefined} predecessorHeight - the predecessor's height on that network
+ * @throws {Error} when the predecessor is not scheduled there, or is above `height`
+ */
 function assertNotBelow(predecessor, network, height, predecessorHeight) {
   const named = predecessor.name === null ? 'the activation it follows' : `"${predecessor.name}"`;
   if (predecessorHeight === null || predecessorHeight === undefined) {
@@ -103,6 +127,51 @@ function assertNotBelow(predecessor, network, height, predecessorHeight) {
 }
 
 /**
+ * What a suppliable schedule takes from a deployment, and its value where none
+ * is supplied.
+ * @template T
+ * @typedef {{name: string, otherwise: T, accepts: (value: unknown) => value is T, accepted: string}} Supplied
+ */
+
+/**
+ * Entries oldest first, the first from height 0, heights rising; frozen.
+ *
+ * @template U
+ * @param {string} network
+ * @param {Array<import('./types.js').ScheduleEntry<U>>} entries
+ * @returns {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<U>>>}
+ * @throws {TypeError}
+ */
+function checkHeights(network, entries) {
+  if (!Array.isArray(entries) || entries.length === 0 || entries[0]?.from !== 0) {
+    throw new TypeError(`HeightSchedule: "${network}" needs entries, oldest first, the first from height 0`);
+  }
+  let previous = 0;
+  for (const entry of entries.slice(1)) {
+    if (!Number.isSafeInteger(entry.from) || entry.from <= previous) {
+      throw new TypeError(`HeightSchedule: "${network}" entries must rise in height`);
+    }
+    previous = entry.from;
+  }
+  return Object.freeze(entries.map((entry) => Object.freeze({ ...entry })));
+}
+
+/**
+ * @template T
+ * @param {Supplied<T>} supplied
+ * @param {string} network
+ * @param {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<unknown>>>} entries
+ * @returns {asserts entries is ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>}
+ * @throws {TypeError} naming the first entry whose value the schedule does not accept
+ */
+function assertAccepted(supplied, network, entries) {
+  const refused = entries.find((entry) => !supplied.accepts(entry.value));
+  if (refused !== undefined) {
+    throw new TypeError(`HeightSchedule: "${network}" from ${refused.from}: ${supplied.accepted}`);
+  }
+}
+
+/**
  * A value an app rule changed at heights, on each network: per network, the
  * values with the height each took effect from. Entries are given oldest first
  * and the first starts at 0, so every height has a value.
@@ -110,45 +179,61 @@ function assertNotBelow(predecessor, network, height, predecessorHeight) {
  * A suppliable schedule takes its values for a network it does not define from
  * the chain (`Chain.withSchedules`), so a private network's deployment supplies
  * them; a network the schedule defines keeps the schedule's own.
+ *
+ * @template T - the type of the scheduled value
  */
 export class HeightSchedule {
+  /** @type {Readonly<Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>>>} */
   #schedules;
 
-  #name;
-
-  #validateValue;
-
-  #otherwise;
+  /** @type {?Supplied<T>} */
+  #supplied;
 
   /**
-   * @param {Object<string, Array<{from: number, value: *}>>} schedules - fluxd chain name → entries, oldest first
+   * @param {Record<string, Array<import('./types.js').ScheduleEntry<T>>>} schedules - fluxd chain name → entries, oldest first
    * @param {object} [options]
-   * @param {string} [options.name] - a suppliable schedule's name, as `Chain.withSchedules` keys it
+   * @param {?string} [options.name] - a suppliable schedule's name, as `Chain.withSchedules` keys it
    * @param {boolean} [options.suppliable] - a deployment may supply values for a network not defined here
-   * @param {(value: *) => (string|null)} [options.validateValue] - what is wrong with a value, or null
-   * @param {*} [options.otherwise] - a suppliable schedule's value on a network neither defined nor supplied
+   * @param {(value: unknown) => value is T} [options.accepts] - whether a value is one this schedule
+   *   takes; required for a suppliable schedule, whose supplied values arrive untyped
+   * @param {string} [options.accepted] - what a value must be, for the refusal; required with `accepts`
+   * @param {T} [options.otherwise] - a suppliable schedule's value on a network neither defined nor
+   *   supplied; required for a suppliable schedule
    */
   constructor(schedules, {
-    name = null, suppliable = false, validateValue = () => null, otherwise,
+    name = null, suppliable = false, accepts, accepted, otherwise,
   } = {}) {
     assertNetworks('HeightSchedule', schedules);
-    if (suppliable && (typeof name !== 'string' || name === '')) {
-      throw new TypeError('HeightSchedule: a suppliable schedule has a name');
+    /** @type {?Supplied<T>} */
+    let supplied = null;
+    if (suppliable) {
+      if (typeof name !== 'string' || name === '') {
+        throw new TypeError('HeightSchedule: a suppliable schedule has a name');
+      }
+      if (otherwise === undefined) {
+        throw new TypeError('HeightSchedule: a suppliable schedule has an otherwise');
+      }
+      if (typeof accepts !== 'function' || typeof accepted !== 'string') {
+        throw new TypeError('HeightSchedule: a suppliable schedule states the values it accepts');
+      }
+      supplied = {
+        name, otherwise, accepts, accepted,
+      };
     }
-    this.#name = suppliable ? name : null;
-    this.#validateValue = validateValue;
-    this.#otherwise = otherwise;
+    this.#supplied = supplied;
+    /** @type {Record<string, ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>>} */
     const frozen = {};
     for (const [network, entries] of Object.entries(schedules)) {
-      frozen[network] = this.checkEntries(network, entries);
+      frozen[network] = checkHeights(network, entries);
+      if (supplied !== null) assertAccepted(supplied, network, frozen[network]);
     }
     this.#schedules = Object.freeze(frozen);
     Object.freeze(this);
-    if (suppliable) registerSuppliable(name, this);
+    if (supplied !== null) registerSuppliable(supplied.name, this);
   }
 
   /** @returns {string|null} the name a deployment supplies this schedule by, or null when it cannot */
-  get name() { return this.#name; }
+  get name() { return this.#supplied?.name ?? null; }
 
   /**
    * @param {string} network
@@ -159,46 +244,43 @@ export class HeightSchedule {
   }
 
   /**
-   * The entries for a network, checked and frozen: oldest first, the first from
-   * height 0, heights rising, each value one this schedule accepts.
+   * Entries a deployment supplies for a network, checked and frozen: oldest
+   * first, the first from height 0, heights rising, each value one this
+   * suppliable schedule accepts.
    *
    * @param {string} network
-   * @param {Array<{from: number, value: *}>} entries
-   * @returns {ReadonlyArray<{from: number, value: *}>}
+   * @param {Array<import('./types.js').ScheduleEntry<unknown>>} entries
+   * @returns {ReadonlyArray<Readonly<import('./types.js').ScheduleEntry<T>>>}
    * @throws {TypeError}
    */
   checkEntries(network, entries) {
-    if (!Array.isArray(entries) || entries.length === 0 || entries[0]?.from !== 0) {
-      throw new TypeError(`HeightSchedule: "${network}" needs entries, oldest first, the first from height 0`);
-    }
-    for (let i = 1; i < entries.length; i += 1) {
-      if (!Number.isSafeInteger(entries[i].from) || entries[i].from <= entries[i - 1].from) {
-        throw new TypeError(`HeightSchedule: "${network}" entries must rise in height`);
-      }
-    }
-    for (const entry of entries) {
-      const problem = this.#validateValue(entry.value);
-      if (problem !== null) throw new TypeError(`HeightSchedule: "${network}" from ${entry.from}: ${problem}`);
-    }
-    return Object.freeze(entries.map((entry) => Object.freeze({ ...entry })));
+    const supplied = this.#supplied;
+    if (supplied === null) throw new TypeError(`HeightSchedule: "${network}" entries are supplied only to a suppliable schedule`);
+    const checked = checkHeights(network, entries);
+    assertAccepted(supplied, network, checked);
+    return checked;
   }
 
   /**
    * @param {import('./Chain.js').Chain} chain
    * @param {number} height
-   * @returns {*} the value in force at that height on that chain
+   * @returns {T} the value in force at that height on that chain; a suppliable schedule's
+   *   `otherwise` on a network neither defined nor supplied
    */
   at(chain, height) {
     if (!Number.isFinite(height)) throw new Error(`HeightSchedule.at: height must be a number, got ${typeof height} (${height})`);
     requireChain(chain, 'HeightSchedule');
     let entries;
-    if (this.#name !== null && !this.defines(chain.rulesNetwork)) {
-      entries = chain.suppliedEntries(this.#name);
-      if (entries === undefined) return this.#otherwise;
+    const supplied = this.#supplied;
+    if (supplied !== null && !this.defines(chain.rulesNetwork)) {
+      const carried = chain.suppliedEntries(supplied.name);
+      if (carried === undefined) return supplied.otherwise;
+      assertAccepted(supplied, chain.rulesNetwork, carried);
+      entries = carried;
     } else {
       entries = entryFor('HeightSchedule', this.#schedules, chain);
     }
-    let { value } = entries[0];
+    let { value } = present(entries[0], "a schedule's first entry");
     for (const entry of entries) {
       if (height >= entry.from) ({ value } = entry);
     }

@@ -1,4 +1,7 @@
 import { RegisteredSpec } from './RegisteredSpec.js';
+import {
+  readFields, optional, orNull, listOf, tableOf, shapeOf, isString, isNumber, isBoolean,
+} from '../provider/fieldChecks.js';
 
 /**
  * HostedInstance — this node's record of an app instance it runs: the app as
@@ -11,8 +14,37 @@ import { RegisteredSpec } from './RegisteredSpec.js';
  * exactly these off, so the registered record sees only its own. No spec field
  * of any version shares a name with one of these.
  */
-export const HOSTED_FIELDS = Object.freeze(['replica', 'owed', 'componentKeys', 'formerNames']);
+export const HOSTED_FIELDS = Object.freeze(/** @type {const} */ (['replica', 'owed', 'componentKeys', 'formerNames']));
 
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { HostedInstanceFields } from './types.js' */
+/** @import { OwedRemoval } from './types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * A hosted instance's own fields, as a stored record holds them beside the
+ * registered record's.
+ * @typedef {{replica?: ?string, owed?: ?OwedRemoval, componentKeys?: ?Record<string, string>,
+ *   formerNames?: Record<string, string[]>}} HostedOwnFields
+ */
+
+/**
+ * The check for each of a hosted instance's own fields in a stored record.
+ * @type {FieldChecks<HostedOwnFields>}
+ */
+export const HOSTED_CHECKS = Object.freeze({
+  replica: optional(orNull(isString)),
+  owed: optional(orNull(shapeOf({
+    since: isNumber, reason: orNull(isString), force: isBoolean, broadcast: isBoolean,
+  }))),
+  componentKeys: optional(orNull(tableOf(isString))),
+  formerNames: optional(tableOf(listOf(isString))),
+});
+
+/**
+ * @param {unknown} componentKeys
+ * @returns {asserts componentKeys is Map<string, string>}
+ */
 function assertComponentKeys(componentKeys) {
   if (!(componentKeys instanceof Map)) throw new TypeError('HostedInstance: componentKeys is a Map of component name to key, or null');
   for (const [name, key] of componentKeys) {
@@ -20,6 +52,10 @@ function assertComponentKeys(componentKeys) {
   }
 }
 
+/**
+ * @param {unknown} formerNames
+ * @returns {asserts formerNames is Map<string, string[]>}
+ */
 function assertFormerNames(formerNames) {
   if (!(formerNames instanceof Map)) throw new TypeError('HostedInstance: formerNames is a Map of component key to names');
   for (const [key, names] of formerNames) {
@@ -30,32 +66,23 @@ function assertFormerNames(formerNames) {
 }
 
 export class HostedInstance {
+  /** @type {RegisteredSpec} */
   #record;
 
+  /** @type {?string} */
   #replica;
 
+  /** @type {?Readonly<OwedRemoval>} */
   #owed;
 
+  /** @type {?Map<string, string>} */
   #componentKeys;
 
+  /** @type {Map<string, string[]>} */
   #formerNames;
 
   /**
-   * @param {Object} opts
-   * @param {RegisteredSpec} opts.record - the app as registered
-   * @param {string|null} [opts.replica] - the named replica this instance runs as
-   * @param {{since: number, reason: string, force: boolean, broadcast: boolean}|null} [opts.owed]
-   *   a removal in progress
-   * @param {Map<string, string>|null} [opts.componentKeys] - each component's key by
-   *   name, as this node derived it for the registered record (componentKeysFor):
-   *   what the component's container, data and folder are named by. Null when the
-   *   node derived none, and each component is then keyed by its name. It holds
-   *   component names, which an encrypted app keeps sealed, so it never leaves
-   *   the node: the registered record, which is what is served, does not carry it.
-   * @param {Map<string, string[]>} [opts.formerNames] - by component key, the names
-   *   the component held before its current one, oldest first (formerNamesFor);
-   *   a component that never held another name has no entry. Kept on the node
-   *   for the same reason as the keys.
+   * @param {HostedInstanceFields} opts
    */
   constructor({
     record, replica = null, owed = null, componentKeys = null, formerNames = new Map(),
@@ -77,17 +104,15 @@ export class HostedInstance {
    * Create from a stored document: HOSTED_FIELDS and the registered
    * record's fields, flat. A store's own fields are the store's to take off
    * before this is called.
-   * @param {Object} doc
-   * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain the record is on
+   * @param {object} doc
+   * @param {{chain: Chain}} context - the chain the record is on
    * @returns {HostedInstance}
    */
-  static deserialize(doc, context = {}) {
-    const own = {};
-    const rest = {};
-    for (const [key, value] of Object.entries(doc)) {
-      if (HOSTED_FIELDS.includes(key)) own[key] = value;
-      else rest[key] = value;
-    }
+  static deserialize(doc, context) {
+    /** @param {string} key */
+    const isOwn = (key) => HOSTED_FIELDS.some((known) => known === key);
+    const own = readFields(doc, HOSTED_CHECKS, HOSTED_FIELDS, 'HostedInstance: a stored record');
+    const rest = Object.fromEntries(Object.entries(doc).filter(([key]) => !isOwn(key)));
     return new HostedInstance({
       record: RegisteredSpec.deserialize(rest, context),
       replica: own.replica ?? null,
@@ -116,7 +141,7 @@ export class HostedInstance {
    */
   formerNamesOf(name) {
     const key = this.#componentKeys === null ? name : this.#componentKeys.get(name);
-    return [...(this.#formerNames.get(key) ?? [])];
+    return key === undefined ? [] : [...(this.#formerNames.get(key) ?? [])];
   }
 
   get spec() { return this.#record.spec; }
@@ -143,9 +168,11 @@ export class HostedInstance {
    * The record's own document, as its store keeps it: the registered record's
    * form and HOSTED_FIELDS, flat. Never served: what a route serves of a
    * hosted instance is its registered record, `record.serialize()`.
-   * @returns {Object}
+   * @returns {import('@runonflux/flux-spec').SpecBlob}
    */
   serialize() {
+    /** @type {import('@runonflux/flux-spec').SpecBlob & {replica?: ?string, owed?: ?OwedRemoval,
+     *   componentKeys?: Record<string, string>, formerNames?: Record<string, string[]>}} */
     const doc = this.#record.serialize();
     doc.replica = this.#replica;
     doc.owed = this.#owed === null ? null : structuredClone(this.#owed);

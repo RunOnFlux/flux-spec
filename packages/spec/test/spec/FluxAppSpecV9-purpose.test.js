@@ -1,10 +1,18 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
 import { ValidationError } from '../../src/ValidationError.js';
+import { Chain } from '../../src/Chain.js';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/** @typedef {import('../../src/v9Types.js').V9Submission} V9Submission */
+/** @typedef {import('../../src/v9Types.js').AppComponentV9Wire} AppComponentV9Wire */
+
+/**
+ * @param {Partial<Omit<V9Submission, 'components'>>} [overrides]
+ * @returns {V9Submission & {components: {web: AppComponentV9Wire}}}
+ */
 function minimalSpec(overrides = {}) {
   return {
     version: 9,
@@ -35,9 +43,13 @@ function minimalSpec(overrides = {}) {
   };
 }
 
+/**
+ * @param {unknown} blob
+ * @param {import('../../src/spec/types.js').ValidationContext} [context]
+ */
 function messagesOf(blob, context) {
   try {
-    FluxAppSpecV9.fromSubmission(blob, context);
+    FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN, ...context });
     return '';
   } catch (e) {
     if (!(e instanceof ValidationError)) throw e;
@@ -56,11 +68,20 @@ describe('FluxAppSpecV9 validation purpose', () => {
     expect(ValidationPurpose.SESSION).to.equal('session');
   });
 
-  it('session purpose accepts an instance-less spec — a session has no placement question', () => {
+  it('a session spec that leaves out instances runs one copy', () => {
     const blob = minimalSpec();
     delete blob.instances;
-    const spec = FluxAppSpecV9.fromSubmission(blob, { purpose: ValidationPurpose.SESSION });
-    expect(spec.instances).to.equal(undefined);
+    const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN, purpose: ValidationPurpose.SESSION });
+    expect(spec.instances).to.equal(1);
+  });
+
+  it('a session spec has a canonical form, stating its instance count', () => {
+    const blob = minimalSpec();
+    delete blob.instances;
+    const spec = FluxAppSpecV9.fromSubmission(blob, { chain: Chain.MAIN, purpose: ValidationPurpose.SESSION });
+    expect(spec.toCanonical().instances).to.equal(1);
+    expect(spec.contentHash()).to.be.a('string');
+    expect(FluxAppSpecV9.fromSubmission(minimalSpec({ instances: 2 }), { chain: Chain.MAIN, purpose: ValidationPurpose.SESSION }).toCanonical().instances).to.equal(2);
   });
 
   it('registration purpose still requires instances, stated or defaulted', () => {
@@ -71,26 +92,28 @@ describe('FluxAppSpecV9 validation purpose', () => {
   });
 
   it('an unknown purpose is refused loudly, never treated as a weaker question', () => {
+    /** @type {Record<string, (purpose: string) => unknown>} */
     const doors = {
-      fromSubmission: (purpose) => FluxAppSpecV9.fromSubmission(minimalSpec(), { purpose }),
+      fromSubmission: (purpose) => FluxAppSpecV9.fromSubmission(minimalSpec(), { chain: Chain.MAIN, purpose }),
       fromCanonical: (purpose) => FluxAppSpecV9.fromCanonical(
-        FluxAppSpecV9.fromSubmission(minimalSpec()).toCanonical(),
-        { purpose },
+        FluxAppSpecV9.fromSubmission(minimalSpec(), { chain: Chain.MAIN }).toCanonical(),
+        { chain: Chain.MAIN, purpose },
       ),
-      validateSemantics: (purpose) => FluxAppSpecV9.fromSubmission(minimalSpec()).validateSemantics({ purpose }),
+      validateSemantics: (purpose) => FluxAppSpecV9.fromSubmission(minimalSpec(), { chain: Chain.MAIN }).validateSemantics({ purpose }),
     };
     for (const [door, call] of Object.entries(doors)) {
       expect(() => call(ValidationPurpose.INSPECTION), `${door} with a known purpose`).to.not.throw();
       for (const purpose of ['debug', 'Registration', 42, null]) {
         let code;
-        try { call(purpose); } catch (error) { code = error.errors?.[0]?.code; }
+        // @ts-expect-error a caller in plain JavaScript can pass a purpose that is not a string
+        try { call(purpose); } catch (error) { assert.instanceOf(error, ValidationError); code = error.errors?.[0]?.code; }
         expect(code, `${door} with ${JSON.stringify(purpose)}`).to.equal('UNKNOWN_VALIDATION_PURPOSE');
       }
     }
   });
 
   it('a stated instances passes through under session purpose', () => {
-    const spec = FluxAppSpecV9.fromSubmission(minimalSpec({ instances: 2 }), { purpose: ValidationPurpose.SESSION });
+    const spec = FluxAppSpecV9.fromSubmission(minimalSpec({ instances: 2 }), { chain: Chain.MAIN, purpose: ValidationPurpose.SESSION });
     expect(spec.instances).to.equal(2);
   });
 

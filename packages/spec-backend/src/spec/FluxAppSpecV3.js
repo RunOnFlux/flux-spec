@@ -1,12 +1,23 @@
-import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
-import { AppComponentFlat } from '../component/AppComponentFlat.js';
-import { assertLegacyWireBounds, validateCommonFields, validateOwnerIdentity, validateFlatFields, validateInstances, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, pairedCountEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
-import { hostPortRangeAt, isBannedHostPort } from '../legacy/consensusFacts.js';
+import { Placement, requireChain, isBannedHostPort } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
+import { AppComponentFlatV2 } from '../component/AppComponentFlatV2.js';
+import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, pairedCountEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
+import { parseFlatDocument } from '../validation/legacyDocument.js';
+import { hostPortRangeAt } from '../legacy/consensusFacts.js';
 import { validateFlatResources, flatComponentPath } from '../legacy/resourceValidation.js';
 import { validateMountLayout } from '../legacy/mountValidation.js';
 import { cannotCancel } from '../legacy/cancellation.js';
 import { upgradeToV9 } from '../conversion/upgradeToV9.js';
-import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
+import { LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
+
+/** @import { SpecBlob } from '@runonflux/flux-spec' */
+/** @import { DoorContext, ValidationContext } from '@runonflux/flux-spec' */
+/** @import { ErrorEntryInput } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { LegacyReadContext } from './types.js' */
+/** @import { FlatContainerV2Fields } from '../component/types.js' */
+/** @import { SpecDocumentV3 } from './types.js' */
+/** @import { FluxAppSpecV3Fields } from './types.js' */
 
 /**
  * v3 app spec. Flat single-container + instances.
@@ -21,22 +32,34 @@ import { LEGACY_MESSAGE } from '../event/AppEventLegacy.js';
  *
  * Note: "enviromentParameters" typo is intentional (v1-v3).
  * Note: ports/containerPorts are STRING arrays in the DB.
+ * @extends {LegacySpecBase<FluxAppSpecV3Fields>}
  */
-export class FluxAppSpecV3 extends FluxAppSpecBase {
+export class FluxAppSpecV3 extends LegacySpecBase {
 
   /**
    * Flat per-app pricing. v3 has no node pinning, no static IP and no
    * instance count, so there is nothing for a scope fee, a static IP fee or an
    * instance multiple to apply to.
+   * @override
    */
-  // eslint-disable-next-line class-methods-use-this
-  get pricesFlatPerApp() {
+  static get pricesFlatPerApp() {
     return true;
   }
+  /** @override */
   static get specVersion() { return 3; }
+
+  /** @override */
+  static get message() { return LEGACY_MESSAGE; }
+
+  /** @override */
+  // eslint-disable-next-line class-methods-use-this
+  _versionClass() { return FluxAppSpecV3; }
+  /** @override */
   static get submissionSchema() { return null; }
+  /** @override */
   static get canonicalSchema() { return null; }
 
+  /** @type {Set<string>} */
   static knownKeys = new Set([
     'version', 'name', 'description', 'owner',
     'repotag', 'ports', 'domains', 'enviromentParameters', 'commands',
@@ -49,9 +72,15 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     'instances',
   ]);
 
+  /** @type {Set<string>} */
   static deprecatedKeys = DEPRECATED_TIERED_KEYS;
 
-  /** The bounds the network holds a v3 spec to. Its container's own are on AppComponentFlat. */
+  /**
+   * The bounds the network holds a v3 spec to. Its container's own are on AppComponentFlat.
+   * @type {Readonly<{nameMaxLength: number, namePattern: RegExp, reservedNamePrefixes: readonly string[],
+   *   reservedNames: readonly string[], descriptionMaxLength: number, portsMaxCount: number,
+   *   containerPortMin: number, containerPortMax: number, domainMaxLength: number, instancesMin: number, instancesMax: number}>}
+   */
   static limits = Object.freeze({
     nameMaxLength: 32,
     namePattern: /^[a-zA-Z0-9]+$/,
@@ -66,18 +95,24 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     instancesMax: 100,
   });
 
+  /** @type {AppComponentFlatV2} */
   #component;
 
-  static fromSubmission(blob, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV3.fromSubmission');
+  /**
+   * @param {SpecBlob} blob - the document as its owner wrote it
+   * @param {DoorContext} context
+   * @returns {FluxAppSpecV3}
+   * @throws {ValidationError}
+   * @override
+   */
+  static fromSubmission(blob, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV3.fromSubmission');
     assertLegacyWireBounds(blob);
     rejectUnknownKeys(blob, this.knownKeys);
     rejectDeprecatedKeys(blob, this.deprecatedKeys, TIERED_STILL_SIGNED);
-    validateCommonFields(blob, 3);
+    parseFlatDocument(blob, 3);
     validateOwnerIdentity(blob.owner);
-    validateFlatFields(blob);
-    validateInstances(blob.instances);
-    const instance = new FluxAppSpecV3({
+    const instance = new this({
       version: blob.version,
       name: blob.name,
       description: blob.description || '',
@@ -105,16 +140,20 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       instances: blob.instances,
     }, blob, chain);
     assertRestrictionsValid(instance, context.height);
-    assertSemanticValid(instance, context);
-    return instance;
+    return assertSemanticValid(instance, context);
   }
 
-  static deserialize(doc, context = {}) {
-    const chain = requireChain(context.chain, 'FluxAppSpecV3.deserialize');
+  /**
+   * Construct from a stored or gossiped document, judged at its own height.
+   * @param {SpecBlob} doc
+   * @param {LegacyReadContext} context
+   * @returns {FluxAppSpecV3}
+   * @throws {ValidationError}
+   */
+  static deserialize(doc, context) {
+    const chain = requireChain(context?.chain, 'FluxAppSpecV3.deserialize');
     assertLegacyWireBounds(doc);
-    validateCommonFields(doc, 3);
-    validateFlatFields(doc);
-    validateInstances(doc.instances);
+    parseFlatDocument(doc, 3);
     const instance = new FluxAppSpecV3({
       version: doc.version,
       name: doc.name,
@@ -149,30 +188,63 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     return instance;
   }
 
+  /**
+   * @param {FluxAppSpecV3Fields} fields - the spec's fields, validated
+   * @param {FlatContainerV2Fields & {name: string}} doc - the document its container is read from
+   * @param {Chain} chain - the chain the spec was checked against
+   */
   constructor(fields, doc, chain) {
     super(fields, chain);
-    this.#component = AppComponentFlat.fromFlatSpec(fields.name, 3, doc);
+    this.#component = AppComponentFlatV2.fromFlatSpec(doc.name, doc);
   }
 
+  /**
+   * @returns {Record<string, AppComponentFlatV2>} the one container, under the spec's name
+   * @override
+   */
   get components() { return { [this.name]: this.#component }; }
+  /**
+   * @param {string} name
+   * @returns {AppComponentFlatV2|undefined}
+   * @override
+   */
   getComponent(name) { return name === this.name ? this.#component : undefined; }
 
-  get ttl() { return undefined; }
-  get expire() { return undefined; }
+  /**
+   * @returns {3}
+   * @override
+   */
+  get version() { return this._field('version'); }
 
-  /** A v3 spec has no term to shorten, so it cannot express a cancellation. */
+  /**
+   * A v3 spec has no term to shorten, so it cannot express a cancellation.
+   * @returns {never}
+   * @override
+   */
   cancellation() { throw cannotCancel(this); }
 
+  /** @returns {string[]} */
   get contacts() { return []; }
+  /** @override */
   get placement() { return Placement.none(); }
+  /** @returns {undefined} */
   get nodes() { return undefined; }
+  /** @returns {undefined} */
   get enterprise() { return undefined; }
+  /** @returns {undefined} */
   get network() { return undefined; }
+  /** @returns {undefined} */
   get marketplace() { return undefined; }
 
   // ── Serialization ───────────────────────────────────────────────────
 
+  /**
+   * @returns {SpecDocumentV3}
+   * @override
+   */
   serialize() {
+    // `instances` is written last, after the tier sub-fields, as the signed bytes order it.
+    /** @type {Omit<SpecDocumentV3, 'instances'>} */
     const doc = {
       version: this.version,
       name: this.name,
@@ -203,12 +275,16 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       doc.hddbamf = this._field('_hddbamf');
     }
 
-    doc.instances = this.instances;
-    return doc;
+    return { ...doc, instances: this.instances };
   }
 
+  /**
+   * @returns {SpecDocumentV3}
+   * @override
+   */
   toCanonical() { return this.serialize(); }
 
+  /** @returns {SpecDocumentV3[]} */
   allSerializations() {
     return [
       this.serialize(),
@@ -216,7 +292,9 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     ];
   }
 
+  /** @returns {SpecDocumentV3} */
   #buildWithRepotagBeforeOwner() {
+    /** @type {Omit<SpecDocumentV3, 'instances'>} */
     const doc = {
       version: this.version,
       name: this.name,
@@ -247,8 +325,7 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
       doc.hddbamf = this._field('_hddbamf');
     }
 
-    doc.instances = this.instances;
-    return doc;
+    return { ...doc, instances: this.instances };
   }
 
   /**
@@ -259,12 +336,18 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
    * bounds.
    *
    * @param {number} height - a finite chain height
-   * @returns {Array<object>} error entries
+   * @returns {ErrorEntryInput[]}
    */
   validateRestrictions(height) {
     const { limits } = FluxAppSpecV3;
+    /** @type {ErrorEntryInput[]} */
     const errors = [];
+    /** @param {?ErrorEntryInput} entry */
     const push = (entry) => { if (entry) errors.push(entry); };
+    /**
+     * @param {unknown} value
+     * @returns {unknown[]}
+     */
     const list = (value) => (Array.isArray(value) ? value : []);
     push(lengthEntry(['name'], this.name, { max: limits.nameMaxLength }));
     push(patternEntry(['name'], this.name, limits.namePattern, 'letters and digits'));
@@ -293,19 +376,31 @@ export class FluxAppSpecV3 extends FluxAppSpecBase {
     return errors;
   }
 
-  /** A flat document's fields are held to their bounds on every message, as the network holds them, not only their totals. */
+  /**
+   * A flat document's fields are held to their bounds on every message, as the network holds them, not only their totals.
+   * @returns {ErrorEntryInput[]}
+   */
   validateCapacity() {
     return validateFlatResources(this.components);
   }
 
+  /**
+   * @returns {ErrorEntryInput[]}
+   * @override
+   */
   validateSemantics() {
     return [
       ...validateFlatResources(this.components),
       ...validateMountLayout(this.components, flatComponentPath),
     ];
   }
-}
 
-FluxAppSpecBase.registerVersion(FluxAppSpecV3);
-FluxAppSpecBase.registerUpgrade(FluxAppSpecV3.specVersion, upgradeToV9);
-FluxAppSpecBase.registerMessage(FluxAppSpecV3.specVersion, LEGACY_MESSAGE);
+  /**
+   * @override
+   * @param {import('@runonflux/flux-spec').UpgradeOptions} options
+   * @returns {Promise<import('@runonflux/flux-spec').Upgrade>}
+   */
+  _upgradeDocument(options) {
+    return upgradeToV9(this, options);
+  }
+}

@@ -1,5 +1,6 @@
 import { expect } from 'chai';
-import { Chain, V9_ACTIVATION } from '@runonflux/flux-spec';
+import { Chain, Placement, V9_ACTIVATION } from '@runonflux/flux-spec';
+/** @import { FluxAppSpecV9 } from '@runonflux/flux-spec' */
 import {
   LegacyPricingEngine,
   legacyDiscounts,
@@ -10,9 +11,43 @@ import {
   unusedSubscriptionFraction,
 } from '../../../src/pricing/LegacyPricingEngine.js';
 
-/** The engine under test, holding whichever card a case needs. */
+/**
+ * A v1-v8 spec as these tests build it: what legacy pricing reads, and the v8
+ * fields it must leave alone.
+ * @typedef {import('../../../src/pricing/types.js').ReadableLegacySpec & {staticip: boolean, hasActiveStandbySyncthing: () => boolean}} LegacyDouble
+ */
+
+/**
+ * The engine under test, holding whichever card a case needs.
+ * @param {import('../../../src/pricing/types.js').LegacyRateCard} card
+ */
 const engineWith = (card) => new LegacyPricingEngine({ chainRates: [{ height: 0, ...card }] });
+/**
+ * @param {import('../../../src/pricing/types.js').LegacySpec} spec
+ * @param {number} height
+ * @param {import('../../../src/pricing/types.js').LegacyRateCard} card
+ */
 const legacyMonthlyPrice = (spec, height, card) => engineWith(card).monthlyPrice(spec, height, card);
+
+/**
+ * A monthly price the USD floor does not set, which monthlyPrice answers as a number.
+ * @param {number | string} price
+ */
+function asNumber(price) {
+  if (typeof price !== 'number') throw new Error(`expected a number, got ${JSON.stringify(price)}`);
+  return price;
+}
+
+/**
+ * The height an activation takes effect on a chain; every one these tests read is scheduled.
+ * @param {import('@runonflux/flux-spec').Activation} activation
+ * @param {Chain} chain
+ */
+function heightOn(activation, chain) {
+  const height = activation.heightOn(chain);
+  if (height === null) throw new Error(`the activation is not scheduled on ${chain.name}`);
+  return height;
+}
 
 /**
  * These cover what a comparison against the apps on chain cannot reach: the
@@ -32,29 +67,72 @@ const USD_RATES = { ...CHAIN_RATES, minUSDPrice: 0.99 };
 
 const NOW = 2_900_000;
 
-/** A spec answering only what pricing asks of it. */
+/**
+ * @typedef {object} SpecOptions
+ * @property {number} [version]
+ * @property {number} [cpu]
+ * @property {number} [memoryMb]
+ * @property {number} [storageGb]
+ * @property {number[]} [ports]
+ * @property {number} [instances]
+ * @property {boolean} [staticip]
+ * @property {string[]} [nodes]
+ * @property {string | null} [enterprise]
+ * @property {boolean} [syncthing]
+ */
+
+/**
+ * A spec answering only what pricing asks of it.
+ * @param {SpecOptions} [options]
+ * @returns {LegacyDouble}
+ */
 function specOf({
   version = 8, cpu = 1, memoryMb = 1000, storageGb = 10, ports = [],
   instances = 1, staticip = false, nodes = [], enterprise = null, syncthing = false,
 } = {}) {
+  /** @type {import('../../../src/pricing/types.js').LegacyComponent} */
+  const component = {
+    name: 'c', cpu, memory: memoryMb, hostPorts: () => ports,
+  };
   return {
+    name: 'legacy-app',
     chain: Chain.MAIN,
     version,
+    expire: null,
     pricesFlatPerApp: version <= 3,
     instances,
     staticip,
     isEncrypted: Boolean(enterprise),
-    placement: {
+    placement: Placement.from({
       staticIp: staticip,
       targetIps: nodes,
       targetOutpoints: [],
       targetOperators: [],
-    },
-    resourceTotals: () => ({ cpu, memoryMb, storageGb }),
-    componentEntries: () => [['c', { hostPorts: () => ports }]],
+    }),
+    resourceTotals: () => ({
+      cpu, memoryMb, storageGb, rootFsGb: 0, swapGb: 0, hostDiskGb: storageGb, componentCount: 1,
+    }),
+    hostPorts: () => component.hostPorts(),
+    componentEntries: () => [['c', component]],
+    getComponent: (name) => (name === component.name ? component : undefined),
     hasActiveStandbySyncthing: () => syncthing,
   };
 }
+
+// A v9 spec states its term as ttl seconds; the v1-v8 engine prices a term of
+// expire blocks, so its spec type refuses a v9 spec.
+describe('LegacyPricingEngine takes a v1-v8 spec', () => {
+  it('and its type refuses a v9 spec', () => {
+    /** @param {FluxAppSpecV9} spec */
+    const priceV9 = (spec) => legacyMonthlyPrice(
+      // @ts-expect-error a v9 spec has no expire
+      spec,
+      0,
+      CHAIN_RATES,
+    );
+    expect(priceV9).to.be.a('function');
+  });
+});
 
 describe('LegacyPricingEngine.monthlyPrice', () => {
   it('refuses to be built without a rate card', () => {
@@ -76,7 +154,7 @@ describe('LegacyPricingEngine.monthlyPrice', () => {
     const open = legacyMonthlyPrice(specOf(), NOW, CHAIN_RATES);
     const pinned = legacyMonthlyPrice(specOf({ nodes: ['a'] }), NOW, CHAIN_RATES);
     const sealed = legacyMonthlyPrice(specOf({ enterprise: 'blob' }), NOW, CHAIN_RATES);
-    expect(pinned).to.be.above(open);
+    expect(pinned).to.be.above(asNumber(open));
     // Same fee for the same reason: it can only run where it can be opened.
     // Asked through isEncrypted, so a DECRYPTED enterprise spec still pays it —
     // it has no `enterprise` field left.
@@ -84,15 +162,30 @@ describe('LegacyPricingEngine.monthlyPrice', () => {
   });
 
   describe('a sealed v8 spec, which states no resources', () => {
-    // The shape the network prices: its wire form lists no components, so only
-    // what the spec states in the clear is charged.
-    const sealedV8 = ({ instances = 1, staticip = false, nodes = [] } = {}) => ({
-      ...specOf({
+    // What a sealed spec answers: its clear fields, and null for its resources
+    // and ports. The network prices its stored form, which lists no components,
+    // so only what it states in the clear is charged.
+    /**
+     * @param {SpecOptions} [options]
+     * @returns {import('../../../src/pricing/types.js').LegacySpec}
+     */
+    const sealedV8 = ({ instances = 1, staticip = false, nodes = [] } = {}) => {
+      const clear = specOf({
         instances, staticip, nodes, enterprise: 'blob',
-      }),
-      resourceTotals: () => null,
-      componentEntries: () => { throw new Error('a sealed spec has no components to read'); },
-    });
+      });
+      return {
+        name: clear.name,
+        chain: clear.chain,
+        version: clear.version,
+        expire: clear.expire,
+        instances: clear.instances,
+        isEncrypted: true,
+        pricesFlatPerApp: clear.pricesFlatPerApp,
+        placement: clear.placement,
+        resourceTotals: () => null,
+        hostPorts: () => null,
+      };
+    };
 
     it('charges the scope fee and nothing for resources or ports', () => {
       // (scope 4) / 3, ceiled to the cent.
@@ -116,7 +209,7 @@ describe('LegacyPricingEngine.monthlyPrice', () => {
     // triples every price on the network.
     const one = legacyMonthlyPrice(specOf({ instances: 1 }), NOW, CHAIN_RATES);
     const three = legacyMonthlyPrice(specOf({ instances: 3 }), NOW, CHAIN_RATES);
-    expect(three).to.be.closeTo(one * 3, 0.02);
+    expect(three).to.be.closeTo(Number(one) * 3, 0.02);
   });
 
   it('charges a flat floor per extra instance when the price is tiny', () => {
@@ -127,11 +220,11 @@ describe('LegacyPricingEngine.monthlyPrice', () => {
     });
     const price = legacyMonthlyPrice(tiny, NOW, CHAIN_RATES);
     const single = legacyMonthlyPrice({ ...tiny, instances: 1 }, NOW, CHAIN_RATES);
-    expect(price).to.equal(single + 4 * 0.50);
+    expect(price).to.equal(asNumber(single) + 4 * 0.50);
   });
 
   it('ignores extra instances below the height the rule began', () => {
-    const before = LEGACY_PRICING_HEIGHTS.minimumForExtraInstances.heightOn(Chain.MAIN) - 1;
+    const before = heightOn(LEGACY_PRICING_HEIGHTS.minimumForExtraInstances, Chain.MAIN) - 1;
     const many = specOf({ instances: 9 });
     expect(legacyMonthlyPrice(many, before, CHAIN_RATES))
       .to.equal(legacyMonthlyPrice(specOf({ instances: 1 }), before, CHAIN_RATES));
@@ -147,7 +240,7 @@ describe('LegacyPricingEngine.monthlyPrice', () => {
   });
 
   it('does not apply the USD floor below the height it began', () => {
-    const before = LEGACY_PRICING_HEIGHTS.minimumPriceOnThreeInstances.heightOn(Chain.MAIN) - 1;
+    const before = heightOn(LEGACY_PRICING_HEIGHTS.minimumPriceOnThreeInstances, Chain.MAIN) - 1;
     const cheap = specOf({ cpu: 0.1, memoryMb: 100, storageGb: 0.5 });
     expect(legacyMonthlyPrice(cheap, before, USD_RATES)).to.be.below(0.99);
   });
@@ -189,6 +282,7 @@ describe('LegacyPricingEngine.quote — where the flat rate is read', () => {
 
   // A v3 app whose resources cost 0.756 a month — under the floor, which is
   // the only place the two readings differ.
+  /** @param {number} expire */
   const belowFloor = (expire) => ({
     ...specOf({
       version: 3, cpu: 2, memoryMb: 1000, storageGb: 100,
@@ -226,6 +320,7 @@ describe('LegacyPricingEngine.quote — the quote follows consensus', () => {
   const RICH_FLUX = 1_000_000;
   const PRICIER = { ...CHAIN_RATES, cpu: 0.3, ram: 0.006, hdd: 0.015 };
 
+  /** @param {import('../../../src/pricing/types.js').LegacyChainRateCard[]} chainRates */
   const engine = (chainRates) => new LegacyPricingEngine({
     chainRates, usdRates: QUOTE_RATES, fluxUsdRate: RICH_FLUX,
   });
@@ -242,7 +337,7 @@ describe('LegacyPricingEngine.quote — the quote follows consensus', () => {
   it('quotes what the chain charges when its predecessor\'s term was bought at another card, free or not', () => {
     // The previous term was bought at the cheaper card; the chain credits it at
     // that card, so an update that changes nothing still owes the difference.
-    const at = V9_ACTIVATION.heightOn(Chain.MAIN);
+    const at = heightOn(V9_ACTIVATION, Chain.MAIN);
     const e = engine([{ height: 0, ...CHAIN_RATES }, { height: at - 1, ...PRICIER }]);
     const previous = { spec, height: at - 2 };
     const owed = Number(e.updateFee(spec, spec, at, at - 2)) / 1e8;
@@ -256,7 +351,7 @@ describe('LegacyPricingEngine.quote — the quote follows consensus', () => {
   });
 
   describe('below the v9 height', () => {
-    const at = V9_ACTIVATION.heightOn(Chain.MAIN);
+    const at = heightOn(V9_ACTIVATION, Chain.MAIN);
     const minimum = BigInt(Math.round(PRICIER.minPrice * 1e8));
     const bigger = specOf({ cpu: 4, memoryMb: 8000, storageGb: 200 });
 
@@ -269,16 +364,17 @@ describe('LegacyPricingEngine.quote — the quote follows consensus', () => {
 
     it('charges it against its predecessor from the v9 height on', () => {
       const e = engine([{ height: 0, ...CHAIN_RATES }, { height: at - 10, ...PRICIER }]);
-      expect(e.updateFee(bigger, spec, at, at - 20)).to.be.above(minimum);
+      expect(Number(e.updateFee(bigger, spec, at, at - 20))).to.be.above(Number(minimum));
       expect(e.chargesOnlyMinimum(bigger, { height: at, previous: { spec, height: at - 20 } })).to.equal(false);
     });
 
     it('on the harness, from whatever height its nodes started with', () => {
       const harness = Chain.HARNESS.withActivations([[V9_ACTIVATION, NOW]]);
       const e = engine([{ height: 0, ...CHAIN_RATES }]);
+      /** @param {LegacyDouble} s */
       const onHarness = (s) => ({ ...s, chain: harness });
       expect(e.updateFee(onHarness(bigger), onHarness(spec), NOW - 1, NOW - 20)).to.equal(BigInt(Math.round(CHAIN_RATES.minPrice * 1e8)));
-      expect(e.updateFee(onHarness(bigger), onHarness(spec), NOW, NOW - 20)).to.be.above(BigInt(Math.round(CHAIN_RATES.minPrice * 1e8)));
+      expect(Number(e.updateFee(onHarness(bigger), onHarness(spec), NOW, NOW - 20))).to.be.above(Math.round(CHAIN_RATES.minPrice * 1e8));
     });
   });
 
@@ -308,6 +404,7 @@ describe('LegacyPricingEngine.quote — the dollar price ends in .49 or .99', ()
   });
 
   // A medium app: 1.56 a month, 1.404 after its 10% tier discount.
+  /** @param {SpecOptions} [opts] */
   const medium = (opts = {}) => ({
     ...specOf({
       cpu: 4, memoryMb: 8000, storageGb: 200, instances: 3, ...opts,
@@ -349,6 +446,13 @@ describe('LegacyPricingEngine.quote — the dollar price ends in .49 or .99', ()
 });
 
 describe('legacyDiscounts', () => {
+  it('reads a sealed spec, which states no resources, as the empty component list the network prices', () => {
+    const sealed = { ...specOf({ enterprise: 'blob' }), resourceTotals: () => null, hostPorts: () => null };
+    const entries = legacyDiscounts(sealed);
+    expect(entries).to.deep.equal(legacyDiscounts(specOf({ cpu: 0, memoryMb: 0, storageGb: 0 })));
+    expect(() => engineWith(CHAIN_RATES).chainFloorPrice(sealed, { height: NOW })).to.not.throw();
+  });
+
   it('gives a small app 20% and a medium one 10%, never both', () => {
     const small = legacyDiscounts(specOf({ cpu: 1, memoryMb: 1000, storageGb: 10 }));
     expect(small.map((d) => d.value)).to.deep.equal([2000]);
@@ -387,13 +491,14 @@ describe('legacyDiscounts', () => {
 
 describe('legacyDurationDiscount', () => {
   it('takes the largest bucket met, and only one', () => {
-    expect(legacyDurationDiscount(12).name).to.equal('duration-9m');
-    expect(legacyDurationDiscount(7).name).to.equal('duration-6m');
-    expect(legacyDurationDiscount(4).name).to.equal('duration-3m');
+    expect(legacyDurationDiscount(12)?.name).to.equal('duration-9m');
+    expect(legacyDurationDiscount(7)?.name).to.equal('duration-6m');
+    expect(legacyDurationDiscount(4)?.name).to.equal('duration-3m');
   });
 
   it('gives nothing below three months, or when there is no number', () => {
     expect(legacyDurationDiscount(2)).to.equal(null);
+    // @ts-expect-error a caller in plain JavaScript can pass no number
     expect(legacyDurationDiscount(undefined)).to.equal(null);
   });
 
@@ -406,7 +511,11 @@ describe('legacyDurationDiscount', () => {
 
 describe('applyLegacyDiscounts', () => {
   it('compounds multiplicatively, which is what the successive multipliers did', () => {
-    const entries = [{ value: 2000 }, { value: 1200 }];
+    /** @type {import('../../../src/pricing/types.js').AdjustmentEntry[]} */
+    const entries = [
+      { name: 'a', type: 'basisPoints', value: 2000, target: 'total', reason: 'a' },
+      { name: 'b', type: 'basisPoints', value: 1200, target: 'total', reason: 'b' },
+    ];
     expect(applyLegacyDiscounts(100, entries)).to.be.closeTo(100 * 0.8 * 0.88, 1e-9);
   });
 
@@ -421,7 +530,7 @@ describe('LegacyPricingEngine.termPrice', () => {
   it('is the monthly price scaled to the term bought, rounded up to the cent', () => {
     const spec = { ...specOf({ cpu: 0.7, memoryMb: 1300, storageGb: 17 }), expire: 30000 };
     const height = 1_900_000; // pre-fork: the default lifetime is 22,000 blocks
-    const exact = engine.monthlyPrice(spec, height) * (30000 / 22000);
+    const exact = Number(engine.monthlyPrice(spec, height)) * (30000 / 22000);
     // Between cents, so rounding up and rounding to the nearest cent differ.
     expect(Math.round(exact * 100)).to.not.equal(Math.ceil(exact * 100));
     expect(engine.termPrice(spec, height)).to.equal(Math.ceil(exact * 100) / 100);
@@ -430,7 +539,7 @@ describe('LegacyPricingEngine.termPrice', () => {
   it('prices a spec with no expire at the default lifetime', () => {
     const spec = specOf();
     const height = 1_900_000;
-    expect(engine.termPrice(spec, height)).to.equal(Math.ceil(engine.monthlyPrice(spec, height) * 100) / 100);
+    expect(engine.termPrice(spec, height)).to.equal(Math.ceil(Number(engine.monthlyPrice(spec, height)) * 100) / 100);
   });
 
   it('is what the registration fee charges above the floor', () => {
@@ -440,12 +549,13 @@ describe('LegacyPricingEngine.termPrice', () => {
 });
 
 describe('legacy pricing on labnet, where every pricing rule is in force from height 0', () => {
+  /** @param {SpecOptions} fields */
   const onLabnet = (fields) => ({ ...specOf(fields), chain: Chain.LABNET });
   const cheap = { cpu: 0.1, memoryMb: 100, storageGb: 0.5 };
 
   it('charges extra instances at height 10 on labnet, and not on mainnet', () => {
     expect(legacyMonthlyPrice(onLabnet({ instances: 9 }), 10, CHAIN_RATES))
-      .to.be.above(legacyMonthlyPrice(onLabnet({ instances: 1 }), 10, CHAIN_RATES));
+      .to.be.above(asNumber(legacyMonthlyPrice(onLabnet({ instances: 1 }), 10, CHAIN_RATES)));
     expect(legacyMonthlyPrice(specOf({ instances: 9 }), 10, CHAIN_RATES))
       .to.equal(legacyMonthlyPrice(specOf({ instances: 1 }), 10, CHAIN_RATES));
   });
@@ -482,11 +592,31 @@ describe('LegacyPricingEngine consensus fees', () => {
     // A 0.11 FLUX term at 90%: all of it unused leaves nothing above the 0.01
     // minimum, half of it leaves (0.11 - 0.055) * 0.9 = 0.0495 -> 0.05, and an
     // expired predecessor leaves 0.099 -> 0.10.
-    const at = V9_ACTIVATION.heightOn(Chain.MAIN);
+    const at = heightOn(V9_ACTIVATION, Chain.MAIN);
     const e = engineWith(CHAIN_RATES);
     expect(e.termPrice(spec, at)).to.equal(0.11);
     expect(e.updateFee(spec, spec, at, at - 1)).to.equal(1_000_000n);
     expect(e.updateFee(spec, spec, at, at - 44_000)).to.equal(5_000_000n);
     expect(e.updateFee(spec, spec, at, at - 1_000_000)).to.equal(10_000_000n);
+  });
+});
+
+describe('LegacyPricingEngine — the rates a quote needs', () => {
+  const QUOTE_RATES = { ...USD_RATES, multiplier: 1, fluxmultiplier: 1 };
+
+  it('refuses a FLUX rate that is not a positive number', () => {
+    for (const fluxUsdRate of [0, -1, Number.NaN, Infinity]) {
+      expect(() => new LegacyPricingEngine({ chainRates: [{ height: 0, ...CHAIN_RATES }], usdRates: QUOTE_RATES, fluxUsdRate }), String(fluxUsdRate))
+        .to.throw(TypeError, 'fluxUsdRate is USD per FLUX');
+    }
+  });
+
+  it('prices fees without them, and refuses a quote that lacks either', () => {
+    for (const rates of [{}, { usdRates: QUOTE_RATES }, { fluxUsdRate: 0.5 }]) {
+      const engine = new LegacyPricingEngine({ chainRates: [{ height: 0, ...CHAIN_RATES }], ...rates });
+      expect(engine.registrationFee(specOf(), NOW)).to.be.a('bigint');
+      expect(() => engine.quote(specOf(), { height: NOW }), JSON.stringify(rates))
+        .to.throw(Error, 'a quote needs the operator\'s usdRates and the fluxUsdRate');
+    }
   });
 });

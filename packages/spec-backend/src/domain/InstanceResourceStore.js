@@ -1,5 +1,10 @@
-import { InstanceResources, COMPONENT_RESOURCE_FIELDS } from './InstanceResources.js';
+import {
+  InstanceResources, COMPONENT_RESOURCE_FIELDS, RESOURCES_DOCUMENT_CHECKS, isSyncFolder,
+} from './InstanceResources.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
+import { required, listOf, isString } from '../provider/fieldChecks.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields the collection stores beside each record so that every query it
@@ -12,18 +17,51 @@ import { StorageProvider } from '../provider/StorageProvider.js';
  *   syncFolderIds the id of every syncthing folder the record holds, so that
  *                 the folder-to-component lookup is one too
  */
-export const RESOURCES_DERIVED_FIELDS = Object.freeze(['nameKey', 'identifiers', 'syncFolderIds']);
+export const RESOURCES_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nameKey', 'identifiers', 'syncFolderIds']));
 
+/** @import { ComponentResourceBlock } from './types.js' */
+/** @import { NewBlockFacts } from './types.js' */
+/** @import { StoredInstanceResources } from './types.js' */
+/** @import { InstanceResourcesFields } from './types.js' */
+/** @import { StorageIndex } from '../provider/types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * A stored record's fields: the document's and the derived fields.
+ * @typedef {InstanceResourcesFields & {nameKey: string, identifiers: string[], syncFolderIds: string[]}} StoredResourcesFields
+ */
+
+/** @type {FieldChecks<StoredResourcesFields>} */
+const STORED_CHECKS = Object.freeze({
+  ...RESOURCES_DOCUMENT_CHECKS,
+  nameKey: required(isString),
+  identifiers: required(listOf(isString)),
+  syncFolderIds: required(listOf(isString)),
+});
+
+/**
+ * @param {string} name
+ * @param {?string} [replica]
+ * @returns {{nameKey: string, replica: ?string}}
+ */
 function keyOf(name, replica) {
   return { nameKey: String(name).toLowerCase(), replica: replica ?? null };
 }
 
+/**
+ * @param {Record<string, ComponentResourceBlock>|undefined} components
+ * @returns {string[]}
+ */
 function identifiersOf(components) {
   return Object.values(components ?? {}).map((block) => block.identifier);
 }
 
+/**
+ * @param {Record<string, ComponentResourceBlock>|undefined} components
+ * @returns {string[]}
+ */
 function syncFolderIdsOf(components) {
-  return Object.values(components ?? {}).filter((block) => block.syncFolder).map((block) => block.syncFolder.id);
+  return Object.values(components ?? {}).flatMap((block) => (block.syncFolder ? [block.syncFolder.id] : []));
 }
 
 /**
@@ -37,21 +75,28 @@ function syncFolderIdsOf(components) {
  * component, then `setComponent` for each entry before the step that uses it.
  */
 export class InstanceResourceStore {
+  /** @type {string} */
   static STORE = 'instanceResources';
 
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['nameKey', 'replica'], unique: true },
     { fields: ['identifiers'] },
     { fields: ['syncFolderIds'] },
   ]);
 
+  /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<StoredResourcesFields>} */
+  #records;
+
+  /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: Object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored record that cannot be read; the record is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {
@@ -59,13 +104,14 @@ export class InstanceResourceStore {
       throw new Error('InstanceResourceStore requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, InstanceResourceStore.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 
   /**
    * The record as the collection stores it: its document and the derived fields.
    * @param {InstanceResources} resources
-   * @returns {Object}
+   * @returns {StoredInstanceResources}
    */
   static toStored(resources) {
     return {
@@ -78,27 +124,37 @@ export class InstanceResourceStore {
 
   /**
    * The record a stored form holds.
-   * @param {Object} stored
+   * @param {object} stored
    * @returns {InstanceResources}
    */
   static fromStored(stored) {
+    /** @type {Record<string, unknown>} */
     const doc = { ...stored };
     for (const field of RESOURCES_DERIVED_FIELDS) delete doc[field];
     return InstanceResources.deserialize(doc);
   }
 
+  /**
+   * @param {?object} stored
+   * @returns {?InstanceResources}
+   */
   #read(stored) {
     if (!stored) return null;
     try {
       return InstanceResourceStore.fromStored(stored);
     } catch (error) {
-      this.#onUnreadable(stored, error);
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }
 
+  /**
+   * @param {string} name
+   * @param {?string} replica
+   * @returns {Promise<StoredResourcesFields>}
+   */
   async #stored(name, replica) {
-    const stored = await this.#provider.findOne(InstanceResourceStore.STORE, keyOf(name, replica));
+    const stored = (await this.#records.findOne(keyOf(name, replica)));
     if (!stored) throw new Error(`InstanceResourceStore: no resources for ${name}${replica ? ` (${replica})` : ''}`);
     return stored;
   }
@@ -115,7 +171,7 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources|null>}
    */
   async byInstance(name, replica) {
-    return this.#read(await this.#provider.findOne(InstanceResourceStore.STORE, keyOf(name, replica)));
+    return this.#read(await this.#records.findOne(keyOf(name, replica)));
   }
 
   /**
@@ -124,8 +180,8 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources[]>}
    */
   async instancesOf(name) {
-    const stored = await this.#provider.find(InstanceResourceStore.STORE, { nameKey: String(name).toLowerCase() });
-    return stored.map((s) => this.#read(s)).filter(Boolean);
+    const stored = await this.#records.find({ nameKey: String(name).toLowerCase() });
+    return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
   /**
@@ -134,7 +190,7 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources|null>}
    */
   async byIdentifier(identifier) {
-    return this.#read(await this.#provider.findOne(InstanceResourceStore.STORE, { identifiers: identifier }));
+    return this.#read(await this.#records.findOne({ identifiers: identifier }));
   }
 
   /**
@@ -144,13 +200,13 @@ export class InstanceResourceStore {
    * @returns {Promise<InstanceResources|null>}
    */
   async bySyncFolderId(folderId) {
-    return this.#read(await this.#provider.findOne(InstanceResourceStore.STORE, { syncFolderIds: folderId }));
+    return this.#read(await this.#records.findOne({ syncFolderIds: folderId }));
   }
 
   /** @returns {Promise<InstanceResources[]>} every record */
   async all() {
-    const stored = await this.#provider.find(InstanceResourceStore.STORE, {});
-    return stored.map((s) => this.#read(s)).filter(Boolean);
+    const stored = await this.#records.find({});
+    return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
   /**
@@ -158,8 +214,8 @@ export class InstanceResourceStore {
    * @returns {Promise<Array<{name: string, replica: string|null}>>}
    */
   async keys() {
-    const stored = await this.#provider.find(InstanceResourceStore.STORE, {}, { fields: ['name', 'replica'] });
-    return stored.map((s) => ({ name: s.name, replica: s.replica }));
+    const stored = await this.#records.find({}, { fields: ['name', 'replica'] });
+    return stored.map((s) => ({ name: s.name, replica: s.replica ?? null }));
   }
 
   /**
@@ -209,13 +265,13 @@ export class InstanceResourceStore {
    * @param {string} name
    * @param {string|null} replica
    * @param {string} component - the component's key
-   * @param {{identifier: string, image: string, syncFolder?: {id: string, path: string}|null, aliases?: string[]}} facts
+   * @param {NewBlockFacts} facts
    * @returns {Promise<boolean>} whether the block was added
    */
   async addComponent(name, replica, component, facts) {
     const block = InstanceResources.newBlock(facts);
     const stored = await this.#stored(name, replica);
-    const existing = stored.components?.[component];
+    const existing = stored.components && Object.hasOwn(stored.components, component) ? stored.components[component] : undefined;
     if (existing) {
       if (existing.identifier !== block.identifier) {
         throw new Error(`InstanceResourceStore: ${name}: ${component} is ${existing.identifier}, not ${block.identifier}`);
@@ -238,18 +294,28 @@ export class InstanceResourceStore {
    * @param {string} name
    * @param {string|null} replica
    * @param {string} component - the component's key
-   * @param {string} field - one of COMPONENT_RESOURCE_FIELDS
-   * @param {*} value
+   * @param {F} field - one of COMPONENT_RESOURCE_FIELDS
+   * @param {ComponentResourceBlock[F]} value
+   * @template {Exclude<keyof ComponentResourceBlock, 'identifier'>} F
    */
   async setComponent(name, replica, component, field, value) {
-    if (!COMPONENT_RESOURCE_FIELDS.includes(field) || field === 'identifier') {
+    /** @type {string} */
+    const named = field;
+    if (!COMPONENT_RESOURCE_FIELDS.includes(field) || named === 'identifier') {
       throw new Error(`InstanceResourceStore: not a component block entry: ${field}`);
     }
     const stored = await this.#stored(name, replica);
-    if (!stored.components?.[component]) throw new Error(`InstanceResourceStore: ${name}: no block for ${component}`);
+    if (!stored.components || !Object.hasOwn(stored.components, component) || !stored.components[component]) {
+      throw new Error(`InstanceResourceStore: ${name}: no block for ${component}`);
+    }
+    /** @type {Record<string, unknown> & {syncFolderIds?: string[]}} */
     const set = { [`components.${component}.${field}`]: value };
     if (field === 'syncFolder') {
-      set.syncFolderIds = syncFolderIdsOf({ ...stored.components, [component]: { ...stored.components[component], syncFolder: value } });
+      if (value !== null && !isSyncFolder(value)) throw new Error(`InstanceResourceStore: ${name}: a syncFolder is an id and a path, or null`);
+      set.syncFolderIds = syncFolderIdsOf({
+        ...stored.components,
+        [component]: { ...stored.components[component], syncFolder: value },
+      });
     }
     await this.#provider.update(InstanceResourceStore.STORE, keyOf(name, replica), { set });
   }

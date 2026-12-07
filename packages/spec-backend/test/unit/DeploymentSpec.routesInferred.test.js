@@ -9,6 +9,7 @@ import { expect } from 'chai';
 import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '../../src/domain/DeploymentSpec.js';
 import { FluxAppSpecV8 } from '../../src/spec/FluxAppSpecV8.js';
+import { firstOf, present } from './helpers/spec-test-helpers.js';
 
 const APPS_FOLDER = '/dat/var/lib/fluxos/flux-apps';
 
@@ -63,8 +64,9 @@ const v9spec = () => FluxAppSpecV9.fromSubmission({
       loadBalancing: { api: { provider: 'haproxy', mode: 'http' } },
     },
   },
-});
+}, { chain: Chain.MAIN });
 
+/** @param {ReturnType<typeof v8spec>|ReturnType<typeof v9spec>} spec */
 const routesOf = (spec) => DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null }).routes('haproxy');
 
 describe('DeploymentSpec.routes() — inferred vs declared', () => {
@@ -77,8 +79,8 @@ describe('DeploymentSpec.routes() — inferred vs declared', () => {
   it('marks a v9 route declared: the owner opted that port in', () => {
     const routes = routesOf(v9spec());
     expect(routes).to.have.lengthOf(1);
-    expect(routes[0].portKey).to.equal('api');
-    expect(routes[0].inferred).to.equal(false);
+    expect(firstOf(routes).portKey).to.equal('api');
+    expect(firstOf(routes).inferred).to.equal(false);
   });
 
   it('does not route a v9 port the owner left out', () => {
@@ -88,7 +90,7 @@ describe('DeploymentSpec.routes() — inferred vs declared', () => {
   it('reports the same on the component itself', () => {
     const legacy = DeploymentSpec.fromSpec(v8spec(), APPS_FOLDER, { replica: null });
     const modern = DeploymentSpec.fromSpec(v9spec(), APPS_FOLDER, { replica: null });
-    expect(legacy.getComponent('operator').routesEveryPort).to.equal(true);
-    expect(modern.getComponent('operator').routesEveryPort).to.equal(false);
+    expect(present(legacy.getComponent('operator')).routesEveryPort).to.equal(true);
+    expect(present(modern.getComponent('operator')).routesEveryPort).to.equal(false);
   });
 });

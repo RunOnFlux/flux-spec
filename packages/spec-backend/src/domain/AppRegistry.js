@@ -1,6 +1,11 @@
 import { canonicalNodeAddress, requireChain } from '@runonflux/flux-spec';
-import { RegisteredSpec } from './RegisteredSpec.js';
+import { RegisteredSpec, REGISTERED_CHECKS } from './RegisteredSpec.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
+import { asError } from '@runonflux/flux-spec/internal';
+import {
+  required, optional, listOf, isString, isNumber,
+} from '../provider/fieldChecks.js';
 
 /**
  * The fields the registry stores beside each record so that every query it
@@ -15,18 +20,50 @@ import { StorageProvider } from '../provider/StorageProvider.js';
  *                    `ip:<canonical node address>`, `outpoint:<txid:vout>` or
  *                    `operator:<key>`; absent when it pins the app to none
  */
-export const REGISTRY_DERIVED_FIELDS = Object.freeze(['nameKey', 'expiresAtHeight', 'expiresAtTime', 'pinTargets']);
+export const REGISTRY_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nameKey', 'expiresAtHeight', 'expiresAtTime', 'pinTargets']));
 
 /**
  * The fields a row stored before the record kept only its own carries: the
  * version the app was registered with. Taken off on read.
  */
-export const REGISTRY_LEGACY_FIELDS = Object.freeze(['registrationVersion']);
+export const REGISTRY_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['registrationVersion']));
 
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { AppFilter } from './types.js' */
+/** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
+/** @import { RegisteredOwnFields } from './RegisteredSpec.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/**
+ * The fields a registry record holds beside the spec's own: the registered
+ * spec's, the app's name and the derived fields.
+ * @typedef {RegisteredOwnFields & {name: string, nameKey?: string, expiresAtHeight?: number,
+ *   expiresAtTime?: number, pinTargets?: string[]}} RegistryFields
+ */
+
+/** @type {FieldChecks<RegistryFields>} */
+const STORED_CHECKS = Object.freeze({
+  ...REGISTERED_CHECKS,
+  name: required(isString),
+  nameKey: optional(isString),
+  expiresAtHeight: optional(isNumber),
+  expiresAtTime: optional(isNumber),
+  pinTargets: optional(listOf(isString)),
+});
+
+/**
+ * @param {'ip'|'outpoint'|'operator'} kind
+ * @param {?string} value
+ * @returns {string}
+ */
 function pinTarget(kind, value) {
   return `${kind}:${value}`;
 }
 
+/**
+ * @param {?import('@runonflux/flux-spec').Placement} placement
+ * @returns {string[]}
+ */
 function pinTargetsOf(placement) {
   if (!placement || !placement.hasTargets()) return [];
   return [
@@ -41,8 +78,10 @@ function pinTargetsOf(placement) {
  * stored through a StorageProvider.
  */
 export class AppRegistry {
+  /** @type {string} */
   static STORE = 'appSpecs';
 
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['nameKey'] },
     { fields: ['identity'] },
@@ -53,34 +92,43 @@ export class AppRegistry {
     { fields: ['pinTargets'] },
   ]);
 
+  /** @type {StorageProvider} */
   #provider;
 
+  /** @type {RecordStore<RegistryFields>} */
+  #records;
+
+  /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
+  /** @type {Chain} */
   #chain;
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ chain: import('@runonflux/flux-spec').Chain, onUnreadable?: (stored: Object, error: Error) => void }} options
-   *   `chain` is the chain every record held is on;
+   * @param {{ chain: Chain, onUnreadable?: ((stored: object, error: Error) => void)|undefined }} options
+   *   `chain` is the chain every record held is on; `onUnreadable` is
    *   told of each stored record that cannot be read; the record is left out
    */
-  constructor(provider, { chain, onUnreadable = () => {} } = {}) {
+  constructor(provider, options) {
+    const onUnreadable = options?.onUnreadable ?? (() => {});
     if (!(provider instanceof StorageProvider)) {
       throw new Error('AppRegistry requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, AppRegistry.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
-    this.#chain = requireChain(chain, 'AppRegistry');
+    this.#chain = requireChain(options?.chain, 'AppRegistry');
   }
 
   /**
    * The record as the registry stores it: the record's own stored form and the
    * derived fields.
    * @param {RegisteredSpec} record
-   * @returns {Object}
+   * @returns {import('@runonflux/flux-spec').SpecBlob}
    */
   static toStored(record) {
+    /** @type {import('@runonflux/flux-spec').SpecBlob & {nameKey?: string, expiresAtHeight?: number, expiresAtTime?: number, pinTargets?: string[]}} */
     const stored = record.serialize();
     stored.nameKey = record.name.toLowerCase();
     const end = record.expiresAt();
@@ -93,33 +141,47 @@ export class AppRegistry {
 
   /**
    * The record a stored form holds.
-   * @param {Object} stored
-   * @param {import('@runonflux/flux-spec').Chain} chain - the chain the record is on
+   * @param {object} stored
+   * @param {Chain} chain - the chain the record is on
    * @returns {RegisteredSpec}
    */
   static fromStored(stored, chain) {
+    /** @type {Record<string, unknown>} */
     const doc = { ...stored };
     for (const field of [...REGISTRY_DERIVED_FIELDS, ...REGISTRY_LEGACY_FIELDS]) delete doc[field];
     return RegisteredSpec.deserialize(doc, { chain });
   }
 
+  /**
+   * @param {?object} stored
+   * @returns {?RegisteredSpec}
+   */
   #read(stored) {
     if (!stored) return null;
     try {
       return AppRegistry.fromStored(stored, this.#chain);
     } catch (error) {
-      this.#onUnreadable(stored, error);
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @returns {Promise<?RegisteredSpec>}
+   */
   async #findOne(query) {
-    return this.#read(await this.#provider.findOne(AppRegistry.STORE, query));
+    return this.#read(await this.#records.findOne(query));
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
+   * @returns {Promise<RegisteredSpec[]>}
+   */
   async #find(query, options) {
-    const stored = await this.#provider.find(AppRegistry.STORE, query, options);
-    return stored.map((s) => this.#read(s)).filter(Boolean);
+    const stored = await this.#records.find(query, options);
+    return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
   /** Creates the indexes the registry's queries are answered by. */
@@ -154,10 +216,11 @@ export class AppRegistry {
 
   /**
    * The records matching every stated field; all records when none is stated.
-   * @param {{ hash?: string, owner?: string, name?: string }} [fields]
+   * @param {AppFilter} [fields]
    * @returns {Promise<RegisteredSpec[]>}
    */
   async find({ hash, owner, name } = {}) {
+    /** @type {StorageQuery & {hash?: string, owner?: string, nameKey?: string}} */
     const query = {};
     if (hash !== undefined) query.hash = hash;
     if (owner !== undefined) query.owner = owner;
@@ -183,7 +246,7 @@ export class AppRegistry {
    * @returns {Promise<string[]>}
    */
   async names() {
-    const stored = await this.#provider.find(AppRegistry.STORE, {}, { fields: ['name'] });
+    const stored = await this.#records.find({}, { fields: ['name'] });
     return stored.map((s) => s.name);
   }
 
@@ -210,10 +273,11 @@ export class AppRegistry {
    * The records whose placement pins the app to this node: by its address,
    * its collateral outpoint or its operator.
    *
-   * @param {{ ip?: string, outpoint?: string, operator?: string }} node
+   * @param {import('@runonflux/flux-spec').NodeIdentity} node
    * @returns {Promise<RegisteredSpec[]>}
    */
   async pinnedTo({ ip, outpoint, operator }) {
+    /** @type {string[]} */
     const targets = [];
     if (ip) targets.push(pinTarget('ip', canonicalNodeAddress(ip)));
     if (outpoint) targets.push(pinTarget('outpoint', outpoint));
@@ -257,7 +321,7 @@ export class AppRegistry {
    * @returns {Promise<number>}
    */
   async completeDerivedFields() {
-    const stale = await this.#provider.find(AppRegistry.STORE, { nameKey: { exists: false } });
+    const stale = (await this.#records.find({ nameKey: { exists: false } }));
     let rewritten = 0;
     for (const stored of stale) {
       const record = this.#read(stored);

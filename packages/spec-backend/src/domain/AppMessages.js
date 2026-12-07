@@ -1,7 +1,12 @@
 import {
-  AppMessage, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
+  AppMessage, MESSAGE_CHECKS, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './AppMessage.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
+import { RecordStore } from '../provider/RecordStore.js';
+import {
+  required, optional, isBoolean, isString,
+} from '../provider/fieldChecks.js';
+import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields the collection stores beside each record so that every query it
@@ -12,20 +17,51 @@ import { StorageProvider } from '../provider/StorageProvider.js';
  *   paid     whether the record holds a payment
  *   held     whether the record holds contents
  */
-export const MESSAGE_DERIVED_FIELDS = Object.freeze(['nameKey', 'paid', 'held']);
+export const MESSAGE_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['nameKey', 'paid', 'held']));
+
+/** @import { AppMessagePayment } from './types.js' */
+/** @import { AppMessageContents } from './types.js' */
+/** @import { AppMessagePool } from './types.js' */
+/** @import { StoredAppMessage } from './types.js' */
+/** @import { ScannedPayment } from './types.js' */
+/** @import { CarriedPayment } from './types.js' */
+/** @import { SignedContents } from './types.js' */
+/** @import { WholeMessage } from './types.js' */
+/** @import { RecordedPayments } from './types.js' */
+/** @import { StoredContents } from './types.js' */
+/** @import { PaymentPosition } from './types.js' */
+/** @import { UnplacedPayment } from './types.js' */
+/** @import { ReplacedPayment } from './types.js' */
+/** @import { AppFilter } from './types.js' */
+/** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+
+/** @type {FieldChecks<StoredAppMessage>} */
+const STORED_CHECKS = Object.freeze({
+  ...MESSAGE_CHECKS,
+  paid: required(isBoolean),
+  held: required(isBoolean),
+  nameKey: optional(isString),
+});
 
 const PAID = { paid: true, notOnChain: { ne: true } };
 const CONFIRMED = { ...PAID, held: true };
 const POOLED = { held: true, paid: false };
 
+/** @param {unknown} name @returns {string} */
 function nameKeyOf(name) {
   return String(name).toLowerCase();
 }
 
+/** @param {unknown} hash @returns {asserts hash is string} */
 function assertHash(hash) {
   if (typeof hash !== 'string' || hash.length === 0) throw new Error('AppMessages: a hash is a non-empty string');
 }
 
+/**
+ * @param {Omit<ScannedPayment, 'hash'>} payment
+ * @returns {AppMessagePayment}
+ */
 function paymentFields(payment) {
   return {
     txid: payment.txid,
@@ -41,6 +77,10 @@ function paymentFields(payment) {
 
 // The state a payment carries beyond the chain's facts: what the sync marks
 // set (markSyncAttempt, markNotFound, markNotOnChain).
+/**
+ * @param {CarriedPayment} payment
+ * @returns {Partial<AppMessagePayment>}
+ */
 function carriedState(payment) {
   const sync = Number.isInteger(payment.syncAttempts) && Number.isInteger(payment.nextRetryHeight);
   return {
@@ -51,6 +91,7 @@ function carriedState(payment) {
   };
 }
 
+/** @param {ScannedPayment} payment */
 function assertPayment(payment) {
   assertHash(payment?.hash);
   if (typeof payment.txid !== 'string' || payment.txid.length === 0) throw new Error(`AppMessages ${payment.hash}: a payment names its transaction`);
@@ -65,8 +106,10 @@ function assertPayment(payment) {
  * contents and the confirmed messages are the records in each state.
  */
 export class AppMessages {
+  /** @type {string} */
   static STORE = 'appMessages';
 
+  /** @type {readonly StorageIndex[]} */
   static INDEXES = Object.freeze([
     { fields: ['hash'], unique: true },
     { fields: ['nameKey'] },
@@ -85,12 +128,17 @@ export class AppMessages {
     { fields: ['replaced'] },
   ]);
 
+  /** @type {StorageProvider} */
   #provider;
+
+  /** @type {RecordStore<StoredAppMessage>} */
+  #records;
+  /** @type {(stored: object, error: Error) => void} */
   #onUnreadable;
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: Object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored record that cannot be read; the record is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {
@@ -98,6 +146,7 @@ export class AppMessages {
       throw new Error('AppMessages requires a StorageProvider instance');
     }
     this.#provider = provider;
+    this.#records = new RecordStore(provider, AppMessages.STORE, STORED_CHECKS, onUnreadable);
     this.#onUnreadable = onUnreadable;
   }
 
@@ -105,45 +154,61 @@ export class AppMessages {
    * The record as the collection stores it: its own stored form and the
    * derived fields.
    * @param {AppMessage} record
-   * @returns {Object}
+   * @returns {StoredAppMessage}
    */
   static toStored(record) {
-    const stored = record.serialize();
-    stored.paid = record.payment !== null;
-    stored.held = record.contents !== null;
     const { name } = record;
-    if (name !== null && name !== undefined) stored.nameKey = nameKeyOf(name);
-    return stored;
+    return {
+      ...record.serialize(),
+      paid: record.payment !== null,
+      held: record.contents !== null,
+      ...(name === null || name === undefined ? {} : { nameKey: nameKeyOf(name) }),
+    };
   }
 
   /**
    * The record a stored form holds.
-   * @param {Object} stored
+   * @param {object} stored
    * @returns {AppMessage}
    */
   static fromStored(stored) {
+    /** @type {Record<string, unknown>} */
     const doc = { ...stored };
     for (const field of MESSAGE_DERIVED_FIELDS) delete doc[field];
     return AppMessage.deserialize(doc);
   }
 
+  /**
+   * @param {?object} stored
+   * @returns {?AppMessage}
+   */
   #read(stored) {
     if (!stored) return null;
     try {
       return AppMessages.fromStored(stored);
     } catch (error) {
-      this.#onUnreadable(stored, error);
+      this.#onUnreadable(stored, asError(error));
       return null;
     }
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @param {Omit<import('../provider/types.js').FindOptions, 'limit'|'fields'>} [options]
+   * @returns {Promise<?AppMessage>}
+   */
   async #findOne(query, options) {
-    return this.#read(await this.#provider.findOne(AppMessages.STORE, query, options));
+    return this.#read(await this.#records.findOne(query, options));
   }
 
+  /**
+   * @param {Record<string, unknown>} query
+   * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
+   * @returns {Promise<AppMessage[]>}
+   */
   async #find(query, options) {
-    const stored = await this.#provider.find(AppMessages.STORE, query, options);
-    return stored.map((s) => this.#read(s)).filter(Boolean);
+    const stored = await this.#records.find(query, options);
+    return stored.map((s) => this.#read(s)).filter((record) => record !== null);
   }
 
   /** Creates the indexes the collection's queries are answered by. */
@@ -177,7 +242,7 @@ export class AppMessages {
    * The payment the chain holds for a hash, or null: a record whose
    * transaction the chain does not hold is no payment.
    * @param {string} hash
-   * @returns {Promise<Object|null>}
+   * @returns {Promise<?AppMessagePayment>}
    */
   async payment(hash) {
     assertHash(hash);
@@ -188,12 +253,15 @@ export class AppMessages {
   /**
    * The payments the chain holds for hashes, by hash.
    * @param {string[]} hashes
-   * @returns {Promise<Map<string, Object>>}
+   * @returns {Promise<Map<string, AppMessagePayment>>}
    */
   async payments(hashes) {
     if (hashes.length === 0) return new Map();
     const records = await this.#find({ hash: { in: hashes }, ...PAID });
-    return new Map(records.map((record) => [record.hash, record.payment]));
+    /** @type {Map<string, AppMessagePayment>} */
+    const byHash = new Map();
+    for (const { hash, payment } of records) if (payment !== null) byHash.set(hash, payment);
+    return byHash;
   }
 
   /**
@@ -202,7 +270,7 @@ export class AppMessages {
    * and a payment the chain does not hold, or one a reorganisation replaced,
    * gives way to the chain's. Contents the node already holds for the hash make the record
    * confirmed.
-   * @param {{hash: string, txid: string, height: number, txIndex?: number, value: number, blockTime?: number|null, voided?: boolean}} payment
+   * @param {ScannedPayment} payment
    * @returns {Promise<'recorded'|'standing'>} whether this payment was
    *   recorded, or an earlier one stands
    */
@@ -215,29 +283,34 @@ export class AppMessages {
    * Records payments as the chain scan or the bootstrap found them, each by
    * recordPayment's rule. Payments of one hash are its first in the order
    * given.
-   * @param {Array<Object>} payments
-   * @returns {Promise<{recorded: string[], standing: string[], replaced: string[]}>}
+   * @param {ScannedPayment[]} payments
+   * @returns {Promise<RecordedPayments>}
    *   the hashes whose payment was recorded, those whose earlier payment
    *   stands, and those of the recorded whose payment replaced one the chain
    *   does not hold or a reorganisation replaced
    */
   async recordPayments(payments) {
+    /** @type {RecordedPayments} */
     const result = { recorded: [], standing: [], replaced: [] };
     if (payments.length === 0) return result;
+    /** @type {Map<string, ScannedPayment>} */
     const byHash = new Map();
     for (const payment of payments) {
       assertPayment(payment);
       if (byHash.has(payment.hash)) result.standing.push(payment.hash);
       else byHash.set(payment.hash, payment);
     }
-    const existing = await this.#provider.find(AppMessages.STORE, { hash: { in: [...byHash.keys()] } }, { fields: ['hash', 'txid', 'notOnChain', 'replaced'] });
+    const existing = (
+      await this.#records.find({ hash: { in: [...byHash.keys()] } }, { fields: ['hash', 'txid', 'notOnChain', 'replaced'] }));
     // A payment the chain does not hold has no place in chain order, so it is
     // no payment here, as everywhere PAID is asked. A payment a reorganisation
     // replaced takes the position the chain now gives it.
+    /** @param {Pick<StoredAppMessage, 'notOnChain'|'replaced'>} s */
     const unplaced = (s) => s.notOnChain === true || s.replaced !== undefined;
     const paid = new Set(existing.filter((s) => typeof s.txid === 'string' && !unplaced(s)).map((s) => s.hash));
     const stored = new Set(existing.map((s) => s.hash));
     const offChain = new Set(existing.filter(unplaced).map((s) => s.hash));
+    /** @type {Record<string, unknown>[]} */
     const inserts = [];
     for (const [hash, payment] of byHash) {
       if (paid.has(hash)) {
@@ -283,7 +356,8 @@ export class AppMessages {
    */
   async resetSyncState(height) {
     const query = { ...PAID, held: false };
-    const stored = await this.#provider.find(AppMessages.STORE, query, { fields: ['hash', 'retryFromHeight'] });
+    const stored = (
+      await this.#records.find(query, { fields: ['hash', 'retryFromHeight'] }));
     const fresh = stored.filter((s) => s.retryFromHeight === undefined || s.retryFromHeight === null).map((s) => s.hash);
     const retried = stored.filter((s) => !fresh.includes(s.hash)).map((s) => s.hash);
     if (fresh.length) {
@@ -326,10 +400,13 @@ export class AppMessages {
   /**
    * The payments recorded without their position in the block. A payment marked
    * not on the chain is decided and not among them.
-   * @returns {Promise<Array<{hash: string, txid: string, height: number}>>}
+   * @returns {Promise<UnplacedPayment[]>}
    */
   async withoutPosition() {
-    const stored = await this.#provider.find(AppMessages.STORE, { ...PAID, txIndex: { exists: false } }, { fields: ['hash', 'txid', 'height'] });
+    const stored = await this.#records.find(
+      { ...PAID, txIndex: { exists: false } },
+      { fields: ['hash', 'txid', 'height'], required: ['txid', 'height'] },
+    );
     return stored.map(({ hash, txid, height }) => ({ hash, txid, height }));
   }
 
@@ -337,7 +414,7 @@ export class AppMessages {
    * Records a payment's position in its block, and the height the chain holds
    * it at.
    * @param {string} hash
-   * @param {{txIndex: number, height: number}} position
+   * @param {PaymentPosition} position
    */
   async setPosition(hash, { txIndex, height }) {
     assertHash(hash);
@@ -350,7 +427,7 @@ export class AppMessages {
   /**
    * Records many payments' positions in one write. Every position is checked
    * before any is written.
-   * @param {Array<{hash: string, txIndex: number, height: number}>} positions
+   * @param {Array<PaymentPosition & {hash: string}>} positions
    */
   async setPositions(positions) {
     for (const { hash, txIndex, height } of positions) {
@@ -369,17 +446,18 @@ export class AppMessages {
    * The payments whose contents this node does not hold and should ask for:
    * paid, not voided, past their retry height unless forced, and not marked
    * not found unless forced. Earliest first.
-   * @param {{height: number, force?: boolean}} options
-   * @returns {Promise<Object[]>} payment halves, each with its hash
+   * @param {{height: number, force?: boolean|undefined}} options
+   * @returns {Promise<Array<AppMessagePayment & {hash: string}>>} payment halves, each with its hash
    */
   async awaitingContents({ height, force = false }) {
+    /** @type {StorageQuery & {messageNotFound?: StorageQuery, or?: StorageQuery[]}} */
     const query = { ...PAID, held: false, voided: { ne: true } };
     if (!force) {
       query.messageNotFound = { ne: true };
       query.or = [{ nextRetryHeight: { exists: false } }, { nextRetryHeight: { lte: height } }];
     }
     const records = await this.#find(query, { sort: { height: 1 } });
-    return records.map((record) => ({ hash: record.hash, ...record.payment }));
+    return records.flatMap(({ hash, payment }) => (payment === null ? [] : [{ hash, ...payment }]));
   }
 
   /**
@@ -388,7 +466,7 @@ export class AppMessages {
    * height this node first looked for its contents is set here, by the caller,
    * and the looking is counted from it.
    * @param {string} hash
-   * @param {{syncAttempts: number, nextRetryHeight: number, retryFromHeight?: number}} attempt
+   * @param {{syncAttempts: number, nextRetryHeight: number, retryFromHeight?: number|undefined}} attempt
    */
   async markSyncAttempt(hash, { syncAttempts, nextRetryHeight, retryFromHeight }) {
     assertHash(hash);
@@ -406,7 +484,8 @@ export class AppMessages {
    * @returns {Promise<number>} how many payments were restarted
    */
   async restartLooking() {
-    const stored = await this.#provider.find(AppMessages.STORE, { ...PAID, held: false, retryFromHeight: { exists: true } }, { fields: ['hash', 'height', 'retryFromHeight'] });
+    const stored = (
+      await this.#records.find({ ...PAID, held: false, retryFromHeight: { exists: true } }, { fields: ['hash', 'height', 'retryFromHeight'] }));
     const fromPayment = stored.filter((s) => s.retryFromHeight === s.height).map((s) => s.hash);
     if (fromPayment.length === 0) return 0;
     return this.#provider.update(AppMessages.STORE, { hash: { in: fromPayment } }, {
@@ -415,13 +494,19 @@ export class AppMessages {
     });
   }
 
-  /** Marks a paid hash whose contents no peer could supply. */
+  /**
+   * Marks a paid hash whose contents no peer could supply.
+   * @param {string} hash
+   */
   async markNotFound(hash) {
     assertHash(hash);
     await this.#provider.update(AppMessages.STORE, { hash, paid: true }, { set: { messageNotFound: true } });
   }
 
-  /** Marks a payment whose transaction the chain does not hold. */
+  /**
+   * Marks a payment whose transaction the chain does not hold.
+   * @param {string} hash
+   */
   async markNotOnChain(hash) {
     assertHash(hash);
     await this.#provider.update(AppMessages.STORE, { hash, paid: true }, { set: { notOnChain: true }, unset: ['replaced'] });
@@ -456,14 +541,17 @@ export class AppMessages {
    * The replaced payments the chain has moved past: replaced at a tip below
    * this height, and not paid again since.
    * @param {number} height the block just scanned
-   * @returns {Promise<Array<{hash: string, txid: string}>>}
+   * @returns {Promise<ReplacedPayment[]>}
    */
   async replacedPayments(height) {
-    const records = await this.#provider.find(AppMessages.STORE, { ...PAID, replaced: { lt: height } }, { fields: ['hash', 'txid'] });
+    const records = await this.#records.find({ ...PAID, replaced: { lt: height } }, { fields: ['hash', 'txid'], required: ['txid'] });
     return records.map(({ hash, txid }) => ({ hash, txid }));
   }
 
-  /** Marks a payment a void reaches: its contents are refused and not asked for. */
+  /**
+   * Marks a payment a void reaches: its contents are refused and not asked for.
+   * @param {string} hash
+   */
   async markVoided(hash) {
     assertHash(hash);
     await this.#provider.update(AppMessages.STORE, { hash, paid: true }, { set: { voided: true } });
@@ -499,6 +587,10 @@ export class AppMessages {
 
   // Two writes and no read: a bare payment goes, and a record holding contents
   // keeps them as the pool's.
+  /**
+   * @param {Record<string, unknown>} query
+   * @returns {Promise<{kept: number, removed: number}>}
+   */
   async #unpay(query) {
     const removed = await this.#provider.remove(AppMessages.STORE, { ...query, held: false });
     const kept = await this.#provider.update(AppMessages.STORE, { ...query, held: true }, { set: { paid: false }, unset: [...PAYMENT_FIELDS] });
@@ -511,8 +603,8 @@ export class AppMessages {
    * Stores a verified event's contents against its hash: on a paid record the
    * record becomes confirmed; on no record the contents wait in the pool with
    * the pool's facts. Contents already held stay as they are.
-   * @param {Object} contents the message as signed, with its hash
-   * @param {Object} [pool] the pool's facts (POOL_FIELDS),
+   * @param {SignedContents} contents the message as signed, with its hash
+   * @param {AppMessagePool} [pool] the pool's facts (POOL_FIELDS),
    *   kept only while the hash is unpaid
    * @returns {Promise<{record: AppMessage, stored: boolean}>}
    */
@@ -521,7 +613,7 @@ export class AppMessages {
     if (typeof contents.signature !== 'string') throw new Error(`AppMessages ${contents.hash}: contents carry a signature`);
     const record = new AppMessage({ hash: contents.hash, contents });
     const held = record.contents;
-    const existing = await this.#provider.findOne(AppMessages.STORE, { hash: contents.hash });
+    const existing = (await this.#records.findOne({ hash: contents.hash }));
     if (existing && typeof existing.signature === 'string') {
       return { record: AppMessages.fromStored(existing), stored: false };
     }
@@ -529,13 +621,14 @@ export class AppMessages {
     if (existing) {
       await this.#provider.update(AppMessages.STORE, { hash: contents.hash }, { set: { ...held, held: true, ...nameKey } });
     } else {
-      const poolFacts = {};
-      for (const field of POOL_FIELDS) if (pool[field] !== undefined) poolFacts[field] = pool[field];
+      const poolFacts = Object.fromEntries(POOL_FIELDS.filter((field) => pool[field] !== undefined).map((field) => [field, pool[field]]));
       await this.#provider.insert(AppMessages.STORE, [{
         hash: contents.hash, ...held, ...poolFacts, paid: false, held: true, ...nameKey,
       }]);
     }
-    return { record: await this.byHash(contents.hash), stored: true };
+    const stored = await this.byHash(contents.hash);
+    if (stored === null) throw new Error(`AppMessages: the contents of ${contents.hash} are stored and not read back`);
+    return { record: stored, stored: true };
   }
 
   /**
@@ -544,25 +637,28 @@ export class AppMessages {
    * contents keeps them, a paid record takes its contents, and a hash with no
    * record becomes one held in the pool. A hash named twice is held once, by
    * its first contents.
-   * @param {Object[]} list the messages as signed, each with its hash
-   * @returns {Promise<{stored: string[], alreadyStored: string[]}>} the hashes
+   * @param {SignedContents[]} list the messages as signed, each with its hash
+   * @returns {Promise<StoredContents>} the hashes
    *   whose contents this call holds, and those whose record already held some
    */
   async storeContentsMany(list) {
+    /** @type {Map<string, AppMessage>} */
     const records = new Map();
     for (const contents of list) {
       assertHash(contents?.hash);
       if (typeof contents.signature !== 'string') throw new Error(`AppMessages ${contents.hash}: contents carry a signature`);
       if (!records.has(contents.hash)) records.set(contents.hash, new AppMessage({ hash: contents.hash, contents }));
     }
+    /** @type {StoredContents} */
     const result = { stored: [], alreadyStored: [] };
     if (records.size === 0) return result;
-    const existing = new Map((await this.#provider.find(
-      AppMessages.STORE,
+    const existing = new Map(((await this.#records.find(
       { hash: { in: [...records.keys()] } },
       { fields: ['hash', 'signature'] },
-    )).map((stored) => [stored.hash, stored]));
+    ))).map((stored) => [stored.hash, stored]));
+    /** @type {Array<{query: Record<string, unknown>, change: {set: Record<string, unknown>}}>} */
     const changes = [];
+    /** @type {Record<string, unknown>[]} */
     const inserts = [];
     for (const [hash, record] of records) {
       const prior = existing.get(hash);
@@ -601,7 +697,7 @@ export class AppMessages {
    * filling a store that holds none of the hashes: nothing is read first, so a
    * hash the store already holds is recorded twice, and a hash named twice is
    * refused.
-   * @param {Array<{hash: string, payment?: Object, contents?: Object}>} entries
+   * @param {WholeMessage[]} entries
    *   payment as recordPayment takes it, and the state a payment carries: the
    *   sync attempts with the height of the next (both or neither), and whether
    *   no peer supplied the contents (messageNotFound) or the chain does not
@@ -609,12 +705,14 @@ export class AppMessages {
    * @returns {Promise<void>}
    */
   async insertWhole(entries) {
+    /** @type {Set<string>} */
     const named = new Set();
     const records = entries.map(({ hash, payment = null, contents = null }) => {
       assertHash(hash);
       if (named.has(hash)) throw new Error(`AppMessages ${hash}: named twice`);
       named.add(hash);
       if (payment === null && contents === null) throw new Error(`AppMessages ${hash}: a record holds a payment or contents`);
+      /** @type {Record<string, unknown> & {hash: string, paid?: boolean, held?: boolean}} */
       const record = { hash };
       if (payment === null) {
         record.paid = false;
@@ -665,7 +763,7 @@ export class AppMessages {
   /**
    * Every record the pool holds: contents the chain has not paid, in arrival
    * order; with `receivedAfter`, only those that arrived after the stamp.
-   * @param {{receivedAfter?: Date|null}} [options]
+   * @param {{receivedAfter?: Date|null|undefined}} [options]
    * @returns {Promise<AppMessage[]>}
    */
   async pool({ receivedAfter = null } = {}) {
@@ -682,10 +780,12 @@ export class AppMessages {
   async pooledHashesBy(sender) {
     const fields = Object.keys(sender ?? {});
     const [field] = fields;
-    if (fields.length !== 1 || !ADMISSION_SENDER_FIELDS.includes(field) || typeof sender[field] !== 'string' || sender[field].length === 0) {
+    const value = field === undefined || sender == null ? undefined : Reflect.get(sender, field);
+    if (fields.length !== 1 || field === undefined || !ADMISSION_SENDER_FIELDS.some((known) => known === field)
+      || typeof value !== 'string' || value.length === 0) {
       throw new Error(`AppMessages: a sender is one of ${ADMISSION_SENDER_FIELDS.join(', ')}`);
     }
-    const stored = await this.#provider.find(AppMessages.STORE, { ...POOLED, [field]: sender[field] }, { fields: ['hash'] });
+    const stored = await this.#records.find({ ...POOLED, [field]: value }, { fields: ['hash'] });
     return stored.map((s) => s.hash);
   }
 
@@ -732,13 +832,13 @@ export class AppMessages {
   /**
    * The ranks of the content manifests pool records carry for an identity.
    * @param {string} identity
-   * @returns {Promise<Array<{version: number, ownedFrom: number}>>}
+   * @returns {Promise<import('./types.js').ManifestRank[]>}
    */
   async carriedManifestRanks(identity) {
     const records = await this.#find({ ...POOLED, 'contentManifest.identity': identity });
     return records
-      .map((record) => record.contents.contentManifest)
-      .filter((manifest) => manifest && typeof manifest === 'object')
+      .map((record) => record.contents?.contentManifest)
+      .filter((manifest) => manifest !== null && typeof manifest === 'object')
       .map(({ version, ownedFrom }) => ({ version, ownedFrom }));
   }
 
@@ -770,8 +870,11 @@ export class AppMessages {
    * @returns {Promise<Array<{hash: string, name: string|null}>>}
    */
   async confirmedSummaries() {
-    const stored = await this.#provider.find(AppMessages.STORE, CONFIRMED, { fields: ['hash', 'appSpecifications'] });
-    return stored.map((s) => ({ hash: s.hash, name: s.appSpecifications?.name ?? null }));
+    const stored = await this.#records.find(CONFIRMED, { fields: ['hash', 'appSpecifications'] });
+    return stored.map((s) => {
+      const name = s.appSpecifications?.['name'];
+      return { hash: s.hash, name: typeof name === 'string' ? name : null };
+    });
   }
 
   /**
@@ -799,10 +902,11 @@ export class AppMessages {
    * position when one is given: a message decided late on one node and early
    * on another meets the same uses.
    * @param {number} version the spec version
-   * @param {{before?: {height: number, txIndex?: number}|null}} [options]
+   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined}} [options]
    * @returns {Promise<AppMessage[]>}
    */
   async confirmedOfSpecVersion(version, { before = null } = {}) {
+    /** @type {StorageQuery & {or?: StorageQuery[]}} */
     const query = { ...CONFIRMED, 'appSpecifications.version': version };
     if (before) {
       query.or = [
@@ -816,7 +920,7 @@ export class AppMessages {
   /**
    * The confirmed messages a v1 query route serves: by hash, owner and name,
    * each optional.
-   * @param {{hash?: string, owner?: string, name?: string}} [filter]
+   * @param {AppFilter} [filter]
    * @returns {Promise<AppMessage[]>}
    */
   async confirmedFind(filter = {}) {
@@ -825,7 +929,7 @@ export class AppMessages {
 
   /**
    * How many confirmed messages a v1 query route's filter matches.
-   * @param {{hash?: string, owner?: string, name?: string}} [filter]
+   * @param {AppFilter} [filter]
    * @returns {Promise<number>}
    */
   async confirmedCount(filter = {}) {
@@ -837,12 +941,17 @@ export class AppMessages {
    * @returns {Promise<Set<string>>}
    */
   async confirmedHashes() {
-    const stored = await this.#provider.find(AppMessages.STORE, CONFIRMED, { fields: ['hash'] });
+    const stored = await this.#records.find(CONFIRMED, { fields: ['hash'] });
     return new Set(stored.map((s) => s.hash));
   }
 }
 
+/**
+ * @param {AppFilter} [filter]
+ * @returns {Record<string, unknown>}
+ */
 function confirmedQuery({ hash, owner, name } = {}) {
+  /** @type {StorageQuery & {hash?: string, nameKey?: string}} */
   const query = { ...CONFIRMED };
   if (hash !== undefined) query.hash = hash;
   if (owner !== undefined) query['appSpecifications.owner'] = owner;

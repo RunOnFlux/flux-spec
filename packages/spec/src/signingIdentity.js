@@ -22,8 +22,8 @@ const P2PKH_MAX_LENGTH = 34;
  * record, so the incoming value is never used as a key. Accepting one there
  * leaves the app unmanageable by anyone, its own owner included.
  *
- * @param {string} identity
- * @returns {boolean}
+ * @param {unknown} identity
+ * @returns {identity is string}
  */
 export function isValidSigningIdentity(identity) {
   if (!identity || typeof identity !== 'string') return false;

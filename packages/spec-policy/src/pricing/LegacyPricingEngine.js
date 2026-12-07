@@ -24,8 +24,23 @@ import {
   subscriptionSeconds,
   V9_ACTIVATION,
 } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 import { classifyPort, PORT_TIER } from './portTiers.js';
 import { roundUpToCharmPrice } from './charmPrice.js';
+
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { Placement } from '@runonflux/flux-spec' */
+/** @import { AdjustmentEntry } from './types.js' */
+/** @import { LegacySpec, ReadableLegacySpec } from './types.js' */
+/** @import { LegacyComponent } from './types.js' */
+/** @import { LegacyRateCard } from './types.js' */
+/** @import { LegacyChainRateCard } from './types.js' */
+/** @import { LegacyUsdRates } from './types.js' */
+/** @import { LegacyMarketplaceApp } from './types.js' */
+/** @import { LegacyPricingEngineOptions } from './types.js' */
+/** @import { LegacyPrevious } from './types.js' */
+/** @import { LegacyQuote } from './types.js' */
+/** @import { LegacyFreeUpdateInput } from './types.js' */
 
 /** Heights at which the network changed how it charged. History, not policy. */
 export const LEGACY_PRICING_HEIGHTS = Object.freeze({
@@ -82,7 +97,12 @@ export const FREE_UPDATE_WINDOWS = Object.freeze([
   Object.freeze({ blocks: 720, max: 5 }),
 ]);
 
-/** The default subscription in blocks at a height on a chain, at that height's block time. */
+/**
+ * The default subscription in blocks at a height on a chain, at that height's block time.
+ * @param {Chain} chain
+ * @param {number} height
+ * @returns {number}
+ */
 export function legacyDefaultExpire(chain, height) {
   return chain.blocksFor(DEFAULT_LIFETIME_SECONDS, height);
 }
@@ -93,6 +113,12 @@ export function legacyDefaultExpire(chain, height) {
  * It has to be time because the price it scales is per month. A fraction of
  * BLOCKS buys the wrong amount of that across a rate change, and which answer
  * you get depends on which side you inflate.
+ *
+ * @param {Chain} chain
+ * @param {number} registeredHeight
+ * @param {number} expire - the subscription in blocks
+ * @param {number} height
+ * @returns {number}
  */
 export function unusedSubscriptionFraction(chain, registeredHeight, expire, height) {
   const paid = subscriptionSeconds({ height: registeredHeight, expire, chain });
@@ -100,10 +126,17 @@ export function unusedSubscriptionFraction(chain, registeredHeight, expire, heig
   return (paid - elapsed) / paid;
 }
 
-/** Discounts the app itself earns. Compose multiplicatively in order. */
+/**
+ * Discounts the app itself earns. Compose multiplicatively in order.
+ * @param {LegacySpec} spec
+ * @param {{includeResourceTier?: boolean|undefined}} [opts]
+ * @returns {AdjustmentEntry[]}
+ */
 export function legacyDiscounts(spec, { includeResourceTier = true } = {}) {
+  /** @type {AdjustmentEntry[]} */
   const entries = [];
-  const { cpu, memoryMb, storageGb } = spec.resourceTotals();
+  // A sealed v8 spec states no resources; the network reads its empty component list, as monthlyPrice does.
+  const { cpu, memoryMb, storageGb } = spec.resourceTotals() ?? { cpu: 0, memoryMb: 0, storageGb: 0 };
 
   const tier = includeResourceTier && LEGACY_RESOURCE_TIERS.find(
     (t) => cpu < t.cpu && memoryMb < t.memoryMb && storageGb < t.storageGb,
@@ -121,7 +154,11 @@ export function legacyDiscounts(spec, { includeResourceTier = true } = {}) {
   return entries;
 }
 
-/** Discount a subscription earns for its length, or null. */
+/**
+ * Discount a subscription earns for its length, or null.
+ * @param {number} subscriptionMonths
+ * @returns {AdjustmentEntry | null}
+ */
 export function legacyDurationDiscount(subscriptionMonths) {
   if (typeof subscriptionMonths !== 'number') return null;
   const bucket = LEGACY_DURATION_BUCKETS.find((b) => subscriptionMonths >= b.minMonths);
@@ -135,25 +172,42 @@ export function legacyDurationDiscount(subscriptionMonths) {
   };
 }
 
-/** Apply discounts in legacy's arithmetic — decimal FLUX, not satoshis. */
+/**
+ * Apply discounts in legacy's arithmetic — decimal FLUX, not satoshis. A price
+ * given as a fixed-2 string comes back as given when there is nothing to apply.
+ * @template {number | string} P
+ * @param {P} price
+ * @param {AdjustmentEntry[]} entries
+ * @returns {P | number}
+ */
 export function applyLegacyDiscounts(price, entries) {
+  /** @type {P | number} */
   let result = price;
   for (const entry of entries) {
-    result *= (10_000 - entry.value) / 10_000;
+    result = Number(result) * ((10_000 - entry.value) / 10_000);
   }
   return result;
 }
 
-/** The pinned nodes a placement names, across its three identity kinds. */
+/**
+ * The pinned nodes a placement names, across its three identity kinds.
+ * @param {Placement} placement
+ * @returns {number}
+ */
 function pinnedNodeCount(placement) {
   return placement.targetIps.length
     + placement.targetOutpoints.length
     + placement.targetOperators.length;
 }
 
-/** Whether any component grew. Growth disqualifies an update from being free. */
+/**
+ * Whether any component grew. Growth disqualifies an update from being free.
+ * @param {ReadableLegacySpec} spec
+ * @param {ReadableLegacySpec} prevSpec
+ * @returns {boolean}
+ */
 function hasResourceGrowth(spec, prevSpec) {
-  const premiumPorts = (component) => component.hostPorts()
+  const premiumPorts = (/** @type {LegacyComponent} */ component) => component.hostPorts()
     .filter((p) => classifyPort(p) === PORT_TIER.PREMIUM).length;
 
   for (const [, compA] of spec.componentEntries()) {
@@ -179,10 +233,10 @@ function hasResourceGrowth(spec, prevSpec) {
  * kept even on refusal so it can be shown to an owner.
  *
  * @param {Object} opts
- * @param {Object|null} opts.oldSpec - the stored registration's spec
- * @param {Object} opts.newSpec - the submitted spec
+ * @param {ReadableLegacySpec|null} opts.oldSpec - the stored registration's spec, opened
+ * @param {ReadableLegacySpec} opts.newSpec - the submitted spec, opened
  * @param {number} opts.expiresAtHeight - where the stored subscription ends
- * @param {number[]} opts.recentEvents - heights of the app's prior updates
+ * @param {number[]} [opts.recentEvents] - heights of the app's prior updates
  * @param {number} opts.height - the height being priced at
  * @returns {{free: boolean, reason: string}}
  */
@@ -240,25 +294,20 @@ export function checkLegacyFreeUpdate({
 }
 
 export class LegacyPricingEngine {
+  /** @type {LegacyChainRateCard[]} */
   #chainRates;
 
+  /** @type {LegacyUsdRates | null} */
   #usdRates;
 
+  /** @type {LegacyMarketplaceApp[]} */
   #marketplaceApps;
 
+  /** @type {number | null} */
   #fluxUsdRate;
 
   /**
-   * @param {Object} opts
-   * @param {Array<Object>} opts.chainRates - rate cards from chain parameters,
-   *   each with a `height`. The card in force is the last one below the height
-   *   being priced.
-   * @param {Object} [opts.usdRates] - the operator's USD table. Carries
-   *   `multiplier`, `minUSDPrice` and `fluxmultiplier`, which the chain's cards
-   *   do not; only the quote uses it.
-   * @param {Array<Object>} [opts.marketplaceApps] - marketplace templates, each
-   *   with a `name` and optional `multiplier`.
-   * @param {number} [opts.fluxUsdRate] - USD per FLUX.
+   * @param {LegacyPricingEngineOptions} opts
    */
   constructor({
     chainRates, usdRates = null, marketplaceApps = [], fluxUsdRate = null,
@@ -266,15 +315,22 @@ export class LegacyPricingEngine {
     if (!Array.isArray(chainRates) || chainRates.length === 0) {
       throw new TypeError('LegacyPricingEngine: chainRates must be a non-empty array');
     }
+    if (fluxUsdRate !== null && !(Number.isFinite(fluxUsdRate) && fluxUsdRate > 0)) {
+      throw new TypeError(`LegacyPricingEngine: fluxUsdRate is USD per FLUX, a positive number, got ${fluxUsdRate}`);
+    }
     this.#chainRates = chainRates;
     this.#usdRates = usdRates;
     this.#marketplaceApps = marketplaceApps;
     this.#fluxUsdRate = fluxUsdRate;
   }
 
-  /** The rate card in force at a height. */
+  /**
+   * The rate card in force at a height.
+   * @param {number} height - above the first card's height
+   * @returns {LegacyChainRateCard}
+   */
   #cardAt(height) {
-    return this.#chainRates.filter((c) => c.height < height).at(-1);
+    return present(this.#chainRates.findLast((c) => c.height < height), `the rate card in force at height ${height}`);
   }
 
   /**
@@ -282,25 +338,21 @@ export class LegacyPricingEngine {
    *
    * The card decides whether the USD floor exists at all: the chain's cards
    * carry no `minUSDPrice`, the operator's table does.
+   *
+   * @param {LegacySpec} spec
+   * @param {number} height
+   * @param {LegacyRateCard | null} [rates] - the card to price with; the chain's card in force when absent
+   * @returns {number | string} a number, or the USD floor as a fixed-2 string
    */
   monthlyPrice(spec, height, rates) {
     const card = rates || this.#cardAt(height);
-    // A sealed v8 spec states no resources: its components are inside the
-    // payload. The network prices the wire form it has, whose component list
-    // is empty, so the price is what the spec states in the clear — scope,
-    // static IP and instances below — with no resources and no ports, on every
-    // node alike.
-    const totals = spec.resourceTotals();
-    const { cpu, memoryMb, storageGb } = totals ?? { cpu: 0, memoryMb: 0, storageGb: 0 };
-
-    let premiumPorts = 0;
-    if (totals !== null) {
-      for (const [, component] of spec.componentEntries()) {
-        for (const port of component.hostPorts()) {
-          if (classifyPort(port) === PORT_TIER.PREMIUM) premiumPorts += 1;
-        }
-      }
-    }
+    // A spec that cannot tell its resources or ports is priced with none: the
+    // network prices a sealed v8 spec from its stored form, whose component
+    // list is empty, so it pays for what it states in the clear — scope,
+    // static IP and instances below — on every node alike.
+    const { cpu, memoryMb, storageGb } = spec.resourceTotals() ?? { cpu: 0, memoryMb: 0, storageGb: 0 };
+    const premiumPorts = (spec.hostPorts() ?? [])
+      .filter((port) => classifyPort(port) === PORT_TIER.PREMIUM).length;
 
     const commodity = (cpu * card.cpu * 10)
       + ((memoryMb * card.ram) / 100)
@@ -353,7 +405,8 @@ export class LegacyPricingEngine {
       }
     }
 
-    if (minUsdApplies && price < card.minUSDPrice) {
+    const { minUSDPrice } = card;
+    if (minUsdApplies && minUSDPrice !== undefined && price < minUSDPrice) {
       // A fixed-2 string. Callers subtract and multiply, which coerce; none adds.
       return Number(card.minUSDPrice).toFixed(2);
     }
@@ -364,22 +417,27 @@ export class LegacyPricingEngine {
   /**
    * The credit an early update earns against a new subscription, in FLUX.
    *
+   * @param {LegacyPrevious} previous
+   * @param {number} height
+   * @param {LegacyRateCard | null} rates
+   * @param {(price: number) => number | string} round
    * @returns {number} the amount to subtract, zero once the term is spent
    */
   #earlyUpdateCredit(previous, height, rates, round) {
-    const { chain } = previous.spec;
+    const chain = previous.spec.chain;
     const previousDefaultExpire = legacyDefaultExpire(chain, previous.height);
+    /** @type {number | string} */
     let previousPrice = this.monthlyPrice(previous.spec, height, rates);
 
     // Before this height the previous term was read off a field a price does
     // not have, so a default term was credited. Reproduced, not corrected.
-    const previousExpireIn = height > LEGACY_PRICING_HEIGHTS.previousExpireFromSpec.heightOn(chain)
+    const previousExpireIn = height > (LEGACY_PRICING_HEIGHTS.previousExpireFromSpec.heightOn(chain) ?? 0)
       ? previous.spec.expire || previousDefaultExpire
       : previousDefaultExpire;
 
     // Both terms at the rate in force when the subscription was bought. The
     // fork only matters for how much is left, which is answered in seconds.
-    previousPrice *= previousExpireIn / previousDefaultExpire;
+    previousPrice = Number(previousPrice) * (previousExpireIn / previousDefaultExpire);
     previousPrice = round(previousPrice);
 
     const unused = unusedSubscriptionFraction(
@@ -388,26 +446,26 @@ export class LegacyPricingEngine {
       previous.spec.expire || previousDefaultExpire,
       height,
     );
-    return unused > 0 ? unused * previousPrice : 0;
+    return unused > 0 ? unused * Number(previousPrice) : 0;
   }
 
   /**
    * On-chain price in FLUX for display — the near-zero floor, not what the
    * owner is charged. A fixed-2 string.
    *
-   * @param {Object} spec
-   * @param {{height: number, previous?: {spec: Object, height: number}|null}} ctx
+   * @param {LegacySpec} spec
+   * @param {{height: number, previous?: LegacyPrevious | null | undefined}} ctx
    * @returns {string}
    */
   chainFloorPrice(spec, ctx) {
     const { height, previous = null } = ctx;
     const card = this.#cardAt(height);
-    const ceil = (n) => Math.ceil(n * 100) / 100;
+    const ceil = (/** @type {number} */ n) => Math.ceil(n * 100) / 100;
 
     const defaultExpire = legacyDefaultExpire(spec.chain, height);
     const expireIn = spec.expire || defaultExpire;
 
-    let price = this.monthlyPrice(spec, height) * (expireIn / defaultExpire);
+    let price = Number(this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
     price = ceil(price);
 
     if (previous) price -= this.#earlyUpdateCredit(previous, height, null, ceil);
@@ -424,8 +482,8 @@ export class LegacyPricingEngine {
    * Whether the chain charges this update only the minimum price: the one
    * update a quote may call free. Needs the chain's cards alone.
    *
-   * @param {Object} spec
-   * @param {{height: number, previous: {spec: Object, height: number}|null}} ctx
+   * @param {LegacySpec} spec
+   * @param {{height: number, previous: LegacyPrevious | null}} ctx
    * @returns {boolean}
    */
   chargesOnlyMinimum(spec, { height, previous }) {
@@ -444,13 +502,13 @@ export class LegacyPricingEngine {
    * prices above it (its predecessor's term was bought at another card) is
    * quoted at what it owes.
    *
-   * @param {Object} spec
-   * @param {{height: number, previous?: {spec: Object, height: number}|null,
-   *   priceUSD?: number|null, free?: boolean}} ctx - `previous` is the message
+   * @param {LegacySpec} spec
+   * @param {{height: number, previous?: LegacyPrevious | null | undefined,
+   *   priceUSD?: number|null|undefined, free?: boolean|undefined}} ctx - `previous` is the message
    *   the update supersedes and the height it was mined at. `free` is the
    *   caller's answer from checkLegacyFreeUpdate; it is not re-derived here
    *   because the rule needs the app's message history, which is fetched.
-   * @returns {{usd: number, flux: number, fluxDiscount: number|string}}
+   * @returns {LegacyQuote}
    */
   quote(spec, ctx) {
     const {
@@ -462,14 +520,20 @@ export class LegacyPricingEngine {
       : this.registrationFee(spec, height);
 
     const usd = this.#usdRates;
+    const fluxUsdRate = this.#fluxUsdRate;
+    if (usd === null || fluxUsdRate === null) {
+      throw new Error('LegacyPricingEngine.quote: a quote needs the operator\'s usdRates and the fluxUsdRate');
+    }
     const defaultExpire = legacyDefaultExpire(spec.chain, height);
     const expireIn = spec.expire || defaultExpire;
-    const fixed = (n) => Number(n).toFixed(2);
+    const fixed = (/** @type {number | string} */ n) => Number(n).toFixed(2);
 
-    let price = this.monthlyPrice(spec, height, usd) * (expireIn / defaultExpire);
+    // Coerced between a number and a fixed-2 string as the network's quote does.
+    /** @type {number | string} */
+    let price = Number(this.monthlyPrice(spec, height, usd)) * (expireIn / defaultExpire);
     price = fixed(price);
 
-    if (previous) price -= this.#earlyUpdateCredit(previous, height, usd, fixed);
+    if (previous) price = Number(price) - this.#earlyUpdateCredit(previous, height, usd, fixed);
 
     // Four or more instances forfeits the tier discount here, but not on the
     // chain-floor figure. Flat-priced versions have no instance count.
@@ -477,27 +541,29 @@ export class LegacyPricingEngine {
     price = applyLegacyDiscounts(price, legacyDiscounts(spec, { includeResourceTier }));
 
     if (priceUSD) {
-      if (priceUSD < price) throw new Error('USD price is not valid');
+      if (priceUSD < Number(price)) throw new Error('USD price is not valid');
       price = fixed(priceUSD);
     } else {
       const template = this.#marketplaceApps.find(
         (app) => spec.name.toLowerCase().startsWith(String(app.name).toLowerCase()),
       );
-      if (template && template.multiplier > 1) price *= template.multiplier;
-      price = fixed(price * usd.multiplier);
-      if (price < usd.minUSDPrice) price = fixed(usd.minUSDPrice);
+      if (template && template.multiplier !== undefined && template.multiplier > 1) {
+        price = Number(price) * template.multiplier;
+      }
+      price = fixed(Number(price) * usd.multiplier);
+      if (Number(price) < usd.minUSDPrice) price = fixed(usd.minUSDPrice);
     }
 
     const durationDiscount = legacyDurationDiscount(expireIn / defaultExpire);
     if (durationDiscount) price = applyLegacyDiscounts(price, [durationDiscount]);
     price = fixed(price);
-    if (price < usd.minUSDPrice) price = fixed(usd.minUSDPrice);
+    if (Number(price) < usd.minUSDPrice) price = fixed(usd.minUSDPrice);
 
     // Last, so nothing moves the price off .49/.99, and the FLUX figure below
     // follows it. A caller's own priceUSD comes back as sent.
     if (!priceUSD) price = roundUpToCharmPrice(price);
 
-    const fluxPrice = Number((price / this.#fluxUsdRate) * usd.fluxmultiplier);
+    const fluxPrice = Number((Number(price) / fluxUsdRate) * usd.fluxmultiplier);
     // Both floors are whole cents, so the figure below never rounds under either.
     const chainPrice = Math.max(
       Number(this.chainFloorPrice(spec, { height, previous })),
@@ -519,19 +585,21 @@ export class LegacyPricingEngine {
    * height cost. An update credits the unused share of it, whichever engine
    * prices the update.
    *
-   * @param {Object} spec - a v1-v8 spec
+   * @param {LegacySpec} spec - a v1-v8 spec
    * @param {number} height
    * @returns {number} FLUX
    */
   termPrice(spec, height) {
     const defaultExpire = legacyDefaultExpire(spec.chain, height);
     const expireIn = spec.expire || defaultExpire;
-    const price = this.monthlyPrice(spec, height) * (expireIn / defaultExpire);
+    const price = Number(this.monthlyPrice(spec, height)) * (expireIn / defaultExpire);
     return Math.ceil(price * 100) / 100;
   }
 
   /**
    * Consensus registration fee in satoshis — the near-zero floor.
+   * @param {LegacySpec} spec
+   * @param {number} height
    * @returns {bigint}
    */
   registrationFee(spec, height) {
@@ -544,6 +612,10 @@ export class LegacyPricingEngine {
 
   /**
    * Consensus update fee in satoshis, crediting the unused prior subscription.
+   * @param {LegacySpec} spec
+   * @param {LegacySpec} prevSpec
+   * @param {number} height
+   * @param {number} prevHeight
    * @returns {bigint}
    */
   updateFee(spec, prevSpec, height, prevHeight) {

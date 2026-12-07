@@ -1,8 +1,9 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import { FluxAppSpecV9 } from '../../src/spec/FluxAppSpecV9.js';
 import { UpdatePolicy } from '../../src/UpdatePolicy.js';
 import { ValidationPurpose } from '../../src/ValidationPurpose.js';
+import { Chain } from '../../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const fixtures = require('../fixtures/synthetic-v9-specs.json');
@@ -13,13 +14,13 @@ describe('FluxAppSpecV9 cancellation()', () => {
       // Built inside each test, so a spec that fails to build fails the test
       // rather than the whole run.
       const subject = () => {
-        const spec = FluxAppSpecV9.fromSubmission(structuredClone(doc), { purpose: ValidationPurpose.INSPECTION });
+        const spec = FluxAppSpecV9.fromSubmission(structuredClone(doc), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION });
         return { spec, cancelled: spec.cancellation() };
       };
 
       it('is a new v9 spec with ttl 0', () => {
         const { spec, cancelled } = subject();
-        expect(cancelled).to.be.instanceOf(FluxAppSpecV9);
+        assert.instanceOf(cancelled, FluxAppSpecV9);
         expect(cancelled).to.not.equal(spec);
         expect(cancelled.ttl).to.equal(0);
       });
@@ -32,7 +33,7 @@ describe('FluxAppSpecV9 cancellation()', () => {
       it('leaves the spec it was asked of unchanged', () => {
         const { spec } = subject();
         expect(spec.toCanonical()).to.deep.equal(
-          FluxAppSpecV9.fromSubmission(structuredClone(doc), { purpose: ValidationPurpose.INSPECTION }).toCanonical(),
+          FluxAppSpecV9.fromSubmission(structuredClone(doc), { chain: Chain.MAIN, purpose: ValidationPurpose.INSPECTION }).toCanonical(),
         );
       });
 

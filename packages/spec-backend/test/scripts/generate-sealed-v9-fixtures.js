@@ -23,10 +23,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { OpenedSpec, buildSignaturePayloadV2 } from '@runonflux/flux-spec';
+import { OpenedSpec, buildSignaturePayloadV2, FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 // Registers the sealed forms OpenedSpec.seal draws on.
-import '../../src/index.js';
-import '../../src/index.js'; // register version classes
 import { InsecureTestCryptoProvider } from '@runonflux/flux-spec-crypto/testing';
 import { sourceSpecs } from './sealedV9Sources.js';
 
@@ -62,8 +60,9 @@ const PLACEHOLDER_SIGNATURE = Buffer.concat([
  * As a private spec, through OpenedSpec: the encryption-forcing rules refuse a
  * spec carrying imageAuth or telemetry unless it is one, and it seals itself.
  */
+/** @param {import('@runonflux/flux-spec').SpecBlob} blob */
 export async function sealOne(blob) {
-  const sealed = await OpenedSpec.fromSubmission(blob).seal(new InsecureTestCryptoProvider());
+  const sealed = await FluxAppSpecV9.fromPrivateSubmission(blob, { chain: Chain.MAIN }).seal(new InsecureTestCryptoProvider());
   return sealed.serialize();
 }
 
@@ -76,10 +75,14 @@ export async function sealOne(blob) {
  * `event hash` can still report the stored hash and must stop claiming it can
  * derive one.
  */
+/**
+ * @param {import('@runonflux/flux-spec').SpecBlob} sealedDoc
+ * @param {import('@runonflux/flux-spec').SpecBlob} sourceBlob
+ */
 export function wrapInEvent(sealedDoc, sourceBlob) {
   // Same blob, same envelope: this is the cleartext hash of a spec that is
   // sealed in the document this event wraps.
-  const contentHash = OpenedSpec.fromSubmission(sourceBlob).contentHash();
+  const contentHash = FluxAppSpecV9.fromPrivateSubmission(sourceBlob, { chain: Chain.MAIN }).contentHash();
   const type = 'fluxappregister';
   // Built through the library, not restated here: these fixtures exist to be
   // read back by the event classes and the CLI, so a second copy of the payload
@@ -109,6 +112,7 @@ export function wrapInEvent(sealedDoc, sourceBlob) {
 
 /** The fixture file's contents, as an object. Exported so the test can rebuild it. */
 export async function buildFixtures() {
+  /** @type {Record<string, import('@runonflux/flux-spec').SpecBlob>} */
   const out = {};
   for (const [name, blob] of Object.entries(sourceSpecs)) {
     out[name] = await sealOne(blob);
@@ -117,11 +121,15 @@ export async function buildFixtures() {
 }
 
 /** The event fixture's contents. One envelope per sealed spec. */
+/** @param {Record<string, import('@runonflux/flux-spec').SpecBlob>} [specs] */
 export async function buildEventFixtures(specs) {
   const sealed = specs ?? await buildFixtures();
+  /** @type {Record<string, ReturnType<typeof wrapInEvent>>} */
   const out = {};
   for (const [name, blob] of Object.entries(sourceSpecs)) {
-    out[name] = wrapInEvent(sealed[name], blob);
+    const sealedDoc = sealed[name];
+    if (sealedDoc === undefined) throw new Error(`no sealed spec for ${name}`);
+    out[name] = wrapInEvent(sealedDoc, blob);
   }
   return out;
 }

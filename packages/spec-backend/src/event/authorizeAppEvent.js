@@ -1,5 +1,10 @@
-import { UpdatePolicy } from '@runonflux/flux-spec';
+import { UpdatePolicy, appUpdateSigners, appRenewalSigners } from '@runonflux/flux-spec';
 import { recoverSigners } from '../signature/verify.js';
+
+/** @import { SignatureVerifier } from './types.js' */
+/** @import { SignatureVerdict } from './types.js' */
+/** @import { PriorState } from './types.js' */
+/** @import { AppEventMessage } from './types.js' */
 
 /**
  * Who may sign an app event, and whether it was signed by one of them.
@@ -12,38 +17,45 @@ import { recoverSigners } from '../signature/verify.js';
  * signing. A transfer is the outgoing owner signing a spec that names the
  * incoming one.
  *
- * The caller supplies what only chain state can answer, as signer lists:
- *   - `updateSigners` may also sign an update (support keys, a named race);
- *   - `renewalSigners` may sign an update only when it renews the app without
- *     changing its content (UpdatePolicy.extensionSignerPermitted);
- *   - `extraSigners` may sign any event.
+ * Beside the owner, at the height the event is judged at:
+ *   - the support addresses may sign an update when the update's version lets
+ *     them (`appUpdateSigners`);
+ *   - the renewal addresses may sign an update only when it renews the app
+ *     without changing its content (`appRenewalSigners`,
+ *     UpdatePolicy.extensionSignerPermitted);
+ *   - `extraSigners`, the caller's, may sign any event.
  *
  * The signature verifier is the caller's too, so the caller chooses whether a
  * legacy spelling of a signature is accepted.
  *
- * @param {Object} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
+ * @param {AppEventMessage} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
  * @param {Object} opts
- * @param {function(string, string, string): Promise<boolean>} opts.verifyFn
- * @param {{owner: string}|null} [opts.previousState] - the app as it stands; required for an update
+ * @param {SignatureVerifier} opts.verifyFn
+ * @param {?PriorState} [opts.previousState] - the app as it stands; required for an update
+ * @param {number} [opts.height] - the height the event is judged at; required for an update
  * @param {string[]} [opts.extraSigners]
- * @param {string[]} [opts.updateSigners]
- * @param {string[]} [opts.renewalSigners]
- * @returns {Promise<{valid: boolean, signer: string|null, authority: string[]}>} `authority`
+ * @returns {Promise<SignatureVerdict & {authority: string[]}>} `authority`
  *   lists every signer the event was checked against
  * @throws {Error} for an update when previousState names no owner — without
- *   the owner on record there is no authority to check against
+ *   the owner on record there is no authority to check against — or no height
  */
 export async function authorizeAppEvent(event, {
-  verifyFn, previousState = null, extraSigners = [], updateSigners = [], renewalSigners = [],
+  verifyFn, previousState = null, height, extraSigners = [],
 }) {
   const signers = [...extraSigners];
+  /** @type {readonly string[]} */
+  let renewalSigners = [];
   if (event.isUpdate) {
     if (!previousState || !previousState.owner) {
       throw new Error(
         `Flux App ${event.spec.name} update cannot be authorized: no registration to update`,
       );
     }
-    signers.push(previousState.owner, ...updateSigners);
+    if (typeof height !== 'number' || !Number.isInteger(height)) {
+      throw new Error(`Flux App ${event.spec.name} update cannot be authorized: no height to judge it at`);
+    }
+    signers.push(previousState.owner, ...appUpdateSigners(event.spec, height));
+    renewalSigners = appRenewalSigners(event.spec.chain, height);
   } else {
     signers.push(event.spec.owner);
   }
@@ -54,7 +66,7 @@ export async function authorizeAppEvent(event, {
   if (event.isUpdate && renewalSigners.length > 0) {
     const verdict = await event.assessRenewal(previousState);
     if (UpdatePolicy.extensionSignerPermitted(verdict)) {
-      const renewal = await event.verifySignature(verifyFn, renewalSigners);
+      const renewal = await event.verifySignature(verifyFn, [...renewalSigners]);
       return { ...renewal, authority: [...signers, ...renewalSigners] };
     }
   }
@@ -71,11 +83,12 @@ export async function authorizeAppEvent(event, {
  * signature is spelled: pass `allowLegacyEncoding` for one (see
  * `verifySignature`).
  *
- * @param {Object} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
- * @param {{allowLegacyEncoding?: boolean, curve?: import('../signature/verify.js').RecoveryCurve}} [options]
+ * @param {AppEventMessage} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
+ * @param {{allowLegacyEncoding?: boolean|undefined, curve?: import('../signature/types.js').RecoveryCurve|undefined}} [options]
  * @returns {Promise<string[]>}
  */
 export async function recoverEventSigners(event, options = {}) {
+  /** @type {Set<string>} */
   const found = new Set();
   for (const payload of event.signaturePayloads()) {
     for (const address of await recoverSigners(payload, event.signature, options)) found.add(address);

@@ -2,9 +2,10 @@ import { expect } from 'chai';
 import { createRequire } from 'module';
 import { HostedInstance, HOSTED_FIELDS } from '../../src/domain/HostedInstance.js';
 import { RegisteredSpec } from '../../src/domain/RegisteredSpec.js';
-import { METADATA_KEYS, PAYLOAD_KEYS } from '../../src/domain/SealedSpecV9.js';
-import '../../src/index.js'; // register version classes
-import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
+import { METADATA_KEYS, PAYLOAD_KEYS } from '@runonflux/flux-spec/internal';
+import { versionClassFor } from '../../src/index.js';
+import { Chain } from '@runonflux/flux-spec';
+import { isRecord, present } from './helpers/spec-test-helpers.js';
 
 const require = createRequire(import.meta.url);
 const specs = require('../../../spec/test/fixtures/production-specs.json');
@@ -13,6 +14,11 @@ const sealedV9 = require('../fixtures/sealed-v9-specs.json');
 const HEIGHT = 3_000_000;
 const REGISTERED_AT = 1_750_000_000;
 
+/**
+ * A registered record of `spec` at HEIGHT, with `overrides` laid over it.
+ * @param {{name: string, version: number} & Record<string, unknown>} spec
+ * @param {Record<string, unknown>} [overrides]
+ */
 function registered(spec, overrides = {}) {
   return {
     ...spec,
@@ -25,7 +31,7 @@ function registered(spec, overrides = {}) {
 }
 
 describe('HostedInstance', () => {
-  const v8 = specs.v8.find((s) => !s.enterprise);
+  const v8 = present(specs.v8.find((s) => !s.enterprise));
 
   it('holds the registered record, the replica and the removal owed', () => {
     const owed = { since: 1, reason: 'expired', force: false, broadcast: true };
@@ -38,6 +44,18 @@ describe('HostedInstance', () => {
     expect(record.owed).to.deep.equal(owed);
   });
 
+  it('reads a removal stored without a reason, with the host\'s own facts beside it, as stored', () => {
+    const owed = {
+      since: 1, reason: null, force: true, broadcast: false, budgetSeconds: 30, attempts: 2,
+    };
+    expect(HostedInstance.deserialize({ ...registered(v8), owed }, { chain: Chain.MAIN }).owed).to.deep.equal(owed);
+  });
+
+  it('refuses a stored removal that does not say how to remove', () => {
+    expect(() => HostedInstance.deserialize({ ...registered(v8), owed: { since: 1, reason: null } }, { chain: Chain.MAIN }))
+      .to.throw('owed of the wrong type');
+  });
+
   it('reads a record stored without a replica or a removal as a loose instance with none', () => {
     const record = HostedInstance.deserialize(registered(v8), { chain: Chain.MAIN });
     expect(record.replica).to.equal(null);
@@ -47,17 +65,17 @@ describe('HostedInstance', () => {
   it('serializes its own document: the registered form and its own fields, flat', () => {
     const doc = registered(v8);
     const record = HostedInstance.deserialize({
-      ...doc, replica: 'r1', owed: { since: 1 }, componentKeys: { cloudgit: 'cloudgit' },
+      ...doc, replica: 'r1', owed: { since: 1, reason: null, force: true, broadcast: false }, componentKeys: { cloudgit: 'cloudgit' },
     }, { chain: Chain.MAIN });
     expect(record.serialize()).to.deep.equal({
-      ...RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).serialize(), replica: 'r1', owed: { since: 1 }, componentKeys: { cloudgit: 'cloudgit' },
+      ...RegisteredSpec.deserialize(doc, { chain: Chain.MAIN }).serialize(), replica: 'r1', owed: { since: 1, reason: null, force: true, broadcast: false }, componentKeys: { cloudgit: 'cloudgit' },
     });
     expect(HostedInstance.deserialize(record.serialize(), { chain: Chain.MAIN }).serialize()).to.deep.equal(record.serialize());
   });
 
   it('serves nothing of its own: the registered form carries none of its fields', () => {
     const record = HostedInstance.deserialize({
-      ...registered(v8), replica: 'r1', owed: { since: 1 }, componentKeys: { cloudgit: 'cloudgit' },
+      ...registered(v8), replica: 'r1', owed: { since: 1, reason: null, force: true, broadcast: false }, componentKeys: { cloudgit: 'cloudgit' },
     }, { chain: Chain.MAIN });
     for (const field of HOSTED_FIELDS) expect(record.record.serialize(), field).to.not.have.property(field);
   });
@@ -73,6 +91,7 @@ describe('HostedInstance', () => {
 
   describe('componentKeys', () => {
     const KEYS = new Map([['web', `c${'b'.repeat(51)}a`], ['db', 'db']]);
+    /** @param {?Map<string, string>} componentKeys */
     const build = (componentKeys) => new HostedInstance({
       record: RegisteredSpec.deserialize(registered(v8), { chain: Chain.MAIN }), componentKeys,
     });
@@ -86,21 +105,23 @@ describe('HostedInstance', () => {
     it('is written as a plain record and read back as the same keys', () => {
       const read = HostedInstance.deserialize(build(KEYS).serialize(), { chain: Chain.MAIN });
       expect(read.componentKeys).to.be.instanceOf(Map);
-      expect([...read.componentKeys]).to.deep.equal([...KEYS]);
+      expect([...present(read.componentKeys)]).to.deep.equal([...KEYS]);
     });
 
     it('cannot be changed through what it is given or what it hands out', () => {
       const given = new Map(KEYS);
       const record = build(given);
       given.set('web', 'web');
-      expect(record.componentKeys.get('web'), 'the map it was given').to.equal(KEYS.get('web'));
-      record.componentKeys.set('web', 'web');
-      expect(record.componentKeys.get('web'), 'the map it handed out').to.equal(KEYS.get('web'));
+      expect(present(record.componentKeys).get('web'), 'the map it was given').to.equal(KEYS.get('web'));
+      present(record.componentKeys).set('web', 'web');
+      expect(present(record.componentKeys).get('web'), 'the map it handed out').to.equal(KEYS.get('web'));
     });
 
     it('refuses keys that are not a Map of name to non-empty key', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass the keys as an object
       expect(() => build({ web: 'web' })).to.throw(TypeError, /componentKeys is a Map/);
       expect(() => build(new Map([['web', '']]))).to.throw(TypeError, /componentKeys.*web/);
+      // @ts-expect-error a caller in plain JavaScript can pass a key that is not text
       expect(() => build(new Map([['web', 7]]))).to.throw(TypeError, /componentKeys.*web/);
     });
   });
@@ -109,6 +130,7 @@ describe('HostedInstance', () => {
     const WEB = `c${'b'.repeat(51)}a`;
     const KEYS = new Map([['site', WEB], ['db', 'db']]);
     const FORMER = new Map([[WEB, ['web', 'www']]]);
+    /** @param {{componentKeys?: Map<string, string>, formerNames?: Map<string, string[]>}} opts */
     const build = (opts) => new HostedInstance({
       record: RegisteredSpec.deserialize(registered(v8), { chain: Chain.MAIN }), ...opts,
     });
@@ -128,10 +150,10 @@ describe('HostedInstance', () => {
     it('cannot be changed through what it is given or what it hands out', () => {
       const given = new Map([[WEB, ['web']]]);
       const record = build({ componentKeys: KEYS, formerNames: given });
-      given.get(WEB).push('www');
+      present(given.get(WEB)).push('www');
       given.set('db', ['database']);
       expect([...record.formerNames], 'the map it was given').to.deep.equal([[WEB, ['web']]]);
-      record.formerNames.get(WEB).push('www');
+      present(record.formerNames.get(WEB)).push('www');
       expect([...record.formerNames], 'the map it handed out').to.deep.equal([[WEB, ['web']]]);
     });
 
@@ -148,31 +170,38 @@ describe('HostedInstance', () => {
     });
 
     it('refuses names that are not a Map of key to a list of names', () => {
+      // @ts-expect-error a caller in plain JavaScript can pass the names as an object
       expect(() => build({ formerNames: { [WEB]: ['web'] } })).to.throw(TypeError, /formerNames is a Map/);
       expect(() => build({ formerNames: new Map([[WEB, []]]) })).to.throw(TypeError, /formerNames.*c/);
+      // @ts-expect-error a caller in plain JavaScript can pass a name list that is not a list
       expect(() => build({ formerNames: new Map([[WEB, 'web']]) })).to.throw(TypeError, /formerNames.*c/);
       expect(() => build({ formerNames: new Map([[WEB, ['']]]) })).to.throw(TypeError, /formerNames.*c/);
     });
   });
 
   it('keeps the removal as it was given it', () => {
-    const record = HostedInstance.deserialize({ ...registered(v8), owed: { since: 1, reason: 'expired' } }, { chain: Chain.MAIN });
-    expect(() => { record.owed.reason = 'other'; }).to.throw();
-    expect(record.owed.reason).to.equal('expired');
+    const record = HostedInstance.deserialize({ ...registered(v8), owed: { since: 1, reason: 'expired', force: false, broadcast: true } }, { chain: Chain.MAIN });
+    // @ts-expect-error a caller in plain JavaScript can write to the removal it is handed
+    expect(() => { present(record.owed).reason = 'other'; }).to.throw();
+    expect(present(record.owed).reason).to.equal('expired');
   });
 
   it('requires a registered record', () => {
+    // @ts-expect-error a caller in plain JavaScript can pass any record
     expect(() => new HostedInstance({ record: { name: 'x' } })).to.throw(/RegisteredSpec/);
   });
 
   describe('record fields', () => {
     function specFieldNames() {
+      /** @type {Set<string>} */
       const names = new Set([...METADATA_KEYS, ...PAYLOAD_KEYS, 'encrypted', 'resources', 'features', 'enterprise']);
       for (let version = 1; version <= 9; version += 1) {
-        const VersionClass = FluxAppSpecBase.getVersionClass(version);
-        (VersionClass.knownKeys ?? []).forEach((key) => names.add(key));
+        const VersionClass = present(versionClassFor(version));
+        const knownKeys = Reflect.get(VersionClass, 'knownKeys');
+        (knownKeys instanceof Set ? knownKeys : []).forEach((key) => names.add(key));
         for (const schema of [VersionClass.canonicalSchema, VersionClass.submissionSchema]) {
-          Object.keys(schema?.properties ?? {}).forEach((key) => names.add(key));
+          const properties = schema?.['properties'];
+          Object.keys(isRecord(properties) ? properties : {}).forEach((key) => names.add(key));
         }
       }
       return names;

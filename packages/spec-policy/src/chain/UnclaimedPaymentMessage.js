@@ -1,4 +1,5 @@
 import { ValidationError, CODES } from '@runonflux/flux-spec';
+import { present } from '@runonflux/flux-spec/internal';
 
 /**
  * UnclaimedPaymentMessage — the void of a paid app message whose contents
@@ -66,28 +67,25 @@ export const PAYMENT_FINAL_AFTER_BLOCKS = VOID_WINDOW_OPENS_AFTER_BLOCKS + VOID_
 
 const HEX_HASH = /^[0-9a-f]{64}$/;
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
 function bytesToHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * @param {string} hex - an even number of hex characters
+ * @returns {Uint8Array}
+ */
 function hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i += 1) out[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
   return out;
 }
 
-/**
- * Parsed representation of an UnclaimedPaymentMessage.
- *
- * @typedef {Object} ParsedUnclaimedPaymentMessage
- * @property {Uint8Array} hash
- *   The 32-byte app message hash the void names.
- * @property {string} hashHex
- *   The same hash as 64 lower-case hex characters, the form app payments
- *   and app messages carry it in.
- * @property {number} bytesConsumed
- *   Always 33. Exposed for caller symmetry with variable-length parsers.
- */
+/** @import { ParsedUnclaimedPaymentMessage } from './types.js' */
 
 /**
  * Parse an UnclaimedPaymentMessage from a byte buffer.
@@ -114,12 +112,13 @@ export function parse(bytes) {
       meta: { expected: UNCLAIMED_PAYMENT_MESSAGE_LENGTH, actual: bytes.length },
     }]);
   }
-  if (bytes[0] !== UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE) {
+  const versionByte = present(bytes[0], 'the version byte');
+  if (versionByte !== UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE) {
     throw new ValidationError([{
       path: [],
       code: CODES.VERSION_MISMATCH,
-      message: `UnclaimedPaymentMessage.parse: expected version byte 0x${UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${bytes[0].toString(16).padStart(2, '0')}`,
-      meta: { expected: UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE, actual: bytes[0] },
+      message: `UnclaimedPaymentMessage.parse: expected version byte 0x${UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE.toString(16).padStart(2, '0')}, got 0x${versionByte.toString(16).padStart(2, '0')}`,
+      meta: { expected: UNCLAIMED_PAYMENT_MESSAGE_VERSION_BYTE, actual: versionByte },
     }]);
   }
   // Copy the hash so callers can hold a reference without pinning the

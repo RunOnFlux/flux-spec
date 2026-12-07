@@ -2,6 +2,12 @@ import { brandClass } from '../identity.js';
 import { deepFreeze } from '../deepFreeze.js';
 import { assertCanonical, arraysEqual } from './partMaps.js';
 import { DomainObject } from '../DomainObject.js';
+import { fromKeys } from '../typedObject.js';
+import { given } from '../given.js';
+
+/** @import { ShutdownData } from '../v9Types.js' */
+
+/** @import { PreStopHookData } from '../v9Types.js' */
 
 /**
  * How long a component has to exit after its stop signal before it is
@@ -9,7 +15,7 @@ import { DomainObject } from '../DomainObject.js';
  */
 export class ShutdownSettings extends DomainObject {
   /**
-   * @param {{gracefulTimeout: number}} data
+   * @param {ShutdownData} data
    * @returns {ShutdownSettings}
    * @throws {TypeError} when the field is missing
    */
@@ -18,8 +24,10 @@ export class ShutdownSettings extends DomainObject {
     return new ShutdownSettings(data);
   }
 
+  /** @type {number} */
   #gracefulTimeout;
 
+  /** @param {ShutdownData} data */
   constructor(data) {
 
     super();
@@ -30,17 +38,17 @@ export class ShutdownSettings extends DomainObject {
   get gracefulTimeout() { return this.#gracefulTimeout; }
 
   /**
-   * @param {*} other
+   * @param {ShutdownSettings} other
    * @returns {boolean}
    */
   equals(other) {
     return other instanceof ShutdownSettings && this.gracefulTimeout === other.gracefulTimeout;
   }
 
-  /** @returns {{gracefulTimeout: number}} */
+  /** @returns {ShutdownData} */
   toCanonical() { return { gracefulTimeout: this.gracefulTimeout }; }
 
-  /** @returns {{gracefulTimeout: number}} */
+  /** @returns {ShutdownData} */
   serialize() { return this.toCanonical(); }
 }
 
@@ -53,7 +61,7 @@ brandClass(ShutdownSettings, 'ShutdownSettings');
  */
 export class PreStopHook extends DomainObject {
   /**
-   * @param {{type: string, cmd: string[], timeout: number}} data
+   * @param {PreStopHookData} data
    * @returns {PreStopHook}
    * @throws {TypeError} when a field is missing
    */
@@ -62,12 +70,16 @@ export class PreStopHook extends DomainObject {
     return new PreStopHook(data);
   }
 
+  /** @type {"exec"} */
   #type;
 
+  /** @type {readonly string[]} */
   #cmd;
 
+  /** @type {number} */
   #timeout;
 
+  /** @param {PreStopHookData} data */
   constructor(data) {
 
     super();
@@ -78,13 +90,13 @@ export class PreStopHook extends DomainObject {
 
   /** @returns {'exec'} */
   get type() { return this.#type; }
-  /** @returns {string[]} the argv, frozen */
+  /** @returns {readonly string[]} the argv, frozen */
   get cmd() { return this.#cmd; }
   /** @returns {number} seconds */
   get timeout() { return this.#timeout; }
 
   /**
-   * @param {*} other
+   * @param {PreStopHook} other
    * @returns {boolean}
    */
   equals(other) {
@@ -92,15 +104,21 @@ export class PreStopHook extends DomainObject {
     return this.type === other.type && this.timeout === other.timeout && arraysEqual(this.cmd, other.cmd);
   }
 
-  /** @returns {{type: string, cmd: string[], timeout: number}} */
+  /** @returns {PreStopHookData} */
   toCanonical() { return { type: this.type, cmd: [...this.cmd], timeout: this.timeout }; }
 
-  /** @returns {{type: string, cmd: string[], timeout: number}} */
+  /** @returns {PreStopHookData} */
   serialize() { return this.toCanonical(); }
 }
 
 brandClass(PreStopHook, 'PreStopHook');
 
+/** @import { ProbeTiming } from './types.js' */
+
+/** @import { LivenessProbeData } from '../v9Types.js' */
+/** @import { LivenessProbeWire } from '../v9Types.js' */
+
+/** @type {readonly ProbeTiming[]} */
 const PROBE_TIMINGS = Object.freeze(['interval', 'timeout', 'retries', 'startPeriod']);
 
 /**
@@ -108,7 +126,10 @@ const PROBE_TIMINGS = Object.freeze(['interval', 'timeout', 'retries', 'startPer
  * healthy. Immutable. Owns its timing defaults, its equality and its two forms.
  */
 export class LivenessProbe extends DomainObject {
-  /** Default values for a probe's timings. `fillDefaults` applies them and `serialize` omits them. */
+  /**
+   * Default values for a probe's timings. `withDefaults` applies them and `serialize` omits them.
+   * @type {Readonly<Record<import('./types.js').ProbeTiming, number>>}
+   */
   static DEFAULTS = deepFreeze({
     interval: 30,
     timeout: 5,
@@ -117,20 +138,23 @@ export class LivenessProbe extends DomainObject {
   });
 
   /**
-   * Fill a probe's missing timings with their defaults. Mutates `blob` in
-   * place and returns it.
-   * @param {Object} blob
-   * @returns {Object}
+   * A probe with each absent timing at its default.
+   * @param {LivenessProbeWire} wire - one probe as submitted
+   * @returns {LivenessProbeData}
    */
-  static fillDefaults(blob) {
-    for (const [field, value] of Object.entries(LivenessProbe.DEFAULTS)) {
-      if (blob[field] === undefined) blob[field] = value;
-    }
-    return blob;
+  static withDefaults(wire) {
+    const d = LivenessProbe.DEFAULTS;
+    return {
+      ...wire,
+      interval: given(wire.interval, d.interval),
+      timeout: given(wire.timeout, d.timeout),
+      retries: given(wire.retries, d.retries),
+      startPeriod: given(wire.startPeriod, d.startPeriod),
+    };
   }
 
   /**
-   * @param {{cmd: string[], interval: number, timeout: number, retries: number, startPeriod: number}} data
+   * @param {LivenessProbeData} data
    * @returns {LivenessProbe}
    * @throws {TypeError} when a field is missing
    */
@@ -139,18 +163,21 @@ export class LivenessProbe extends DomainObject {
     return new LivenessProbe(data);
   }
 
+  /** @type {readonly string[]} */
   #cmd;
 
+  /** @type {Readonly<Record<ProbeTiming, number>>} */
   #timings;
 
+  /** @param {LivenessProbeData} data */
   constructor(data) {
 
     super();
     this.#cmd = Object.freeze([...data.cmd]);
-    this.#timings = Object.freeze(Object.fromEntries(PROBE_TIMINGS.map((field) => [field, data[field]])));
+    this.#timings = Object.freeze(fromKeys(PROBE_TIMINGS, (field) => data[field]));
   }
 
-  /** @returns {string[]} the argv, frozen */
+  /** @returns {readonly string[]} the argv, frozen */
   get cmd() { return this.#cmd; }
   /** @returns {number} seconds between probes */
   get interval() { return this.#timings.interval; }
@@ -162,7 +189,7 @@ export class LivenessProbe extends DomainObject {
   get startPeriod() { return this.#timings.startPeriod; }
 
   /**
-   * @param {*} other
+   * @param {LivenessProbe} other
    * @returns {boolean}
    */
   equals(other) {
@@ -170,13 +197,14 @@ export class LivenessProbe extends DomainObject {
     return arraysEqual(this.cmd, other.cmd) && PROBE_TIMINGS.every((field) => this[field] === other[field]);
   }
 
-  /** @returns {Object} every field present */
+  /** @returns {LivenessProbeData} every field present */
   toCanonical() {
     return { cmd: [...this.cmd], ...this.#timings };
   }
 
-  /** @returns {Object} the command, and each timing off its default */
+  /** @returns {{cmd: string[]} & Partial<Record<ProbeTiming, number>>} the command, and each timing off its default */
   serialize() {
+    /** @type {{cmd: string[]} & Partial<Record<ProbeTiming, number>>} */
     const out = { cmd: [...this.cmd] };
     for (const field of PROBE_TIMINGS) {
       if (this[field] !== LivenessProbe.DEFAULTS[field]) out[field] = this[field];

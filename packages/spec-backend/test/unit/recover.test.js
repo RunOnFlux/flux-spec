@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { Chain } from '@runonflux/flux-spec';
 import { createRequire } from 'module';
 import crypto from 'node:crypto';
@@ -15,15 +15,17 @@ import {
 import { SECP256K1_N } from '../../src/signature/canonical.js';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
 import { authorizeAppEvent, recoverEventSigners } from '../../src/event/authorizeAppEvent.js';
-import '../../src/index.js'; // Register all version classes
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');
+
+/** @typedef {import('../../src/signature/types.js').RecoveryCurve} RecoveryCurve */
 
 // Signing and address helpers independent of the code under test: an answer
 // built with the recovery code itself would prove only that it agrees with
 // itself.
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+/** @param {Buffer} payload */
 function base58check(payload) {
   const checksum = crypto.createHash('sha256')
     .update(crypto.createHash('sha256').update(payload).digest()).digest().subarray(0, 4);
@@ -34,20 +36,24 @@ function base58check(payload) {
   for (const b of data) { if (b === 0) out = `1${out}`; else break; }
   return out;
 }
+/** @param {Uint8Array} pub */
 const p2pkh = (pub) => base58check(Buffer.concat([Buffer.from([0]), Buffer.from(nobleRipemd160(nobleSha256(pub)))]));
 
+/** @param {string} message */
 function btcMagicHash(message) {
   const msg = Buffer.from(message, 'utf8');
   const prefix = Buffer.from('\x18Bitcoin Signed Message:\n', 'utf8');
   const once = crypto.createHash('sha256').update(Buffer.concat([prefix, Buffer.from([msg.length]), msg])).digest();
   return crypto.createHash('sha256').update(once).digest();
 }
+/** @param {string} message */
 function ethHash(message) {
   const msg = Buffer.from(message, 'utf8');
   return keccak_256(Buffer.concat([Buffer.from(`\x19Ethereum Signed Message:\n${msg.length}`, 'utf8'), msg]));
 }
 
 // A second implementation of the curve, from a different library.
+/** @type {RecoveryCurve} */
 const curvesCurve = {
   recoverPublicKey(signature, recovery, digest, compressed) {
     const recoverable = new Uint8Array(65);
@@ -59,8 +65,22 @@ const curvesCurve = {
 
 describe('signer recovery', () => {
   const message = 'fluxappregister1{"name":"recover"}1700000000000';
-  let priv; let compressedAddress; let uncompressedAddress; let ethAddress; let pubHex;
-  let btcCompressedSig; let btcUncompressedSig; let ethSig;
+  /** @type {Uint8Array} */
+  let priv;
+  /** @type {string} */
+  let compressedAddress;
+  /** @type {string} */
+  let uncompressedAddress;
+  /** @type {string} */
+  let ethAddress;
+  /** @type {string} */
+  let pubHex;
+  /** @type {string} */
+  let btcCompressedSig;
+  /** @type {string} */
+  let btcUncompressedSig;
+  /** @type {string} */
+  let ethSig;
 
   before(() => {
     secp.hashes.hmacSha256 = (key, msg) => hmac(nobleSha256, key, msg);
@@ -73,10 +93,12 @@ describe('signer recovery', () => {
     ethAddress = `0x${Buffer.from(keccak_256(pubUncompressed.slice(1)).slice(-20)).toString('hex')}`;
 
     const bsig = secp.sign(btcMagicHash(message), priv, { prehash: false, format: 'recovered' });
-    btcCompressedSig = Buffer.concat([Buffer.from([31 + bsig[0]]), bsig.slice(1)]).toString('base64');
-    btcUncompressedSig = Buffer.concat([Buffer.from([27 + bsig[0]]), bsig.slice(1)]).toString('base64');
+    const [bRecovery = 0] = bsig;
+    btcCompressedSig = Buffer.concat([Buffer.from([31 + bRecovery]), bsig.slice(1)]).toString('base64');
+    btcUncompressedSig = Buffer.concat([Buffer.from([27 + bRecovery]), bsig.slice(1)]).toString('base64');
     const esig = secp.sign(ethHash(message), priv, { prehash: false, format: 'recovered' });
-    ethSig = `0x${Buffer.concat([esig.slice(1), Buffer.from([27 + esig[0]])]).toString('hex')}`;
+    const [eRecovery = 0] = esig;
+    ethSig = `0x${Buffer.concat([esig.slice(1), Buffer.from([27 + eRecovery])]).toString('hex')}`;
   });
 
   it('recovers a Bitcoin signature to the address of the key in the form its header names', async () => {
@@ -106,8 +128,9 @@ describe('signer recovery', () => {
     const s = BigInt(`0x${buf.subarray(33).toString('hex')}`);
     const high = Buffer.from((SECP256K1_N - s).toString(16).padStart(64, '0'), 'hex');
     // The twin of s recovers with the other recovery id.
-    const recovery = (buf[0] - 27) & 3;
-    const header = buf[0] - recovery + (recovery ^ 1);
+    const [first = 0] = buf;
+    const recovery = (first - 27) & 3;
+    const header = first - recovery + (recovery ^ 1);
     const twin = Buffer.concat([Buffer.from([header]), buf.subarray(1, 33), high]).toString('base64');
     expect(await recoverBtcAddress(message, twin)).to.equal(null);
     expect(await recoverBtcAddress(message, twin, { allowLegacyEncoding: true })).to.equal(compressedAddress);
@@ -115,6 +138,7 @@ describe('signer recovery', () => {
 
   it('runs on the curve it is given', async () => {
     let calls = 0;
+    /** @type {RecoveryCurve} */
     const counting = {
       recoverPublicKey(...args) { calls += 1; return nobleCurve.recoverPublicKey(...args); },
     };
@@ -122,12 +146,14 @@ describe('signer recovery', () => {
     await recoverSigners(message, ethSig, { curve: counting });
     expect(calls).to.equal(2);
 
+    /** @type {RecoveryCurve} */
     const wrong = { recoverPublicKey: (sig, rec, digest, compressed) => secp.getPublicKey(secp.utils.randomSecretKey(), compressed) };
     expect(await recoverBtcAddress(message, btcCompressedSig, { curve: wrong })).to.not.equal(compressedAddress);
     expect(await recoverEthAddress(message, ethSig, { curve: wrong })).to.not.equal(ethAddress);
   });
 
   it('answers null when the curve finds no key', async () => {
+    /** @type {RecoveryCurve} */
     const failing = { recoverPublicKey: () => { throw new Error('no key'); } };
     expect(await recoverBtcAddress(message, btcCompressedSig, { curve: failing })).to.equal(null);
     expect(await recoverEthAddress(message, ethSig, { curve: failing })).to.equal(null);
@@ -142,6 +168,7 @@ describe('signer recovery', () => {
 
     it('names no key for what is not an identity', () => {
       expect(signerAddress('')).to.equal(null);
+      // @ts-expect-error a caller in plain JavaScript can pass a non-string
       expect(signerAddress(undefined)).to.equal(null);
       expect(signerAddress('z'.repeat(66))).to.equal(null);
     });
@@ -165,7 +192,7 @@ describe('signer recovery over every production message', () => {
   it('recovers every message to its owner, and answers as verification does', async () => {
     for (const msg of all) {
       const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
-      const { owner } = msg.appSpecifications || msg.zelAppSpecifications;
+      const { owner } = msg.appSpecifications;
       const recovered = await recoverEventSigners(event, { allowLegacyEncoding: true });
       expect(recovered, event.hash).to.include(signerAddress(owner));
 
@@ -186,6 +213,7 @@ describe('signer recovery over every production message', () => {
 
   it('authorizes an update by the previous owner from recovered addresses, and no one else', async () => {
     const registration = messages.v8.find((m) => (m.type === 'zelappregister' || m.type === 'fluxappregister'));
+    assert.exists(registration, 'the corpus holds a v8 registration');
     const event = ConfirmedAppEventLegacy.deserialize(registration, { chain: Chain.MAIN });
     const { owner } = registration.appSpecifications;
     const verifyFn = verifierFromRecovered(await recoverEventSigners(event, { allowLegacyEncoding: true }));

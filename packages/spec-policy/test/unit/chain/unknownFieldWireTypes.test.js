@@ -13,6 +13,7 @@ import { encodeVarint, WIRE_TYPE } from '../../../src/chain/varint.js';
  * the two parsers to one rule.
  */
 const FUTURE_FIELD = 100;
+/** @param {number} wireType */
 const tag = (wireType) => [...encodeVarint(FUTURE_FIELD * 8 + wireType)];
 const FUTURE = {
   varint: { wireType: WIRE_TYPE.VARINT, bytes: [...tag(WIRE_TYPE.VARINT), ...encodeVarint(7)] },
@@ -22,24 +23,41 @@ const FUTURE = {
   endGroup: { wireType: WIRE_TYPE.END_GROUP, bytes: [...tag(WIRE_TYPE.END_GROUP)] },
   fixed32: { wireType: WIRE_TYPE.FIXED32, bytes: [...tag(WIRE_TYPE.FIXED32), 1, 2, 3, 4] },
 };
+/** @type {Array<keyof typeof FUTURE>} */
 const SKIPPED = ['varint', 'fixed64', 'len', 'fixed32'];
+/** @type {Array<keyof typeof FUTURE>} */
 const REFUSED = ['startGroup', 'endGroup'];
 
+/**
+ * @param {Uint8Array} bytes
+ * @param {number[]} extra
+ */
 const append = (bytes, extra) => new Uint8Array([...bytes, ...extra]);
 
+/**
+ * @typedef {object} TaggedFormat
+ * @property {string} name
+ * @property {(bytes: Uint8Array) => ParsedFields} parse
+ * @property {() => Uint8Array} base
+ * @property {(m: ParsedFields) => boolean} intact
+ * @property {number} knownTag
+ */
+/** @typedef {{fields: {[name: string]: number | undefined}}} ParsedFields */
+
+/** @type {TaggedFormat[]} */
 const FORMATS = [
   {
     name: 'PriceMessage',
     parse: PriceMessage.parse,
     base: () => PriceMessage.encode({ cpuRate: 142857 }),
-    intact: (m) => m.fields.cpuRate === 142857,
+    intact: (m) => m.fields['cpuRate'] === 142857,
     knownTag: PriceMessage.TAG_BY_NAME.cpuRate,
   },
   {
     name: 'PriceModifierMessage',
     parse: PriceModifierMessage.parse,
     base: () => PriceModifierMessage.encode({ updateDiscountBp: 300 }),
-    intact: (m) => m.fields.updateDiscountBp === 300,
+    intact: (m) => m.fields['updateDiscountBp'] === 300,
     knownTag: PriceModifierMessage.TAG_BY_NAME.updateDiscountBp,
   },
 ];

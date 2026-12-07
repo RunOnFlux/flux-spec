@@ -1,8 +1,11 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { TransportEnvelope } from '../../src/transport/TransportEnvelope.js';
 import { TRANSPORT_ALGORITHM } from '../../src/transport/constants.js';
 
+/** @typedef {ConstructorParameters<typeof TransportEnvelope>[0]} EnvelopeFields */
+
 // Export/submission leg — carries an explicit nonce.
+/** @returns {EnvelopeFields} */
 function makeValid() {
   return {
     algorithm: TRANSPORT_ALGORITHM,
@@ -25,7 +28,7 @@ describe('TransportEnvelope', () => {
       const env = new TransportEnvelope(makeValid());
       expect(env.algorithm).to.equal(TRANSPORT_ALGORITHM);
       expect(env.encapsulatedKey.length).to.equal(32);
-      expect(env.nonce.length).to.equal(12);
+      expect(env.nonce?.length).to.equal(12);
       expect(env.ciphertext.length).to.equal(48);
     });
 
@@ -43,6 +46,7 @@ describe('TransportEnvelope', () => {
 
     it('rejects a non-Uint8Array encapsulatedKey', () => {
       const v = makeValid();
+      // @ts-expect-error a caller in plain JavaScript can pass a key that is not bytes
       v.encapsulatedKey = 'not bytes';
       expect(() => new TransportEnvelope(v)).to.throw(/encapsulatedKey must be a Uint8Array/);
     });
@@ -55,6 +59,7 @@ describe('TransportEnvelope', () => {
 
     it('rejects a non-Uint8Array nonce', () => {
       const v = makeValid();
+      // @ts-expect-error a caller in plain JavaScript can pass a nonce that is not bytes
       v.nonce = 'not bytes';
       expect(() => new TransportEnvelope(v)).to.throw(/nonce must be a Uint8Array/);
     });
@@ -93,7 +98,8 @@ describe('TransportEnvelope', () => {
       const roundtripped = TransportEnvelope.fromJSON(orig.toJSON());
       expect(roundtripped.algorithm).to.equal(orig.algorithm);
       expect([...roundtripped.encapsulatedKey]).to.deep.equal([...orig.encapsulatedKey]);
-      expect([...roundtripped.nonce]).to.deep.equal([...orig.nonce]);
+      assert.instanceOf(orig.nonce, Uint8Array, 'the export leg carries a nonce');
+      expect(roundtripped.nonce).to.deep.equal(orig.nonce);
       expect([...roundtripped.ciphertext]).to.deep.equal([...orig.ciphertext]);
     });
 

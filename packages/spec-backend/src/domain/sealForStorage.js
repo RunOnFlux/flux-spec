@@ -1,5 +1,4 @@
-import { OpenedSpec } from '@runonflux/flux-spec';
-import { SealedSpecV9 } from './SealedSpecV9.js';
+import { OpenedSpec, SealedSpecV9 } from '@runonflux/flux-spec';
 
 /**
  * Seal a private spec into its at-rest SealedSpec, drawing the crypto provider
@@ -14,11 +13,11 @@ import { SealedSpecV9 } from './SealedSpecV9.js';
  * re-sealed node-side.
  *
  * @param {OpenedSpec} opened - the private spec, readable
- * @returns {Promise<import('./SealedSpecBase.js').SealedSpecBase>}
+ * @returns {Promise<import('@runonflux/flux-spec').SealedSpecBase>}
  */
 export async function sealForStorage(opened) {
   if (!(opened instanceof OpenedSpec)) {
-    throw new Error('sealForStorage: a private spec is sealed from its OpenedSpec (OpenedSpec.fromSubmission)');
+    throw new Error('sealForStorage: a private spec is sealed from its OpenedSpec (fromPrivateSubmission on its version class)');
   }
   if (opened.version < 9) {
     throw new Error(

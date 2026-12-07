@@ -2,6 +2,18 @@ import { canonicalJwk, jwkThumbprint, encodeSessionKey, decodeBase64url } from '
 import { lowSP256Signature } from './sessionGrantSigning.js';
 
 /**
+ * A public key coordinate as WebCrypto exports it: base64url, always present.
+ * @param {string|undefined} value
+ * @param {string} name
+ * @returns {Uint8Array}
+ */
+function coordinate(value, name) {
+  const bytes = value === undefined ? null : decodeBase64url(value);
+  if (bytes === null) throw new Error(`webCryptoSessionSigner: the exported key's ${name} is not base64url`);
+  return bytes;
+}
+
+/**
  * A session key K held by WebCrypto.
  *
  * K is generated non-extractable: code can sign with it but never read its
@@ -11,10 +23,17 @@ import { lowSP256Signature } from './sessionGrantSigning.js';
  * `webCryptoSessionSigner`.
  */
 
+/** @import { SessionSigner } from './types.js' */
+
+/** @type {{name: 'Ed25519'}} */
 const ED25519 = { name: 'Ed25519' };
 const P256 = { name: 'ECDSA', namedCurve: 'P-256' };
 const P256_SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 
+/**
+ * @param {SubtleCrypto} [subtle]
+ * @returns {SubtleCrypto}
+ */
 function subtleOf(subtle) {
   const s = subtle ?? globalThis.crypto?.subtle;
   if (!s) throw new Error('WebCrypto is not available');
@@ -24,7 +43,7 @@ function subtleOf(subtle) {
 /**
  * Generate K: Ed25519, or P-256 where WebCrypto refuses Ed25519.
  *
- * @param {{subtle?: SubtleCrypto}} [options] - the WebCrypto to use; the global one by default
+ * @param {{subtle?: SubtleCrypto|undefined}} [options] - the WebCrypto to use; the global one by default
  * @returns {Promise<CryptoKeyPair>} non-extractable private key
  */
 export async function generateSessionKey({ subtle } = {}) {
@@ -42,14 +61,15 @@ export async function generateSessionKey({ subtle } = {}) {
  * form.
  *
  * @param {CryptoKeyPair} keyPair
- * @param {{subtle?: SubtleCrypto}} [options]
- * @returns {Promise<{alg: string, key: string, keyid: string, publicKey: Uint8Array, sign: (bytes: Uint8Array) => Promise<Uint8Array>}>}
+ * @param {{subtle?: SubtleCrypto|undefined}} [options] - as generateSessionKey takes it
+ * @returns {Promise<SessionSigner>}
  */
 export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
   const s = subtleOf(subtle);
+  // WebCrypto exports a public key's coordinates, in their one canonical base64url spelling.
   const jwk = await s.exportKey('jwk', keyPair.publicKey);
   if (jwk.kty === 'OKP' && jwk.crv === 'Ed25519') {
-    const x = decodeBase64url(jwk.x);
+    const x = coordinate(jwk.x, 'x');
     return {
       alg: 'ed25519',
       key: encodeSessionKey({ crv: 'Ed25519', x }),
@@ -59,7 +79,11 @@ export async function webCryptoSessionSigner(keyPair, { subtle } = {}) {
     };
   }
   if (jwk.kty === 'EC' && jwk.crv === 'P-256') {
-    const coords = { crv: 'P-256', x: decodeBase64url(jwk.x), y: decodeBase64url(jwk.y) };
+    const coords = {
+      crv: 'P-256',
+      x: coordinate(jwk.x, 'x'),
+      y: coordinate(jwk.y, 'y'),
+    };
     const publicKey = new Uint8Array(65);
     publicKey[0] = 4;
     publicKey.set(coords.x, 1);

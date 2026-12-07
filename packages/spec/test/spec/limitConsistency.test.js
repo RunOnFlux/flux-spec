@@ -3,10 +3,17 @@ import submissionSchema from '../../schemas/v9/submission.schema.js';
 import canonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { SpecConstraintsV9 } from '../../src/constraints/SpecConstraintsV9.js';
 import { RESERVED_PLATFORM_TLS_PREFIX } from '../../src/spec/FluxAppSpecV9.js';
+import { isBannedHostPort } from '../../src/hostPorts.js';
 import {
   PLATFORM_VOLUME_ENTRIES, LEGACY_STAGING_ENTRY_PATTERN, isPlatformVolumeEntry,
 } from '../../src/platformVolumeEntries.js';
 import { validateSchema } from '../../src/schema.js';
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Limits live in two places, and only one of them is published.
@@ -84,6 +91,7 @@ describe('limit consistency — schema is the published contract', () => {
     // probe builds its wrapper once and reuses it. Building one per value would
     // compile a fresh validator per value — 65,535 of them for the port sweep.
     let wrapperId = 0;
+    /** @param {object} subschema */
     const probe = (subschema) => {
       wrapperId += 1;
       const wrapper = {
@@ -91,17 +99,17 @@ describe('limit consistency — schema is the published contract', () => {
         $id: `https://runonflux.io/schemas/test/limit-consistency-${wrapperId}.json`,
         ...subschema,
       };
-      return (value) => validateSchema(value, wrapper).length === 0;
+      return (/** @type {unknown} */ value) => validateSchema(value, wrapper).length === 0;
     };
 
-    it('banned host ports — every port 1-65535 agrees with isBannedPort', () => {
+    it('banned host ports — every port 1-65535 agrees with isBannedHostPort', () => {
       for (const schema of SCHEMAS) {
         const accepts = probe(schema.$defs.hostPort);
         const disagree = [];
         for (let port = 1; port <= 65535; port += 1) {
-          if (accepts(port) === SpecConstraintsV9.isBannedPort(port)) disagree.push(port);
+          if (accepts(port) === isBannedHostPort(port)) disagree.push(port);
         }
-        expect(disagree, 'ports the schema and isBannedPort disagree about').to.deep.equal([]);
+        expect(disagree, 'ports the schema and isBannedHostPort disagree about').to.deep.equal([]);
       }
     });
 
@@ -223,19 +231,28 @@ describe('limit consistency — schema is the published contract', () => {
 
     // Also drop bare numeric segments: walk() joins keys with dots, so a oneOf
     // branch index arrives as its own `.1` segment rather than `[1]`.
+    /** @param {string} p */
     const clean = (p) => p.replace(/\.(properties|\$defs|oneOf|anyOf|items|additionalProperties)(\[\d+\])?/g, '').replace(/\.\d+/g, '');
 
+    /**
+     * Every object node of a schema, with its dotted path.
+     * @param {unknown} node
+     * @param {string} [path]
+     * @returns {Generator<[string, Record<string, unknown>]>}
+     */
     function* walk(node, path = '') {
       if (node === null || typeof node !== 'object') return;
-      yield [path, node];
+      if (isRecord(node)) yield [path, node];
       for (const [k, v] of Object.entries(node)) yield* walk(v, path ? `${path}.${k}` : k);
     }
 
-    for (const [name, schema] of [['submission', submissionSchema], ['canonical', canonicalSchema]]) {
+    /** @type {[string, typeof submissionSchema | typeof canonicalSchema][]} */
+    const schemas = [['submission', submissionSchema], ['canonical', canonicalSchema]];
+    for (const [name, schema] of schemas) {
       it(`${name}: no array is missing maxItems`, () => {
         const unbounded = [];
         for (const [path, node] of walk(schema)) {
-          if (![node.type].flat().includes('array') || node.maxItems !== undefined) continue;
+          if (![node['type']].flat().includes('array') || node['maxItems'] !== undefined) continue;
           const label = clean(path);
           if ([...exempt].some((e) => label.endsWith(e))) continue;
           unbounded.push(label);
@@ -249,6 +266,7 @@ describe('limit consistency — schema is the published contract', () => {
     // A pattern bounds length only if it is anchored AND has no open-ended
     // quantifier. `^[a-z]+$` is anchored and still unlimited, so anchoring
     // alone is not the test — this probes for an actual long match.
+    /** @param {string} pattern */
     function admitsLongInput(pattern) {
       let re;
       try { re = new RegExp(pattern); } catch { return false; }
@@ -257,22 +275,32 @@ describe('limit consistency — schema is the published contract', () => {
         `https://storage.runonflux.io/v1/contacts/${long}`].some((c) => re.test(c));
     }
 
+    /**
+     * Every object node of a schema, with its dotted path.
+     * @param {unknown} node
+     * @param {string} [path]
+     * @returns {Generator<[string, Record<string, unknown>]>}
+     */
     function* walk(node, path = '') {
       if (node === null || typeof node !== 'object') return;
-      yield [path, node];
+      if (isRecord(node)) yield [path, node];
       for (const [k, v] of Object.entries(node)) yield* walk(v, path ? `${path}.${k}` : k);
     }
     // Also drop bare numeric segments: walk() joins keys with dots, so a oneOf
     // branch index arrives as its own `.1` segment rather than `[1]`.
+    /** @param {string} p */
     const clean = (p) => p.replace(/\.(properties|\$defs|oneOf|anyOf|items|additionalProperties)(\[\d+\])?/g, '').replace(/\.\d+/g, '');
 
-    for (const [name, schema] of [['submission', submissionSchema], ['canonical', canonicalSchema]]) {
+    /** @type {[string, typeof submissionSchema | typeof canonicalSchema][]} */
+    const schemas = [['submission', submissionSchema], ['canonical', canonicalSchema]];
+    for (const [name, schema] of schemas) {
       it(`${name}: no patterned string accepts unlimited length`, () => {
         const unbounded = [];
         for (const [path, node] of walk(schema)) {
-          if (![node.type].flat().includes('string') || typeof node.pattern !== 'string') continue;
-          if (node.maxLength !== undefined) continue;
-          if (admitsLongInput(node.pattern)) unbounded.push(clean(path));
+          const { pattern } = node;
+          if (![node['type']].flat().includes('string') || typeof pattern !== 'string') continue;
+          if (node['maxLength'] !== undefined) continue;
+          if (admitsLongInput(pattern)) unbounded.push(clean(path));
         }
         expect(unbounded, `patterns admitting unlimited input in the ${name} schema`)
           .to.deep.equal([]);
@@ -281,7 +309,9 @@ describe('limit consistency — schema is the published contract', () => {
   });
 
   describe('contacts.storageRef is closed at both ends', () => {
-    for (const [name, schema] of [['submission', submissionSchema], ['canonical', canonicalSchema]]) {
+    /** @type {[string, typeof submissionSchema | typeof canonicalSchema][]} */
+    const schemas = [['submission', submissionSchema], ['canonical', canonicalSchema]];
+    for (const [name, schema] of schemas) {
       it(`${name}: anchored, character-restricted and length-capped`, () => {
         const ref = schema.properties.contacts.properties.storageRef;
         expect(ref.pattern.endsWith('$'), 'pattern must be anchored').to.equal(true);

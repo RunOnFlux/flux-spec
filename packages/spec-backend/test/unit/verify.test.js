@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { buildSignaturePayload, canonicalJson, Chain } from '@runonflux/flux-spec';
 import { buildIngressAttestMessage } from '../../src/signature/ingressAttestation.js';
 import { createRequire } from 'module';
@@ -11,7 +11,6 @@ import { keccak_256 } from '@noble/hashes/sha3.js';
 import { verifyBtcMessage, verifyEthMessage, verifySignature } from '../../src/signature/verify.js';
 import { SECP256K1_N } from '../../src/signature/canonical.js';
 import { ConfirmedAppEventLegacy } from '../../src/event/ConfirmedAppEventLegacy.js';
-import '../../src/index.js'; // Register all version classes
 
 const require = createRequire(import.meta.url);
 const messages = require('../../../spec/test/fixtures/production-messages.json');
@@ -20,6 +19,18 @@ const messages = require('../../../spec/test/fixtures/production-messages.json')
 // the verifier's own internals: a twin built with the code under test would
 // prove only that the module agrees with itself.
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+/**
+ * The recovery id a recovered-format signature leads with, before r and s.
+ * @param {Uint8Array} sig
+ */
+function recoveryOf(sig) {
+  const [recovery] = sig;
+  assert.exists(recovery, 'a recovered signature leads with its recovery id');
+  return recovery;
+}
+
+/** @param {Buffer} payload */
 function base58check(payload) {
   const checksum = crypto.createHash('sha256')
     .update(crypto.createHash('sha256').update(payload).digest()).digest().subarray(0, 4);
@@ -34,6 +45,7 @@ function base58check(payload) {
 // All four compact-size forms. This is the reference the verifier is measured
 // against, so it can sign any length the verifier must check — a reference that
 // stops where the subject stops can only agree with it.
+/** @param {number} n */
 function compactSize(n) {
   if (n < 0xfd) return Buffer.from([n]);
   if (n <= 0xffff) { const b = Buffer.alloc(3); b[0] = 0xfd; b.writeUInt16LE(n, 1); return b; }
@@ -41,6 +53,7 @@ function compactSize(n) {
   const b = Buffer.alloc(9); b[0] = 0xff; b.writeBigUInt64LE(BigInt(n), 1); return b;
 }
 
+/** @param {string} message */
 function btcMagicHash(message) {
   const prefix = Buffer.from('\x18Bitcoin Signed Message:\n', 'utf8');
   const msg = Buffer.from(message, 'utf8');
@@ -49,6 +62,7 @@ function btcMagicHash(message) {
   return crypto.createHash('sha256').update(once).digest();
 }
 
+/** @param {string} message */
 function ethProbeHash(message) {
   const msgBytes = Buffer.from(message, 'utf8');
   const preamble = Buffer.from(`\x19Ethereum Signed Message:\n${msgBytes.length}`, 'utf8');
@@ -76,6 +90,7 @@ describe('verifyEthMessage', () => {
 describe('verifySignature', () => {
   it('returns false for missing params', async () => {
     expect(await verifySignature('', '', '')).to.be.false;
+    // @ts-expect-error a caller in plain JavaScript can pass null
     expect(await verifySignature(null, null, null)).to.be.false;
   });
 
@@ -93,7 +108,20 @@ describe('signature malleability — one signature, one accepted encoding', () =
   // deduplicated against the first, and mintable by anyone who saw it without
   // the owner's key. These build the real twins from a real signature.
   const N = SECP256K1_N;
-  let priv; let btcAddress; let ethAddress; let r; let s; let sHigh; let recovery;
+  /** @type {Uint8Array} */
+  let priv;
+  /** @type {string} */
+  let btcAddress;
+  /** @type {string} */
+  let ethAddress;
+  /** @type {Buffer} */
+  let r;
+  /** @type {Buffer} */
+  let s;
+  /** @type {Buffer} */
+  let sHigh;
+  /** @type {number} */
+  let recovery;
   const message = 'fluxappregister-malleability-regression';
 
   before(async () => {
@@ -106,12 +134,17 @@ describe('signature malleability — one signature, one accepted encoding', () =
     ethAddress = `0x${Buffer.from(keccak_256(secp.getPublicKey(priv, false).slice(1)).slice(-20)).toString('hex')}`;
 
     const sig = secp.sign(btcMagicHash(message), priv, { prehash: false, format: 'recovered' });
-    recovery = sig[0];
+    recovery = recoveryOf(sig);
     r = Buffer.from(sig.slice(1, 33));
     s = Buffer.from(sig.slice(33, 65));
     sHigh = Buffer.from((N - BigInt(`0x${s.toString('hex')}`)).toString(16).padStart(64, '0'), 'hex');
   });
 
+  /**
+   * @param {number} header
+   * @param {Buffer} rr
+   * @param {Buffer} ss
+   */
   const enc = (header, rr, ss) => Buffer.concat([Buffer.from([header]), rr, ss]).toString('base64');
 
   it('verifies the signature as produced', async () => {
@@ -150,10 +183,15 @@ describe('signature malleability — one signature, one accepted encoding', () =
   it('rejects the Ethereum bare-v and high-S twins', async () => {
     const ethHash = ethProbeHash(message);
     const esig = secp.sign(ethHash, priv, { prehash: false, format: 'recovered' });
-    const erec = esig[0];
+    const erec = recoveryOf(esig);
     const er = Buffer.from(esig.slice(1, 33));
     const es = Buffer.from(esig.slice(33, 65));
     const eHigh = Buffer.from((N - BigInt(`0x${es.toString('hex')}`)).toString(16).padStart(64, '0'), 'hex');
+    /**
+     * @param {Buffer} rr
+     * @param {Buffer} ss
+     * @param {number} v
+     */
     const eEnc = (rr, ss, v) => `0x${Buffer.concat([rr, ss, Buffer.from([v])]).toString('hex')}`;
 
     expect(await verifyEthMessage(message, ethAddress, eEnc(er, es, 27 + erec))).to.be.true;
@@ -202,6 +240,7 @@ describe('every signed text this library builds is well-formed UTF-16', () => {
 });
 
 describe('one text, one digest — the message is hashed as UTF-8', () => {
+  /** @type {Array<[string, string]>} */
   const REFERENCE = [
     ['redis node', '0xa4fa2253e4caa66ff4706771c5a90897f02b5394a99c419704eb16d5158b46fe'],
     ['\u0172edis node', '0xb54ab2215bdf690c5c8d33ccb58d6dd2a29ded7a7452f039b4a28c5be6c95f35'],
@@ -209,7 +248,12 @@ describe('one text, one digest — the message is hashed as UTF-8', () => {
     ['flux \ud83d\ude80 register', '0x0135597586f8156ce26d6126e2ffc7625391505cec37df361da57b52ff8c4d2c'],
   ];
 
-  let priv; let ethAddress; let btcAddress;
+  /** @type {Uint8Array} */
+  let priv;
+  /** @type {string} */
+  let ethAddress;
+  /** @type {string} */
+  let btcAddress;
 
   before(() => {
     secp.hashes.hmacSha256 = (key, msg) => hmac(nobleSha256, key, msg);
@@ -219,9 +263,17 @@ describe('one text, one digest — the message is hashed as UTF-8', () => {
     btcAddress = base58check(Buffer.concat([Buffer.from([0]), Buffer.from(h160)]));
   });
 
+  /** @param {string} digestHex */
   const signDigest = (digestHex) => {
     const sig = secp.sign(Buffer.from(digestHex.slice(2), 'hex'), priv, { prehash: false, format: 'recovered' });
-    return `0x${Buffer.from(sig.slice(1)).toString('hex')}${(27 + sig[0]).toString(16).padStart(2, '0')}`;
+    return `0x${Buffer.from(sig.slice(1)).toString('hex')}${(27 + recoveryOf(sig)).toString(16).padStart(2, '0')}`;
+  };
+
+  /** @param {number} index */
+  const reference = (index) => {
+    const row = REFERENCE[index];
+    assert.exists(row, `reference row ${index}`);
+    return row;
   };
 
   REFERENCE.forEach(([text, digest]) => {
@@ -233,7 +285,7 @@ describe('one text, one digest — the message is hashed as UTF-8', () => {
   it('refuses a text that differs only in a character above the byte boundary', async () => {
     // U+0172 sits exactly 0x100 above 'r'. Truncating each character to its low
     // byte would make these two texts one message.
-    const signature = signDigest(REFERENCE[0][1]);
+    const signature = signDigest(reference(0)[1]);
     expect(await verifyEthMessage('redis node', ethAddress, signature)).to.be.true;
     expect(await verifyEthMessage('\u0172edis node', ethAddress, signature)).to.be.false;
     expect(await verifyEthMessage('sedis node', ethAddress, signature)).to.be.false;
@@ -242,7 +294,7 @@ describe('one text, one digest — the message is hashed as UTF-8', () => {
   it('counts the preamble length in bytes, not characters', async () => {
     // 'caf\u00e9-\u00fcber' is shorter in characters than in bytes; a length taken
     // from the string would sign a different preamble and verify nothing.
-    const [text, digest] = REFERENCE[2];
+    const [text, digest] = reference(2);
     expect(text.length).to.not.equal(Buffer.from(text, 'utf8').length);
     expect(await verifyEthMessage(text, ethAddress, signDigest(digest))).to.be.true;
   });
@@ -263,14 +315,14 @@ describe('one text, one digest — the message is hashed as UTF-8', () => {
   it('applies the rule on the Bitcoin route, which hashes UTF-8 too', async () => {
     const sig = secp.sign(btcMagicHash('redis\ufffdnode'), priv, { prehash: false, format: 'recovered' });
     const signature = Buffer.concat([
-      Buffer.from([31 + sig[0]]), Buffer.from(sig.slice(1)),
+      Buffer.from([31 + recoveryOf(sig)]), Buffer.from(sig.slice(1)),
     ]).toString('base64');
     expect(await verifyBtcMessage('redis\ufffdnode', btcAddress, signature)).to.be.true;
     expect(await verifyBtcMessage('redis\ud800node', btcAddress, signature)).to.be.false;
   });
 
   it('reads a valid surrogate pair', async () => {
-    const [pair, digest] = REFERENCE[3];
+    const [pair, digest] = reference(3);
     expect(pair.length).to.be.greaterThan([...pair].length); // a real surrogate pair
     expect(await verifyEthMessage(pair, ethAddress, signDigest(digest))).to.be.true;
   });
@@ -291,14 +343,44 @@ describe('the replay door reads what the ingress door refuses', () => {
   const N = SECP256K1_N;
   const LENIENT = { allowLegacyEncoding: true };
   const message = 'fluxappupdate-replay-door';
-  let priv; let btcAddress; let ethAddress;
-  let bRec; let bR; let bS; let bSHigh;
-  let eRec; let eR; let eS; let eSHigh;
+  /** @type {Uint8Array} */
+  let priv;
+  /** @type {string} */
+  let btcAddress;
+  /** @type {string} */
+  let ethAddress;
+  /** @type {number} */
+  let bRec;
+  /** @type {Buffer} */
+  let bR;
+  /** @type {Buffer} */
+  let bS;
+  /** @type {Buffer} */
+  let bSHigh;
+  /** @type {number} */
+  let eRec;
+  /** @type {Buffer} */
+  let eR;
+  /** @type {Buffer} */
+  let eS;
+  /** @type {Buffer} */
+  let eSHigh;
   const otherBtc = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
   const otherEth = '0x0000000000000000000000000000000000000001';
 
+  /**
+   * @param {number} header
+   * @param {Buffer} rr
+   * @param {Buffer} ss
+   */
   const btcEnc = (header, rr, ss) => Buffer.concat([Buffer.from([header]), rr, ss]).toString('base64');
+  /**
+   * @param {Buffer} rr
+   * @param {Buffer} ss
+   * @param {number} v
+   */
   const ethEnc = (rr, ss, v) => `0x${Buffer.concat([rr, ss, Buffer.from([v])]).toString('hex')}`;
+  /** @param {Buffer} ss */
   const twin = (ss) => Buffer.from((N - BigInt(`0x${ss.toString('hex')}`)).toString(16).padStart(64, '0'), 'hex');
 
   before(async () => {
@@ -309,13 +391,13 @@ describe('the replay door reads what the ingress door refuses', () => {
     ethAddress = `0x${Buffer.from(keccak_256(secp.getPublicKey(priv, false).slice(1)).slice(-20)).toString('hex')}`;
 
     const bsig = secp.sign(btcMagicHash(message), priv, { prehash: false, format: 'recovered' });
-    [bRec] = bsig;
+    bRec = recoveryOf(bsig);
     bR = Buffer.from(bsig.slice(1, 33));
     bS = Buffer.from(bsig.slice(33, 65));
     bSHigh = twin(bS);
 
     const esig = secp.sign(ethProbeHash(message), priv, { prehash: false, format: 'recovered' });
-    [eRec] = esig;
+    eRec = recoveryOf(esig);
     eR = Buffer.from(esig.slice(1, 33));
     eS = Buffer.from(esig.slice(33, 65));
     eSHigh = twin(eS);
@@ -420,18 +502,21 @@ describe('a signature verifies only against the address that produced it', () =>
 
     const bsig = secp.sign(btcMagicHash(message), priv, { prehash: false, format: 'recovered' });
     const btcSig = Buffer.concat([
-      Buffer.from([31 + bsig[0]]), Buffer.from(bsig.slice(1, 33)), Buffer.from(bsig.slice(33, 65)),
+      Buffer.from([31 + recoveryOf(bsig)]), Buffer.from(bsig.slice(1, 33)), Buffer.from(bsig.slice(33, 65)),
     ]).toString('base64');
 
     const esig = secp.sign(ethProbeHash(message), priv, { prehash: false, format: 'recovered' });
     const ethSig = `0x${Buffer.concat([
-      Buffer.from(esig.slice(1, 33)), Buffer.from(esig.slice(33, 65)), Buffer.from([27 + esig[0]]),
+      Buffer.from(esig.slice(1, 33)), Buffer.from(esig.slice(33, 65)), Buffer.from([27 + recoveryOf(esig)]),
     ]).toString('hex')}`;
 
     return { priv, btc, eth, btcSig, ethSig, pubkeyHex: Buffer.from(secp.getPublicKey(priv, true)).toString('hex') };
   };
 
-  let signer; let stranger;
+  /** @type {Awaited<ReturnType<typeof identity>>} */
+  let signer;
+  /** @type {Awaited<ReturnType<typeof identity>>} */
+  let stranger;
 
   before(async () => {
     secp.hashes.hmacSha256 = (key, msg) => hmac(nobleSha256, key, msg);
@@ -473,7 +558,7 @@ describe('a signature verifies only against the address that produced it', () =>
 describe('Real signature verification — all production messages', () => {
   for (const [ver, msgs] of Object.entries(messages)) {
     for (const msg of msgs) {
-      const specBlob = msg.appSpecifications || msg.zelAppSpecifications;
+      const specBlob = msg.appSpecifications;
 
       it(`${ver} — ${specBlob.name} (sig verified against ${specBlob.owner.slice(0, 12)}...)`, async () => {
         const event = ConfirmedAppEventLegacy.deserialize(msg, { chain: Chain.MAIN });
@@ -496,7 +581,10 @@ describe('the signed-message length prefix', () => {
   // the signature stops verifying. Every compact-size form is encoded, so a
   // message past 65,535 bytes verifies; the legacy wire cap is 1 MB, so such a
   // spec is admissible at both doors.
-  let priv; let address;
+  /** @type {Uint8Array} */
+  let priv;
+  /** @type {string} */
+  let address;
 
   before(() => {
     secp.hashes.hmacSha256 = (key, msg) => hmac(nobleSha256, key, msg);
@@ -508,6 +596,7 @@ describe('the signed-message length prefix', () => {
   it('encodes every compact-size form, against the format\'s own vectors', () => {
     // Literals, not a re-derivation: an expectation computed the way the subject
     // computes it agrees with any boundary the subject happens to have.
+    /** @type {Array<[number, string]>} */
     const vectors = [
       [0, '00'],
       [252, 'fc'],
@@ -522,10 +611,11 @@ describe('the signed-message length prefix', () => {
     }
   });
 
+  /** @param {string} message */
   const signFor = (message) => {
     const sig = secp.sign(btcMagicHash(message), priv, { prehash: false, format: 'recovered' });
     return Buffer.concat([
-      Buffer.from([31 + sig[0]]), Buffer.from(sig.slice(1, 33)), Buffer.from(sig.slice(33, 65)),
+      Buffer.from([31 + recoveryOf(sig)]), Buffer.from(sig.slice(1, 33)), Buffer.from(sig.slice(33, 65)),
     ]).toString('base64');
   };
 

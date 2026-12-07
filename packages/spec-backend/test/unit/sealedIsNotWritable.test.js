@@ -1,4 +1,4 @@
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
 import { SealedSpecBase, SealedSpecV8, OpenedSpec } from '../../src/index.js';
 
@@ -11,12 +11,20 @@ import { SealedSpecBase, SealedSpecV8, OpenedSpec } from '../../src/index.js';
 
 /** A subclass deliberately missing the freeze its shipped siblings perform. */
 class UnfrozenSealedSpec extends SealedSpecBase {
-  constructor(metadata) {
-    super(metadata);
+  /**
+   * @param {ConstructorParameters<typeof SealedSpecBase>[0]} metadata
+   * @param {Chain} chain
+   */
+  constructor(metadata, chain) {
+    super(metadata, chain);
     // No Object.freeze(this) — on purpose.
   }
 
-  get viewMechanism() { return 'enterprise-key'; }
+  /**
+   * @override
+   * @returns {import('../../src/domain/types.js').ViewMechanism}
+   */
+  get viewMechanism() { return 'rsa-wrap'; }
 }
 
 const metadata = {
@@ -24,7 +32,9 @@ const metadata = {
 };
 
 describe('sealed cannot be written off an encrypted spec', () => {
-  for (const flag of ['sealed', 'isEncrypted']) {
+  /** @type {Array<'sealed'|'isEncrypted'>} */
+  const flags = ['sealed', 'isEncrypted'];
+  for (const flag of flags) {
     it(`a shipped subclass refuses a write to ${flag}`, () => {
       const spec = SealedSpecV8.deserialize({
         version: 8, name: 'test', description: 'test', owner: '1abc',
@@ -32,6 +42,7 @@ describe('sealed cannot be written off an encrypted spec', () => {
         instances: 3, expire: 22000, nodes: [], staticip: false,
       }, { chain: Chain.MAIN });
       expect(spec[flag]).to.equal(true);
+      // @ts-expect-error a caller in plain JavaScript can write to a read-only getter
       expect(() => { spec[flag] = false; }).to.throw(TypeError);
       expect(spec[flag]).to.equal(true);
     });
@@ -39,17 +50,18 @@ describe('sealed cannot be written off an encrypted spec', () => {
     it(`a subclass that never freezes itself ALSO refuses a write to ${flag}`, () => {
       // The whole point: no freeze anywhere on this object, and the answer
       // still cannot be changed, because it is not stored on the object.
-      const spec = new UnfrozenSealedSpec(metadata);
+      const spec = new UnfrozenSealedSpec(metadata, Chain.MAIN);
       expect(Object.isFrozen(spec), 'the subclass must really be unfrozen, or this proves nothing')
         .to.equal(false);
       expect(spec[flag]).to.equal(true);
+      // @ts-expect-error a caller in plain JavaScript can write to a read-only getter
       expect(() => { spec[flag] = false; }).to.throw(TypeError);
       expect(spec[flag]).to.equal(true);
     });
 
     it(`${flag} is a getter on SealedSpecBase, with no setter`, () => {
       const d = Object.getOwnPropertyDescriptor(SealedSpecBase.prototype, flag);
-      expect(d, `${flag} must be declared on SealedSpecBase`).to.not.equal(undefined);
+      assert.exists(d, `${flag} must be declared on SealedSpecBase`);
       expect(d.get, 'must be a getter').to.be.a('function');
       expect(d.set, 'and must have no setter').to.equal(undefined);
     });
@@ -61,7 +73,7 @@ describe('sealed cannot be written off an encrypted spec', () => {
   // answer, which exists only on the opened view, is the information the flag
   // carries.
   it('the container and the opened view disagree on sealed and agree they are encrypted', () => {
-    const container = new UnfrozenSealedSpec(metadata);
+    const container = new UnfrozenSealedSpec(metadata, Chain.MAIN);
     const opened = new OpenedSpec({
       spec: FluxAppSpecV9.fromSubmission({
         version: 9,
@@ -81,7 +93,7 @@ describe('sealed cannot be written off an encrypted spec', () => {
             persistentStorage: { sizeGb: 10, mounts: { '/data': { source: 'data', destination: '/data' } } },
           },
         },
-      }),
+      }, { chain: Chain.MAIN }),
       sealedSpec: container,
     });
     expect(container.sealed).to.equal(true);

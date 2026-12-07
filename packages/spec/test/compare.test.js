@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { deepEqual } from '../src/compare.js';
+import { deepEqual, omit } from '../src/compare.js';
 
 describe('deepEqual', () => {
   it('returns true for identical primitives', () => {
@@ -51,5 +51,18 @@ describe('deepEqual', () => {
 
   it('returns false for different array lengths', () => {
     expect(deepEqual([1], [1, 2])).to.be.false;
+  });
+});
+
+describe('omit', () => {
+  it('drops the named keys and copies the rest', () => {
+    expect(omit({ a: 1, b: 2, c: 3 }, ['b'])).to.deep.equal({ a: 1, c: 3 });
+  });
+
+  it('keeps every key as data: an own __proto__ key stays an own key, never the prototype', () => {
+    const kept = /** @type {Record<string, unknown>} */ (omit(JSON.parse('{"__proto__": {"cpu": 64}, "memory": 1}'), ['memory']));
+    expect(Object.getPrototypeOf(kept)).to.equal(Object.prototype);
+    expect(kept['cpu']).to.equal(undefined);
+    expect(Object.keys(kept)).to.deep.equal(['__proto__']);
   });
 });

@@ -13,6 +13,7 @@ import { NodeTierBase } from './NodeTierBase.js';
  * That's STRATUS (the largest tier) minus systemReserved.
  */
 export class NodeTierV9 extends NodeTierBase {
+  /** @override */
   static get tiers() {
     return {
       CUMULUS: { cpu: 4,  memoryMb: 7000,  diskGb: 220 },
@@ -21,6 +22,7 @@ export class NodeTierV9 extends NodeTierBase {
     };
   }
 
+  /** @override */
   static get systemReserved() {
     return { cpu: 2, memoryMb: 4000, diskGb: 100 };
   }

@@ -3,6 +3,8 @@ import { deepFreeze } from '../deepFreeze.js';
 import { deepEqual } from '../compare.js';
 import { DomainObject } from '../DomainObject.js';
 
+/** @import { ReplicaOverrideData } from '../v9Types.js' */
+
 /**
  * One named replica's override of its component: a sparse delta the schema
  * limits to `ports.<name>.hostPort` and `env.<key>`, merged over the component
@@ -11,17 +13,20 @@ import { DomainObject } from '../DomainObject.js';
  */
 export class ReplicaOverride extends DomainObject {
   /**
-   * @param {{ports?: Object<string, {hostPort: number}>, env?: Object<string, string>}} data
+   * @param {ReplicaOverrideData} data
    * @returns {ReplicaOverride}
    */
   static from(data) {
     return new ReplicaOverride(data);
   }
 
+  /** @type {Readonly<Record<string, { hostPort: number; }>> | undefined} */
   #ports;
 
+  /** @type {Readonly<Record<string, string>> | undefined} */
   #env;
 
+  /** @param {ReplicaOverrideData} data */
   constructor(data) {
 
     super();
@@ -29,15 +34,15 @@ export class ReplicaOverride extends DomainObject {
     this.#env = data.env === undefined ? undefined : Object.freeze({ ...data.env });
   }
 
-  /** @returns {Object<string, {hostPort: number}>|undefined} by port name, frozen; undefined when it overrides none */
+  /** @returns {Readonly<Record<string, Readonly<{hostPort: number}>>>|undefined} by port name, frozen; undefined when it overrides none */
   get ports() { return this.#ports; }
 
-  /** @returns {Object<string, string>|undefined} frozen; undefined when it overrides none */
+  /** @returns {Readonly<Record<string, string>>|undefined} frozen; undefined when it overrides none */
   get env() { return this.#env; }
 
   /**
    * The same overrides. They are data, so their canonical forms are compared as data.
-   * @param {*} other
+   * @param {ReplicaOverride} other
    * @returns {boolean}
    */
   equals(other) {
@@ -45,15 +50,16 @@ export class ReplicaOverride extends DomainObject {
     return deepEqual(this.toCanonical(), other.toCanonical());
   }
 
-  /** @returns {Object} the fields it overrides */
+  /** @returns {ReplicaOverrideData} the fields it overrides */
   toCanonical() {
+    /** @type {ReplicaOverrideData} */
     const out = {};
     if (this.#ports !== undefined) out.ports = structuredClone(this.#ports);
     if (this.#env !== undefined) out.env = { ...this.#env };
     return out;
   }
 
-  /** @returns {Object} the fields it overrides */
+  /** @returns {ReplicaOverrideData} the fields it overrides */
   serialize() {
     return this.toCanonical();
   }

@@ -9,7 +9,7 @@ import { signatureBytes } from './canonical.js';
  *
  * @param {string} type
  * @param {number} appEventVersion
- * @param {Object} formattedSpec
+ * @param {Record<string, unknown>} formattedSpec
  * @param {number} timestamp
  * @param {string} signature
  * @returns {string} hex-encoded SHA-256 hash

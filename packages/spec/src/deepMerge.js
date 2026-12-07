@@ -14,21 +14,29 @@
  * Arrays replace rather than concatenate or index-merge, so an override array
  * fully defines the field (e.g. a tier's port list IS the port list).
  *
- * @param {*} base
- * @param {*} override
- * @returns {*} a fresh value; the inputs are untouched
+ * @param {unknown} base - any structured-cloneable value
+ * @param {unknown} override - any structured-cloneable value
+ * @returns {unknown} a fresh value; the inputs are untouched
  */
 export function deepMerge(base, override) {
   if (!isPlainObject(base) || !isPlainObject(override)) {
     return structuredClone(override);
   }
+  /** @type {Record<string, unknown>} */
   const out = structuredClone(base);
+  // Every key is data: an own `__proto__` written by assignment would replace the
+  // prototype rather than add a key.
   for (const key of Object.keys(override)) {
-    out[key] = deepMerge(out[key], override[key]);
+    const value = deepMerge(Object.hasOwn(out, key) ? out[key] : undefined, override[key]);
+    Object.defineProperty(out, key, { value, writable: true, enumerable: true, configurable: true });
   }
   return out;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

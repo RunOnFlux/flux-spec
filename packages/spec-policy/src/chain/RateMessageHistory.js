@@ -30,7 +30,7 @@ export class RateMessageHistory {
   /**
    * Entries in ascending chain order — `(chainHeight, txIndex)`, the ordering
    * `chainOrder.js` owns for every fork history.
-   * @type {Array<{chainHeight: number, txIndex: number, blockTime: number, message: import('./RateMessage.js').ParsedRateMessage}>}
+   * @type {Array<import('./types.js').RateMessageEntry>}
    */
   #entries = [];
 
@@ -45,7 +45,7 @@ export class RateMessageHistory {
   /**
    * Add a parsed rate message observed at a position in the chain.
    *
-   * @param {import('./RateMessage.js').ParsedRateMessage} message
+   * @param {import('./types.js').ParsedRateMessage} message
    * @param {number} chainHeight - block height where the message was mined
    * @param {number} txIndex - index of its transaction within that block
    * @param {number} blockTime - that block's time, in seconds
@@ -95,23 +95,19 @@ export class RateMessageHistory {
    * floor when no rate is in force, so pricing still works with just
    * the FLUX-denominated minPrice.
    *
-   * @param {{time: number, height: number}} at - see priceMoment.js
-   * @returns {import('./RateMessage.js').ParsedRateMessage | null}
+   * @param {import('./types.js').PriceMoment} at - see priceMoment.js
+   * @returns {import('./types.js').ParsedRateMessage | null}
    */
   resolveAt(at) {
     assertPriceMoment('RateMessageHistory.resolveAt', at);
-    for (let i = this.#entries.length - 1; i >= 0; i -= 1) {
-      const entry = this.#entries[i];
-      if (countsAt(entry, at)) return entry.message;
-    }
-    return null;
+    return this.#entries.findLast((entry) => countsAt(entry, at))?.message ?? null;
   }
 
   /**
    * Iterate stored entries in chain order (oldest first). Exposed for
    * diagnostics and testing.
    *
-   * @returns {Iterable<{chainHeight: number, txIndex: number, blockTime: number, message: import('./RateMessage.js').ParsedRateMessage}>}
+   * @returns {Iterable<import('./types.js').RateMessageEntry>}
    */
   entries() {
     return this.#entries[Symbol.iterator]();

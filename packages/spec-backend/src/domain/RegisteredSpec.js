@@ -1,6 +1,14 @@
-import { SealedSpecBase } from './SealedSpecBase.js';
+import { SealedSpecBase } from '@runonflux/flux-spec';
 import { deserializeSpec } from './deserializeSpec.js';
-import { expiresAtHeightFor } from '@runonflux/flux-spec';
+import {
+  readFields, required, optional, orNull, isString, isText, isInteger, isNumber,
+} from '../provider/fieldChecks.js';
+
+/** @import { FluxAppSpecBase, TermExpiry } from '@runonflux/flux-spec' */
+/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { StoredSpec } from '../types.js' */
+/** @import { RegisteredSpecFields } from './types.js' */
+/** @import { FieldChecks } from '../provider/fieldChecks.js' */
 
 /**
  * RegisteredSpec — the current state of a deployed app on the network.
@@ -22,38 +30,46 @@ import { expiresAtHeightFor } from '@runonflux/flux-spec';
  * exactly these off in deserialize(), so the spec classes only ever see their
  * own fields. No spec field of any version shares a name with one of these.
  */
-export const REGISTERED_FIELDS = Object.freeze([
+export const REGISTERED_FIELDS = Object.freeze(/** @type {const} */ ([
   'hash', 'height', 'registeredAt', 'contentHash', 'identity', 'uuid',
-]);
+]));
+
+/**
+ * A registered spec's own fields, as a stored record holds them beside the spec's.
+ * @typedef {Omit<RegisteredSpecFields, 'spec'>} RegisteredOwnFields
+ */
+
+/**
+ * The check for each of a registered spec's own fields in a stored record.
+ * @type {FieldChecks<RegisteredOwnFields>}
+ */
+export const REGISTERED_CHECKS = Object.freeze({
+  hash: required(isText),
+  height: required(isInteger),
+  registeredAt: optional(orNull(isNumber)),
+  contentHash: optional(orNull(isString)),
+  identity: optional(orNull(isString)),
+  uuid: optional(orNull(isString)),
+});
 
 export class RegisteredSpec {
+  /** @type {StoredSpec} */
   #spec;
+  /** @type {string} */
   #hash;
+  /** @type {?string} */
   #contentHash;
+  /** @type {number} */
   #height;
+  /** @type {?number} */
   #registeredAt;
+  /** @type {?string} */
   #identity;
+  /** @type {?string} */
   #uuid;
 
   /**
-   * @param {Object} opts
-   * @param {FluxAppSpecBase|SealedSpecBase} opts.spec - Spec or encrypted spec instance
-   * @param {string} opts.hash - Message hash linking to the originating AppEvent
-   * @param {number} opts.height - Block height when this version became active
-   * @param {number|null} opts.registeredAt - Unix timestamp from confirming block (null for v1-v8)
-   * @param {string|null} opts.contentHash - v9 content identity (SHA-256 of the cleartext
-   *   canonical); null for v1-8 (the legacy envelope has no contentHash)
-   * @param {string|null} opts.identity - The app-identity segment every container
-   *   identifier for this app is built from. Stated here rather than computed from
-   *   the name, because a name is a lease: it is released on expiry and can be taken
-   *   by someone else, while the volumes, syncthing folders and ports an identifier
-   *   addresses outlive that handover. Null means unstated, and `DeploymentSpec.fromSpec`
-   *   then falls back to the name.
-   * @param {string|null} opts.uuid - Which app INSTANCE this is, as opposed to which
-   *   name it currently answers to: `appUuid(name, registrationHash)`, derived
-   *   identically by every node from the registration message. Never on the wire and
-   *   never in the spec schema, so it needs no schema version or fork, and legacy
-   *   registrations get one from the same inputs.
+   * @param {RegisteredSpecFields} opts
    */
   constructor({
     spec, hash, height, registeredAt = null, contentHash = null, identity = null, uuid = null,
@@ -71,7 +87,7 @@ export class RegisteredSpec {
   /**
    * Create from an AppEvent's projection.
    *
-   * @param {{ spec: FluxAppSpecBase|SealedSpecBase, hash: string, height: number, registeredAt?: number }} eventData
+   * @param {RegisteredSpecFields} eventData
    * @returns {RegisteredSpec}
    */
   static fromEvent(eventData) {
@@ -94,19 +110,17 @@ export class RegisteredSpec {
    *
    * The spec is judged at the record's own height, on the chain given.
    *
-   * @param {Object} doc - A record as serialize() wrote it
-   * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain the record is on
+   * @param {object} doc - A record as serialize() wrote it
+   * @param {{chain: Chain}} context - the chain the record is on
    * @returns {RegisteredSpec}
    */
-  static deserialize(doc, context = {}) {
-    const own = {};
-    const specDoc = {};
-    for (const [key, value] of Object.entries(doc)) {
-      if (REGISTERED_FIELDS.includes(key)) own[key] = value;
-      else specDoc[key] = value;
-    }
+  static deserialize(doc, context) {
+    /** @param {string} key */
+    const isOwn = (key) => REGISTERED_FIELDS.some((known) => known === key);
+    const own = readFields(doc, REGISTERED_CHECKS, REGISTERED_FIELDS, 'RegisteredSpec: a stored record');
+    const specDoc = Object.fromEntries(Object.entries(doc).filter(([key]) => !isOwn(key)));
     return new RegisteredSpec({
-      spec: deserializeSpec(specDoc, { chain: context.chain, height: own.height }),
+      spec: deserializeSpec(specDoc, { chain: context?.chain, height: own.height }),
       hash: own.hash,
       height: own.height,
       registeredAt: own.registeredAt ?? null,
@@ -152,7 +166,7 @@ export class RegisteredSpec {
    * @returns {string[]}
    */
   linkedAppNames() {
-    return this.isEncrypted ? [] : this.#spec.linkedAppNames();
+    return this.#spec instanceof SealedSpecBase ? [] : this.#spec.linkedAppNames();
   }
 
   /**
@@ -193,8 +207,8 @@ export class RegisteredSpec {
    */
   requiresArcane() {
     if (this.isEncrypted) return true;
-    return typeof this.#spec.arcaneRequiredFeatures === 'function'
-      && this.#spec.arcaneRequiredFeatures().length > 0;
+    const spec = this.#spec;
+    return !(spec instanceof SealedSpecBase) && spec.arcaneRequiredFeatures().length > 0;
   }
 
   // ── Expiration (v1-v8: block-based with PON fork, v9: time-based) ──
@@ -220,39 +234,24 @@ export class RegisteredSpec {
   /**
    * Where this app's paid term ends: `{ height }` or `{ time }`, whichever its
    * version measures, the end `isExpired` compares the chain's clock against.
-   * @returns {{height: number}|{time: number}}
+   * @returns {TermExpiry}
    */
   expiresAt() {
     return this.#spec.expiresAt({ registeredAt: this.#registeredAt, height: this.#height });
   }
 
   /**
+   * The owner generation records the spec stands on, by role, or null.
+   * @returns {?import('@runonflux/flux-spec').V9Grants}
+   */
+  get grants() { return this.#spec.grants; }
+
+  /**
    * The length of this app's current term in seconds, whatever its version.
    * @returns {number}
    */
-  /** The owner generation records the spec stands on, by role, or null. */
-  get grants() { return this.#spec.grants ?? null; }
-
   termSeconds() {
-    return this.#spec.termSeconds({ registeredAt: this.#registeredAt, height: this.#height });
-  }
-
-  /**
-   * When this app's paid term ends, as a time in seconds: a v9 term from its
-   * `registeredAt` and ttl, a v1-v8 term at its end height's block time, read
-   * through `blockTimeAt` once that height is mined and projected from the tip
-   * before.
-   *
-   * @param {number} tipBlockTime
-   * @param {number} currentHeight
-   * @param {function(number): number} [blockTimeAt]
-   * @returns {number}
-   */
-  termEndTime(tipBlockTime, currentHeight, blockTimeAt) {
-    return this.#spec.termEndTime(
-      { registeredAt: this.#registeredAt, height: this.#height },
-      { tipBlockTime, currentHeight, blockTimeAt },
-    );
+    return this.#spec.termSeconds({ height: this.#height });
   }
 
   /**
@@ -271,11 +270,11 @@ export class RegisteredSpec {
   }
 
   /**
-   * v9 only: whether this is a cancellation (ttl === 0).
+   * Whether the spec ends its app's term at once.
    * @returns {boolean}
    */
   isCancelled() {
-    return this.#spec.version >= 9 && this.#spec.ttl === 0;
+    return this.#spec.isCancellation;
   }
 
   /**
@@ -286,16 +285,17 @@ export class RegisteredSpec {
    */
   get expiresAtHeight() {
     if (this.#spec.version >= 9) return null;
-    return expiresAtHeightFor({ height: this.#height, expire: this.#spec.expire, chain: this.#spec.chain });
+    return this.expiresAt().height ?? null;
   }
 
   // ── Serialization ───────────────────────────────────────────────────
 
   /**
    * Returns a plain object representation (spec fields + hash + height).
-   * @returns {Object}
+   * @returns {import('@runonflux/flux-spec').SpecBlob}
    */
   serialize() {
+    /** @type {import('@runonflux/flux-spec').SpecBlob & {registeredAt?: number, contentHash?: string, identity?: string, uuid?: string}} */
     const doc = this.#spec.serialize();
     doc.hash = this.#hash;
     doc.height = this.#height;

@@ -3,9 +3,46 @@ import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
   APP_INSTRUCTION_LINE, EMPTY_CONTENT_DIGEST, parseLine, parseAuthorization, parseSessionKey, parseRequestSignature,
   requestSignatureBase, parseContentDigest, parseTargetProof, verifyTargetProof, splitSignedUrl,
-  approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS,
+  approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS, isSessionNetwork,
 } from '@runonflux/flux-spec';
 import { verifySignature, signerAddress } from './verify.js';
+import { asError, hasOwnKey } from '@runonflux/flux-spec/internal';
+
+/** @import { AuthorizationParams } from '@runonflux/flux-spec' */
+/** @import { RefusalReason } from './types.js' */
+/** @import { Refusal } from './types.js' */
+/** @import { GrantFields } from '@runonflux/flux-spec' */
+/** @import { Delegable } from './types.js' */
+/** @import { RecoveryCurve } from './types.js' */
+/** @import { SessionNetwork } from '@runonflux/flux-spec' */
+/** @import { SessionAcceptance } from './types.js' */
+/** @import { VerifiedDelegation } from './types.js' */
+/** @typedef {NonNullable<ReturnType<typeof parseSessionKey>>} SessionKey */
+
+/**
+ * What a delegation is checked against.
+ * @typedef {Object} DelegationContext
+ * @property {number} now
+ * @property {SessionNetwork} network
+ * @property {typeof SESSION_LIMITS} limits
+ * @property {Delegable|null} delegable
+ * @property {(owner: string, id: string) => (boolean|Promise<boolean>)} isDelegationRevoked
+ * @property {number|null} issuedFrom
+ * @property {RecoveryCurve|undefined} [curve]
+ */
+
+/**
+ * What a request or connection is checked against.
+ * @typedef {DelegationContext & {
+ *   ownTarget: string, teamIds: string[],
+ *   revocationCutoff: (fluxid: string) => (number|null|Promise<number|null>),
+ *   deferDelegation: boolean, requireApproval: boolean}} SessionContext
+ */
+
+/**
+ * A grant, checked.
+ * @typedef {{ok: true, grant: GrantFields, key: SessionKey, team: boolean}} GrantCheck
+ */
 
 /**
  * Session grant verification: everything a node or Flux storage checks about
@@ -22,6 +59,7 @@ import { verifySignature, signerAddress } from './verify.js';
  */
 
 
+/** @type {readonly RefusalReason[]} */
 export const REFUSALS = Object.freeze([
   'malformed', 'network', 'grant-signature', 'grant-expired', 'grant-lifetime', 'grant-issued-ahead',
   'grant-revoked', 'grant-before-log', 'key', 'request-signature', 'clock', 'target', 'approval-required', 'approval',
@@ -32,17 +70,30 @@ export const REFUSALS = Object.freeze([
 /** The delegation scope that lets a delegate sign an app instruction. */
 const INSTRUCTION_SCOPE = 'control';
 
-// The start of a network's session log, ms: nothing issued before it is valid.
+/**
+ * The start of a network's session log, ms: nothing issued before it is valid.
+ * @param {unknown} issuedFrom
+ */
 function checkIssuedFrom(issuedFrom) {
   if (issuedFrom !== null && !Number.isSafeInteger(issuedFrom)) {
     throw new TypeError('issuedFrom is the start of the session log in milliseconds, or null');
   }
 }
 
+/**
+ * @param {RefusalReason} reason
+ * @param {string} message
+ * @returns {Refusal}
+ */
 function refuse(reason, message) {
   return { ok: false, reason, message };
 }
 
+/**
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
 function sameIdentity(a, b) {
   const x = signerAddress(a);
   return x !== null && x === signerAddress(b);
@@ -55,6 +106,10 @@ const P256_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc63255
 // consensus: p256-half-n
 const P256_HALF_N = P256_N >> 1n;
 
+/**
+ * @param {Uint8Array} bytes
+ * @returns {bigint}
+ */
 function bigFrom(bytes) {
   let n = 0n;
   for (const b of bytes) n = (n << 8n) | BigInt(b);
@@ -91,6 +146,11 @@ export function verifySessionKeySignature(key, message, signature) {
 
 // ── The grant ────────────────────────────────────────────────────────
 
+/**
+ * @param {{grant: string, sig: string, key: string}} credential
+ * @param {SessionContext} ctx
+ * @returns {Promise<GrantCheck|Refusal>}
+ */
 async function checkGrant(credential, ctx) {
   const {
     now, network, limits, teamIds, revocationCutoff, issuedFrom, curve,
@@ -119,6 +179,12 @@ async function checkGrant(credential, ctx) {
   return { ok: true, grant: g, key, team };
 }
 
+/**
+ * @param {number} createdSeconds
+ * @param {number} now
+ * @param {typeof SESSION_LIMITS} limits
+ * @returns {Refusal|null}
+ */
 function checkClock(createdSeconds, now, limits) {
   const skew = createdSeconds * 1000 - now;
   if (Math.abs(skew) > limits.window) {
@@ -129,8 +195,18 @@ function checkClock(createdSeconds, now, limits) {
 
 // ── Team approval ────────────────────────────────────────────────────
 
+/**
+ * @param {AuthorizationParams} credential
+ * @param {SessionContext} ctx
+ * @param {GrantFields} grant
+ * @param {SessionKey} key
+ * @param {{method: string, target: string}} request
+ * @param {string} contentDigestValue
+ * @returns {Promise<{ok: true, approvalKey: {fluxid: string, id: string, expires: number}}|Refusal>}
+ */
 async function checkApproval(credential, ctx, grant, key, request, contentDigestValue) {
   const { now, network, limits, ownTarget, curve } = ctx;
+  // parseLine refuses an absent line.
   const approval = parseLine(credential.approval, TEAM_APPROVAL_LINE);
   if (!approval) return refuse('approval', 'the approval is not an approval line');
   const a = approval.fields;
@@ -156,11 +232,30 @@ async function checkApproval(credential, ctx, grant, key, request, contentDigest
 
 // ── Delegation ───────────────────────────────────────────────────────
 
+/**
+ * The delegation a request or an instruction carries: its line and its
+ * signature, or null when it carries only one of them.
+ * @param {{delegation?: unknown, 'delegation-sig'?: unknown}} source
+ * @returns {import('./types.js').DelegationCredential|null}
+ */
+function delegationCredentialOf({ delegation, 'delegation-sig': signature }) {
+  return typeof delegation === 'string' && typeof signature === 'string'
+    ? { delegation, 'delegation-sig': signature }
+    : null;
+}
+
+/**
+ * @param {import('./types.js').DelegationCredential} credential
+ * @param {DelegationContext} ctx
+ * @param {{fluxid: string}} grant - the Flux ID the request's grant is for
+ * @returns {Promise<{ok: true, delegation: VerifiedDelegation}|Refusal>}
+ */
 async function checkDelegation(credential, ctx, grant) {
   const {
     now, network, limits, delegable, isDelegationRevoked, issuedFrom, curve,
   } = ctx;
   if (!delegable) return refuse('delegation-refused', 'this route cannot be delegated');
+  // parseLine refuses an absent line.
   const delegation = parseLine(credential.delegation, DELEGATION_LINE);
   if (!delegation) return refuse('delegation', 'the delegation is not a delegation line');
   const d = delegation.fields;
@@ -187,7 +282,7 @@ async function checkDelegation(credential, ctx, grant) {
  * The limits a verifier applies: SESSION_LIMITS, with any given limit tightened.
  * A deployment may refuse more than the protocol does, never less.
  *
- * @param {Object<string, number>} limits
+ * @param {Partial<typeof SESSION_LIMITS>} limits
  * @returns {typeof SESSION_LIMITS}
  * @throws {TypeError} for an unknown limit, or one that is not a positive integer at most the protocol's
  */
@@ -197,21 +292,26 @@ function resolveLimits(limits) {
     throw new TypeError('limits is an object of session limits');
   }
   for (const [name, value] of Object.entries(limits)) {
-    if (!Object.hasOwn(SESSION_LIMITS, name)) throw new TypeError(`limits: "${name}" is not a session limit`);
-    if (!Number.isSafeInteger(value) || value <= 0 || value > SESSION_LIMITS[name]) {
-      throw new TypeError(`limits: ${name} is a positive integer of at most ${SESSION_LIMITS[name]}, got ${value}`);
+    if (!hasOwnKey(SESSION_LIMITS, name)) throw new TypeError(`limits: "${name}" is not a session limit`);
+    const most = SESSION_LIMITS[name];
+    if (!Number.isSafeInteger(value) || value <= 0 || value > most) {
+      throw new TypeError(`limits: ${name} is a positive integer of at most ${most}, got ${value}`);
     }
   }
   return Object.freeze({ ...SESSION_LIMITS, ...limits });
 }
 
+/**
+ * @param {import('./types.js').SessionVerifyOptions} options
+ * @returns {SessionContext}
+ */
 function contextFrom(options) {
   const {
     now, network, ownTarget, teamIds = [], revocationCutoff = () => null, isDelegationRevoked = () => false,
     delegable = null, deferDelegation = false, requireApproval = false, issuedFrom = null, limits = SESSION_LIMITS, curve,
   } = options;
   if (!Number.isSafeInteger(now)) throw new TypeError('now is the node\'s clock in milliseconds');
-  if (!NETWORKS.includes(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
+  if (!isSessionNetwork(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
   checkIssuedFrom(issuedFrom);
   if (typeof ownTarget !== 'string' || ownTarget === '') throw new TypeError('ownTarget is this node\'s canonical address, or the service\'s name');
   return {
@@ -219,7 +319,15 @@ function contextFrom(options) {
   };
 }
 
+/**
+ * @param {{delegation?: string|undefined, 'delegation-sig'?: string|undefined}} credential
+ * @param {SessionContext} ctx
+ * @param {GrantCheck} grantCheck
+ * @param {Pick<SessionAcceptance, 'replayKey'|'contentDigest'|'approvalKey'>} extra
+ * @returns {Promise<SessionAcceptance|Refusal>}
+ */
 async function finish(credential, ctx, grantCheck, extra) {
+  /** @type {SessionAcceptance} */
   const out = {
     ok: true,
     fluxid: grantCheck.grant.fluxid,
@@ -228,11 +336,13 @@ async function finish(credential, ctx, grantCheck, extra) {
     ...extra,
   };
   if (credential.delegation !== undefined || credential['delegation-sig'] !== undefined) {
+    const carried = delegationCredentialOf(credential);
+    if (carried === null) return refuse('delegation', 'a delegation travels with its signature');
     if (ctx.deferDelegation) {
-      out.delegationCredential = { delegation: credential.delegation, 'delegation-sig': credential['delegation-sig'] };
+      out.delegationCredential = carried;
       return out;
     }
-    const d = await checkDelegation(credential, ctx, grantCheck.grant);
+    const d = await checkDelegation(carried, ctx, grantCheck.grant);
     if (!d.ok) return d;
     out.delegation = d.delegation;
   }
@@ -244,18 +354,11 @@ async function finish(credential, ctx, grantCheck, extra) {
  * once the app it acts on, the route's scope and the app's current owner are
  * known.
  *
- * @param {{delegation: string, 'delegation-sig': string}} credential - the
+ * @param {import('./types.js').DelegationCredential} credential - the
  *   request's `delegationCredential`
  * @param {string} fluxid - the Flux ID the request's grant is for
- * @param {object} options
- * @param {number} options.now - ms
- * @param {'mainnet'|'testnet'|'labnet'} options.network
- * @param {{app: string, scope: string, owner: string}} options.delegable
- * @param {(owner: string, id: string) => (boolean|Promise<boolean>)} [options.isDelegationRevoked]
- * @param {number|null} [options.issuedFrom] - the start of the network's session log, ms: a
- *   delegation issued before it is refused
- * @param {typeof SESSION_LIMITS} [options.limits]
- * @returns {Promise<object>} on success `{ ok: true, delegation }`
+ * @param {import('./types.js').DelegationVerifyOptions} options
+ * @returns {Promise<{ok: true, delegation: VerifiedDelegation}|Refusal>}
  */
 export async function verifyDelegation(credential, fluxid, options) {
   const {
@@ -272,30 +375,13 @@ export async function verifyDelegation(credential, fluxid, options) {
 /**
  * Verify a grant-authenticated HTTP request.
  *
- * @param {{method: string, target: string, headers: object}} request - `target`
+ * @param {{method: string, target: string, headers?: Record<string, string|string[]|undefined>}} request - `target`
  *   is the path and query as received; `headers` by lowercase name, holding
  *   `authorization`, `signature-input`, `signature`, `flux-target` and
  *   `content-digest` (header form), or nothing of these (URL form, where the
  *   credential is in the query)
- * @param {object} options
- * @param {number} options.now - this node's clock, ms
- * @param {'mainnet'|'testnet'|'labnet'} options.network
- * @param {string} options.ownTarget - this node's canonical address, or the service's configured name
- * @param {'header'|'url'} [options.form]
- * @param {string[]} [options.teamIds] - the flux team's Flux IDs
- * @param {(fluxid: string) => (number|null|Promise<number|null>)} [options.revocationCutoff]
- * @param {(owner: string, id: string) => (boolean|Promise<boolean>)} [options.isDelegationRevoked]
- * @param {{app: string, scope: string, owner: string}|null} [options.delegable] - for a
- *   route a delegation may authorise: the app it acts on, the route's scope and
- *   the app's current owner
- * @param {boolean} [options.deferDelegation] - leave a delegation unchecked and
- *   return it as `delegationCredential`, for `verifyDelegation` once the app is
- *   known
- * @param {boolean} [options.requireApproval] - the route is a team change
- * @param {number|null} [options.issuedFrom] - the start of the network's session log, ms: a
- *   grant or delegation issued before it is refused
- * @param {typeof SESSION_LIMITS} [options.limits]
- * @returns {Promise<object>} on success: `fluxid` (the caller), `team`, `grant`,
+ * @param {import('./types.js').SessionVerifyOptions} options
+ * @returns {Promise<SessionAcceptance|Refusal>} on success: `fluxid` (the caller), `team`, `grant`,
  *   `replayKey` `{key, nonce, created}`, `contentDigest` (the signed SHA-256,
  *   header form), and `approvalKey` / `delegation` when present
  */
@@ -303,18 +389,29 @@ export async function verifySessionRequest(request, options) {
   const ctx = contextFrom(options);
   const form = options.form ?? 'header';
   const headers = request.headers ?? {};
+  /** @type {AuthorizationParams} */
   let credential;
+  /** @type {ReturnType<typeof parseRequestSignature>} */
   let signed;
+  /** @type {string|string[]|undefined} */
   let target;
+  /** @type {string} */
   let contentDigestValue;
+  /** @type {string} */
+  let path;
   if (form === 'header') {
-    credential = parseAuthorization(headers.authorization);
-    if (!credential) return refuse('malformed', 'Authorization is not a FluxGrant credential');
-    signed = parseRequestSignature(headers['signature-input'], headers.signature, 'header');
+    // Each parser, and the target check below, refuses an absent or repeated field.
+    const authorization = parseAuthorization(headers['authorization']);
+    if (!authorization) return refuse('malformed', 'Authorization is not a FluxGrant credential');
+    credential = authorization;
+    signed = parseRequestSignature(headers['signature-input'], headers['signature'], 'header');
     target = headers['flux-target'];
-    contentDigestValue = headers['content-digest'];
-    if (parseContentDigest(contentDigestValue) === null) return refuse('malformed', 'Content-Digest is not one sha-256 member');
-    request = { method: request.method, target: request.target, headers: { 'flux-target': target, 'content-digest': contentDigestValue } };
+    const digestHeader = headers['content-digest'];
+    if (typeof digestHeader !== 'string' || parseContentDigest(digestHeader) === null) {
+      return refuse('malformed', 'Content-Digest is not one sha-256 member');
+    }
+    contentDigestValue = digestHeader;
+    path = request.target;
   } else if (form === 'url') {
     const split = splitSignedUrl(request.target);
     if (!split) return refuse('malformed', 'the URL does not carry each credential parameter once');
@@ -322,17 +419,25 @@ export async function verifySessionRequest(request, options) {
     signed = parseRequestSignature(split.credential.signatureInput, split.credential.signature, 'url');
     const q = split.target.indexOf('?');
     const targets = q < 0 ? [] : split.target.slice(q + 1).split('&')
-      .filter((p) => formDecode(p.split('=')[0]) === URL_TARGET_PARAM)
+      .filter((p) => {
+        const [name = ''] = p.split('=');
+        return formDecode(name) === URL_TARGET_PARAM;
+      })
       .map((p) => formDecode(p.slice(p.indexOf('=') + 1)));
-    if (targets.length !== 1) return refuse('malformed', 'the URL names its target once');
-    [target] = targets;
+    const [only] = targets;
+    if (targets.length !== 1 || only === undefined) return refuse('malformed', 'the URL names its target once');
+    target = only;
     contentDigestValue = EMPTY_CONTENT_DIGEST;
-    request = { method: request.method, target: split.target };
+    path = split.target;
   } else {
     throw new TypeError(`form is header or url, not ${form}`);
   }
   if (!signed) return refuse('malformed', 'Signature-Input and Signature are not the session profile');
   if (target !== ctx.ownTarget) return refuse('target', `the request is for ${target}, this is ${ctx.ownTarget}`);
+  // What the signature covers: the URL form's target without its credential parameters.
+  const covered = form === 'header'
+    ? { method: request.method, target: path, headers: { 'flux-target': target, 'content-digest': contentDigestValue } }
+    : { method: request.method, target: path };
   const clock = checkClock(signed.params.created, ctx.now, ctx.limits);
   if (clock) return clock;
 
@@ -343,21 +448,22 @@ export async function verifySessionRequest(request, options) {
   }
   let base;
   try {
-    base = requestSignatureBase(request, signed.params, form);
+    base = requestSignatureBase(covered, signed.params, form);
   } catch (e) {
-    return refuse('malformed', e.message);
+    return refuse('malformed', asError(e).message);
   }
   if (!verifySessionKeySignature(g.key, new TextEncoder().encode(base), signed.signature)) {
     return refuse('request-signature', 'the request is not signed by the grant\'s key');
   }
 
+  /** @type {Pick<SessionAcceptance, 'replayKey'|'contentDigest'|'approvalKey'>} */
   const extra = {
     replayKey: { key: g.key.thumbprint, nonce: signed.params.nonce, created: signed.params.created },
     contentDigest: parseContentDigest(contentDigestValue),
   };
   if (ctx.requireApproval) {
     if (credential.approval === undefined) return refuse('approval-required', 'a team change needs a wallet-signed approval');
-    const a = await checkApproval(credential, ctx, g.grant, g.key, request, contentDigestValue);
+    const a = await checkApproval(credential, ctx, g.grant, g.key, covered, contentDigestValue);
     if (!a.ok) return a;
     extra.approvalKey = a.approvalKey;
   }
@@ -369,11 +475,10 @@ export async function verifySessionRequest(request, options) {
  * payload carries the grant, its signature, the key, an optional delegation,
  * and K's signature over a socket connect line.
  *
- * @param {{grant: string, sig: string, key: string, delegation?: string, 'delegation-sig'?: string,
- *   connect: string, 'connect-sig': string}} auth - `connect-sig` base64url
+ * @param {import('@runonflux/flux-spec').SocketAuth} auth
  * @param {string} namespace - the namespace connected to
- * @param {object} options - as `verifySessionRequest`, without `form` and `requireApproval`
- * @returns {Promise<object>} on success: `fluxid`, `team`, `grant`, `replayKey`, and `delegation` when present
+ * @param {Omit<import('./types.js').SessionVerifyOptions, 'form'|'requireApproval'>} options
+ * @returns {Promise<SessionAcceptance|Refusal>} on success: `fluxid`, `team`, `grant`, `replayKey`, and `delegation` when present
  */
 export async function verifySocketConnect(auth, namespace, options) {
   const ctx = contextFrom({ ...options, requireApproval: false });
@@ -408,8 +513,8 @@ export async function verifySocketConnect(auth, namespace, options) {
  * Takes no limits: every node judges a revocation by the protocol's, so every
  * node holds the same revocations.
  *
- * @param {{network: string, now: number, curve?: object}} options
- * @returns {Promise<{ok: true, fluxid: string, before: number}|{ok: false, reason: string, message: string}>}
+ * @param {import('./types.js').RevocationVerifyOptions} options
+ * @returns {Promise<{ok: true, fluxid: string, before: number}|Refusal>}
  */
 export async function verifyGrantRevocation(line, signature, { network, now, curve }) {
   const limits = SESSION_LIMITS;
@@ -433,8 +538,8 @@ export async function verifyGrantRevocation(line, signature, { network, now, cur
  * @param {string} signature - the owner's wallet's
  * Takes no limits, as verifyGrantRevocation.
  *
- * @param {{network: string, now: number, curve?: object}} options
- * @returns {Promise<{ok: true, owner: string, id: string, expires: number}|{ok: false, reason: string, message: string}>}
+ * @param {import('./types.js').RevocationVerifyOptions} options
+ * @returns {Promise<{ok: true, owner: string, id: string, expires: number}|Refusal>}
  */
 export async function verifyDelegationRevocation(line, signature, { network, now, curve }) {
   const limits = SESSION_LIMITS;
@@ -463,19 +568,9 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  * one; any past date is accepted, for a node catching up. Ordering one
  * instruction against another is the caller's.
  *
- * @param {{line: string, sig: string, delegation?: string, 'delegation-sig'?: string}} instruction
- * @param {object} options
- * @param {number} options.now - this node's clock, ms
- * @param {'mainnet'|'testnet'|'labnet'} options.network
- * @param {{name: string, registration: string, owner: string}} options.app - the app the
- *   instruction names, as this node holds it: its name, the hash of its
- *   registration message and its current owner
- * @param {string[]} [options.teamIds] - the flux team's Flux IDs
- * @param {(owner: string, id: string) => (boolean|Promise<boolean>)} [options.isDelegationRevoked]
- * @param {number|null} [options.issuedFrom] - the start of the session log, ms: a delegation
- *   issued before it is refused; null when the network has no session log
- * @param {object} [options.curve]
- * @returns {Promise<object>} on success `{ ok: true, signer, role, app, registration,
+ * @param {import('@runonflux/flux-spec').SignedAppInstruction} instruction
+ * @param {import('./types.js').InstructionVerifyOptions} options
+ * @returns {Promise<import('./types.js').InstructionAcceptance|Refusal>} on success `{ ok: true, signer, role, app, registration,
  *   component, change, force, date }`, `role` one of `owner`, `team`,
  *   `delegate`, `component` null for the whole app, and `delegation` for a delegate
  */
@@ -485,7 +580,7 @@ export async function verifyAppInstruction(instruction, options) {
   } = options;
   if (!Number.isSafeInteger(now)) throw new TypeError('now is the node\'s clock in milliseconds');
   checkIssuedFrom(issuedFrom);
-  if (!NETWORKS.includes(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
+  if (!isSessionNetwork(network)) throw new TypeError(`network is one of ${NETWORKS.join(', ')}`);
   if (!app || typeof app.name !== 'string' || typeof app.registration !== 'string' || typeof app.owner !== 'string') {
     throw new TypeError('app is the app the instruction names: its name, registration hash and owner');
   }
@@ -500,6 +595,7 @@ export async function verifyAppInstruction(instruction, options) {
   if (typeof instruction.sig !== 'string' || !(await verifySignature(instruction.line, i.fluxid, instruction.sig, { curve }))) {
     return refuse('instruction-signature', 'the instruction is not signed by its Flux ID');
   }
+  /** @type {Omit<import('./types.js').InstructionAcceptance, 'role'|'delegation'>} */
   const out = {
     ok: true,
     signer: i.fluxid,
@@ -513,8 +609,10 @@ export async function verifyAppInstruction(instruction, options) {
   if (sameIdentity(i.fluxid, app.owner)) return { ...out, role: 'owner' };
   if (teamIds.some((id) => sameIdentity(id, i.fluxid))) return { ...out, role: 'team' };
   if (instruction.delegation === undefined) return refuse('instruction-signer', 'the signer is not the app\'s owner, the flux team or a delegate');
+  const carried = delegationCredentialOf(instruction);
+  if (carried === null) return refuse('delegation', 'a delegation travels with its signature');
   // consensus: instruction-delegation-issued-from
-  const d = await checkDelegation(instruction, {
+  const d = await checkDelegation(carried, {
     now, network, limits, curve, isDelegationRevoked, issuedFrom,
     delegable: { app: app.name, scope: INSTRUCTION_SCOPE, owner: app.owner },
   }, { fluxid: i.fluxid });

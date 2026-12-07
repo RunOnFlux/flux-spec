@@ -1,5 +1,6 @@
 import { PHRASES } from './errorCodes.js';
 import { renderPath } from './errorPath.js';
+import { present } from './present.js';
 
 /**
  * The shared entry contract behind every structured validation failure.
@@ -39,17 +40,22 @@ const MESSAGE_LIMIT = 5;
  * "there was one and it is not being handed over", so a reader is not left
  * wondering why one line quotes its value and the next does not.
  *
- * @param {*} value - The offending value, or undefined when there is none.
+ * @param {unknown} value - The offending value, or undefined when there is none.
  * @param {boolean} [secret=false] - The value is a credential.
- * @returns {{value?: *, redacted?: true}}
+ * @returns {{value?: string | number | boolean | null, redacted?: true}}
  */
 export function describeValue(value, secret = false) {
   if (value === undefined) return {};
-  const scalar = value === null || ['string', 'number', 'boolean'].includes(typeof value);
+  const scalar = value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
   // consensus: error-entry-no-container
   return secret || !scalar ? { redacted: true } : { value };
 }
 
+/**
+ * @param {import('./types.js').ErrorEntryInput} entry
+ * @param {number} index
+ * @returns {import('./types.js').ErrorEntry}
+ */
 function normaliseEntry(entry, index) {
   if (!entry || typeof entry !== 'object') {
     throw new Error(`validation entry ${index} is not an object`);
@@ -62,7 +68,7 @@ function normaliseEntry(entry, index) {
   if (!entry.code) {
     throw new Error(`validation entry ${index} needs a code (path ${renderPath(entry.path)})`);
   }
-  if (!PHRASES[entry.code]) {
+  if (!Object.hasOwn(PHRASES, entry.code)) {
     throw new Error(`validation entry ${index} has unknown code "${entry.code}"`);
   }
   // `field` is materialised, never trusted from the caller — one writer means
@@ -74,22 +80,43 @@ function normaliseEntry(entry, index) {
   // schema engine has already made this decision for its own entries, with the
   // `x-secret` half a schema-less entry cannot answer; re-deciding here reaches
   // the same verdict, which is what lets the CLI merge entries from both paths.
-  const out = { ...entry, field: renderPath(entry.path) };
-  delete out.value;
-  delete out.redacted;
-  const { value, redacted } = describeValue(entry.value, entry.redacted === true);
-  if (value !== undefined) out.value = value;
-  if (redacted || entry.redacted === true) out.redacted = true;
-  return out;
+  const { value: given, redacted: withheld, ...rest } = entry;
+  const { value, redacted } = describeValue(given, withheld === true);
+  return {
+    ...rest,
+    field: renderPath(entry.path),
+    ...(value === undefined ? {} : { value }),
+    ...(redacted || withheld === true ? { redacted: true } : {}),
+  };
 }
 
-export function normaliseEntries(errors) {
+/**
+ * The entries an error class is built from, each in the shared contract.
+ *
+ * Reading an entry runs the caller's code (a getter), which may throw anything;
+ * whatever it throws, the class is refused with an Error that names it. A
+ * value that is not an Error is named by its kind alone: turning it into text
+ * can throw again, or carry what the entry held.
+ *
+ * @param {string} owner - the error class being built
+ * @param {import('./types.js').ErrorEntryInput[]} errors
+ * @returns {import('./types.js').ErrorEntry[]}
+ * @throws {Error} for an empty list, an entry without a path array or a known code,
+ *   or an entry that cannot be read
+ */
+export function normaliseEntries(owner, errors) {
   if (!Array.isArray(errors) || errors.length === 0) {
-    throw new Error('requires a non-empty errors array');
+    throw new Error(`${owner}: requires a non-empty errors array`);
   }
-  return errors.map(normaliseEntry);
+  try {
+    return errors.map(normaliseEntry);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : `an entry could not be read (it threw ${err === null ? 'null' : typeof err})`;
+    throw new Error(`${owner}: ${reason}`);
+  }
 }
 
+/** @param {import('./types.js').ErrorEntry} entry */
 function describeEntry(entry) {
   const message = entry.message || 'Validation failed';
   return entry.field ? `${entry.field}: ${message}` : message;
@@ -106,6 +133,9 @@ function describeEntry(entry) {
  * its own description, and prefixing the class of problem onto it just says
  * the same thing twice ("required fields are missing - owner: Required").
  * The phrase stays available to any consumer that wants it, via PHRASES[code].
+ *
+ * @param {import('./types.js').ErrorEntry[]} entries
+ * @returns {string}
  */
 export function composeMessage(entries) {
   const shown = entries.slice(0, MESSAGE_LIMIT).map(describeEntry).join('; ');
@@ -114,7 +144,7 @@ export function composeMessage(entries) {
 
   const codes = new Set(entries.map((e) => e.code));
   if (entries.length > 1 && codes.size === 1) {
-    const phrase = PHRASES[entries[0].code];
+    const phrase = present(PHRASES[present(entries[0], 'the first entry').code], "the entries' code's phrase");
     return detail ? `${phrase} — ${detail}` : phrase;
   }
   return detail;

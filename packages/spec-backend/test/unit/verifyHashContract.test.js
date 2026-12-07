@@ -6,7 +6,7 @@
  * The classes are discovered rather than listed, so a new event class is held to
  * this the day it is exported.
  */
-import { expect } from 'chai';
+import { assert, expect } from 'chai';
 import { createRequire } from 'module';
 import crypto from 'crypto';
 import { FluxAppSpecV9, Chain } from '@runonflux/flux-spec';
@@ -52,7 +52,7 @@ const APP_EVENT_VERSION = 2;
 // Sixty-five bytes, the length of a signature in either encoding. Nothing here
 // verifies it; the hash covers its bytes, so it has to decode.
 const SIGNATURE = Buffer.alloc(65, 1).toString('base64');
-const contentHash = FluxAppSpecV9.fromSubmission(v9SpecBlob).contentHash();
+const contentHash = FluxAppSpecV9.fromSubmission(v9SpecBlob, { chain: Chain.MAIN }).contentHash();
 // The v2 payload spelled out, then the signature bytes: the hash the classes
 // compute, written independently of the function that computes it.
 const messageHash = crypto.createHash('sha256')
@@ -75,14 +75,38 @@ const v9Message = {
   registeredAt: 1751628800,
 };
 
-/** One live instance of each event class that carries a verifyHash. */
+/**
+ * One live instance of each event class that carries a verifyHash, and the same
+ * class read from the same message under another hash.
+ */
 function eventsUnderTest() {
   const legacyMessage = Object.values(productionMessages).flat()[0];
+  assert.exists(legacyMessage, 'the production corpus holds a legacy message');
+  /** @param {string} hash */
+  const legacyWith = (hash) => ({ ...legacyMessage, hash });
+  /** @param {string} hash */
+  const v9With = (hash) => ({ ...v9Message, hash });
   return [
-    { name: 'SignedAppEventLegacy', event: SignedAppEventLegacy.deserialize(legacyMessage, { chain: Chain.MAIN }) },
-    { name: 'ConfirmedAppEventLegacy', event: ConfirmedAppEventLegacy.deserialize(legacyMessage, { chain: Chain.MAIN }) },
-    { name: 'SignedAppEvent', event: SignedAppEvent.deserialize(v9Message) },
-    { name: 'ConfirmedAppEvent', event: ConfirmedAppEvent.deserialize(v9Message) },
+    {
+      name: 'SignedAppEventLegacy',
+      event: SignedAppEventLegacy.deserialize(legacyMessage, { chain: Chain.MAIN }),
+      withHash: (/** @type {string} */ hash) => SignedAppEventLegacy.deserialize(legacyWith(hash), { chain: Chain.MAIN }),
+    },
+    {
+      name: 'ConfirmedAppEventLegacy',
+      event: ConfirmedAppEventLegacy.deserialize(legacyMessage, { chain: Chain.MAIN }),
+      withHash: (/** @type {string} */ hash) => ConfirmedAppEventLegacy.deserialize(legacyWith(hash), { chain: Chain.MAIN }),
+    },
+    {
+      name: 'SignedAppEvent',
+      event: SignedAppEvent.deserialize(v9Message, { chain: Chain.MAIN }),
+      withHash: (/** @type {string} */ hash) => SignedAppEvent.deserialize(v9With(hash), { chain: Chain.MAIN }),
+    },
+    {
+      name: 'ConfirmedAppEvent',
+      event: ConfirmedAppEvent.deserialize(v9Message, { chain: Chain.MAIN }),
+      withHash: (/** @type {string} */ hash) => ConfirmedAppEvent.deserialize(v9With(hash), { chain: Chain.MAIN }),
+    },
   ];
 }
 
@@ -102,7 +126,7 @@ describe('verifyHash answers with an object, not a boolean', () => {
       .to.deep.equal([]);
   });
 
-  for (const { name, event } of eventsUnderTest()) {
+  for (const { name, event, withHash } of eventsUnderTest()) {
     describe(name, () => {
       it('returns an object carrying a boolean valid', () => {
         const result = event.verifyHash();
@@ -120,10 +144,7 @@ describe('verifyHash answers with an object, not a boolean', () => {
       it('is truthy even when the hash is wrong, which is why the shape matters', () => {
         // Stated as the hazard rather than as trivia: this is what makes
         // `if (!event.verifyHash())` a check that never fires.
-        const tampered = event.constructor.deserialize({
-          ...(name.endsWith('Legacy') ? Object.values(productionMessages).flat()[0] : v9Message),
-          hash: 'f'.repeat(64),
-        }, { chain: Chain.MAIN });
+        const tampered = withHash('f'.repeat(64));
         const result = tampered.verifyHash();
         expect(result.valid, 'a wrong hash was reported valid').to.equal(false);
         expect(Boolean(result), 'the result object is falsy — the shape has changed')

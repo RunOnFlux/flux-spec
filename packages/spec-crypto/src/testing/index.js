@@ -15,3 +15,4 @@ export { InsecureTestCryptoProvider } from './InsecureTestCryptoProvider.js';
 export { InsecureLegacyTestCryptoProvider } from './InsecureLegacyTestCryptoProvider.js';
 export { TestTransportNode } from './TestTransportNode.js';
 export { buildSessionGrantVectors } from './sessionGrantVectors.js';
+export * from './types.js';

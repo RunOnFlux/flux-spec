@@ -9,6 +9,7 @@ import {
   CODES,
 } from '../src/index.js';
 import { ValidationPurpose } from '../src/ValidationPurpose.js';
+import { Chain } from '../src/Chain.js';
 
 const require = createRequire(import.meta.url);
 const synthetic = require('./fixtures/synthetic-v9-specs.json');
@@ -32,7 +33,7 @@ const app = (fields = {}, context = {}) => FluxAppSpecV9.fromSubmission({
   contacts: { email: ['ops@example.com'] },
   components: { web: component() },
   ...fields,
-}, context);
+}, { chain: Chain.MAIN, ...context });
 
 const NOTHING = {
   stdPortCount: 0, premPortCount: 0, customDomainCount: 0, managedCertCount: 0, flags: [],
@@ -41,6 +42,11 @@ const NOTHING = {
 describe('featureSummary', () => {
   it('summarises an app that uses nothing as nothing', () => {
     expect(featureSummary(app())).to.deep.equal(NOTHING);
+  });
+
+  it('is frozen, flags included', () => {
+    const summary = featureSummary(app());
+    expect(Object.isFrozen(summary) && Object.isFrozen(summary.flags)).to.equal(true);
   });
 
   describe('ports', () => {
@@ -73,6 +79,7 @@ describe('featureSummary', () => {
   });
 
   describe('load balancing', () => {
+    /** @param {import('../src/v9Types.js').LoadBalancingEntryWire} entry */
     const lb = (entry) => app({
       components: {
         web: component({ ports: { http: { containerPort: 80, hostPort: 31000 } }, loadBalancing: { http: entry } }),
@@ -160,7 +167,8 @@ describe('featureSummary', () => {
   });
 
   it('refuses a spec that is not constructed', () => {
-    const canonical = FluxAppSpecV9.deserialize(synthetic.minimal).toCanonical();
+    const canonical = FluxAppSpecV9.deserialize(synthetic.minimal, { chain: Chain.MAIN }).toCanonical();
+    // @ts-expect-error a caller in plain JavaScript can pass a canonical document instead of a spec
     expect(() => featureSummary(canonical)).to.throw(TypeError, /constructed v9 spec/);
   });
 
@@ -187,6 +195,7 @@ describe('featureSummaryShapeError', () => {
     expect(featureSummaryShapeError(NOTHING)).to.equal(null);
   });
 
+  /** @type {[string, unknown, RegExp][]} */
   const refusals = [
     ['not an object', 'x', /must be an object/],
     ['an array', [], /must be an object/],
@@ -229,17 +238,17 @@ describe('featureSummaryMismatch', () => {
     const { spec, honest } = subject();
     const entries = featureSummaryMismatch({ ...honest, stdPortCount: 0 }, spec);
     expect(entries).to.have.lengthOf(1);
-    expect(entries[0].path).to.deep.equal(['features', 'stdPortCount']);
-    expect(entries[0].code).to.equal(CODES.FEATURE_SUMMARY_MISMATCH);
-    expect(entries[0].meta).to.deep.equal({ declared: 0, actual: 1 });
+    expect(entries[0]?.path).to.deep.equal(['features', 'stdPortCount']);
+    expect(entries[0]?.code).to.equal(CODES.FEATURE_SUMMARY_MISMATCH);
+    expect(entries[0]?.meta).to.deep.equal({ declared: 0, actual: 1 });
   });
 
   it('names flags that disagree', () => {
     const { spec, honest } = subject();
     const entries = featureSummaryMismatch({ ...honest, flags: ['mesh'] }, spec);
     expect(entries).to.have.lengthOf(1);
-    expect(entries[0].path).to.deep.equal(['features', 'flags']);
-    expect(entries[0].meta).to.deep.equal({ declared: ['mesh'], actual: [] });
+    expect(entries[0]?.path).to.deep.equal(['features', 'flags']);
+    expect(entries[0]?.meta).to.deep.equal({ declared: ['mesh'], actual: [] });
   });
 
   it('names every field that disagrees, not just the first', () => {

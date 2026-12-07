@@ -1,10 +1,13 @@
 export { AppComponentFlat } from './component/AppComponentFlat.js';
+export { AppComponentFlatV1 } from './component/AppComponentFlatV1.js';
+export { AppComponentFlatV2 } from './component/AppComponentFlatV2.js';
 export { AppComponentV4 } from './component/AppComponentV4.js';
 export { AppComponentV5 } from './component/AppComponentV5.js';
 export { AppComponentV6 } from './component/AppComponentV6.js';
 export { AppComponentV7 } from './component/AppComponentV7.js';
 export { AppComponentV8 } from './component/AppComponentV8.js';
 
+export { LegacySpecBase } from './spec/LegacySpecBase.js';
 export { FluxAppSpecV1 } from './spec/FluxAppSpecV1.js';
 export { FluxAppSpecV2 } from './spec/FluxAppSpecV2.js';
 export { FluxAppSpecV3 } from './spec/FluxAppSpecV3.js';
@@ -13,6 +16,7 @@ export { FluxAppSpecV5 } from './spec/FluxAppSpecV5.js';
 export { FluxAppSpecV6 } from './spec/FluxAppSpecV6.js';
 export { FluxAppSpecV7 } from './spec/FluxAppSpecV7.js';
 export { FluxAppSpecV8 } from './spec/FluxAppSpecV8.js';
+export { versionClassFor } from './spec/versionClassFor.js';
 
 export { assertUpdateInvariants } from './validation/updateInvariants.js';
 
@@ -84,7 +88,6 @@ export {
 
 export { SignedAppEventLegacy } from './event/SignedAppEventLegacy.js';
 export { ConfirmedAppEventLegacy } from './event/ConfirmedAppEventLegacy.js';
-export { AppEventLegacy } from './event/AppEventLegacy.js';
 export { SignedAppEvent } from './event/SignedAppEvent.js';
 export { ConfirmedAppEvent } from './event/ConfirmedAppEvent.js';
 export { IngressAttestation } from './event/IngressAttestation.js';
@@ -106,19 +109,19 @@ export {
   decideName, RULE_VERSION, PAYMENT_WINDOW_MS, NAME_HOLD_SECONDS, SIGNED_AHEAD_MS, APPLIED, REFUSED, REGISTRATION, UPDATE,
   priceMoment, replacedMessage,
 } from './decision/decisionRule.js';
-export { ContentManifest, MANIFEST_RECORD_FIELDS } from './domain/ContentManifest.js';
+export { StoredContentManifest, MANIFEST_RECORD_FIELDS } from './domain/StoredContentManifest.js';
 export { ContentManifests } from './domain/ContentManifests.js';
-export { SealedSpecBase, VIEW_MECHANISM } from './domain/SealedSpecBase.js';
 export { SealedSpecV8 } from './domain/SealedSpecV8.js';
-export { SealedSpecV9 } from './domain/SealedSpecV9.js';
-export { OpenedSpec } from '@runonflux/flux-spec';
+export {
+  OpenedSpec, SealedSpecBase, SealedSpecV9, VIEW_MECHANISM,
+} from '@runonflux/flux-spec';
 export { DeploymentComponent } from './domain/DeploymentComponent.js';
 export { DeploymentSpec } from './domain/DeploymentSpec.js';
 export {
   CONTAINER_TLS_DIR, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH,
   TLS_CERT_FILE, TLS_KEY_FILE, requiresBackendTls, hostTlsDir,
 } from './domain/platformTls.js';
-export { deserializeSpec } from './domain/deserializeSpec.js';
+export { deserializeSpec, deserializeLegacySpec } from './domain/deserializeSpec.js';
 export { fitResources } from './domain/fitResources.js';
 export { readAppPayment } from './domain/readAppPayment.js';
 export { sealForStorage } from './domain/sealForStorage.js';
@@ -144,3 +147,4 @@ export {
   verifyDelegation,
   verifyAppInstruction,
 } from './signature/sessionGrant.js';
+export * from './types.js';
