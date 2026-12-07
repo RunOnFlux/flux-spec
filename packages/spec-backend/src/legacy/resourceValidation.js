@@ -111,7 +111,7 @@ const UNITS = Object.freeze({
  * document is held to it and a compose component is not.
  *
  * @param {'cpu'|'ram'|'hdd'} resource
- * @param {{quantized?: boolean}} [options]
+ * @param {{quantized?: boolean|undefined}} [options]
  * @returns {{min: number, decimals: number, step: number|null}}
  */
 export function resourceRules(resource, { quantized = false } = {}) {

@@ -374,7 +374,7 @@ export class ConfirmedAppEvent {
    * Promise, and a Promise is truthy, so a caller must await it.
    *
    * @param {import('@runonflux/flux-spec').Chain} chain - the chain whose `app` attestation key signed it
-   * @param {{verify?: function(Uint8Array, Uint8Array, Uint8Array): (boolean|Promise<boolean>)}} [opts]
+   * @param {{verify?: (function(Uint8Array, Uint8Array, Uint8Array): (boolean|Promise<boolean>))|undefined}} [opts]
    *   a verifier that has passed assertEd25519Agrees; defaults to verifyEd25519
    * @returns {Promise<boolean>}
    */

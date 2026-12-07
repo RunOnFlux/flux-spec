@@ -84,7 +84,7 @@ export async function authorizeAppEvent(event, {
  * `verifySignature`).
  *
  * @param {AppEventMessage} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
- * @param {{allowLegacyEncoding?: boolean, curve?: import('../signature/types.js').RecoveryCurve}} [options]
+ * @param {{allowLegacyEncoding?: boolean|undefined, curve?: import('../signature/types.js').RecoveryCurve|undefined}} [options]
  * @returns {Promise<string[]>}
  */
 export async function recoverEventSigners(event, options = {}) {

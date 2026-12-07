@@ -75,7 +75,7 @@ function isNamedComponent(element) {
  *
  * @param {PathSegment[]} path
  * @param {unknown} value
- * @param {{allowEmpty?: boolean}} [options] - `allowEmpty` for the fields
+ * @param {{allowEmpty?: boolean|undefined}} [options] - `allowEmpty` for the fields
  *   whose old guard was a bare `typeof !== 'string'` (description,
  *   containerData): an empty string was and stays acceptable there.
  * @returns {?ErrorEntryInput}
@@ -199,7 +199,7 @@ export function presentTypedEntry(path, value, expected, test) {
  * @param {unknown} value
  * @param {string} expected
  * @param {(value: unknown) => boolean} test
- * @param {{echo?: boolean}} [options] - `echo: false` for a list whose entries
+ * @param {{echo?: boolean|undefined}} [options] - `echo: false` for a list whose entries
  *   are the owner's business
  * @returns {?ErrorEntryInput}
  */
@@ -279,7 +279,7 @@ export function asPort(value) {
  * OUT_OF_RANGE when a string's length leaves [min, max].
  * @param {PathSegment[]} path
  * @param {unknown} value
- * @param {{min?: number, max?: number, echo?: boolean, meta?: Record<string, unknown>}} [options]
+ * @param {{min?: number|undefined, max?: number|undefined, echo?: boolean|undefined, meta?: Record<string, unknown>|undefined}} [options]
  * @returns {?ErrorEntryInput}
  */
 export function lengthEntry(path, value, {
@@ -305,7 +305,7 @@ export function lengthEntry(path, value, {
  * The list itself is never echoed.
  * @param {PathSegment[]} path
  * @param {unknown} value
- * @param {{min?: number, max?: number, meta?: Record<string, unknown>}} [options]
+ * @param {{min?: number|undefined, max?: number|undefined, meta?: Record<string, unknown>|undefined}} [options]
  * @returns {?ErrorEntryInput}
  */
 export function countEntry(path, value, { min = 0, max = Infinity, meta = {} } = {}) {
@@ -347,7 +347,7 @@ export function pairedCountEntry(path, value, pairedPath, paired) {
  * leaves [min, max].
  * @param {PathSegment[]} path
  * @param {unknown} value
- * @param {{min?: number, max?: number, meta?: Record<string, unknown>}} [options]
+ * @param {{min?: number|undefined, max?: number|undefined, meta?: Record<string, unknown>|undefined}} [options]
  * @returns {?ErrorEntryInput}
  */
 export function rangeEntry(path, value, { min = -Infinity, max = Infinity, meta = {} } = {}) {
@@ -395,7 +395,7 @@ export function patternEntry(path, value, pattern, allowed) {
  * or is a reserved name (case-insensitive).
  * @param {PathSegment[]} path
  * @param {unknown} value
- * @param {{prefixes?: readonly string[], names?: readonly string[]}} [reserved]
+ * @param {{prefixes?: readonly string[]|undefined, names?: readonly string[]|undefined}} [reserved]
  * @returns {?ErrorEntryInput}
  */
 export function reservedNameEntry(path, value, { prefixes = [], names = [] } = {}) {

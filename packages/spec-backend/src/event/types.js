@@ -24,7 +24,7 @@
 /**
  * The app as it stands, as an update is judged against it: its owner, and for a
  * renewal its spec (v1-v8) or its content hash (v9). A RegisteredSpec is one.
- * @typedef {{owner?: string, spec?: ?import('../types.js').StoredSpec, contentHash?: ?string}} PriorState
+ * @typedef {{owner?: string|undefined, spec?: import('../types.js').StoredSpec|null|undefined, contentHash?: string|null|undefined}} PriorState
  */
 
 /**

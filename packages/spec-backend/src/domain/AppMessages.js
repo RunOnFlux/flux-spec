@@ -138,7 +138,7 @@ export class AppMessages {
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored record that cannot be read; the record is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {
@@ -446,7 +446,7 @@ export class AppMessages {
    * The payments whose contents this node does not hold and should ask for:
    * paid, not voided, past their retry height unless forced, and not marked
    * not found unless forced. Earliest first.
-   * @param {{height: number, force?: boolean}} options
+   * @param {{height: number, force?: boolean|undefined}} options
    * @returns {Promise<Array<AppMessagePayment & {hash: string}>>} payment halves, each with its hash
    */
   async awaitingContents({ height, force = false }) {
@@ -466,7 +466,7 @@ export class AppMessages {
    * height this node first looked for its contents is set here, by the caller,
    * and the looking is counted from it.
    * @param {string} hash
-   * @param {{syncAttempts: number, nextRetryHeight: number, retryFromHeight?: number}} attempt
+   * @param {{syncAttempts: number, nextRetryHeight: number, retryFromHeight?: number|undefined}} attempt
    */
   async markSyncAttempt(hash, { syncAttempts, nextRetryHeight, retryFromHeight }) {
     assertHash(hash);
@@ -763,7 +763,7 @@ export class AppMessages {
   /**
    * Every record the pool holds: contents the chain has not paid, in arrival
    * order; with `receivedAfter`, only those that arrived after the stamp.
-   * @param {{receivedAfter?: Date|null}} [options]
+   * @param {{receivedAfter?: Date|null|undefined}} [options]
    * @returns {Promise<AppMessage[]>}
    */
   async pool({ receivedAfter = null } = {}) {
@@ -902,7 +902,7 @@ export class AppMessages {
    * position when one is given: a message decided late on one node and early
    * on another meets the same uses.
    * @param {number} version the spec version
-   * @param {{before?: {height: number, txIndex?: number}|null}} [options]
+   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined}} [options]
    * @returns {Promise<AppMessage[]>}
    */
   async confirmedOfSpecVersion(version, { before = null } = {}) {

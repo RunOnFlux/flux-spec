@@ -22,7 +22,7 @@ import { assertLegacyMessageBounds } from './eventBounds.js';
 /**
  * A spec as a legacy message carries it: one whose field order changed over
  * time answers every historical form.
- * @typedef {StoredSpec & {allSerializations?: () => SpecBlob[]}} SignedSpec
+ * @typedef {StoredSpec & {allSerializations?: (() => SpecBlob[])|undefined}} SignedSpec
  */
 
 /**

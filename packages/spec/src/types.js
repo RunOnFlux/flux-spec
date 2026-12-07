@@ -291,8 +291,9 @@ export * from './placement/types.js';
 
 /**
  * The `Authorization` parameters of a FluxGrant credential, by lowercase name.
- * @typedef {{grant: string, sig: string, key: string, delegation?: string, 'delegation-sig'?: string,
- *   approval?: string, 'approval-sig'?: string, proof?: string}} AuthorizationParams
+ * @typedef {{grant: string, sig: string, key: string, delegation?: string|undefined,
+ *   'delegation-sig'?: string|undefined, approval?: string|undefined, 'approval-sig'?: string|undefined,
+ *   proof?: string|undefined}} AuthorizationParams
  */
 
 /**

@@ -273,7 +273,7 @@ export class AppRegistry {
    * The records whose placement pins the app to this node: by its address,
    * its collateral outpoint or its operator.
    *
-   * @param {{ ip?: string, outpoint?: string, operator?: string }} node
+   * @param {import('@runonflux/flux-spec').NodeIdentity} node
    * @returns {Promise<RegisteredSpec[]>}
    */
   async pinnedTo({ ip, outpoint, operator }) {

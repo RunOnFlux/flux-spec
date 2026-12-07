@@ -179,7 +179,7 @@ export class HostedInstances {
   /**
    * One instance of the app of a name, in any letter case, or null.
    * @param {string} name
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance|null>}
    */
   async byName(name, { includeOwed = false } = {}) {
@@ -189,7 +189,7 @@ export class HostedInstances {
   /**
    * Every instance of the app of a name.
    * @param {string} name
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance[]>}
    */
   async instancesOf(name, { includeOwed = false } = {}) {
@@ -200,7 +200,7 @@ export class HostedInstances {
    * The instance of a name running as a replica, null for the loose instance.
    * @param {string} name
    * @param {string|null} replica
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance|null>}
    */
   async byReplica(name, replica, { includeOwed = false } = {}) {
@@ -209,7 +209,7 @@ export class HostedInstances {
 
   /**
    * @param {string} identity
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance|null>}
    */
   async byIdentity(identity, { includeOwed = false } = {}) {
@@ -217,7 +217,7 @@ export class HostedInstances {
   }
 
   /**
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance[]>} every instance
    */
   async all({ includeOwed = false } = {}) {
@@ -227,7 +227,7 @@ export class HostedInstances {
   /**
    * The apps this node hosts, one instance per name: what every reader that
    * means "the apps here" reads, where a co-located pair is one app.
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<HostedInstance[]>}
    */
   async apps({ includeOwed = false } = {}) {
@@ -243,7 +243,7 @@ export class HostedInstances {
 
   /**
    * The name of every stored record, readable or not, each name once.
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<string[]>}
    */
   async names({ includeOwed = false } = {}) {
@@ -255,7 +255,7 @@ export class HostedInstances {
    * The name and replica of every stored record, readable or not, of one name
    * or of all.
    * @param {string|null} [name]
-   * @param {{includeOwed?: boolean}} [options]
+   * @param {{includeOwed?: boolean|undefined}} [options]
    * @returns {Promise<Array<{name: string, replica: string|null}>>}
    */
   async keys(name = null, { includeOwed = false } = {}) {

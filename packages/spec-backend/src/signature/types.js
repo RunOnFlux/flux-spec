@@ -51,7 +51,7 @@
  * @property {string} hash - the app-message hash this attests to
  * @property {number} observedAt - ingress node clock (ms epoch)
  * @property {string} node - ingress node public key (the attestor)
- * @property {Partial<SealedEnvelope>} [sealed] - the sealed note; a field it lacks is signed as null
+ * @property {Partial<SealedEnvelope>|undefined} [sealed] - the sealed note; a field it lacks is signed as null
  */
 
 /**
@@ -76,19 +76,19 @@
  * @property {number} now - this node's clock, ms
  * @property {import('@runonflux/flux-spec').SessionNetwork} network
  * @property {string} ownTarget - this node's canonical address, or the service's configured name
- * @property {'header'|'url'} [form]
- * @property {string[]} [teamIds] - the flux team's Flux IDs
- * @property {(fluxid: string) => (number|null|Promise<number|null>)} [revocationCutoff]
- * @property {(owner: string, id: string) => (boolean|Promise<boolean>)} [isDelegationRevoked]
- * @property {Delegable|null} [delegable] - for a route a delegation may authorise
- * @property {boolean} [deferDelegation] - leave a delegation unchecked and return it as
+ * @property {'header'|'url'|undefined} [form]
+ * @property {string[]|undefined} [teamIds] - the flux team's Flux IDs
+ * @property {((fluxid: string) => (number|null|Promise<number|null>))|undefined} [revocationCutoff]
+ * @property {((owner: string, id: string) => (boolean|Promise<boolean>))|undefined} [isDelegationRevoked]
+ * @property {Delegable|null|undefined} [delegable] - for a route a delegation may authorise
+ * @property {boolean|undefined} [deferDelegation] - leave a delegation unchecked and return it as
  *   `delegationCredential`, for `verifyDelegation` once the app is known
- * @property {boolean} [requireApproval] - the route is a team change
- * @property {number|null} [issuedFrom] - the start of the network's session log, ms: a
+ * @property {boolean|undefined} [requireApproval] - the route is a team change
+ * @property {number|null|undefined} [issuedFrom] - the start of the network's session log, ms: a
  *   grant or delegation issued before it is refused
- * @property {Partial<typeof import('@runonflux/flux-spec').SESSION_LIMITS>} [limits] - the limits applied, each
+ * @property {Partial<typeof import('@runonflux/flux-spec').SESSION_LIMITS>|undefined} [limits] - the limits applied, each
  *   at most the protocol's
- * @property {RecoveryCurve} [curve]
+ * @property {RecoveryCurve|undefined} [curve]
  */
 
 /**
@@ -97,12 +97,12 @@
  * @property {number} now - ms
  * @property {import('@runonflux/flux-spec').SessionNetwork} network
  * @property {Delegable} delegable
- * @property {(owner: string, id: string) => (boolean|Promise<boolean>)} [isDelegationRevoked]
- * @property {number|null} [issuedFrom] - the start of the network's session log, ms: a
+ * @property {((owner: string, id: string) => (boolean|Promise<boolean>))|undefined} [isDelegationRevoked]
+ * @property {number|null|undefined} [issuedFrom] - the start of the network's session log, ms: a
  *   delegation issued before it is refused
- * @property {Partial<typeof import('@runonflux/flux-spec').SESSION_LIMITS>} [limits] - the limits applied, each
+ * @property {Partial<typeof import('@runonflux/flux-spec').SESSION_LIMITS>|undefined} [limits] - the limits applied, each
  *   at most the protocol's
- * @property {RecoveryCurve} [curve]
+ * @property {RecoveryCurve|undefined} [curve]
  */
 
 /**
@@ -113,17 +113,17 @@
  * @property {{name: string, registration: string, owner: string}} app - the app the
  *   instruction names, as this node holds it: its name, the hash of its
  *   registration message and its current owner
- * @property {string[]} [teamIds] - the flux team's Flux IDs
- * @property {(owner: string, id: string) => (boolean|Promise<boolean>)} [isDelegationRevoked]
- * @property {number|null} [issuedFrom] - the start of the session log, ms: a delegation
+ * @property {string[]|undefined} [teamIds] - the flux team's Flux IDs
+ * @property {((owner: string, id: string) => (boolean|Promise<boolean>))|undefined} [isDelegationRevoked]
+ * @property {number|null|undefined} [issuedFrom] - the start of the session log, ms: a delegation
  *   issued before it is refused; null when the network has no session log
- * @property {RecoveryCurve} [curve]
+ * @property {RecoveryCurve|undefined} [curve]
  */
 
 /**
  * What a revocation verifier knows: it applies the protocol's limits, so every node
  * holds the same revocations.
- * @typedef {{network: string, now: number, curve?: RecoveryCurve}} RevocationVerifyOptions
+ * @typedef {{network: string, now: number, curve?: RecoveryCurve|undefined}} RevocationVerifyOptions
  */
 
 /**

@@ -56,7 +56,7 @@ export class AppDecisions {
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored decision that cannot be read; the decision is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {

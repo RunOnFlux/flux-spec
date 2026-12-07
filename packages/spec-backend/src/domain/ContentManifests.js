@@ -52,7 +52,7 @@ export class ContentManifests {
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored record that cannot be read; the record is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {
@@ -139,7 +139,7 @@ export class ContentManifests {
    * resolves the record; one put with none is held under `expireAt`.
    *
    * @param {Omit<StoredContentManifestFields, 'applied'|'receivedAt'>} manifest
-   * @param {{ now?: Date }} [options] the receipt time
+   * @param {{ now?: Date|undefined }} [options] the receipt time
    * @returns {Promise<{inserted: boolean}>}
    */
   async put(manifest, { now = new Date() } = {}) {

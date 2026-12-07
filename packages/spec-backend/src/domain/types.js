@@ -155,7 +155,7 @@
 
 /**
  * A filter on apps by message hash, owner and name, each optional; a stated field must match.
- * @typedef {{hash?: string, owner?: string, name?: string}} AppFilter
+ * @typedef {{hash?: string|undefined, owner?: string|undefined, name?: string|undefined}} AppFilter
  */
 
 /**

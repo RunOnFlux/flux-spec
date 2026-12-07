@@ -96,7 +96,7 @@ export class InstanceResourceStore {
 
   /**
    * @param {StorageProvider} provider
-   * @param {{ onUnreadable?: (stored: object, error: Error) => void }} [options]
+   * @param {{ onUnreadable?: ((stored: object, error: Error) => void)|undefined }} [options]
    *   told of each stored record that cannot be read; the record is left out
    */
   constructor(provider, { onUnreadable = () => {} } = {}) {

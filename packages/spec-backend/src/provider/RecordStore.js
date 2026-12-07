@@ -65,14 +65,14 @@ export class RecordStore {
    * @template {K} [Q=never]
    * @overload
    * @param {StorageQuery} query
-   * @param {Omit<FindOptions, 'fields'> & {fields: K[], required?: Q[]}} options
+   * @param {Omit<FindOptions, 'fields'> & {fields: K[], required?: Q[]|undefined}} options
    * @returns {Promise<Array<Pick<R, K> & Required<Pick<R, Q>>>>}
    */
   /**
    * @template {keyof R & string} K
    * @template {K} [Q=never]
    * @param {StorageQuery} [query]
-   * @param {Omit<FindOptions, 'fields'> & {fields?: K[], required?: Q[]}} [options]
+   * @param {Omit<FindOptions, 'fields'> & {fields?: K[], required?: Q[]|undefined}} [options]
    * @returns {Promise<Array<Whole<R>|(Pick<R, K> & Required<Pick<R, Q>>)>>}
    */
   async find(query, options = {}) {

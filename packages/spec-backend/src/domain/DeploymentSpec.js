@@ -371,7 +371,7 @@ export class DeploymentSpec {
   componentCount() { return Object.keys(this.#components).length; }
 
   /**
-   * @param {{ reverse?: boolean }} [opts]
+   * @param {{ reverse?: boolean|undefined }} [opts]
    * @returns {[string, DeploymentComponent][]}
    */
   componentEntries({ reverse = false } = {}) {
@@ -476,7 +476,7 @@ export class DeploymentSpec {
    * yield both tcp and udp entries per declared port (preserving
    * historical platform behavior); v9 yields what the user declared.
    *
-   * @param {{protocol?: 'tcp'|'udp'}} [opts]
+   * @param {{protocol?: 'tcp'|'udp'|undefined}} [opts]
    * @returns {HostPortBinding[]}
    */
   allHostPortBindings({ protocol } = {}) {

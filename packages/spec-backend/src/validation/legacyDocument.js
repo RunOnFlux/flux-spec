@@ -64,8 +64,8 @@ import {
  * The component keys a door holds a compose document to. `deprecated` is given
  * by `fromSubmission` alone; `stillSigned` names the one value of a deprecated
  * key still accepted.
- * @typedef {{known: ReadonlySet<string>, deprecated?: ?ReadonlySet<string>,
- *   stillSigned?: Readonly<Record<string, unknown>>}} ComponentKeyRules
+ * @typedef {{known: ReadonlySet<string>, deprecated?: ReadonlySet<string>|null|undefined,
+ *   stillSigned?: Readonly<Record<string, unknown>>|undefined}} ComponentKeyRules
  */
 
 /**
