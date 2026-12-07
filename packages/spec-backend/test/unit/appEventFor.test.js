@@ -77,8 +77,10 @@ const privateV9Spec = () => FluxAppSpecV9.fromPrivateSubmission(v9Document({ sec
 
 /**
  * A submission as a node stores it: the spec under `appSpecifications`, with the hash it computes.
- * @param {Record<string, unknown>} submission
+ * @template {{appSpecification: import('@runonflux/flux-spec').SpecBlob}} S
+ * @param {S} submission
  * @param {string} hash
+ * @returns {Omit<S, 'appSpecification'> & {appSpecifications: import('@runonflux/flux-spec').SpecBlob, hash: string}}
  */
 const stored = ({ appSpecification, ...message }, hash) => ({ ...message, appSpecifications: appSpecification, hash });
 
@@ -200,6 +202,7 @@ describe('appEventFor', () => {
 
     it('a v1-v8 submission is the message a node reads back as signed by the owner', async () => {
       const event = await appEventFor({ type: 'fluxappregister', spec: v8Spec(), timestamp: TIMESTAMP, extend: true });
+      assert.instanceOf(event, AppEventLegacy);
       const signature = await owner.sign(event.signaturePayload);
       const submission = event.submission(signature);
       expect(Object.keys(submission)).to.deep.equal(['type', 'version', 'appSpecification', 'timestamp', 'signature']);
@@ -212,6 +215,7 @@ describe('appEventFor', () => {
     it('a v9 submission is the message a node reads back as signed by the owner, its content hash its spec\'s', async () => {
       const spec = v9Spec();
       const event = await appEventFor({ type: 'fluxappupdate', spec, timestamp: TIMESTAMP, extend: true });
+      assert.instanceOf(event, AppEvent);
       const signature = await owner.sign(event.signaturePayload);
       const submission = event.submission(signature);
       expect(submission).to.deep.equal({ ...event.verifyRequest(), signature });
@@ -265,7 +269,7 @@ describe('appEventFor', () => {
       const node = await enterpriseNodeKey();
       const spec = FluxAppSpecV8.fromPrivateSubmission(privateV8Document(), { chain: Chain.MAIN });
       const event = await appEventFor({ type: 'fluxappregister', spec, timestamp: TIMESTAMP, seal: { provider: node.sealer } });
-      expect(event).to.be.instanceOf(AppEventLegacy);
+      assert.instanceOf(event, AppEventLegacy);
 
       const signature = await owner.sign(event.signaturePayload);
       const submission = event.submission(signature);

@@ -4,7 +4,8 @@
     "types": [
       "node",
       "mocha"
-    ]
+    ],
+    "rootDir": "../.."
   },
   "include": [
     "src/**/*.js",
