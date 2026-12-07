@@ -297,6 +297,21 @@ export * from './placement/types.js';
  */
 
 /**
+ * The socket.io handshake `auth` payload: the grant, K as a request's `Authorization`
+ * carries it, any delegation, and the socket line with K's signature over it as unpadded
+ * base64url.
+ * @typedef {Pick<AuthorizationParams, 'grant' | 'sig' | 'key' | 'delegation' | 'delegation-sig'>
+ *   & {connect: string, 'connect-sig': string}} SocketAuth
+ */
+
+/**
+ * An app instruction as it is sent: the instruction line, its signer's signature, and
+ * for a delegate signer the delegation and its signature.
+ * @typedef {{line: string, sig: string, delegation?: string|undefined,
+ *   'delegation-sig'?: string|undefined}} SignedAppInstruction
+ */
+
+/**
  * The signature parameters of a session request.
  * @typedef {object} RequestSignatureParams
  * @property {number} created - whole seconds

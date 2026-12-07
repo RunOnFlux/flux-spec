@@ -78,7 +78,7 @@
  * @typedef {object} SocketVector
  * @property {string} name
  * @property {string} namespace
- * @property {import('../types.js').SocketAuth} auth
+ * @property {import('@runonflux/flux-spec').SocketAuth} auth
  * @property {VectorOptions} options
  * @property {{ok: true, fluxid: string, replayKey: ReplayKey} | Refused} expect
  */
@@ -98,7 +98,7 @@
  * An app instruction a node accepts or refuses.
  * @typedef {object} InstructionVector
  * @property {string} name
- * @property {{line: string, sig: string, delegation?: string, 'delegation-sig'?: string}} instruction
+ * @property {import('@runonflux/flux-spec').SignedAppInstruction} instruction
  * @property {{app: {name: string, registration: string, owner: string}, revokedDelegations?: Array<[string, string]>,
  *   issuedFrom?: number}} options - the app as the node holds it, and what it knows beside the instruction
  * @property {{ok: true, signer: string, app: string, registration: string, component: string | null,

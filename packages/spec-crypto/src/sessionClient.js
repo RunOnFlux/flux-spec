@@ -7,7 +7,7 @@ import { newNonce } from './sessionLines.js';
 /** @import { GrantCredential } from './types.js' */
 /** @import { DelegationCredential } from './types.js' */
 /** @import { ApprovalCredential } from './types.js' */
-/** @import { SocketAuth } from './types.js' */
+/** @import { SocketAuth } from '@runonflux/flux-spec' */
 
 /** @import { GrantFields } from '@runonflux/flux-spec' */
 

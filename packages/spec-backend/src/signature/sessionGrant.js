@@ -475,8 +475,7 @@ export async function verifySessionRequest(request, options) {
  * payload carries the grant, its signature, the key, an optional delegation,
  * and K's signature over a socket connect line.
  *
- * @param {{grant: string, sig: string, key: string, delegation?: string|undefined, 'delegation-sig'?: string|undefined,
- *   connect: string, 'connect-sig': string}} auth - `connect-sig` base64url
+ * @param {import('@runonflux/flux-spec').SocketAuth} auth
  * @param {string} namespace - the namespace connected to
  * @param {Omit<import('./types.js').SessionVerifyOptions, 'form'|'requireApproval'>} options
  * @returns {Promise<SessionAcceptance|Refusal>} on success: `fluxid`, `team`, `grant`, `replayKey`, and `delegation` when present
@@ -569,7 +568,7 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  * one; any past date is accepted, for a node catching up. Ordering one
  * instruction against another is the caller's.
  *
- * @param {{line: string, sig: string, delegation?: string|undefined, 'delegation-sig'?: string|undefined}} instruction
+ * @param {import('@runonflux/flux-spec').SignedAppInstruction} instruction
  * @param {import('./types.js').InstructionVerifyOptions} options
  * @returns {Promise<import('./types.js').InstructionAcceptance|Refusal>} on success `{ ok: true, signer, role, app, registration,
  *   component, change, force, date }`, `role` one of `owner`, `team`,

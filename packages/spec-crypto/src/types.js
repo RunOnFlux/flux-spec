@@ -89,14 +89,6 @@
  */
 
 /**
- * The socket.io handshake `auth` payload: the grant, K as a request's `Authorization`
- * carries it, any delegation, and the socket line with K's signature over it as unpadded
- * base64url.
- * @typedef {{grant: string, sig: string, key: string, delegation?: string, 'delegation-sig'?: string,
- *   connect: string, 'connect-sig': string}} SocketAuth
- */
-
-/**
  * A grant line to sign, and the times it names.
  * @typedef {{line: string, issued: number, expires: number}} GrantLine
  */
