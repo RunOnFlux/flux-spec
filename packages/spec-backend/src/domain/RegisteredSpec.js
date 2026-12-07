@@ -270,11 +270,11 @@ export class RegisteredSpec {
   }
 
   /**
-   * v9 only: whether this is a cancellation (ttl === 0).
+   * Whether the spec ends its app's term at once.
    * @returns {boolean}
    */
   isCancelled() {
-    return this.#spec.version >= 9 && this.#spec.ttl === 0;
+    return this.#spec.isCancellation;
   }
 
   /**

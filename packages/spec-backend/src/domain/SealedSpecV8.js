@@ -6,6 +6,10 @@ import {
   SealedSpecBase,
   CryptoProvider,
   OpenedSpec,
+  isExpiredByHeight,
+  expiryByHeight,
+  subscriptionSeconds,
+  remainingSecondsByHeight,
 } from '@runonflux/flux-spec';
 import { FluxAppSpecV8 } from '../spec/FluxAppSpecV8.js';
 import { convertGeolocation } from '../conversion/geolocation.js';
@@ -18,7 +22,7 @@ import {
 } from '../validation/documentValidator.js';
 import { parseLegacyHeader } from '../validation/legacyDocument.js';
 
-/** @import { Chain } from '@runonflux/flux-spec' */
+/** @import { Chain, ChainClock, ExpiryClock, TermExpiry } from '@runonflux/flux-spec' */
 /** @import { SpecBlob, SpecDocument } from '@runonflux/flux-spec' */
 /** @import { EncryptedPayload } from '@runonflux/flux-spec' */
 /** @import { SealedV8Metadata } from './types.js' */
@@ -215,10 +219,50 @@ export class SealedSpecV8 extends SealedSpecBase {
   get expire() { return this.metadata.expire; }
 
   /**
-   * A v8 term is `expire` blocks, so a v8 spec states no ttl.
-   * @returns {undefined}
+   * A v8 term is `expire` blocks from the height the spec was mined at.
+   *
+   * @param {{registeredAt: ?number, height: number}} state
+   * @param {ExpiryClock} clock
+   * @returns {boolean}
+   * @override
    */
-  get ttl() { return undefined; }
+  isExpired(state, clock) {
+    return isExpiredByHeight({
+      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: this.chain,
+    });
+  }
+
+  /**
+   * @param {{registeredAt: ?number, height: number}} state
+   * @returns {TermExpiry}
+   * @override
+   */
+  expiresAt(state) {
+    return expiryByHeight({ height: state.height, expire: this.expire, chain: this.chain });
+  }
+
+  /**
+   * `expire` blocks in seconds, across every block-rate change.
+   *
+   * @param {{height: number}} state
+   * @returns {number}
+   * @override
+   */
+  termSeconds(state) {
+    return subscriptionSeconds({ height: state.height, expire: this.expire, chain: this.chain });
+  }
+
+  /**
+   * @param {{registeredAt: ?number, height: number}} state
+   * @param {ChainClock} clock
+   * @returns {number}
+   * @override
+   */
+  remainingSeconds(state, clock) {
+    return remainingSecondsByHeight({
+      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: this.chain,
+    });
+  }
 
   /**
    * Derive Placement from raw v8 fields — same as FluxAppSpecV8.placement

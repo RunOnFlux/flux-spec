@@ -9,29 +9,10 @@ import { Chain } from '../src/Chain.js';
 import { ValidationError } from '../src/ValidationError.js';
 import { CODES } from '../src/errorCodes.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
-import { FluxAppSpecBase } from '../src/spec/FluxAppSpecBase.js';
 
 // Every mainnet number below is a pinned literal: mainnet's verdicts must not move.
 const MAIN = Chain.MAIN;
 const PON_FORK_HEIGHT = 2_020_000;
-
-/** @typedef {import('../src/spec/types.js').FluxAppSpecBaseFields & {expire: number}} HeightTermFields */
-
-/**
- * A v1-v8 spec reduced to its term: the base class holding a block-count `expire`.
- * @extends {FluxAppSpecBase<HeightTermFields>}
- */
-class HeightTerm extends FluxAppSpecBase {
-  /** @override */
-  get expire() { return this._field('expire'); }
-}
-
-/**
- * The fields a HeightTerm is read for. A term asks only its version and expire,
- * so this double carries none of the other fields a spec stores.
- * @param {number} expire
- */
-const termFields = (expire) => /** @type {HeightTermFields} */ ({ version: 8, expire });
 
 // This function throws rather than returning a verdict when its inputs cannot
 // support one, and the reason is written into it: `NaN < n` and `n < undefined`
@@ -499,15 +480,6 @@ describe('remainingSecondsAtTime', () => {
     expect(() => remainingSecondsAtTime({ ...term, time: NaN })).to.throw(TypeError);
   });
 
-  it('reads a v1-v8 term as its block count in seconds from the time of the block that began it', () => {
-    const spec = new HeightTerm(termFields(22000), MAIN);
-    const state = { registeredAt: 1_700_000_000, height: 2_900_000 };
-    const length = spec.termSeconds(state);
-    expect(length).to.equal(22000 * 30);
-    expect(spec.remainingSecondsAt(state, 1_700_000_000 + 1000)).to.equal(length - 1000);
-    expect(spec.remainingSecondsAt(state, 1_700_000_000 + length + 1)).to.equal(0);
-  });
-
   it('reads a v9 term as its ttl from its start', () => {
     const spec = FluxAppSpecV9.fromSubmission({
       version: 9, name: 'app', description: 'd', owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', instances: 3, ttl: 86400,
@@ -519,7 +491,7 @@ describe('remainingSecondsAtTime', () => {
 });
 
 describe('isCancellation', () => {
-  it('is a v9 spec of ttl 0, and no other', () => {
+  it('is a v9 spec of ttl 0', () => {
     const spec = FluxAppSpecV9.fromSubmission({
       version: 9, name: 'app', description: 'd', owner: '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', instances: 3, ttl: 2592000,
       contacts: { email: ['a@b.c'] },
@@ -527,7 +499,6 @@ describe('isCancellation', () => {
     }, { chain: Chain.MAIN });
     expect(spec.isCancellation).to.equal(false);
     expect(spec.cancellation().isCancellation).to.equal(true);
-    expect(new HeightTerm(termFields(22000), MAIN).isCancellation).to.equal(false);
   });
 });
 
@@ -541,21 +512,5 @@ describe('termEndTime: when a term ends, as a time', () => {
     }, { chain: Chain.MAIN });
     expect(termEndTime(spec.expiresAt({ registeredAt: 1_700_000_000, height: 2_900_000 }), { tipBlockTime: 1, currentHeight: 1 }, Chain.MAIN)).to.equal(1_700_000_000 + 2592000);
     expect(() => termEndTime(spec.expiresAt({ registeredAt: null, height: 2_900_000 }), { tipBlockTime: 1, currentHeight: 1 }, Chain.MAIN)).to.throw(/registeredAt/);
-  });
-
-  it('a v1-v8 term ends at its end height: that block\'s time once mined, a projection from the tip before', () => {
-    const spec = new HeightTerm(termFields(22000), MAIN);
-    const height = 2_900_000;
-    const endHeight = expiresAtHeightFor({ chain: MAIN, height, expire: 22000 });
-    /** @type {number[]} */
-    const seen = [];
-    const ended = termEndTime(spec.expiresAt({ registeredAt: null, height }), {
-      tipBlockTime: 1_800_000_000, currentHeight: endHeight + 5, blockTimeAt: (h) => { seen.push(h); return 1_750_000_000; },
-    }, MAIN);
-    expect(ended).to.equal(1_750_000_000);
-    expect(seen).to.deep.equal([endHeight]);
-    const running = termEndTime(spec.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1_800_000_000, currentHeight: endHeight - 10 }, MAIN);
-    expect(running).to.equal(1_800_000_000 + MAIN.secondsBetween(endHeight - 10, endHeight));
-    expect(() => termEndTime(spec.expiresAt({ registeredAt: null, height }), { tipBlockTime: 1, currentHeight: endHeight }, MAIN)).to.throw(/blockTimeAt/);
   });
 });

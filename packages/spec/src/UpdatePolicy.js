@@ -72,14 +72,13 @@ export const UpdatePolicy = {
   },
 
   /**
-   * Returns true if the spec represents a cancellation (ttl === 0).
-   * Only valid for v9 specs.
+   * Whether the spec ends its app's term at once, as the spec answers it.
    *
    * @param {FluxAppSpecBase} newSpec
    * @returns {boolean}
    */
   isCancellation(newSpec) {
-    return newSpec.version === 9 && newSpec.ttl === 0;
+    return newSpec.isCancellation;
   },
 
   /**

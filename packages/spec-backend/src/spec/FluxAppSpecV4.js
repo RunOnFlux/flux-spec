@@ -1,4 +1,5 @@
-import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
+import { Placement, requireChain } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
 import { present, LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV4 } from '../component/AppComponentV4.js';
 import { buildComposeContext } from '../component/composeContext.js';
@@ -27,9 +28,9 @@ import { upgradeToV9 } from '../conversion/upgradeToV9.js';
  *
  * v4 added: compose (structural shift from flat to multi-component)
  * v4 does NOT have: contacts, geolocation, expire, nodes, staticip
- * @extends {FluxAppSpecBase<FluxAppSpecV4Fields>}
+ * @extends {LegacySpecBase<FluxAppSpecV4Fields>}
  */
-export class FluxAppSpecV4 extends FluxAppSpecBase {
+export class FluxAppSpecV4 extends LegacySpecBase {
   /** @override */
   static get specVersion() { return 4; }
 
@@ -169,11 +170,6 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
    */
   get version() { return this._field('version'); }
 
-  /**
-   * @returns {undefined}
-   * @override
-   */
-  get ttl() { return undefined; }
   /**
    * A v4 spec has no term to shorten, so it cannot express a cancellation.
    * @returns {never}

@@ -84,13 +84,6 @@ describe('UpdatePolicy', () => {
       const spec = makeSpec({ ttl: 86400 });
       expect(UpdatePolicy.isCancellation(spec)).to.be.false;
     });
-
-    it('returns false for non-v9 spec', () => {
-      // Simulate a non-v9 spec with the minimum interface: a double carrying
-      // only the members isCancellation reads.
-      const fakeSpec = /** @type {FluxAppSpecBase} */ ({ version: 8, ttl: 0 });
-      expect(UpdatePolicy.isCancellation(fakeSpec)).to.be.false;
-    });
   });
 
   describe('isVersionOnlyUpgrade', () => {

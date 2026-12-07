@@ -15,9 +15,7 @@ import { CODES } from '../errorCodes.js';
 import { PricingModel } from '../PricingModel.js';
 import { submissionContext, PRIVATE_SUBMISSION } from './privateSubmission.js';
 import { VIEW_MECHANISM } from '../viewMechanism.js';
-import {
-  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight,
-} from '../expiry.js';
+import { remainingSecondsAtTime } from '../expiry.js';
 import { requireChain } from '../Chain.js';
 import { brandClass } from '../identity.js';
 import { DomainObject } from '../DomainObject.js';
@@ -397,28 +395,19 @@ export class FluxAppSpecBase extends DomainObject {
   get owner() { return this._field('owner'); }
   /** @returns {F['instances']} as the version stores it */
   get instances() { return this._field('instances'); }
-  /** @returns {number|undefined} seconds the app is paid for; undefined on a version that pays by blocks */
-  get ttl() { return undefined; }
-  /** @returns {number|null} the term in blocks; null when the spec states none, the default lifetime */
-  get expire() { return null; }
 
   /**
    * Has this app reached the end of its paid life?
    *
-   * The DEFAULT is the v1-v8 block-based rule; v9 overrides it with the
-   * time-based one. It lives on the version class rather than behind a
-   * `version >= 9` branch at the call site so that a spec which cannot answer
-   * raises instead of falling into the other version's arithmetic.
+   * Each version answers from the term field it states, so a caller never
+   * reads `expire` or `ttl` itself.
    *
    * @param {{registeredAt: ?number, height: number}} state - RegisteredSpec state
    * @param {ExpiryClock} clock - chain now
    * @returns {boolean}
    */
-  isExpired(state, clock) {
-    return isExpiredByHeight({
-      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: this.#chain,
-    });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  isExpired(state, clock) { return versionProvides('isExpired'); }
 
   /**
    * Where this app's paid term ends, as a value a store can hold and compare:
@@ -427,36 +416,29 @@ export class FluxAppSpecBase extends DomainObject {
    * @param {{registeredAt: ?number, height: number}} state
    * @returns {TermExpiry}
    */
-  expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this.expire, chain: this.#chain });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  expiresAt(state) { return versionProvides('expiresAt'); }
 
   /**
    * The length of this app's paid term in seconds, from the height it was
-   * mined at. Every version answers in seconds, so a caller never reads
-   * `expire` or `ttl` itself. The default is v1-v8's: `expire` blocks, or the
-   * default lifetime, across every block-rate change; v9 overrides it.
+   * mined at.
    *
    * @param {{height: number}} state
    * @returns {number}
    */
-  termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this.expire, chain: this.#chain });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  termSeconds(state) { return versionProvides('termSeconds'); }
 
   /**
    * Seconds of this app's paid term left at a chain position; 0 once it has
-   * expired. The default is v1-v8's block-based rule; v9 overrides it.
+   * expired.
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ChainClock} clock
    * @returns {number}
    */
-  remainingSeconds(state, clock) {
-    return remainingSecondsByHeight({
-      height: state.height, expire: this.expire, currentHeight: clock.currentHeight, chain: this.#chain,
-    });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  remainingSeconds(state, clock) { return versionProvides('remainingSeconds'); }
 
   /**
    * Seconds of this app's paid term left at `time`, the term read as its start

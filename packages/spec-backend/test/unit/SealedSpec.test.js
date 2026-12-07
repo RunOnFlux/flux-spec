@@ -2485,6 +2485,29 @@ describe('viewMechanism', () => {
   });
 });
 
+describe('a sealed spec answers only its own version\'s term field', () => {
+  it('a sealed v8 spec has expire and no ttl; a sealed v9 spec has ttl and no expire', () => {
+    const v8 = makeSealedSpecV8();
+    const v9 = makeSealedSpecV9();
+    expect(v8.expire).to.be.a('number');
+    expect('ttl' in v8).to.equal(false);
+    expect(v9.ttl).to.be.a('number');
+    expect('expire' in v9).to.equal(false);
+  });
+
+  it('the base leaves the term to the version', () => {
+    class Unanswered extends SealedSpecBase {}
+    // @ts-expect-error a caller in plain JavaScript can construct with partial metadata
+    const spec = new Unanswered({ name: 'x', version: 8, owner: 'o', expire: 22000 }, Chain.MAIN);
+    const state = { registeredAt: 1, height: 1 };
+    const clock = { tipBlockTime: 1, currentHeight: 1 };
+    expect(() => spec.isExpired(state, clock)).to.throw(/Not implemented: isExpired/);
+    expect(() => spec.expiresAt(state)).to.throw(/Not implemented: expiresAt/);
+    expect(() => spec.termSeconds(state)).to.throw(/Not implemented: termSeconds/);
+    expect(() => spec.remainingSeconds(state, clock)).to.throw(/Not implemented: remainingSeconds/);
+  });
+});
+
 describe('a sealed v8 spec keeps its chain through decryption', () => {
   it('answers its term on the chain it was read on, sealed and opened', async () => {
     const sealed = makeSealedSpecV8(Chain.LABNET);

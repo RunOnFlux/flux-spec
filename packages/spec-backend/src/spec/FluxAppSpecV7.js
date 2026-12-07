@@ -1,4 +1,5 @@
-import { FluxAppSpecBase, Placement, expireAllowanceEntry, MAX_SUBSCRIPTION_SECONDS, requireChain } from '@runonflux/flux-spec';
+import { Placement, expireAllowanceEntry, MAX_SUBSCRIPTION_SECONDS, requireChain } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
 import { present, LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV7 } from '../component/AppComponentV7.js';
 import { buildComposeContext } from '../component/composeContext.js';
@@ -32,9 +33,9 @@ import { upgradeToV9 } from '../conversion/upgradeToV9.js';
  *
  * v7 added: nodes, staticip
  * v7 components have: tiered, repoauth, secrets
- * @extends {FluxAppSpecBase<FluxAppSpecV7Fields>}
+ * @extends {LegacySpecBase<FluxAppSpecV7Fields>}
  */
-export class FluxAppSpecV7 extends FluxAppSpecBase {
+export class FluxAppSpecV7 extends LegacySpecBase {
   /** @override */
   static get specVersion() { return 7; }
 
@@ -236,11 +237,6 @@ export class FluxAppSpecV7 extends FluxAppSpecBase {
 
   /** @returns {boolean} */
   get staticip() { return this._field('staticip'); }
-  /**
-   * @returns {undefined}
-   * @override
-   */
-  get ttl() { return undefined; }
   /** @returns {undefined} */
   get enterprise() { return undefined; }
   /** @returns {undefined} */

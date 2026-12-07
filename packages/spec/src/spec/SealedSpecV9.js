@@ -455,7 +455,7 @@ export class SealedSpecV9 extends SealedSpecBase {
 
   /**
    * v9 expiry is time-based, and `ttl` is cleartext metadata precisely so this
-   * question can be answered without the key. Overrides the base's block rule.
+   * question can be answered without the key.
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ExpiryClock} clock
@@ -481,7 +481,7 @@ export class SealedSpecV9 extends SealedSpecBase {
   }
 
   /**
-   * v9's term is `ttl` seconds. Overrides the base's block-based term.
+   * v9's term is `ttl` seconds.
    *
    * @param {{height: number}} state
    * @returns {number}
@@ -493,7 +493,6 @@ export class SealedSpecV9 extends SealedSpecBase {
 
   /**
    * v9's remaining term is measured from `registeredAt` against the block time.
-   * Overrides the base's block-based rule.
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ChainClock} clock

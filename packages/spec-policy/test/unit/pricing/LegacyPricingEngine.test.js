@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { Chain, Placement, V9_ACTIVATION } from '@runonflux/flux-spec';
+/** @import { FluxAppSpecV9 } from '@runonflux/flux-spec' */
 import {
   LegacyPricingEngine,
   legacyDiscounts,
@@ -117,6 +118,21 @@ function specOf({
     hasActiveStandbySyncthing: () => syncthing,
   };
 }
+
+// A v9 spec states its term as ttl seconds; the v1-v8 engine prices a term of
+// expire blocks, so its spec type refuses a v9 spec.
+describe('LegacyPricingEngine takes a v1-v8 spec', () => {
+  it('and its type refuses a v9 spec', () => {
+    /** @param {FluxAppSpecV9} spec */
+    const priceV9 = (spec) => legacyMonthlyPrice(
+      // @ts-expect-error a v9 spec has no expire
+      spec,
+      0,
+      CHAIN_RATES,
+    );
+    expect(priceV9).to.be.a('function');
+  });
+});
 
 describe('LegacyPricingEngine.monthlyPrice', () => {
   it('refuses to be built without a rate card', () => {

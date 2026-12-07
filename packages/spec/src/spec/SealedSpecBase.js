@@ -1,9 +1,7 @@
 import { DomainObject } from '../DomainObject.js';
 import { requireChain } from '../Chain.js';
 import { brandClass } from '../identity.js';
-import {
-  isExpiredByHeight, remainingSecondsByHeight, remainingSecondsAtTime, subscriptionSeconds, expiryByHeight,
-} from '../expiry.js';
+import { remainingSecondsAtTime } from '../expiry.js';
 
 /** @import { Chain } from '../Chain.js' */
 /** @import { Placement } from '../placement/Placement.js' */
@@ -116,25 +114,16 @@ export class SealedSpecBase extends DomainObject {
   get grants() { return this.#metadata.grants ?? null; }
 
   /**
-   * The term the v1-v8 rules below read: `expire` blocks, or none.
-   * @returns {?number}
-   */
-  #heightTerm() { return this.#metadata.expire ?? null; }
-
-  /**
    * Sealed specs answer expiry from cleartext metadata alone — a node that
    * cannot decrypt an app is still responsible for expiring its registration.
-   * Default is the v1-v8 block-based rule; SealedSpecV9 overrides it.
+   * Each version answers from the term field it states.
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ExpiryClock} clock
    * @returns {boolean}
    */
-  isExpired(state, clock) {
-    return isExpiredByHeight({
-      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#chain,
-    });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  isExpired(state, clock) { throw new Error('Not implemented: isExpired'); }
 
   /**
    * Where this app's paid term ends, as a value a store can hold and compare:
@@ -143,36 +132,29 @@ export class SealedSpecBase extends DomainObject {
    * @param {{registeredAt: ?number, height: number}} state
    * @returns {TermExpiry}
    */
-  expiresAt(state) {
-    return expiryByHeight({ height: state.height, expire: this.#heightTerm(), chain: this.#chain });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  expiresAt(state) { throw new Error('Not implemented: expiresAt'); }
 
   /**
    * The length of this app's paid term in seconds, from the height it was
-   * mined at. Every version answers in seconds, so a caller never reads
-   * `expire` or `ttl` itself. The default is v1-v8's: `expire` blocks, or the
-   * default lifetime, across every block-rate change; v9 overrides it.
+   * mined at.
    *
    * @param {{height: number}} state
    * @returns {number}
    */
-  termSeconds(state) {
-    return subscriptionSeconds({ height: state.height, expire: this.#heightTerm(), chain: this.#chain });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  termSeconds(state) { throw new Error('Not implemented: termSeconds'); }
 
   /**
    * Seconds of this app's paid term left at a chain position; 0 once it has
-   * expired. The default is v1-v8's block-based rule; v9 overrides it.
+   * expired.
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ChainClock} clock
    * @returns {number}
    */
-  remainingSeconds(state, clock) {
-    return remainingSecondsByHeight({
-      height: state.height, expire: this.#heightTerm(), currentHeight: clock.currentHeight, chain: this.#chain,
-    });
-  }
+  // eslint-disable-next-line class-methods-use-this, no-unused-vars
+  remainingSeconds(state, clock) { throw new Error('Not implemented: remainingSeconds'); }
 
   /**
    * Seconds of this app's paid term left at `time`, the term read as its start

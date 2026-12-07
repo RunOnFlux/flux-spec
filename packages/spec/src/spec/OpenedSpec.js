@@ -21,11 +21,11 @@ import { PRIVATE_SUBMISSION } from './privateSubmission.js';
  * defines. A member only some versions have is undefined on the others; the
  * legacy members are typed by the versions that define them.
  * @typedef {FluxAppSpecBase
- *   & Partial<Pick<FluxAppSpecV9, 'assignment'|'activation'|'network'|'marketplace'|'referral'
+ *   & Partial<Pick<FluxAppSpecV9, 'ttl'|'assignment'|'activation'|'network'|'marketplace'|'referral'
  *     |'content'|'grants'|'dependencies'|'matchesTemplate'|'arcaneRequiredFeatures'>>
  *   & {contacts?: string[]|import('../v9Types.js').V9Contacts, enterprise?: string,
  *     staticip?: boolean, geolocation?: string[], datacenter?: boolean,
- *     nodes?: string[]}} HeldSpec
+ *     nodes?: string[], expire?: number|null}} HeldSpec
  */
 
 /**
@@ -311,11 +311,11 @@ export class OpenedSpec {
   get geolocation() { return this.#spec.geolocation; }
   get datacenter() { return this.#spec.datacenter; }
   get expire() { return this.#spec.expire; }
-  get ttl() { return this.#spec.ttl; }
   get nodes() { return this.#spec.nodes; }
 
   // v9-only; undefined on v1–v8. Read-only views into the decrypted spec — the
   // pricing engine reads network/marketplace/dependencies, so they must delegate.
+  get ttl() { return this.#spec.ttl; }
   get network() { return this.#spec.network; }
   get marketplace() { return this.#spec.marketplace; }
   get referral() { return this.#spec.referral; }

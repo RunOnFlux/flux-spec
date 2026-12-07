@@ -3,8 +3,8 @@ import { expect } from 'chai';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
-import { deserializeSpec } from '../../src/index.js';
+import { Chain } from '@runonflux/flux-spec';
+import { deserializeSpec, LegacySpecBase } from '../../src/index.js';
 
 // cancellation() over every spec on mainnet when the fixtures were fetched
 // (`npm run fetch-fixtures`). The rules themselves are tested on a committed
@@ -38,11 +38,11 @@ if (process.env['FLUX_SPEC_INTEGRATION'] !== '1') {
 
     for (const version of [6, 7, 8]) {
       it(`v${version}: a new spec of the same version, identical but for an expire of 1 block, leaving the original unchanged`, () => {
-        const docs = specs.filter((doc) => doc.version === version && load(doc) instanceof FluxAppSpecBase);
+        const docs = specs.filter((doc) => doc.version === version && load(doc) instanceof LegacySpecBase);
         expect(docs).to.not.be.empty;
         for (const doc of docs) {
           const spec = load(doc);
-          assert(spec instanceof FluxAppSpecBase);
+          assert(spec instanceof LegacySpecBase);
           const cancelled = spec.cancellation();
           expect(cancelled, doc.name).to.be.instanceOf(spec.constructor);
           expect(cancelled.toCanonical(), doc.name).to.deep.equal({ ...spec.toCanonical(), expire: 1 });
@@ -56,7 +56,7 @@ if (process.env['FLUX_SPEC_INTEGRATION'] !== '1') {
         const docs = specs.filter((doc) => doc.version === version);
         for (const doc of docs) {
           const spec = load(doc);
-          assert(spec instanceof FluxAppSpecBase);
+          assert(spec instanceof LegacySpecBase);
           expect(() => spec.cancellation(), doc.name).to.throw(`A v${version} spec cannot express a cancellation`);
         }
       });

@@ -1,7 +1,8 @@
 import {
-  CODES, FluxAppSpecBase, Placement, ValidationError, ValidationPurpose, expireAllowanceEntry, isAppIdentity, requireChain, MAX_SUBSCRIPTION_SECONDS,
+  CODES, Placement, ValidationError, ValidationPurpose, expireAllowanceEntry, isAppIdentity, requireChain, MAX_SUBSCRIPTION_SECONDS,
   VIEW_MECHANISM, submissionContext,
 } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
 import { present, V8_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV8 } from '../component/AppComponentV8.js';
 
@@ -58,9 +59,9 @@ import { SealedSpecV8 } from '../domain/SealedSpecV8.js';
  * v8 added: enterprise (encrypted variants live in SealedSpecV8),
  *           datacenter (optional)
  * v8 dropped from components: tiered, secrets
- * @extends {FluxAppSpecBase<FluxAppSpecV8Fields>}
+ * @extends {LegacySpecBase<FluxAppSpecV8Fields>}
  */
-export class FluxAppSpecV8 extends FluxAppSpecBase {
+export class FluxAppSpecV8 extends LegacySpecBase {
   /** @override */
   static get specVersion() { return 8; }
 
@@ -313,11 +314,6 @@ export class FluxAppSpecV8 extends FluxAppSpecBase {
     });
   }
 
-  /**
-   * @returns {undefined}
-   * @override
-   */
-  get ttl() { return undefined; }
   /** @returns {undefined} */
   get network() { return undefined; }
   /** @returns {undefined} */

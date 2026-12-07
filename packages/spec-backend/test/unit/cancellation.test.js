@@ -1,7 +1,7 @@
 import { assert, expect } from 'chai';
 import { createRequire } from 'node:module';
-import { FluxAppSpecBase, Chain } from '@runonflux/flux-spec';
-import { deserializeSpec } from '../../src/index.js';
+import { Chain } from '@runonflux/flux-spec';
+import { deserializeSpec, LegacySpecBase } from '../../src/index.js';
 
 // Real messages of every version, committed: each one's spec as the network
 // stores it, with the message's hash and height. The sealed ones are left out,
@@ -24,18 +24,18 @@ function load(doc, chain = Chain.MAIN) {
 /**
  * @param {import('@runonflux/flux-spec').SpecBlob|undefined} doc
  * @param {Chain} [chain]
- * @returns {FluxAppSpecBase}
+ * @returns {LegacySpecBase}
  */
 function loadCleartext(doc, chain = Chain.MAIN) {
   assert.exists(doc, 'a spec to load');
   const spec = load(doc, chain);
-  assert.instanceOf(spec, FluxAppSpecBase, 'a cleartext spec');
+  assert.instanceOf(spec, LegacySpecBase, 'a cleartext v1-v8 spec');
   return spec;
 }
 
 /** @param {number} version */
 function byVersion(version) {
-  return SPECS.filter((doc) => doc.version === version && load(doc) instanceof FluxAppSpecBase);
+  return SPECS.filter((doc) => doc.version === version && load(doc) instanceof LegacySpecBase);
 }
 
 describe('cancellation() on v6-v8: the shortest term the chain sells', () => {
@@ -81,6 +81,7 @@ describe('cancellation() on v6-v8: the shortest term the chain sells', () => {
   it('reads the shortest term on the spec\'s own chain', () => {
     const doc = byVersion(8)[0];
     const cancelled = loadCleartext(doc, Chain.named('labnet')).cancellation();
+    assert.instanceOf(cancelled, LegacySpecBase, 'a v1-v8 cancellation is a v1-v8 spec');
     expect(cancelled.chain).to.equal(Chain.named('labnet'));
     expect(cancelled.expire).to.equal(1);
   });

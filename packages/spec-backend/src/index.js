@@ -7,6 +7,7 @@ export { AppComponentV6 } from './component/AppComponentV6.js';
 export { AppComponentV7 } from './component/AppComponentV7.js';
 export { AppComponentV8 } from './component/AppComponentV8.js';
 
+export { LegacySpecBase } from './spec/LegacySpecBase.js';
 export { FluxAppSpecV1 } from './spec/FluxAppSpecV1.js';
 export { FluxAppSpecV2 } from './spec/FluxAppSpecV2.js';
 export { FluxAppSpecV3 } from './spec/FluxAppSpecV3.js';

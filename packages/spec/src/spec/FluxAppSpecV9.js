@@ -686,10 +686,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   get version() { return this._field('version'); }
 
-  /**
-   * @returns {number} seconds the app is paid for
-   * @override
-   */
+  /** @returns {number} seconds the app is paid for */
   get ttl() { return this._field('ttl'); }
 
   /**
@@ -908,7 +905,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * v9 expiry is time-based: seconds from the confirming block's time, not blocks.
-   * `ttl === 0` is a cancellation. Overrides the base's block-based rule.
+   * `ttl === 0` is a cancellation.
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ExpiryClock} clock
@@ -934,7 +931,7 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   }
 
   /**
-   * v9's term is `ttl` seconds. Overrides the base's block-based term.
+   * v9's term is `ttl` seconds.
    *
    * @param {{height: number}} state
    * @returns {number}
@@ -946,7 +943,6 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
 
   /**
    * v9's remaining term is measured from `registeredAt` against the block time.
-   * Overrides the base's block-based rule.
    *
    * @param {{registeredAt: ?number, height: number}} state
    * @param {ChainClock} clock

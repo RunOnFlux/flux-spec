@@ -1,4 +1,5 @@
-import { FluxAppSpecBase, Placement, requireChain } from '@runonflux/flux-spec';
+import { Placement, requireChain } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
 import { present, LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV5 } from '../component/AppComponentV5.js';
 import { buildComposeContext } from '../component/composeContext.js';
@@ -28,9 +29,9 @@ import { upgradeToV9 } from '../conversion/upgradeToV9.js';
  *
  * v5 added: contacts, geolocation
  * v5 does NOT have: expire, nodes, staticip
- * @extends {FluxAppSpecBase<FluxAppSpecV5Fields>}
+ * @extends {LegacySpecBase<FluxAppSpecV5Fields>}
  */
-export class FluxAppSpecV5 extends FluxAppSpecBase {
+export class FluxAppSpecV5 extends LegacySpecBase {
   /** @override */
   static get specVersion() { return 5; }
 
@@ -200,11 +201,6 @@ export class FluxAppSpecV5 extends FluxAppSpecBase {
     });
   }
 
-  /**
-   * @returns {undefined}
-   * @override
-   */
-  get ttl() { return undefined; }
   /**
    * A v5 spec has no term to shorten, so it cannot express a cancellation.
    * @returns {never}

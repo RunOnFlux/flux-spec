@@ -1,4 +1,5 @@
-import { FluxAppSpecBase, Placement, requireChain, isBannedHostPort } from '@runonflux/flux-spec';
+import { Placement, requireChain, isBannedHostPort } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
 import { AppComponentFlatV2 } from '../component/AppComponentFlatV2.js';
 import { assertLegacyWireBounds, validateOwnerIdentity, rejectUnknownKeys, rejectDeprecatedKeys, assertSemanticValid, assertCapacityValid, assertRestrictionsValid, lengthEntry, countEntry, pairedCountEntry, rangeEntry, patternEntry, reservedNameEntry, bannedPortEntry, asPort, DEPRECATED_TIERED_KEYS, TIERED_STILL_SIGNED } from '../validation/documentValidator.js';
 import { parseFlatDocument } from '../validation/legacyDocument.js';
@@ -31,9 +32,9 @@ import { LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
  *
  * Note: "enviromentParameters" typo is intentional (v1-v3).
  * Note: ports/containerPorts are STRING arrays in the DB.
- * @extends {FluxAppSpecBase<FluxAppSpecV2Fields>}
+ * @extends {LegacySpecBase<FluxAppSpecV2Fields>}
  */
-export class FluxAppSpecV2 extends FluxAppSpecBase {
+export class FluxAppSpecV2 extends LegacySpecBase {
 
   /**
    * Flat per-app pricing. v2 has no node pinning, no static IP and no
@@ -212,11 +213,6 @@ export class FluxAppSpecV2 extends FluxAppSpecBase {
    */
   getComponent(name) { return name === this.name ? this.#component : undefined; }
 
-  /**
-   * @returns {undefined}
-   * @override
-   */
-  get ttl() { return undefined; }
   /**
    * A v2 spec has no term to shorten, so it cannot express a cancellation.
    * @returns {never}

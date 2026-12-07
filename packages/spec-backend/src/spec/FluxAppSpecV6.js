@@ -1,4 +1,5 @@
-import { FluxAppSpecBase, Placement, expireAllowanceEntry, MAX_SUBSCRIPTION_SECONDS, requireChain } from '@runonflux/flux-spec';
+import { Placement, expireAllowanceEntry, MAX_SUBSCRIPTION_SECONDS, requireChain } from '@runonflux/flux-spec';
+import { LegacySpecBase } from './LegacySpecBase.js';
 import { present, LEGACY_MESSAGE } from '@runonflux/flux-spec/internal';
 import { AppComponentV6 } from '../component/AppComponentV6.js';
 import { buildComposeContext } from '../component/composeContext.js';
@@ -28,9 +29,9 @@ import { upgradeToV9 } from '../conversion/upgradeToV9.js';
  *   geolocation, expire
  *
  * v6 added: expire
- * @extends {FluxAppSpecBase<FluxAppSpecV6Fields>}
+ * @extends {LegacySpecBase<FluxAppSpecV6Fields>}
  */
-export class FluxAppSpecV6 extends FluxAppSpecBase {
+export class FluxAppSpecV6 extends LegacySpecBase {
   /** @override */
   static get specVersion() { return 6; }
 
@@ -220,11 +221,6 @@ export class FluxAppSpecV6 extends FluxAppSpecBase {
     });
   }
 
-  /**
-   * @returns {undefined}
-   * @override
-   */
-  get ttl() { return undefined; }
   /** @returns {undefined} */
   get nodes() { return undefined; }
   /** @returns {undefined} */
