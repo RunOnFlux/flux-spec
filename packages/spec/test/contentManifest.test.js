@@ -2,6 +2,7 @@ import { assert, expect } from 'chai';
 import {
   ContentManifest,
   SealedContentManifest,
+  UnsignedContentManifest,
   contentManifestFrom,
   ROLLOUT_MIN_LEAD_SECONDS,
   ROLLOUT_MAX_LEAD_SECONDS,
@@ -453,6 +454,35 @@ describe('ContentManifest.from', () => {
     const [entry] = thrown.errors;
     expect(entry?.path).to.deep.equal(['slots', 'a.b.conf', 'hash']);
     expect(entry?.field).to.equal('slots["a.b.conf"].hash');
+  });
+});
+
+describe('a manifest before its owner signs it', () => {
+  /** @returns {Record<string, unknown>} */
+  const unsigned = () => {
+    const { ownerSignature, ...rest } = validManifest();
+    return rest;
+  };
+
+  it('answers the text to sign and the hash the signed manifest will have', () => {
+    const signed = ContentManifest.from(validManifest());
+    const before = UnsignedContentManifest.from(unsigned());
+    expect(before.signedText).to.equal(signed.signedText);
+    expect(before.hash).to.equal(signed.hash);
+  });
+
+  it('becomes the signed manifest once signed', () => {
+    const signed = UnsignedContentManifest.from(unsigned()).signed(validManifest().ownerSignature);
+    expect(signed).to.be.instanceOf(ContentManifest);
+    expect(signed.equals(ContentManifest.from(validManifest()))).to.equal(true);
+    expect(() => UnsignedContentManifest.from(unsigned()).signed('')).to.throw(ValidationError, /ownerSignature/);
+  });
+
+  it('refuses a manifest already signed, one with sealed slots, and one breaking any other rule', () => {
+    expect(() => UnsignedContentManifest.from(validManifest())).to.throw(ValidationError, /carries no ownerSignature/);
+    const envelope = { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' };
+    expect(() => UnsignedContentManifest.from({ ...unsigned(), slots: { sealed: envelope } })).to.throw(ValidationError, /lists its slots/);
+    expect(() => UnsignedContentManifest.from({ ...unsigned(), version: 0 })).to.throw(ValidationError, /version/);
   });
 });
 

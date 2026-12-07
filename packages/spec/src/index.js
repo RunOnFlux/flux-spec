@@ -48,6 +48,7 @@ export {
 export {
   ContentManifest,
   SealedContentManifest,
+  UnsignedContentManifest,
   contentManifestFrom,
   ROLLOUT_MIN_LEAD_SECONDS,
   ROLLOUT_MAX_LEAD_SECONDS,

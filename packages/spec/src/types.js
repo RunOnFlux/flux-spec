@@ -75,8 +75,13 @@ export * from './placement/types.js';
  * @property {number} timestamp - unix epoch milliseconds
  * @property {string} ownerSignature
  * @property {Record<string, {hash: string}> | {sealed: Record<string, unknown>}} slots - slot name → content
- *   hash, or the sealed form (SEALED_SLOTS_KEY)
+ *   hash, or the sealed form
  * @property {ContentRollout} rollout
+ */
+
+/**
+ * A plain content manifest before its owner signs it.
+ * @typedef {Omit<ContentManifestDocument, 'ownerSignature'>} UnsignedContentManifestDocument
  */
 
 /**

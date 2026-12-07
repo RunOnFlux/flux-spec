@@ -13,7 +13,7 @@ import { DomainObject } from './DomainObject.js';
 import { CryptoProvider } from './provider/CryptoProvider.js';
 import { brandClass } from './identity.js';
 
-/** @import { ContentManifestDocument, ContentRollout, ContentManifestEntry } from './types.js' */
+/** @import { ContentManifestDocument, UnsignedContentManifestDocument, ContentRollout, ContentManifestEntry } from './types.js' */
 /** @import { EncryptedPayload } from './provider/types.js' */
 
 /**
@@ -163,7 +163,8 @@ function isEpochMillis(v) {
  * the manifest doesn't carry.
  *
  * @param {any} manifest - any value; its shape is what this checks
- * @param {'plain'|'sealed'} form - the plain form lists its slots; the sealed form carries them sealed
+ * @param {'unsigned'|'plain'|'sealed'} form - the plain form lists its slots; the sealed form carries them
+ *   sealed; an unsigned manifest is the plain form before its owner signs it, and carries no signature
  * @returns {ContentManifestEntry[]}
  */
 function manifestErrors(manifest, form) {
@@ -246,7 +247,12 @@ function manifestErrors(manifest, form) {
       'timestamp must be a positive integer (unix epoch milliseconds)',
       { meta: { minimum: 1, unit: 'epoch-milliseconds' }, value: manifest.timestamp });
   }
-  if (manifest.ownerSignature === undefined) {
+  if (form === 'unsigned') {
+    if (manifest.ownerSignature !== undefined) {
+      push(['ownerSignature'], CODES.INVALID_VALUE, 'an unsigned manifest carries no ownerSignature',
+        { value: manifest.ownerSignature });
+    }
+  } else if (manifest.ownerSignature === undefined) {
     push(['ownerSignature'], CODES.MISSING_FIELD, 'ownerSignature is required');
   } else if (typeof manifest.ownerSignature !== 'string' || manifest.ownerSignature.length === 0) {
     push(['ownerSignature'], CODES.INVALID_VALUE, 'ownerSignature must be a non-empty string',
@@ -258,7 +264,7 @@ function manifestErrors(manifest, form) {
     push(['slots'], CODES.WRONG_TYPE, 'slots must be an object mapping slot name to { hash }, or the sealed form',
       { meta: { expected: 'object' } });
   } else if (sealedSlots(slots)) {
-    if (form === 'plain') {
+    if (form !== 'sealed') {
       push(['slots'], CODES.INVALID_VALUE, 'a plain manifest lists its slots; these are sealed', { meta: { form } });
     }
   } else if (form === 'sealed') {
@@ -382,7 +388,7 @@ function validateRollout(manifest, push) {
 
 /**
  * @param {unknown} manifest
- * @param {'plain'|'sealed'} form
+ * @param {'unsigned'|'plain'|'sealed'} form
  * @returns {ContentManifestDocument}
  * @throws {ValidationError} naming every rule it breaks
  */
@@ -393,13 +399,14 @@ function readForm(manifest, form) {
 }
 
 /**
- * The fields both forms of a manifest hold in the clear.
+ * The fields every form of a manifest holds in the clear.
+ * @template {UnsignedContentManifestDocument} D - the document it holds
  */
 class ContentManifestBase extends DomainObject {
-  /** @type {ContentManifestDocument} */
+  /** @type {D} */
   #doc;
 
-  /** @param {ContentManifestDocument} doc - as `from` has read it */
+  /** @param {D} doc - as `from` has read it */
   constructor(doc) {
     super();
     this.#doc = deepFreeze(doc);
@@ -421,25 +428,23 @@ class ContentManifestBase extends DomainObject {
   /** @returns {number} unix epoch milliseconds */
   get timestamp() { return this.#doc.timestamp; }
 
-  /** @returns {string} */
-  get ownerSignature() { return this.#doc.ownerSignature; }
-
   /** @returns {Readonly<ContentRollout>} */
   get rollout() { return this.#doc.rollout; }
 
-  /** @returns {ContentManifestDocument} the manifest as it travels and is stored */
+  /** @returns {D} the manifest as it travels and is stored */
   serialize() { return structuredClone(this.#doc); }
 
-  /** @returns {ContentManifestDocument} */
+  /** @returns {D} */
   toCanonical() { return this.serialize(); }
 
-  /** @returns {Readonly<ContentManifestDocument>} */
+  /** @returns {Readonly<D>} */
   _doc() { return this.#doc; }
 }
 
 /**
  * A content manifest in its plain form: the content each of an app's slots
  * holds, by hash, signed by the app's owner. Read through `from`.
+ * @extends {ContentManifestBase<ContentManifestDocument>}
  */
 export class ContentManifest extends ContentManifestBase {
   /**
@@ -453,6 +458,9 @@ export class ContentManifest extends ContentManifestBase {
   static from(manifest) {
     return new ContentManifest(readForm(manifest, 'plain'));
   }
+
+  /** @returns {string} */
+  get ownerSignature() { return this._doc().ownerSignature; }
 
   /** @returns {Readonly<Record<string, {hash: string}>>} slot name → the hash of the content it holds */
   get slots() { return /** @type {Readonly<Record<string, {hash: string}>>} */ (this._doc().slots); }
@@ -491,6 +499,7 @@ export class ContentManifest extends ContentManifestBase {
  * A content manifest with its slots sealed under the app's secret, as a
  * private app's manifest travels and is stored. Every other field is in the
  * clear; the slots, and the hash the owner signed, are the opened manifest's.
+ * @extends {ContentManifestBase<ContentManifestDocument>}
  */
 export class SealedContentManifest extends ContentManifestBase {
   /**
@@ -504,6 +513,9 @@ export class SealedContentManifest extends ContentManifestBase {
   static from(manifest) {
     return new SealedContentManifest(readForm(manifest, 'sealed'));
   }
+
+  /** @returns {string} */
+  get ownerSignature() { return this._doc().ownerSignature; }
 
   /**
    * The plain manifest, its slots opened with the app's secret.
@@ -530,6 +542,54 @@ export class SealedContentManifest extends ContentManifestBase {
 }
 
 /**
+ * A plain content manifest before its owner signs it: what an owner's tooling
+ * builds, asks for the text to sign, and signs. Read through `from`.
+ * @extends {ContentManifestBase<UnsignedContentManifestDocument>}
+ */
+export class UnsignedContentManifest extends ContentManifestBase {
+  /**
+   * Read a manifest its owner has yet to sign, refusing one that breaks any
+   * other rule, carries its slots sealed, or already carries a signature.
+   *
+   * @param {unknown} manifest
+   * @returns {UnsignedContentManifest}
+   * @throws {ValidationError} naming every rule it breaks
+   */
+  static from(manifest) {
+    const { ownerSignature, ...unsigned } = readForm(manifest, 'unsigned');
+    return new UnsignedContentManifest(unsigned);
+  }
+
+  /** @returns {Readonly<Record<string, {hash: string}>>} slot name → the hash of the content it holds */
+  get slots() { return /** @type {Readonly<Record<string, {hash: string}>>} */ (this._doc().slots); }
+
+  /** @returns {string} the exact text the owner signs, key-sorted */
+  get signedText() { return signedText(this._doc()); }
+
+  /** @returns {string} the hash the signed manifest will have */
+  get hash() { return `sha256:${bytesToHex(sha256(utf8ToBytes(this.signedText)))}`; }
+
+  /**
+   * This manifest with its owner's signature over `signedText`.
+   *
+   * @param {string} ownerSignature
+   * @returns {ContentManifest}
+   * @throws {ValidationError} for a signature that is not a non-empty string
+   */
+  signed(ownerSignature) {
+    return ContentManifest.from({ ...this.serialize(), ownerSignature });
+  }
+
+  /**
+   * @param {UnsignedContentManifest} other
+   * @returns {boolean}
+   */
+  equals(other) {
+    return other instanceof UnsignedContentManifest && this.signedText === other.signedText;
+  }
+}
+
+/**
  * A manifest in whichever form it travels: plain, or with its slots sealed.
  *
  * @param {unknown} manifest
@@ -543,3 +603,4 @@ export function contentManifestFrom(manifest) {
 
 brandClass(ContentManifest, 'ContentManifest');
 brandClass(SealedContentManifest, 'SealedContentManifest');
+brandClass(UnsignedContentManifest, 'UnsignedContentManifest');
