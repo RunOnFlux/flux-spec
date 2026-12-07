@@ -65,8 +65,9 @@ export * from './placement/types.js';
  */
 
 /**
- * A content manifest: the content an app's slots hold, signed by its owner.
- * @typedef {object} ContentManifest
+ * A content manifest as it travels and is stored, in either form: the content
+ * an app's slots hold, signed by its owner. Read it with `contentManifestFrom`.
+ * @typedef {object} ContentManifestDocument
  * @property {string} appName
  * @property {string} identity - the app's identity, so the manifest is never valid for a later app of the same name
  * @property {number} version - from 1
@@ -79,12 +80,7 @@ export * from './placement/types.js';
  */
 
 /**
- * A manifest, with or without its owner's signature.
- * @typedef {Omit<ContentManifest, 'ownerSignature'> & {ownerSignature?: string}} UnsignedContentManifest
- */
-
-/**
- * A validation failure as validateContentManifest reports it: the shared entry
+ * A validation failure in a content manifest, as `ContentManifest.from` reports it: the shared entry
  * contract, an offending container withheld.
  * @typedef {ErrorEntry} ContentManifestEntry
  */

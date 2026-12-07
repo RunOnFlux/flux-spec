@@ -85,7 +85,7 @@
  * @property {boolean} extend - whether the message buys a new term
  * @property {string} signature
  * @property {?string} [arcaneAttestation] - present for a sealed spec
- * @property {import('@runonflux/flux-spec').ContentManifest} [contentManifest] - the manifest an update carries
+ * @property {import('@runonflux/flux-spec').ContentManifestDocument} [contentManifest] - the manifest an update carries
  */
 
 /**
@@ -115,7 +115,7 @@
  * @property {string} signature
  * @property {string} hash
  * @property {string|null|undefined} [arcaneAttestation] - present for a sealed spec
- * @property {import('@runonflux/flux-spec').ContentManifest|null|undefined} [contentManifest]
+ * @property {import('@runonflux/flux-spec').ContentManifestDocument|null|undefined} [contentManifest]
  */
 
 /**

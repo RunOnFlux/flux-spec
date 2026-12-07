@@ -1,29 +1,27 @@
 import { assert, expect } from 'chai';
 import {
-  canonicalContentManifest,
-  validateContentManifest,
-  assertValidContentManifest,
-  sealedSlots,
-  SEALED_SLOTS_KEY,
+  ContentManifest,
+  SealedContentManifest,
+  contentManifestFrom,
   ROLLOUT_MIN_LEAD_SECONDS,
   ROLLOUT_MAX_LEAD_SECONDS,
   ROLLOUT_MAX_STAGGER_SECONDS,
   MAX_MANIFEST_SLOTS,
   MAX_CONTENT_MANIFEST_BYTES,
-  contentManifestHash,
 } from '../src/contentManifest.js';
 import { ValidationError } from '../src/ValidationError.js';
 import { CODES } from '../src/errorCodes.js';
 import { MAX_DOCUMENT_DEPTH } from '../src/depth.js';
+import { freshWebCryptoProvider } from './helpers/webCryptoProvider.js';
 
 const HASH = `sha256:${'a'.repeat(64)}`;
 
-/** @typedef {import('../src/types.js').ContentManifest} ContentManifest */
+/** @typedef {import('../src/types.js').ContentManifestDocument} ManifestDoc */
 /** @typedef {{n?: Nest}} Nest */
 
 /**
- * @param {Partial<ContentManifest>} [overrides]
- * @returns {ContentManifest}
+ * @param {Partial<ManifestDoc>} [overrides]
+ * @returns {ManifestDoc}
  */
 function validManifest(overrides = {}) {
   return {
@@ -39,19 +37,39 @@ function validManifest(overrides = {}) {
   };
 }
 
+/**
+ * What reading a manifest in whichever form it is in refuses: every failure, or none.
+ * @param {unknown} m
+ * @returns {import('../src/types.js').ErrorEntry[]}
+ */
+function errorsOf(m) {
+  try {
+    contentManifestFrom(m);
+    return [];
+  } catch (error) {
+    if (ValidationError.isValidationError(error)) return error.errors;
+    throw error;
+  }
+}
+
 /** @param {unknown} m */
-const fields = (m) => validateContentManifest(m).map((e) => e.field);
+const signedTextOf = (m) => ContentManifest.from(m).signedText;
+/** @param {unknown} m */
+const hashOf = (m) => ContentManifest.from(m).hash;
+
+/** @param {unknown} m */
+const fields = (m) => errorsOf(m).map((e) => e.field);
 /**
  * Every entry reported at one rendered field, so a test can name the code too.
  * @param {unknown} m
  * @param {string} field
  */
-const at = (m, field) => validateContentManifest(m).filter((e) => e.field === field);
+const at = (m, field) => errorsOf(m).filter((e) => e.field === field);
 /**
  * The (path, code) pairs — the identity of a failure, per errorCodes.js.
  * @param {unknown} m
  */
-const located = (m) => validateContentManifest(m).map((e) => [e.path, e.code]);
+const located = (m) => errorsOf(m).map((e) => [e.path, e.code]);
 
 /**
  * These four are CONSENSUS-FIXED: every node validates the same gossiped
@@ -88,28 +106,28 @@ describe('consensus-fixed manifest limits', () => {
   });
 });
 
-describe('canonicalContentManifest', () => {
+describe('the text an owner signs', () => {
   it('is stable under key reordering', () => {
     const a = validManifest();
     const b = { ownerSignature: a.ownerSignature, timestamp: a.timestamp, rollout: a.rollout, slots: a.slots, ownedFrom: a.ownedFrom, version: a.version, identity: a.identity, appName: a.appName };
-    expect(canonicalContentManifest(a)).to.equal(canonicalContentManifest(b));
+    expect(signedTextOf(a)).to.equal(signedTextOf(b));
   });
 
   it('excludes the ownerSignature (you cannot sign over the signature)', () => {
-    const signed = canonicalContentManifest(validManifest({ ownerSignature: 'SIG-A' }));
-    const other = canonicalContentManifest(validManifest({ ownerSignature: 'SIG-B' }));
+    const signed = signedTextOf(validManifest({ ownerSignature: 'SIG-A' }));
+    const other = signedTextOf(validManifest({ ownerSignature: 'SIG-B' }));
     expect(signed).to.equal(other);
     expect(signed).to.not.contain('SIG-A');
   });
 
   it('changes when a signed field changes', () => {
-    expect(canonicalContentManifest(validManifest({ version: 3 })))
-      .to.not.equal(canonicalContentManifest(validManifest({ version: 4 })));
+    expect(signedTextOf(validManifest({ version: 3 })))
+      .to.not.equal(signedTextOf(validManifest({ version: 4 })));
   });
 
   it('signs the identity: the same manifest for another registration of the name is another string', () => {
-    expect(canonicalContentManifest(validManifest({ identity: 'ab12cd34ef56' })))
-      .to.not.equal(canonicalContentManifest(validManifest({ identity: 'cd34ef56ab12' })));
+    expect(signedTextOf(validManifest({ identity: 'ab12cd34ef56' })))
+      .to.not.equal(signedTextOf(validManifest({ identity: 'cd34ef56ab12' })));
   });
 });
 
@@ -128,25 +146,25 @@ describe('ownedFrom and the manifest hash', () => {
   });
 
   it('is signed: two manifests that differ only in ownedFrom sign as different strings', () => {
-    expect(canonicalContentManifest(validManifest({ ownedFrom: 1 })))
-      .to.not.equal(canonicalContentManifest(validManifest({ ownedFrom: 2 })));
+    expect(signedTextOf(validManifest({ ownedFrom: 1 })))
+      .to.not.equal(signedTextOf(validManifest({ ownedFrom: 2 })));
   });
 
   it('hashes the signed text: sha256 and 64 hex, ignoring the signature and nothing else', () => {
     const a = validManifest();
-    const hash = contentManifestHash(a);
+    const hash = hashOf(a);
     expect(hash).to.match(/^sha256:[a-f0-9]{64}$/);
-    expect(contentManifestHash({ ...a, ownerSignature: 'another' })).to.equal(hash);
-    /** @type {[keyof ContentManifest, string | number][]} */
+    expect(hashOf({ ...a, ownerSignature: 'another' })).to.equal(hash);
+    /** @type {[keyof ManifestDoc, string | number][]} */
     const changes = [['version', 4], ['ownedFrom', 2], ['identity', 'other'], ['timestamp', a.timestamp + 1]];
     for (const [field, value] of changes) {
-      expect(contentManifestHash({ ...a, [field]: value }), field).to.not.equal(hash);
+      expect(hashOf({ ...a, [field]: value }), field).to.not.equal(hash);
     }
-    expect(contentManifestHash({ ...a, slots: { 'app-config': { hash: `sha256:${'b'.repeat(64)}` } } })).to.not.equal(hash);
+    expect(hashOf({ ...a, slots: { 'app-config': { hash: `sha256:${'b'.repeat(64)}` } } })).to.not.equal(hash);
   });
 });
 
-describe('validateContentManifest', () => {
+describe('reading a manifest', () => {
   it('echoes an offending scalar, and withholds an offending container', () => {
     // @ts-expect-error a caller in plain JavaScript can pass a container where a string belongs
     const [appName] = at(validManifest({ appName: { nested: 'secret' } }), 'appName');
@@ -156,17 +174,17 @@ describe('validateContentManifest', () => {
   });
 
   it('accepts a valid immediate manifest', () => {
-    expect(validateContentManifest(validManifest())).to.deep.equal([]);
+    expect(errorsOf(validManifest())).to.deep.equal([]);
   });
 
   it('accepts a valid scheduled manifest with sufficient lead', () => {
     const m = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + ROLLOUT_MIN_LEAD_SECONDS * 1000 } });
-    expect(validateContentManifest(m)).to.deep.equal([]);
+    expect(errorsOf(m)).to.deep.equal([]);
   });
 
   it('accepts a valid staggered manifest', () => {
     const m = validManifest({ rollout: { strategy: 'staggered', activateAt: 1_700_000_000_000 + 120_000, staggerSeconds: 300 } });
-    expect(validateContentManifest(m)).to.deep.equal([]);
+    expect(errorsOf(m)).to.deep.equal([]);
   });
 
   it('requires appName, a version >= 1, a positive timestamp, and an ownerSignature', () => {
@@ -236,26 +254,21 @@ describe('validateContentManifest', () => {
 
   it('accepts the sealed form of the slots, the one reserved key holding the envelope', () => {
     const envelope = { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' };
-    expect(SEALED_SLOTS_KEY).to.equal('sealed');
-    expect(sealedSlots({ sealed: envelope })).to.equal(true);
-    expect(validateContentManifest(validManifest({ slots: { sealed: envelope } }))).to.deep.equal([]);
+    expect(contentManifestFrom(validManifest({ slots: { sealed: envelope } }))).to.be.instanceOf(SealedContentManifest);
+    expect(errorsOf(validManifest({ slots: { sealed: envelope } }))).to.deep.equal([]);
   });
 
   it('refuses a sealed form with anything beside the envelope, or an envelope that is not an object', () => {
     const envelope = { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' };
-    expect(sealedSlots({ sealed: envelope, 'app-config': { hash: HASH } })).to.equal(false);
     expect(located(validManifest({ slots: { sealed: envelope, 'app-config': { hash: HASH } } })))
       .to.deep.include([['slots', 'sealed'], CODES.RESERVED_PROPERTY_NAME]);
-    expect(sealedSlots({ sealed: 'ciphertext' })).to.equal(false);
     // @ts-expect-error a caller in plain JavaScript can pass a sealed form that is not an envelope
     expect(located(validManifest({ slots: { sealed: 'ciphertext' } })))
       .to.deep.include([['slots', 'sealed', 'hash'], CODES.INVALID_VALUE]);
-    expect(sealedSlots({ sealed: ['c'] })).to.equal(false);
-    expect(sealedSlots(null)).to.equal(false);
   });
 
   it('refuses a slot named by the sealed key: alone it is the sealed form, beside another slot it is reserved', () => {
-    expect(validateContentManifest(validManifest({ slots: { sealed: { hash: HASH } } }))).to.deep.equal([]);
+    expect(errorsOf(validManifest({ slots: { sealed: { hash: HASH } } }))).to.deep.equal([]);
     expect(located(validManifest({ slots: { sealed: { hash: HASH }, 'app-config': { hash: HASH } } })))
       .to.deep.include([['slots', 'sealed'], CODES.RESERVED_PROPERTY_NAME]);
   });
@@ -293,7 +306,7 @@ describe('validateContentManifest', () => {
   // a place no manifest has, and no consumer could resolve it back.
   it('carries a dotted slot name as one path segment', () => {
     const dotted = validManifest({ slots: { 'a.b.conf': { hash: 'notahash' } } });
-    const [entry] = validateContentManifest(dotted);
+    const [entry] = errorsOf(dotted);
     expect(entry?.path).to.deep.equal(['slots', 'a.b.conf', 'hash']);
     expect(entry?.field).to.equal('slots["a.b.conf"].hash');
 
@@ -345,7 +358,7 @@ describe('validateContentManifest', () => {
       .to.equal(ROLLOUT_MAX_LEAD_SECONDS);
 
     const atCeiling = validManifest({ rollout: { strategy: 'scheduled', activateAt: 1_700_000_000_000 + ROLLOUT_MAX_LEAD_SECONDS * 1000 } });
-    expect(validateContentManifest(atCeiling)).to.deep.equal([]);
+    expect(errorsOf(atCeiling)).to.deep.equal([]);
   });
 
   it('enforces the staggerSeconds floor and 24h cap', () => {
@@ -384,7 +397,7 @@ describe('validateContentManifest', () => {
       null,
     ];
     for (const manifest of broken) {
-      const entries = validateContentManifest(manifest);
+      const entries = errorsOf(manifest);
       expect(entries.length, JSON.stringify(manifest)).to.be.greaterThan(0);
       for (const e of entries) {
         expect(e.path, `path of ${e.field}`).to.be.an('array');
@@ -397,16 +410,27 @@ describe('validateContentManifest', () => {
   });
 });
 
-describe('assertValidContentManifest', () => {
-  it('returns the manifest when valid', () => {
+describe('ContentManifest.from', () => {
+  it('reads a valid plain manifest, and answers it as it travels', () => {
     const m = validManifest();
-    expect(assertValidContentManifest(m)).to.equal(m);
+    const read = ContentManifest.from(m);
+    expect(read.serialize()).to.deep.equal(m);
+    expect(read.slots).to.deep.equal(m.slots);
+    expect(read.version).to.equal(m.version);
+  });
+
+  it('refuses the sealed form, which SealedContentManifest reads; and the other way round', () => {
+    const envelope = { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' };
+    const sealed = validManifest({ slots: { sealed: envelope } });
+    expect(() => ContentManifest.from(sealed)).to.throw(ValidationError, /plain manifest lists its slots/);
+    expect(SealedContentManifest.from(sealed).serialize()).to.deep.equal(sealed);
+    expect(() => SealedContentManifest.from(validManifest())).to.throw(ValidationError, /sealed manifest carries its slots sealed/);
   });
 
   it('throws a ValidationError carrying every issue when invalid', () => {
     let thrown;
     try {
-      assertValidContentManifest(validManifest({ appName: '', version: 0 }));
+      ContentManifest.from(validManifest({ appName: '', version: 0 }));
     } catch (e) {
       thrown = e;
     }
@@ -421,7 +445,7 @@ describe('assertValidContentManifest', () => {
   it('materialises field from path, so the two cannot disagree', () => {
     let thrown;
     try {
-      assertValidContentManifest(validManifest({ slots: { 'a.b.conf': { hash: 'nope' } } }));
+      ContentManifest.from(validManifest({ slots: { 'a.b.conf': { hash: 'nope' } } }));
     } catch (e) {
       thrown = e;
     }
@@ -429,6 +453,33 @@ describe('assertValidContentManifest', () => {
     const [entry] = thrown.errors;
     expect(entry?.path).to.deep.equal(['slots', 'a.b.conf', 'hash']);
     expect(entry?.field).to.equal('slots["a.b.conf"].hash');
+  });
+});
+
+describe('a private app\'s manifest, sealed and opened', () => {
+  it('seals its slots under the app\'s secret and opens to the same manifest, its hash unchanged', async () => {
+    const provider = await freshWebCryptoProvider();
+    const plain = ContentManifest.from(validManifest());
+    const sealed = await plain.seal(provider);
+    expect(sealed).to.be.instanceOf(SealedContentManifest);
+    expect(JSON.stringify(sealed.serialize())).to.not.contain(HASH);
+    expect(sealed.version).to.equal(plain.version);
+    const opened = await sealed.open(provider);
+    expect(opened.equals(plain)).to.equal(true);
+    expect(opened.hash).to.equal(plain.hash);
+  });
+
+  it('does not open when a cleartext field was changed after sealing', async () => {
+    const provider = await freshWebCryptoProvider();
+    const sealed = await ContentManifest.from(validManifest()).seal(provider);
+    const moved = SealedContentManifest.from({ ...sealed.serialize(), version: 4 });
+    let thrown;
+    try {
+      await moved.open(provider);
+    } catch (error) {
+      thrown = error;
+    }
+    assert.exists(thrown, 'the sealed slots are bound to the cleartext beside them');
   });
 });
 
@@ -441,12 +492,12 @@ describe('the content manifest size bound', () => {
     for (let i = 0; i < MAX_MANIFEST_SLOTS; i += 1) slots[`${String(i).padStart(3, '0')}${'x'.repeat(61)}`] = { hash: HASH };
     const manifest = validManifest({ slots });
     expect(JSON.stringify(manifest).length).to.be.below(MAX_CONTENT_MANIFEST_BYTES);
-    expect(validateContentManifest(manifest)).to.deep.equal([]);
+    expect(errorsOf(manifest)).to.deep.equal([]);
   });
 
   it('refuses a manifest above it, naming the manifest', () => {
     const manifest = validManifest({ ownerSignature: 'x'.repeat(MAX_CONTENT_MANIFEST_BYTES) });
-    const [error] = validateContentManifest(manifest);
+    const [error] = errorsOf(manifest);
     expect(error?.code).to.equal(CODES.DOCUMENT_TOO_LARGE);
     expect(error?.meta?.['subject']).to.equal('content manifest');
   });

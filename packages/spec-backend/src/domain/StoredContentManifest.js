@@ -7,14 +7,14 @@ export const MANIFEST_RECORD_FIELDS = Object.freeze(/** @type {const} */ ([
   'identity', 'hash', 'version', 'ownedFrom', 'signer', 'data', 'envelope', 'applied', 'receivedAt', 'expireAt',
 ]));
 
-import { validateContentManifest } from '@runonflux/flux-spec';
+import { contentManifestFrom, ValidationError } from '@runonflux/flux-spec';
 import {
   readRecord, required, optional, orNull, isText, isBoolean, isDate, isObject,
 } from '../provider/fieldChecks.js';
 
-/** @import { ContentManifestFields } from './types.js' */
+/** @import { StoredContentManifestFields } from './types.js' */
 /** @import { FieldChecks } from '../provider/fieldChecks.js' */
-/** @import { ContentManifestRecord } from './types.js' */
+/** @import { StoredContentManifestRecord } from './types.js' */
 /** @import { ManifestBody } from './types.js' */
 /** @import { ManifestBroadcast } from './types.js' */
 /** @import { ManifestRank } from './types.js' */
@@ -25,7 +25,7 @@ import {
  * @returns {asserts value is string}
  */
 function assertNonEmptyString(value, what) {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(`ContentManifest: ${what} is a non-empty string`);
+  if (typeof value !== 'string' || value.length === 0) throw new Error(`StoredContentManifest: ${what} is a non-empty string`);
 }
 
 /**
@@ -34,18 +34,33 @@ function assertNonEmptyString(value, what) {
  * @returns {asserts value is number}
  */
 function assertNonNegativeInteger(value, what) {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new Error(`ContentManifest: ${what} is a non-negative integer`);
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) throw new Error(`StoredContentManifest: ${what} is a non-negative integer`);
 }
 
 /** @param {unknown} value @returns {value is number} */
 const isCount = (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+/**
+ * Whether a value is a content manifest in either form, as `contentManifestFrom` reads one.
+ * @param {unknown} value
+ * @returns {value is import('@runonflux/flux-spec').ContentManifestDocument}
+ */
+export function isContentManifestDocument(value) {
+  try {
+    contentManifestFrom(value);
+    return true;
+  } catch (error) {
+    if (ValidationError.isValidationError(error)) return false;
+    throw error;
+  }
+}
+
 /** @param {unknown} value @returns {value is ManifestBody} */
-const isBody = (value) => isObject(value) && isObject(value['manifest']) && validateContentManifest(value['manifest']).length === 0
+const isBody = (value) => isObject(value) && isContentManifestDocument(value['manifest'])
   && (value['appName'] === undefined || typeof value['appName'] === 'string');
 
 /**
  * The check for each field of a stored content manifest record.
- * @type {FieldChecks<ContentManifestRecord>}
+ * @type {FieldChecks<StoredContentManifestRecord>}
  */
 export const MANIFEST_CHECKS = Object.freeze({
   identity: required(isText),
@@ -66,7 +81,7 @@ export const MANIFEST_CHECKS = Object.freeze({
  * node has not listed), and whether this node delivered its content to the
  * app. Keyed by the app identity and the manifest's hash.
  */
-export class ContentManifest {
+export class StoredContentManifest {
   /** @type {string} */
   #identity;
   /** @type {string} */
@@ -91,12 +106,12 @@ export class ContentManifest {
   /**
    * The record a stored form holds.
    * @param {unknown} doc
-   * @returns {ContentManifest}
+   * @returns {StoredContentManifest}
    */
   static deserialize(doc) {
     if (!isObject(doc)) throw new Error('ContentManifest: a record is an object');
-    const stored = readRecord(doc, MANIFEST_CHECKS, typeof doc['hash'] === 'string' ? `ContentManifest ${doc['hash']}` : 'ContentManifest');
-    return new ContentManifest({
+    const stored = readRecord(doc, MANIFEST_CHECKS, typeof doc['hash'] === 'string' ? `StoredContentManifest ${doc['hash']}` : 'ContentManifest');
+    return new StoredContentManifest({
       identity: stored.identity,
       hash: stored.hash,
       version: stored.version,
@@ -111,7 +126,7 @@ export class ContentManifest {
   }
 
   /**
-   * @param {ContentManifestFields} fields
+   * @param {StoredContentManifestFields} fields
    */
   constructor({
     identity, hash, version, ownedFrom, signer = null, data, envelope = null, applied = false, receivedAt = null, expireAt = null,
@@ -121,8 +136,8 @@ export class ContentManifest {
     assertNonNegativeInteger(version, `${hash}: the version`);
     assertNonNegativeInteger(ownedFrom, `${hash}: ownedFrom`);
     if (signer !== null) assertNonEmptyString(signer, `${hash}: the signer`);
-    if (!isObject(data) || !isObject(data.manifest)) throw new Error(`ContentManifest ${hash}: the data carries the manifest`);
-    if (envelope !== null && !isObject(envelope)) throw new Error(`ContentManifest ${hash}: an envelope is an object`);
+    if (!isObject(data) || !isObject(data.manifest)) throw new Error(`StoredContentManifest ${hash}: the data carries the manifest`);
+    if (envelope !== null && !isObject(envelope)) throw new Error(`StoredContentManifest ${hash}: an envelope is an object`);
     this.#identity = identity;
     this.#hash = hash;
     this.#version = version;
@@ -163,8 +178,8 @@ export class ContentManifest {
   /** @returns {string|null} the app name the body names */
   get appName() { return typeof this.#data.appName === 'string' ? this.#data.appName : null; }
 
-  /** @returns {ManifestBody['manifest']} the manifest as it travels */
-  get manifest() { return structuredClone(this.#data.manifest); }
+  /** @returns {import('@runonflux/flux-spec').ContentManifest|import('@runonflux/flux-spec').SealedContentManifest} the manifest, in the form it travels */
+  get manifest() { return contentManifestFrom(this.#data.manifest); }
 
   /** Whether the node found an owner's signature over the manifest. */
   get isResolved() { return this.#signer !== null; }
@@ -192,7 +207,7 @@ export class ContentManifest {
 
   /**
    * The stored form.
-   * @returns {ContentManifestRecord}
+   * @returns {StoredContentManifestRecord}
    */
   serialize() {
     return {

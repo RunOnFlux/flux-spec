@@ -17,7 +17,7 @@ import { firstOf, present } from './helpers/spec-test-helpers.js';
  * @typedef {import('../../src/domain/types.js').ScannedPayment} ScannedPayment
  * @typedef {import('../../src/domain/types.js').CarriedPayment} CarriedPayment
  * @typedef {import('../../src/domain/types.js').AdmissionOrigin} AdmissionOrigin
- * @typedef {import('@runonflux/flux-spec').ContentManifest} ContentManifest
+ * @typedef {import('@runonflux/flux-spec').ContentManifestDocument} ContentManifestDocument
  */
 
 /**
@@ -34,7 +34,7 @@ const FAKE_SIGNATURE = Buffer.concat([Buffer.from([31]), Buffer.alloc(32, 0xfb),
 /**
  * A v2 message's contents over a synthetic v9 spec, as a route holds them.
  * @param {string} name
- * @param {{timestamp?: number, type?: AppMessageContents['type'], manifest?: ContentManifest, owner?: string}} [options]
+ * @param {{timestamp?: number, type?: AppMessageContents['type'], manifest?: ContentManifestDocument, owner?: string}} [options]
  * @returns {SignedContents & {appSpecifications: {name: string, owner: string}, contentHash: string,
  *   extend: boolean, arcaneAttestation: null}}
  */
@@ -836,7 +836,7 @@ describe('AppMessages', () => {
     });
 
     it('answers the manifest ranks the pool carries for an identity', async () => {
-      /** @type {ContentManifest} */
+      /** @type {ContentManifestDocument} */
       const manifest = {
         identity: 'id-1', appName: 'withmanifest', version: 3, ownedFrom: 10, timestamp: 1_700_000_000_000,
         ownerSignature: 'sig', slots: { config: { hash: `sha256:${'a'.repeat(64)}` } }, rollout: { strategy: 'immediate' },

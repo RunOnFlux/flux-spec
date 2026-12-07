@@ -1,5 +1,5 @@
 import {
-  assertContentHashDigest, buildSignaturePayloadV2, ValidationError, CODES, validateContentManifest,
+  assertContentHashDigest, buildSignaturePayloadV2, ValidationError, CODES, contentManifestFrom,
   SealedSpecBase,
 } from '@runonflux/flux-spec';
 import { computeMessageHashV2 } from '../signature/signaturePayload.js';
@@ -11,7 +11,7 @@ import { assertMessageBounds } from './eventBounds.js';
 /** @import { FluxAppSpecBase } from '@runonflux/flux-spec' */
 /** @import { OpenedSpec } from '@runonflux/flux-spec' */
 /** @import { CryptoProvider } from '@runonflux/flux-spec' */
-/** @import { ContentManifest } from '@runonflux/flux-spec' */
+/** @import { ContentManifest, SealedContentManifest } from '@runonflux/flux-spec' */
 /** @import { StoredSpec } from '../types.js' */
 /** @import { StoredConfirmedMessage } from './types.js' */
 /** @import { ConfirmedMessage } from './types.js' */
@@ -61,7 +61,7 @@ export class ConfirmedAppEvent {
   #registeredAt;
   /** @type {?string|undefined} */
   #arcaneAttestation;
-  /** @type {?ContentManifest} */
+  /** @type {?(ContentManifest|SealedContentManifest)} */
   #contentManifest;
 
   /**
@@ -121,11 +121,13 @@ export class ConfirmedAppEvent {
     // message hash and signature are the same with or without it; every node
     // holds it with the message and stores it as the app's manifest only when
     // the update applies.
-    this.#contentManifest = fields.contentManifest ?? null;
-    if (this.#contentManifest !== null) {
-      const errors = validateContentManifest(this.#contentManifest);
-      if (errors.length > 0) {
-        throw new ValidationError(errors.map((e) => ({ ...e, path: ['contentManifest', ...e.path] })));
+    this.#contentManifest = null;
+    if (fields.contentManifest !== undefined && fields.contentManifest !== null) {
+      try {
+        this.#contentManifest = contentManifestFrom(fields.contentManifest);
+      } catch (error) {
+        if (!ValidationError.isValidationError(error)) throw error;
+        throw new ValidationError(error.errors.map((e) => ({ ...e, path: ['contentManifest', ...e.path] })));
       }
     }
 
@@ -207,7 +209,7 @@ export class ConfirmedAppEvent {
   get arcaneAttestation() { return this.#arcaneAttestation; }
   /**
    * The manifest the update carries, or null.
-   * @returns {?ContentManifest}
+   * @returns {?(ContentManifest|SealedContentManifest)}
    */
   get contentManifest() { return this.#contentManifest; }
 
@@ -426,7 +428,7 @@ export class ConfirmedAppEvent {
       valueSat: this.#valueSat,
       registeredAt: this.#registeredAt,
       ...(this.#arcaneAttestation === undefined ? {} : { arcaneAttestation: this.#arcaneAttestation }),
-      ...(this.#contentManifest === null ? {} : { contentManifest: this.#contentManifest }),
+      ...(this.#contentManifest === null ? {} : { contentManifest: this.#contentManifest.serialize() }),
     };
   }
 }

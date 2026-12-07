@@ -1,7 +1,7 @@
 import { assert, expect } from 'chai';
 import crypto from 'crypto';
 import {
-  FluxAppSpecV9, ValidationError, CODES, ValidationPurpose, Chain,
+  FluxAppSpecV9, ValidationError, CODES, ValidationPurpose, Chain, ContentManifest, SealedContentManifest,
 } from '@runonflux/flux-spec';
 import { ConfirmedAppEvent } from '../../src/event/ConfirmedAppEvent.js';
 import { SignedAppEvent } from '../../src/event/SignedAppEvent.js';
@@ -44,7 +44,7 @@ const SIGNATURE = Buffer.concat([Buffer.from([31]), Buffer.alloc(32, 0xfb), Buff
 const payload = `fluxappevent-${TYPE}:2|${contentHash}|${TIMESTAMP}|0`;
 const hash = crypto.createHash('sha256').update(Buffer.from(payload, 'utf8')).update(Buffer.from(SIGNATURE, 'base64')).digest('hex');
 
-/** @type {import('@runonflux/flux-spec').ContentManifest} */
+/** @type {import('@runonflux/flux-spec').ContentManifestDocument} */
 const manifest = {
   appName: 'slotapp',
   identity: `b${'a'.repeat(51)}q`,
@@ -74,16 +74,19 @@ const confirmedDoc = (extra) => doc({
 describe('a manifest carried by a spec update', () => {
   it('rides in the update message beside the attestation and comes back from the wire form', () => {
     const event = SignedAppEvent.deserialize(doc({ contentManifest: manifest }), { chain: Chain.MAIN });
-    expect(event.contentManifest).to.deep.equal(manifest);
+    expect(event.contentManifest).to.be.instanceOf(ContentManifest);
+    expect(event.contentManifest?.serialize()).to.deep.equal(manifest);
     expect(event.serialize().contentManifest).to.deep.equal(manifest);
     const again = SignedAppEvent.deserialize(event.serialize(), { chain: Chain.MAIN });
-    expect(again.contentManifest).to.deep.equal(manifest);
+    expect(again.contentManifest?.serialize()).to.deep.equal(manifest);
   });
 
   it('rides with its slots sealed, which is how an encrypted app\'s manifest travels', () => {
-    /** @type {import('@runonflux/flux-spec').ContentManifest} */
+    /** @type {import('@runonflux/flux-spec').ContentManifestDocument} */
     const sealed = { ...manifest, slots: { sealed: { algorithm: 'aes-256-gcm', ciphertext: 'c', nonce: 'n', tag: 't' } } };
-    expect(SignedAppEvent.deserialize(doc({ contentManifest: sealed }), { chain: Chain.MAIN }).contentManifest).to.deep.equal(sealed);
+    const carried = SignedAppEvent.deserialize(doc({ contentManifest: sealed }), { chain: Chain.MAIN }).contentManifest;
+    expect(carried).to.be.instanceOf(SealedContentManifest);
+    expect(carried?.serialize()).to.deep.equal(sealed);
     expect(ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: sealed }), { chain: Chain.MAIN }).serialize().contentManifest).to.deep.equal(sealed);
   });
 
@@ -104,8 +107,8 @@ describe('a manifest carried by a spec update', () => {
 
   it('is kept with the message once the payment is recorded', () => {
     const event = ConfirmedAppEvent.deserialize(confirmedDoc({ contentManifest: manifest }), { chain: Chain.MAIN });
-    expect(event.contentManifest).to.deep.equal(manifest);
-    expect(ConfirmedAppEvent.deserialize(event.serialize(), { chain: Chain.MAIN }).contentManifest).to.deep.equal(manifest);
+    expect(event.contentManifest?.serialize()).to.deep.equal(manifest);
+    expect(ConfirmedAppEvent.deserialize(event.serialize(), { chain: Chain.MAIN }).contentManifest?.serialize()).to.deep.equal(manifest);
   });
 
   it('is refused when it is not a manifest, naming the field', () => {

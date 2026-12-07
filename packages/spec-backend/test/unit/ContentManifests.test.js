@@ -1,7 +1,8 @@
 import assert from 'node:assert';
 import { expect } from 'chai';
+import { ContentManifest } from '@runonflux/flux-spec';
 import { ContentManifests } from '../../src/domain/ContentManifests.js';
-import { ContentManifest, MANIFEST_RECORD_FIELDS } from '../../src/domain/ContentManifest.js';
+import { StoredContentManifest, MANIFEST_RECORD_FIELDS } from '../../src/domain/StoredContentManifest.js';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
 import { present } from './helpers/spec-test-helpers.js';
 
@@ -37,7 +38,7 @@ function envelope(n = 1) {
  * @param {string} hash
  * @param {{identity?: string, version?: number, ownedFrom?: number, signer?: ?string, withEnvelope?: boolean,
  *   expireAt?: ?Date, appName?: string}} [options]
- * @returns {import('../../src/domain/types.js').ContentManifestFields}
+ * @returns {import('../../src/domain/types.js').StoredContentManifestFields}
  */
 function manifest(hash, { identity = IDENTITY, version = 1, ownedFrom = 0, signer = OWNER, withEnvelope = false, expireAt = null, appName = 'myapp' } = {}) {
   return {
@@ -58,7 +59,7 @@ async function rejection(promise) {
 
 describe('ContentManifest', () => {
   it('reads a stored form: the key, the rank, the signer, the body, the envelope and the node\'s facts', () => {
-    const record = ContentManifest.deserialize({
+    const record = StoredContentManifest.deserialize({
       identity: IDENTITY, hash: 'h1', version: 3, ownedFrom: 100, signer: OWNER, data: body('h1', { version: 3, ownedFrom: 100 }), envelope: envelope(), applied: true, receivedAt: T0,
     });
     expect(record.identity).to.equal(IDENTITY);
@@ -71,12 +72,12 @@ describe('ContentManifest', () => {
     expect(record.receivedAt).to.equal(T0);
     expect(record.expireAt).to.equal(null);
     expect(record.appName).to.equal('myapp');
-    expect(record.manifest).to.deep.equal(body('h1', { version: 3, ownedFrom: 100 }).manifest);
+    expect(record.manifest.serialize()).to.deep.equal(body('h1', { version: 3, ownedFrom: 100 }).manifest);
     expect(record.broadcast()).to.deep.equal({ ...envelope(), data: body('h1', { version: 3, ownedFrom: 100 }) });
   });
 
   it('a held record has no signer, no envelope and an expiry, is not resolved, not servable, and serves no broadcast', () => {
-    const record = ContentManifest.deserialize({
+    const record = StoredContentManifest.deserialize({
       identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, signer: null, data: body('h1'), applied: false, expireAt: EXPIRY,
     });
     expect(record.isResolved).to.equal(false);
@@ -91,22 +92,22 @@ describe('ContentManifest', () => {
     const good = {
       identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, signer: OWNER, data: body('h1'), applied: false,
     };
-    expect(() => ContentManifest.deserialize({ ...good, identity: '' })).to.throw('identity');
-    expect(() => ContentManifest.deserialize({ ...good, hash: undefined })).to.throw('hash');
-    expect(() => ContentManifest.deserialize({ ...good, version: 1.5 })).to.throw('version');
-    expect(() => ContentManifest.deserialize({ ...good, ownedFrom: -1 })).to.throw('ownedFrom');
-    expect(() => ContentManifest.deserialize({ ...good, data: { appName: 'x' } })).to.throw('data');
-    expect(() => ContentManifest.deserialize({ ...good, data: { ...body('h1'), manifest: { identity: IDENTITY } } })).to.throw('data');
-    expect(() => ContentManifest.deserialize({ ...good, signer: '' })).to.throw('signer');
-    expect(() => ContentManifest.deserialize(null)).to.throw('object');
+    expect(() => StoredContentManifest.deserialize({ ...good, identity: '' })).to.throw('identity');
+    expect(() => StoredContentManifest.deserialize({ ...good, hash: undefined })).to.throw('hash');
+    expect(() => StoredContentManifest.deserialize({ ...good, version: 1.5 })).to.throw('version');
+    expect(() => StoredContentManifest.deserialize({ ...good, ownedFrom: -1 })).to.throw('ownedFrom');
+    expect(() => StoredContentManifest.deserialize({ ...good, data: { appName: 'x' } })).to.throw('data');
+    expect(() => StoredContentManifest.deserialize({ ...good, data: { ...body('h1'), manifest: { identity: IDENTITY } } })).to.throw('data');
+    expect(() => StoredContentManifest.deserialize({ ...good, signer: '' })).to.throw('signer');
+    expect(() => StoredContentManifest.deserialize(null)).to.throw('object');
   });
 
   it('serializes its own fields only, the signer always, the envelope and the node\'s times only when present', () => {
-    const held = new ContentManifest({ identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, data: body('h1') });
+    const held = new StoredContentManifest({ identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, data: body('h1') });
     expect(held.serialize()).to.deep.equal({
       identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, signer: null, data: body('h1'), applied: false,
     });
-    const served = new ContentManifest({ identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, signer: OWNER, data: body('h1'), envelope: envelope(), receivedAt: T0, expireAt: EXPIRY });
+    const served = new StoredContentManifest({ identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, signer: OWNER, data: body('h1'), envelope: envelope(), receivedAt: T0, expireAt: EXPIRY });
     const stored = served.serialize();
     /** @type {readonly string[]} */
     const recordFields = MANIFEST_RECORD_FIELDS;
@@ -115,11 +116,12 @@ describe('ContentManifest', () => {
     expect(stored.envelope).to.deep.equal(envelope());
   });
 
-  it('hands out copies of its body and envelope', () => {
-    const record = new ContentManifest({ identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, data: body('h1'), envelope: envelope() });
+  it('hands out copies of its body and envelope, and its manifest read and immutable', () => {
+    const record = new StoredContentManifest({ identity: IDENTITY, hash: 'h1', version: 1, ownedFrom: 0, data: body('h1'), envelope: envelope() });
     record.data.manifest.version = 9;
     present(record.envelope)['signature'] = 'x';
-    record.manifest.version = 9;
+    expect(record.manifest).to.be.instanceOf(ContentManifest);
+    expect(Object.isFrozen(record.manifest)).to.equal(true);
     expect(record.manifest.version).to.equal(1);
     expect(present(record.envelope)['signature']).to.equal('sig1');
   });
@@ -312,7 +314,7 @@ describe('ContentManifests reading a stored record that fails its checks', () =>
     const unreadable = [];
     const manifests = new ContentManifests(provider, { onUnreadable: (stored, error) => unreadable.push(error.message) });
     await manifests.put(manifest('h1'));
-    await provider.insert(ContentManifests.STORE, [{ ...ContentManifests.toStored(new ContentManifest(manifest('h2'))), version: '2' }]);
+    await provider.insert(ContentManifests.STORE, [{ ...ContentManifests.toStored(new StoredContentManifest(manifest('h2'))), version: '2' }]);
     expect((await manifests.ranks()).map((rank) => rank.version)).to.deep.equal([1]);
     expect(unreadable).to.deep.equal(['contentManifests: a record stores version of the wrong type']);
   });

@@ -3,13 +3,28 @@ import { assertMaxDepth, withinMaxDepth, MAX_DOCUMENT_DEPTH } from '../src/depth
 import { assertWireBounds } from '../src/inputGuards.js';
 import { canonicalJson } from '../src/canonicalJson.js';
 import { findReservedKeys } from '../src/reservedKeys.js';
-import { validateContentManifest, MAX_MANIFEST_SLOTS } from '../src/contentManifest.js';
+import { ContentManifest, MAX_MANIFEST_SLOTS } from '../src/contentManifest.js';
 import { FluxAppSpecV9 } from '../src/spec/FluxAppSpecV9.js';
 import { CODES } from '../src/errorCodes.js';
 import { ValidationError } from '../src/ValidationError.js';
 import { Chain } from '../src/Chain.js';
 
 /** @typedef {{n?: Nest}} Nest */
+
+/**
+ * What reading a plain manifest refuses: every failure, or none.
+ * @param {unknown} m
+ * @returns {import('../src/types.js').ErrorEntry[]}
+ */
+function manifestErrors(m) {
+  try {
+    ContentManifest.from(m);
+    return [];
+  } catch (error) {
+    if (ValidationError.isValidationError(error)) return error.errors;
+    throw error;
+  }
+}
 
 /** @param {number} depth */
 const nest = (depth) => {
@@ -87,22 +102,22 @@ describe('document depth bound', () => {
   });
 
   describe('entry points reject instead of crashing', () => {
-    it('validateContentManifest returns an error, honouring its contract', () => {
-      const errors = validateContentManifest(manifest({ padding: nest(200000) }));
+    it('ContentManifest.from refuses it with an error, honouring its contract', () => {
+      const errors = manifestErrors(manifest({ padding: nest(200000) }));
       // Assert the code, not the prose — the prose is explicitly not contract.
       expect(errors.map((e) => e.code)).to.deep.equal([CODES.DOCUMENT_TOO_DEEP]);
       expect(errors[0]?.meta).to.deep.equal({ maxDepth: MAX_DOCUMENT_DEPTH });
     });
 
     it('a manifest within the bound still validates', () => {
-      expect(validateContentManifest(manifest())).to.deep.equal([]);
+      expect(manifestErrors(manifest())).to.deep.equal([]);
     });
 
-    it('validateContentManifest bounds the slot count', () => {
+    it('ContentManifest.from bounds the slot count', () => {
       /** @type {Record<string, {hash: string}>} */
       const slots = {};
       for (let i = 0; i <= MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
-      const errors = validateContentManifest(manifest({ slots }));
+      const errors = manifestErrors(manifest({ slots }));
       expect(errors.map((e) => [e.field, e.code]))
         .to.deep.include(['slots', CODES.OUT_OF_RANGE]);
       expect(errors.find((e) => e.field === 'slots')?.meta)
@@ -113,7 +128,7 @@ describe('document depth bound', () => {
       /** @type {Record<string, {hash: string}>} */
       const slots = {};
       for (let i = 0; i < MAX_MANIFEST_SLOTS; i += 1) slots[`s${i}`] = { hash: HASH };
-      expect(validateContentManifest(manifest({ slots }))).to.deep.equal([]);
+      expect(manifestErrors(manifest({ slots }))).to.deep.equal([]);
     });
 
     it('fromSubmission rejects before the size check serializes the blob', () => {

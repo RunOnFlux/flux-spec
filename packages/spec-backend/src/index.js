@@ -108,7 +108,7 @@ export {
   decideName, RULE_VERSION, PAYMENT_WINDOW_MS, NAME_HOLD_SECONDS, SIGNED_AHEAD_MS, APPLIED, REFUSED, REGISTRATION, UPDATE,
   priceMoment, replacedMessage,
 } from './decision/decisionRule.js';
-export { ContentManifest, MANIFEST_RECORD_FIELDS } from './domain/ContentManifest.js';
+export { StoredContentManifest, MANIFEST_RECORD_FIELDS } from './domain/StoredContentManifest.js';
 export { ContentManifests } from './domain/ContentManifests.js';
 export { SealedSpecV8 } from './domain/SealedSpecV8.js';
 export {

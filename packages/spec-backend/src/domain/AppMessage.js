@@ -1,10 +1,10 @@
-import { validateContentManifest } from '@runonflux/flux-spec';
 import {
   readFields, required, optional, orNull, shapeOf, isString, isText, isNumber, isBoolean, isDate, isObject,
 } from '../provider/fieldChecks.js';
 import { ConfirmedAppEvent } from '../event/ConfirmedAppEvent.js';
 import { ConfirmedAppEventLegacy } from '../event/ConfirmedAppEventLegacy.js';
 import { SignedAppEvent } from '../event/SignedAppEvent.js';
+import { isContentManifestDocument } from './StoredContentManifest.js';
 
 /**
  * The payment half of a message record: the chain scan's facts about the
@@ -49,8 +49,7 @@ export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['cli
 /** @import { AppMessageRecord } from './types.js' */
 /** @import { FieldChecks } from '../provider/fieldChecks.js' */
 
-/** @param {unknown} v @returns {v is import('@runonflux/flux-spec').ContentManifest} */
-const isManifest = (v) => isObject(v) && validateContentManifest(v).length === 0;
+const isManifest = isContentManifestDocument;
 /** @param {unknown} v @returns {v is 'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} */
 const isEventType = (v) => v === 'fluxappregister' || v === 'fluxappupdate' || v === 'zelappregister' || v === 'zelappupdate';
 /** @param {unknown} v @returns {v is 1} */

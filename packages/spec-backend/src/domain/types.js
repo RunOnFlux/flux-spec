@@ -53,7 +53,7 @@
  * @property {boolean} [extend]
  * @property {string} signature
  * @property {?string} [arcaneAttestation] - present for a sealed spec
- * @property {import('@runonflux/flux-spec').ContentManifest} [contentManifest]
+ * @property {import('@runonflux/flux-spec').ContentManifestDocument} [contentManifest]
  */
 
 /**
@@ -200,7 +200,7 @@
 
 /**
  * The gossip body a content manifest travels in: the manifest, and the app name it names.
- * @typedef {Record<string, unknown> & {manifest: import('@runonflux/flux-spec').ContentManifest, appName?: string}} ManifestBody
+ * @typedef {Record<string, unknown> & {manifest: import('@runonflux/flux-spec').ContentManifestDocument, appName?: string}} ManifestBody
  */
 
 /**
@@ -209,8 +209,8 @@
  */
 
 /**
- * What a ContentManifest is made of.
- * @typedef {Object} ContentManifestFields
+ * What a StoredContentManifest is made of.
+ * @typedef {Object} StoredContentManifestFields
  * @property {string} identity - the app identity
  * @property {string} hash - the manifest's hash
  * @property {number} version
@@ -226,7 +226,7 @@
 
 /**
  * A content manifest's stored form (MANIFEST_RECORD_FIELDS).
- * @typedef {Object} ContentManifestRecord
+ * @typedef {Object} StoredContentManifestRecord
  * @property {string} identity
  * @property {string} hash
  * @property {number} version

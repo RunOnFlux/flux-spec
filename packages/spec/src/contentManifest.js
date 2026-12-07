@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { canonicalJson } from './canonicalJson.js';
+import { deepFreeze } from './deepFreeze.js';
 import { findReservedKeys } from './reservedKeys.js';
 import { withinMaxDepth, MAX_DOCUMENT_DEPTH } from './depth.js';
 import { ValidationError } from './ValidationError.js';
@@ -8,14 +9,12 @@ import { CODES } from './errorCodes.js';
 import { renderPath } from './errorPath.js';
 import { describeValue } from './errorEntry.js';
 import { utf8ByteLength } from './bytes.js';
+import { DomainObject } from './DomainObject.js';
+import { CryptoProvider } from './provider/CryptoProvider.js';
+import { brandClass } from './identity.js';
 
-/** @import { ContentManifest } from './types.js' */
-
-/** @import { ContentRollout } from './types.js' */
-
-/** @import { UnsignedContentManifest } from './types.js' */
-
-/** @import { ContentManifestEntry } from './types.js' */
+/** @import { ContentManifestDocument, ContentRollout, ContentManifestEntry } from './types.js' */
+/** @import { EncryptedPayload } from './provider/types.js' */
 
 /**
  * @callback PushManifestEntry
@@ -95,7 +94,7 @@ const SLOT_NAME_MAX = 64;
  * name is reserved. A manifest in the sealed form is valid in every other
  * field; its slots are judged once a node opens them.
  */
-export const SEALED_SLOTS_KEY = 'sealed';
+const SEALED_SLOTS_KEY = 'sealed';
 
 /**
  * Whether a manifest's `slots` is the sealed form: the one reserved key, holding the envelope.
@@ -103,7 +102,7 @@ export const SEALED_SLOTS_KEY = 'sealed';
  * @param {unknown} slots
  * @returns {boolean}
  */
-export function sealedSlots(slots) {
+function sealedSlots(slots) {
   if (slots == null || typeof slots !== 'object' || Array.isArray(slots)) return false;
   const keys = Object.keys(slots);
   const envelope = SEALED_SLOTS_KEY in slots ? slots[SEALED_SLOTS_KEY] : undefined;
@@ -113,56 +112,27 @@ const CONTENT_HASH_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const ROLLOUT_STRATEGIES = new Set(['immediate', 'scheduled', 'staggered']);
 
 /**
- * The exact byte string the owner signs and every node re-derives to verify: the
- * manifest minus its own signature, key-sorted and JSON-stringified. The signer
- * (frontend) and the verifiers (FluxOS) MUST import this one function so the
- * canonical form can't drift between them. Operates on the PLAINTEXT manifest
- * (`slots` = { name: { hash } }); encrypting/decrypting the slots payload at rest
- * is the caller's concern — this only ever canonicalizes plaintext.
- *
- * @param {?UnsignedContentManifest} manifest - signed or not
+ * The text the owner signs: the manifest without its signature, key-sorted.
+ * @param {Record<string, unknown>} manifest
  * @returns {string}
  */
-export function canonicalContentManifest(manifest) {
-  const { ownerSignature, ...signed } = manifest || {};
+function signedText(manifest) {
+  const { ownerSignature, ...signed } = manifest;
   return canonicalJson(signed);
 }
 
 /**
- * The hash a spec's `content` block names a manifest by: SHA-256 of the
- * manifest as its owner signed it, without the signature, as `sha256:<64 hex>`.
- *
- * @param {?UnsignedContentManifest} manifest - signed or not
- * @returns {string}
+ * What a sealed slot list is authenticated against: the manifest without its
+ * slots, the one member that differs between the plain and the sealed form, so
+ * the sealer and the opener derive the same bytes. It binds the sealed list to
+ * the cleartext half wherever a manifest is read without its signature being
+ * checked; it is no substitute for checking it.
+ * @param {Record<string, unknown>} manifest
+ * @returns {Uint8Array}
  */
-export function contentManifestHash(manifest) {
-  return `sha256:${bytesToHex(sha256(utf8ToBytes(canonicalContentManifest(manifest))))}`;
-}
-
-/**
- * The bytes a sealed slots payload is authenticated against: the manifest minus
- * the payload itself.
- *
- * `slots` is the only member that differs between the two forms of a manifest —
- * plaintext at the sealer, `{ sealed }` at the opener — so dropping it is what
- * makes this computable identically at both ends. Everything left is what the
- * ciphertext belongs to: which app, which version, when, and the rollout it was
- * sealed for.
- *
- * The owner's signature already covers all of it, and this is not a substitute
- * for verifying that. It binds a sealed payload to its cleartext half wherever
- * the manifest is read without re-verifying the signature.
- *
- * One function, imported by the sealer and the opener, for the reason
- * `canonicalContentManifest` is one: two derivations of one byte string drift,
- * and the drift shows up as a container that will not open.
- *
- * @param {?UnsignedContentManifest} manifest - either form
- * @returns {string}
- */
-export function contentManifestSealAad(manifest) {
-  const { slots, ...rest } = manifest || {};
-  return canonicalJson(rest);
+function sealAad(manifest) {
+  const { slots, ...rest } = manifest;
+  return utf8ToBytes(canonicalJson(rest));
 }
 
 // Every instant in the content stack is unix epoch MILLISECONDS (Date.now()) — the
@@ -178,9 +148,9 @@ function isEpochMillis(v) {
 }
 
 /**
- * Structural + sizing validation of a (plaintext) ContentManifest. Returns one
- * entry per failure (empty array = valid), in the shared contract every
- * validation failure in this library speaks — see errorEntry.js.
+ * Structural + sizing validation of a manifest in one form. Returns one entry
+ * per failure (empty array = valid), in the shared contract every validation
+ * failure in this library speaks — see errorEntry.js.
  *
  * `field` is materialised here rather than left to `ValidationError`, for the
  * same reason `mapError` materialises it: these entries are also read directly
@@ -193,9 +163,10 @@ function isEpochMillis(v) {
  * the manifest doesn't carry.
  *
  * @param {any} manifest - any value; its shape is what this checks
+ * @param {'plain'|'sealed'} form - the plain form lists its slots; the sealed form carries them sealed
  * @returns {ContentManifestEntry[]}
  */
-export function validateContentManifest(manifest) {
+function manifestErrors(manifest, form) {
   /** @type {ContentManifestEntry[]} */
   const errors = [];
   /** @type {PushManifestEntry} */
@@ -286,7 +257,14 @@ export function validateContentManifest(manifest) {
   if (slots == null || typeof slots !== 'object' || Array.isArray(slots)) {
     push(['slots'], CODES.WRONG_TYPE, 'slots must be an object mapping slot name to { hash }, or the sealed form',
       { meta: { expected: 'object' } });
-  } else if (!sealedSlots(slots)) {
+  } else if (sealedSlots(slots)) {
+    if (form === 'plain') {
+      push(['slots'], CODES.INVALID_VALUE, 'a plain manifest lists its slots; these are sealed', { meta: { form } });
+    }
+  } else if (form === 'sealed') {
+    push(['slots'], CODES.INVALID_VALUE, `a sealed manifest carries its slots sealed, under "${SEALED_SLOTS_KEY}" alone`,
+      { meta: { form } });
+  } else {
     const names = Object.keys(slots);
     if (names.length === 0) {
       push(['slots'], CODES.OUT_OF_RANGE, 'slots must declare at least one slot',
@@ -403,14 +381,165 @@ function validateRollout(manifest, push) {
 }
 
 /**
- * Throwing wrapper: collect every issue, then throw a single ValidationError —
- * the same instanceof-distinguishable failure the spec validators throw.
- * @param {any} manifest - any value
- * @returns {ContentManifest} the manifest, when valid
- * @throws {ValidationError} for an invalid manifest
+ * @param {unknown} manifest
+ * @param {'plain'|'sealed'} form
+ * @returns {ContentManifestDocument}
+ * @throws {ValidationError} naming every rule it breaks
  */
-export function assertValidContentManifest(manifest) {
-  const errors = validateContentManifest(manifest);
+function readForm(manifest, form) {
+  const errors = manifestErrors(manifest, form);
   if (errors.length > 0) throw new ValidationError(errors);
-  return manifest;
+  return /** @type {ContentManifestDocument} */ (structuredClone(manifest));
 }
+
+/**
+ * The fields both forms of a manifest hold in the clear.
+ */
+class ContentManifestBase extends DomainObject {
+  /** @type {ContentManifestDocument} */
+  #doc;
+
+  /** @param {ContentManifestDocument} doc - as `from` has read it */
+  constructor(doc) {
+    super();
+    this.#doc = deepFreeze(doc);
+    Object.freeze(this);
+  }
+
+  /** @returns {string} */
+  get appName() { return this.#doc.appName; }
+
+  /** @returns {string} the app's identity, so the manifest is never valid for a later app of the same name */
+  get identity() { return this.#doc.identity; }
+
+  /** @returns {number} from 1 */
+  get version() { return this.#doc.version; }
+
+  /** @returns {number} the height the signer took the app; 0 for a registration's first manifest */
+  get ownedFrom() { return this.#doc.ownedFrom; }
+
+  /** @returns {number} unix epoch milliseconds */
+  get timestamp() { return this.#doc.timestamp; }
+
+  /** @returns {string} */
+  get ownerSignature() { return this.#doc.ownerSignature; }
+
+  /** @returns {Readonly<ContentRollout>} */
+  get rollout() { return this.#doc.rollout; }
+
+  /** @returns {ContentManifestDocument} the manifest as it travels and is stored */
+  serialize() { return structuredClone(this.#doc); }
+
+  /** @returns {ContentManifestDocument} */
+  toCanonical() { return this.serialize(); }
+
+  /** @returns {Readonly<ContentManifestDocument>} */
+  _doc() { return this.#doc; }
+}
+
+/**
+ * A content manifest in its plain form: the content each of an app's slots
+ * holds, by hash, signed by the app's owner. Read through `from`.
+ */
+export class ContentManifest extends ContentManifestBase {
+  /**
+   * Read a plain manifest, refusing one that breaks any rule or carries its
+   * slots sealed.
+   *
+   * @param {unknown} manifest
+   * @returns {ContentManifest}
+   * @throws {ValidationError} naming every rule it breaks
+   */
+  static from(manifest) {
+    return new ContentManifest(readForm(manifest, 'plain'));
+  }
+
+  /** @returns {Readonly<Record<string, {hash: string}>>} slot name → the hash of the content it holds */
+  get slots() { return /** @type {Readonly<Record<string, {hash: string}>>} */ (this._doc().slots); }
+
+  /** @returns {string} the exact text the owner signs: the manifest without its signature, key-sorted */
+  get signedText() { return signedText(this._doc()); }
+
+  /** @returns {string} what a spec's `content` block names it by: SHA-256 of `signedText`, as `sha256:<64 hex>` */
+  get hash() { return `sha256:${bytesToHex(sha256(utf8ToBytes(this.signedText)))}`; }
+
+  /**
+   * This manifest with its slots sealed under the app's secret, as a private
+   * app's manifest travels.
+   *
+   * @param {CryptoProvider} provider - the app's
+   * @returns {Promise<SealedContentManifest>}
+   */
+  async seal(provider) {
+    if (!(provider instanceof CryptoProvider)) throw new TypeError('ContentManifest.seal: a manifest is sealed by a CryptoProvider');
+    const doc = this.serialize();
+    const sealed = await provider.encrypt(utf8ToBytes(JSON.stringify(doc.slots)), sealAad(doc));
+    return SealedContentManifest.from({ ...doc, slots: { [SEALED_SLOTS_KEY]: sealed } });
+  }
+
+  /**
+   * @param {ContentManifest} other
+   * @returns {boolean}
+   */
+  equals(other) {
+    return other instanceof ContentManifest && this.signedText === other.signedText
+      && this.ownerSignature === other.ownerSignature;
+  }
+}
+
+/**
+ * A content manifest with its slots sealed under the app's secret, as a
+ * private app's manifest travels and is stored. Every other field is in the
+ * clear; the slots, and the hash the owner signed, are the opened manifest's.
+ */
+export class SealedContentManifest extends ContentManifestBase {
+  /**
+   * Read a sealed manifest, refusing one that breaks any rule or lists its
+   * slots in the clear.
+   *
+   * @param {unknown} manifest
+   * @returns {SealedContentManifest}
+   * @throws {ValidationError} naming every rule it breaks
+   */
+  static from(manifest) {
+    return new SealedContentManifest(readForm(manifest, 'sealed'));
+  }
+
+  /**
+   * The plain manifest, its slots opened with the app's secret.
+   *
+   * @param {CryptoProvider} provider - the app's
+   * @returns {Promise<ContentManifest>}
+   * @throws {ValidationError} when the opened slots break a rule
+   */
+  async open(provider) {
+    if (!(provider instanceof CryptoProvider)) throw new TypeError('SealedContentManifest.open: a manifest is opened by a CryptoProvider');
+    const doc = this.serialize();
+    const envelope = /** @type {EncryptedPayload} */ (Reflect.get(doc.slots, SEALED_SLOTS_KEY));
+    const plaintext = await provider.decrypt(envelope, sealAad(doc));
+    return ContentManifest.from({ ...doc, slots: JSON.parse(new TextDecoder().decode(plaintext)) });
+  }
+
+  /**
+   * @param {SealedContentManifest} other
+   * @returns {boolean}
+   */
+  equals(other) {
+    return other instanceof SealedContentManifest && canonicalJson(this._doc()) === canonicalJson(other._doc());
+  }
+}
+
+/**
+ * A manifest in whichever form it travels: plain, or with its slots sealed.
+ *
+ * @param {unknown} manifest
+ * @returns {ContentManifest|SealedContentManifest}
+ * @throws {ValidationError} naming every rule it breaks
+ */
+export function contentManifestFrom(manifest) {
+  const slots = manifest !== null && typeof manifest === 'object' ? Reflect.get(manifest, 'slots') : undefined;
+  return sealedSlots(slots) ? SealedContentManifest.from(manifest) : ContentManifest.from(manifest);
+}
+
+brandClass(ContentManifest, 'ContentManifest');
+brandClass(SealedContentManifest, 'SealedContentManifest');

@@ -347,7 +347,7 @@ const EXEMPT = {
   'InstanceResources.deserialize': 'the node\'s own record of what it created for a hosted instance: written and read by this node alone, never a document that crossed the network',
   'AppDecision.deserialize': 'the node\'s own decision on a paid message: made by decideName on this node and read back from its own store, never a document that crossed the network',
   'AppMessage.deserialize': 'the app-messages collection\'s own stored form: contents enter it through an event door once a route has verified them, and the record builds its event through that door again on read',
-  'ContentManifest.deserialize': 'the content-manifests collection\'s own stored form: a manifest enters it only after the gossip door opened it and the manifest validator accepted it, and the record hands the stored body back as it was kept',
+  'StoredContentManifest.deserialize': 'the content-manifests collection\'s own stored form: a manifest enters it only after the gossip door opened it and the manifest validator accepted it, and the record hands the stored body back as it was kept',
 };
 for (let version = 1; version <= 8; version += 1) {
   EXEMPT[`FluxAppSpecV${version}.fromCanonical`] = 'the class refuses this door explicitly — legacy versions have no canonical form';

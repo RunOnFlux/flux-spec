@@ -1,12 +1,12 @@
-import { ContentManifest, MANIFEST_CHECKS } from './ContentManifest.js';
+import { StoredContentManifest, MANIFEST_CHECKS } from './StoredContentManifest.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
 import { asError } from '@runonflux/flux-spec/internal';
 
 const RESOLVED = Object.freeze({ signer: { ne: null } });
 
-/** @import { ContentManifestFields } from './types.js' */
-/** @import { ContentManifestRecord } from './types.js' */
+/** @import { StoredContentManifestFields } from './types.js' */
+/** @import { StoredContentManifestRecord } from './types.js' */
 /** @import { ManifestBody } from './types.js' */
 /** @import { ManifestBroadcast } from './types.js' */
 /** @import { ManifestRank } from './types.js' */
@@ -24,7 +24,7 @@ function keyOf(identity, hash) {
 }
 
 /**
- * The content manifests a node holds: one ContentManifest per manifest, keyed
+ * The content manifests a node holds: one StoredContentManifest per manifest, keyed
  * by the app identity and the manifest's hash, stored through a
  * StorageProvider. A record is resolved once the node found an owner's
  * signature over it; until then it is held, with an expiry the host enforces,
@@ -44,7 +44,7 @@ export class ContentManifests {
   /** @type {StorageProvider} */
   #provider;
 
-  /** @type {RecordStore<ContentManifestRecord>} */
+  /** @type {RecordStore<StoredContentManifestRecord>} */
   #records;
 
   /** @type {(stored: object, error: Error) => void} */
@@ -66,8 +66,8 @@ export class ContentManifests {
 
   /**
    * The record as the collection stores it.
-   * @param {ContentManifest} record
-   * @returns {ContentManifestRecord}
+   * @param {StoredContentManifest} record
+   * @returns {StoredContentManifestRecord}
    */
   static toStored(record) {
     return record.serialize();
@@ -76,15 +76,15 @@ export class ContentManifests {
   /**
    * The record a stored form holds.
    * @param {object} stored
-   * @returns {ContentManifest}
+   * @returns {StoredContentManifest}
    */
   static fromStored(stored) {
-    return ContentManifest.deserialize(stored);
+    return StoredContentManifest.deserialize(stored);
   }
 
   /**
    * @param {?object} stored
-   * @returns {?ContentManifest}
+   * @returns {?StoredContentManifest}
    */
   #read(stored) {
     if (!stored) return null;
@@ -99,7 +99,7 @@ export class ContentManifests {
   /**
    * @param {Record<string, unknown>} query
    * @param {Omit<import('../provider/types.js').FindOptions, 'fields'>} [options]
-   * @returns {Promise<ContentManifest[]>}
+   * @returns {Promise<StoredContentManifest[]>}
    */
   async #find(query, options) {
     const stored = await this.#records.find(query, options);
@@ -114,7 +114,7 @@ export class ContentManifests {
   /**
    * Every record held for an app identity.
    * @param {string} identity
-   * @returns {Promise<ContentManifest[]>}
+   * @returns {Promise<StoredContentManifest[]>}
    */
   async byIdentity(identity) {
     if (typeof identity !== 'string' || identity.length === 0) throw new Error('ContentManifests: an identity is a non-empty string');
@@ -125,7 +125,7 @@ export class ContentManifests {
    * One record, by the app identity and the manifest's hash.
    * @param {string} identity
    * @param {string} hash
-   * @returns {Promise<ContentManifest|null>}
+   * @returns {Promise<StoredContentManifest|null>}
    */
   async byHash(identity, hash) {
     return this.#read(await this.#records.findOne(keyOf(identity, hash)));
@@ -138,7 +138,7 @@ export class ContentManifests {
    * manifest first pulled over HTTP becomes servable. A signer given here
    * resolves the record; one put with none is held under `expireAt`.
    *
-   * @param {Omit<ContentManifestFields, 'applied'|'receivedAt'>} manifest
+   * @param {Omit<StoredContentManifestFields, 'applied'|'receivedAt'>} manifest
    * @param {{ now?: Date }} [options] the receipt time
    * @returns {Promise<{inserted: boolean}>}
    */
@@ -146,7 +146,7 @@ export class ContentManifests {
     const {
       identity, hash, version, ownedFrom, signer = null, data, envelope = null, expireAt = null,
     } = manifest;
-    const record = new ContentManifest({
+    const record = new StoredContentManifest({
       identity, hash, version, ownedFrom, signer, data, envelope, applied: false, receivedAt: now, expireAt: signer === null ? expireAt : null,
     });
     const existing = await this.#records.findOne(keyOf(identity, hash));

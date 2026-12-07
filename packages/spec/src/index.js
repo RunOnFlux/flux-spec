@@ -46,13 +46,9 @@ export {
   FEATURE_SUMMARY_KEYS,
 } from './featureSummary.js';
 export {
-  canonicalContentManifest,
-  contentManifestHash,
-  contentManifestSealAad,
-  validateContentManifest,
-  assertValidContentManifest,
-  sealedSlots,
-  SEALED_SLOTS_KEY,
+  ContentManifest,
+  SealedContentManifest,
+  contentManifestFrom,
   ROLLOUT_MIN_LEAD_SECONDS,
   ROLLOUT_MAX_LEAD_SECONDS,
   ROLLOUT_MAX_STAGGER_SECONDS,

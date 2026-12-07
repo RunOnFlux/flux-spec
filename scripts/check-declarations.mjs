@@ -34,12 +34,6 @@ const ROOT = join(fileURLToPath(import.meta.url), '..', '..');
  * the type, joined with `.`; an entry naming a declaration covers everything in it.
  */
 const ALLOWED = new Map([
-  ...['validateContentManifest.manifest', 'assertValidContentManifest.manifest'].map((at) => [
-    `spec/types/src/contentManifest.d.ts#${at}`,
-    'judges an untrusted value of any shape; for a caller `any` and `unknown` admit the same arguments',
-  ]),
-  ['spec/types/src/ownerGenerationRecord.d.ts#generationRecordWellFormed.record',
-    'judges an untrusted value of any shape; for a caller `any` and `unknown` admit the same arguments'],
   ['spec/types/src/types.d.ts#ComponentResources', 'describes input of any version, whose reader checks each field'],
   ['spec/types/src/types.d.ts#PortedComponent', 'describes input of any version, whose reader checks each field'],
   ['spec/types/src/deepMerge.d.ts#deepMerge', 'merges two values of any shape'],
