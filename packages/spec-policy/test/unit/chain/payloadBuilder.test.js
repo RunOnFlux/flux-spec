@@ -504,15 +504,30 @@ describe('payloadBuilder', () => {
       }
     });
 
+    it('names each step by the kind its own payload decodes to', () => {
+      const plan = buildBroadcastPlan(config);
+      for (const s of plan.steps) {
+        expect(s.kind, s.id).to.equal(verifyPayload(s.payloadHex).kind);
+      }
+    });
+
     it('spells out the decoded contents of each payload', () => {
       const plan = buildBroadcastPlan(config);
       const byId = Object.fromEntries(plan.steps.map((s) => [s.id, s]));
-      expect(byId['price']?.contents.fields.cpuRate).to.equal(143000);
-      expect(byId['price']?.contents.annotations.cpuRate).to.include('$0.143000');
-      expect(byId['oracleKey']?.contents.pubkeyHex).to.have.lengthOf(66);
-      expect(byId['oracleKey']?.contents.role, 'the config\'s oracleKey is the oracle\'s').to.equal('oracle');
-      expect(byId['group-1-definition']?.contents.features).to.include('mesh');
-      expect(byId['group-1-membership']?.contents.fluxidCount).to.equal(1);
+      const price = byId['price'];
+      assert(price?.kind === 'price', price?.kind);
+      expect(price.contents.fields.cpuRate).to.equal(143000);
+      expect(price.contents.annotations['cpuRate']).to.include('$0.143000');
+      const oracleKey = byId['oracleKey'];
+      assert(oracleKey?.kind === 'oracle-key', oracleKey?.kind);
+      expect(oracleKey.contents.pubkeyHex).to.have.lengthOf(66);
+      expect(oracleKey.contents.role, 'the config\'s oracleKey is the oracle\'s').to.equal('oracle');
+      const definition = byId['group-1-definition'];
+      assert(definition?.kind === 'policy-group' && definition.contents.subtype === 'definition');
+      expect(definition.contents.features).to.include('mesh');
+      const membership = byId['group-1-membership'];
+      assert(membership?.kind === 'policy-group' && membership.contents.subtype === 'membership');
+      expect(membership.contents.fluxidCount).to.equal(1);
       // the redundant step-level keys are not duplicated inside contents
       expect(byId['price']?.contents).to.not.have.any.keys('type', 'versionByte', 'warnings');
     });

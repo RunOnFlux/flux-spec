@@ -368,19 +368,30 @@
  */
 
 /**
- * One step of a broadcast plan.
- * @typedef {object} BroadcastStep
+ * One step of a broadcast plan: a message of kind `K` whose built summary is `S`.
+ * @template {string} K
+ * @template {PayloadSummary} S
+ * @typedef {object} BroadcastStepOf
  * @property {number} step - from 1, in broadcast order
  * @property {string} id
- * @property {string} message - the message type, for a reader
+ * @property {string} message - the message, for a reader
+ * @property {K} kind - the message's kind, as verifyPayload names it
  * @property {string} versionByte - as hex, e.g. "0x02"
  * @property {number} byteLength
- * @property {PayloadSummary extends infer S ? S extends PayloadSummary
- *   ? Omit<S, 'type' | 'versionByte'> : never : never} contents - what the message sets
+ * @property {Omit<S, 'type' | 'versionByte' | 'warnings'>} contents - what the message sets
  * @property {string} scriptHex
  * @property {string} payloadHex
  * @property {string[]} dependsOn - ids of the steps that must be mined first
  * @property {string} [note]
+ */
+
+/**
+ * One step of a broadcast plan.
+ * @typedef {BroadcastStepOf<'price', PriceSummary>
+ *   | BroadcastStepOf<'price-modifier', ModifierSummary>
+ *   | BroadcastStepOf<'oracle-key', OracleKeySummary>
+ *   | BroadcastStepOf<'policy-group', GroupDefinitionSummary>
+ *   | BroadcastStepOf<'policy-group', GroupMembershipSummary>} BroadcastStep
  */
 
 /**

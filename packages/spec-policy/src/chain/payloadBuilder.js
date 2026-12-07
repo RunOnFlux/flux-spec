@@ -538,41 +538,37 @@ export function buildFromConfig(config) {
 
 const FOUNDATION_SENDER = 'Foundation multisig (messageAuthorityAddress)';
 
-// The decoded payload contents — what the message actually sets — minus the bits already carried
-// at the step level (type/versionByte) and the build-time warnings array.
 /**
- * @param {PayloadSummary & {warnings: string[]}} summary
- * @returns {BroadcastStep['contents']}
- */
-function planContents(summary) {
-  const { type, versionByte, warnings, ...contents } = summary;
-  return contents;
-}
-
-/**
+ * A step of the plan: the built message, what it sets without the type and
+ * version byte the step states, and the steps it waits for.
+ * @template {string} K
+ * @template {PayloadSummary} S
  * @param {number} step
  * @param {string} id
+ * @param {K} kind
  * @param {string} message
  * @param {string} versionByte
- * @param {import('./types.js').BuiltPayload<PayloadSummary>} built
+ * @param {import('./types.js').BuiltPayload<S>} built
  * @param {{dependsOn?: string[], note?: string}} [opts]
- * @returns {BroadcastStep}
+ * @returns {import('./types.js').BroadcastStepOf<K, S>}
  */
-function planStep(step, id, message, versionByte, built, { dependsOn = [], note } = {}) {
-  /** @type {BroadcastStep} */
-  const out = {
+function planStep(step, id, kind, message, versionByte, built, { dependsOn = [], note } = {}) {
+  const {
+    type, versionByte: summaryVersionByte, warnings, ...contents
+  } = built.summary;
+  return {
     step,
     id,
     message,
+    kind,
     versionByte,
     byteLength: built.byteLength,
-    contents: planContents(built.summary),
+    contents,
     scriptHex: built.scriptHex,
     payloadHex: built.payloadHex,
     dependsOn,
+    ...(note ? { note } : {}),
   };
-  if (note) out.note = note;
-  return out;
 }
 
 // Ordered, dependency-correct broadcast plan for the foundation bootstrap messages in a config.
@@ -594,14 +590,14 @@ export function buildBroadcastPlan(config) {
       const note = i === 0
         ? 'Commodity rates + floors. Seeds PriceMessageHistory; the modifier and on-chain pricing activation depend on this.'
         : `Additional fee tags split off to fit the 80-byte OP_RETURN. Broadcast with the first price step: a batch mined before the one before it counts takes effect with it, and one mined later than that leaves the schedule in force without its tags until it counts.`;
-      steps.push(planStep(n++, id, 'PriceMessage', '0x02', pm, { note }));
+      steps.push(planStep(n++, id, 'price', 'PriceMessage', '0x02', pm, { note }));
     });
   }
   if (built.oracleKey) {
-    steps.push(planStep(n++, 'oracleKey', 'OracleKeyMessage', '0x05', built.oracleKey));
+    steps.push(planStep(n++, 'oracleKey', 'oracle-key', 'OracleKeyMessage', '0x05', built.oracleKey));
   }
   if (built.modifier) {
-    steps.push(planStep(n++, 'modifier', 'PriceModifierMessage', '0x04', built.modifier, {
+    steps.push(planStep(n++, 'modifier', 'price-modifier', 'PriceModifierMessage', '0x04', built.modifier, {
       dependsOn: built.price ? ['price'] : [],
       note: 'Must land at or after the PriceMessage height, else on-chain pricing reads inactive.',
     }));
@@ -610,9 +606,9 @@ export function buildBroadcastPlan(config) {
     for (const group of built.groups) {
       const groupId = group.definition.summary.groupId;
       const defId = `group-${groupId}-definition`;
-      steps.push(planStep(n++, defId, `PolicyGroup g${groupId} definition`, '0x20', group.definition));
+      steps.push(planStep(n++, defId, 'policy-group', `PolicyGroup g${groupId} definition`, '0x20', group.definition));
       if (group.membership) {
-        steps.push(planStep(n++, `group-${groupId}-membership`, `PolicyGroup g${groupId} membership`, '0x20', group.membership, {
+        steps.push(planStep(n++, `group-${groupId}-membership`, 'policy-group', `PolicyGroup g${groupId} membership`, '0x20', group.membership, {
           dependsOn: [defId],
         }));
       }
