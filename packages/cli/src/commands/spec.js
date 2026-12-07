@@ -1,6 +1,6 @@
 import {
   UpdatePolicy,
-  NodeTierV9, SpecConstraintsV9, BANNED_HOST_PORTS,
+  NodeTierV9, SpecConstraintsV9, BANNED_HOST_PORTS, PREMIUM_HOST_PORTS,
   buildSignaturePayload, buildSignaturePayloadV2,
 } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '@runonflux/flux-spec-backend';
@@ -510,7 +510,7 @@ export function specConstraints(opts, w) {
     systemReserved: reserved,
     maxAppResources: maxApp,
     bannedPorts: BANNED_HOST_PORTS,
-    premiumPorts: SpecConstraintsV9.premiumPorts,
+    premiumPorts: PREMIUM_HOST_PORTS,
     blockedDomainSuffixes: SpecConstraintsV9.blockedDomainSuffixes,
     maxPortsPerComponent: SpecConstraintsV9.maxPortsPerComponent,
     maxEnvSizeBytes: SpecConstraintsV9.maxEnvSizeBytes,
@@ -536,7 +536,7 @@ export function specConstraints(opts, w) {
 
   w.hr('Port Policy');
   w.label('Banned', pretty(BANNED_HOST_PORTS));
-  w.label('Premium', pretty(SpecConstraintsV9.premiumPorts));
+  w.label('Premium', pretty(PREMIUM_HOST_PORTS));
   w.label('Max per component', String(SpecConstraintsV9.maxPortsPerComponent));
 
   w.hr('Limits');

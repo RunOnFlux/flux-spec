@@ -110,39 +110,6 @@ export class SpecConstraintsV9 extends SpecConstraintsBase {
   }
 
   /**
-   * Premium hostPorts — the privileged/scarce numeric ranges that carry
-   * a higher commodity rate than standard ports. Includes the Unix
-   * privileged range (0-1023) and a small set of individually-named
-   * ports that are memorable or protocol-significant.
-   *
-   * Used by @runonflux/flux-spec-policy for pricing tier classification and
-   * free-update policy checks. NOT used for schema validation —
-   * premium ports are allowed in specs, they just cost more.
-   * @returns {{ranges: Array<[number, number]>, individual: number[]}} each range inclusive at both ends
-   */
-  static get premiumPorts() {
-    return {
-      ranges: [[0, 1023]],
-      individual: [8080, 8081, 8443, 6667],
-    };
-  }
-
-  /**
-   * Check whether a hostPort is a premium port (privileged or scarce
-   * numeric range). Premium ports carry a higher commodity rate than
-   * standard ports; the distinction is used by @runonflux/flux-spec-policy at
-   * pricing time. Schema validation does not reject premium ports.
-   *
-   * @param {number} port
-   * @returns {boolean}
-   */
-  static isPremiumPort(port) {
-    const { ranges, individual } = this.premiumPorts;
-    if (individual.includes(port)) return true;
-    return ranges.some(([lo, hi]) => port >= lo && port <= hi);
-  }
-
-  /**
    * Platform domain suffixes that cannot be used as customDomains.
    * Prevents domain squatting on Flux infrastructure domains.
    */

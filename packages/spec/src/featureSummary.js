@@ -1,4 +1,4 @@
-import { SpecConstraintsV9 } from './constraints/SpecConstraintsV9.js';
+import { isPremiumHostPort } from './hostPorts.js';
 import { CODES } from './errorCodes.js';
 
 /** @import { FluxAppSpecV9 } from './spec/FluxAppSpecV9.js' */
@@ -137,7 +137,7 @@ export function featureSummary(spec) {
     if (!isObject(comp)) continue;
 
     for (const hostPort of boundHostPorts(comp, replicaNames)) {
-      if (SpecConstraintsV9.isPremiumPort(hostPort)) premPorts += 1;
+      if (isPremiumHostPort(hostPort)) premPorts += 1;
       else stdPorts += 1;
     }
 

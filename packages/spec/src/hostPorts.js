@@ -26,3 +26,28 @@ export function isBannedHostPort(port) {
   if (BANNED_HOST_PORTS.individual.includes(port)) return true;
   return BANNED_HOST_PORTS.ranges.some(([lo, hi]) => port >= lo && port <= hi);
 }
+
+/**
+ * Host ports that carry the premium port rate, whatever the spec version: the
+ * privileged range and a few named ports. An app may bind them; it pays more
+ * for each. Ranges are inclusive at both ends.
+ *
+ * @type {Readonly<{ranges: ReadonlyArray<readonly [number, number]>, individual: readonly number[]}>}
+ */
+export const PREMIUM_HOST_PORTS = Object.freeze({
+  ranges: Object.freeze([
+    Object.freeze(/** @type {const} */ ([0, 1023])),
+  ]),
+  // consensus: premium-host-ports
+  individual: Object.freeze([8080, 8081, 8443, 6667]),
+});
+
+/**
+ * Whether a host port carries the premium port rate.
+ * @param {number} port
+ * @returns {boolean}
+ */
+export function isPremiumHostPort(port) {
+  if (PREMIUM_HOST_PORTS.individual.includes(port)) return true;
+  return PREMIUM_HOST_PORTS.ranges.some(([lo, hi]) => port >= lo && port <= hi);
+}

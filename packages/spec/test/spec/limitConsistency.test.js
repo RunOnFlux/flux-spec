@@ -3,7 +3,7 @@ import submissionSchema from '../../schemas/v9/submission.schema.js';
 import canonicalSchema from '../../schemas/v9/canonical.schema.js';
 import { SpecConstraintsV9 } from '../../src/constraints/SpecConstraintsV9.js';
 import { RESERVED_PLATFORM_TLS_PREFIX } from '../../src/spec/FluxAppSpecV9.js';
-import { isBannedHostPort } from '../../src/bannedHostPorts.js';
+import { isBannedHostPort } from '../../src/hostPorts.js';
 import {
   PLATFORM_VOLUME_ENTRIES, LEGACY_STAGING_ENTRY_PATTERN, isPlatformVolumeEntry,
 } from '../../src/platformVolumeEntries.js';

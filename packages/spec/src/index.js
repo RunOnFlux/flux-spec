@@ -1,7 +1,9 @@
 export { canonicalJson } from './canonicalJson.js';
 export { RESERVED_KEY_NAMES, findReservedKeys } from './reservedKeys.js';
 export { PLATFORM_VOLUME_ENTRIES, LEGACY_STAGING_ENTRY_PATTERN, isPlatformVolumeEntry } from './platformVolumeEntries.js';
-export { BANNED_HOST_PORTS, isBannedHostPort } from './bannedHostPorts.js';
+export {
+  BANNED_HOST_PORTS, isBannedHostPort, PREMIUM_HOST_PORTS, isPremiumHostPort,
+} from './hostPorts.js';
 export { MAX_DOCUMENT_DEPTH, assertMaxDepth, withinMaxDepth } from './depth.js';
 export { assertByteCap, assertWireBounds } from './inputGuards.js';
 export { decimalsOf } from './decimals.js';
