@@ -46,9 +46,9 @@ describe('isExpiredByTtl', () => {
   });
 
   it('treats ttl 0 as a cancellation, before any arithmetic', () => {
-    // No registeredAt and no clock: a cancellation is answerable without either,
-    // which is why it is checked first.
-    expect(isExpiredByTtl({ ttl: 0 })).to.equal(true);
+    // Expired whatever the times say.
+    expect(isExpiredByTtl({ ttl: 0, registeredAt: 1_700_000_000, tipBlockTime: 1_700_000_000 })).to.equal(true);
+    expect(isExpiredByTtl({ ttl: 0, registeredAt: null, tipBlockTime: null })).to.equal(true);
   });
 
   // All three inputs: an absent clock would reach the comparison and answer
@@ -82,11 +82,11 @@ describe('isExpiredByHeight', () => {
     // is not a bad input and must keep taking the default. Both defaults: a
     // pre-fork registration lasts 22,000 blocks and a post-fork one 4x that,
     // because post-fork blocks come 4x faster.
-    expect(expiresAtHeightFor({ chain: MAIN, height })).to.equal(height + 22_000);
-    expect(expiresAtHeightFor({ chain: MAIN, height: PON_FORK_HEIGHT + 1_000 }))
+    expect(expiresAtHeightFor({ chain: MAIN, height, expire: null })).to.equal(height + 22_000);
+    expect(expiresAtHeightFor({ chain: MAIN, height: PON_FORK_HEIGHT + 1_000, expire: null }))
       .to.equal(PON_FORK_HEIGHT + 1_000 + 22_000 * 4);
     expect(expiresAtHeightFor({ chain: MAIN, height, expire: null })).to.equal(height + 22_000);
-    expect(isExpiredByHeight({ chain: MAIN, height, currentHeight: height + 1 })).to.equal(false);
+    expect(isExpiredByHeight({ chain: MAIN, height, expire: null, currentHeight: height + 1 })).to.equal(false);
   });
 
   it('still spends a pre-fork expiry that crosses the fork at 4x', () => {
@@ -341,8 +341,7 @@ describe('expiresAtHeightFor — the arithmetic does not move', () => {
 
   it('reproduces every pinned (height, expire) pair', () => {
     for (const [height, expire, expected] of PINNED) {
-      const params = expire === null ? { chain: MAIN, height } : { chain: MAIN, height, expire };
-      expect(expiresAtHeightFor(params), `height ${height}, expire ${expire}`).to.equal(expected);
+      expect(expiresAtHeightFor({ chain: MAIN, height, expire }), `height ${height}, expire ${expire}`).to.equal(expected);
     }
   });
 
@@ -385,7 +384,7 @@ describe('Chain.MAIN block times', () => {
     // A rate change is one entry in the list. If any consumer still held its own
     // copy, this ratio and the arithmetic above would disagree.
     const ratio = MAIN.blockSecondsAt(0) / MAIN.blockSecondsAt(PON_FORK_HEIGHT);
-    expect(expiresAtHeightFor({ chain: MAIN, height: PON_FORK_HEIGHT }))
+    expect(expiresAtHeightFor({ chain: MAIN, height: PON_FORK_HEIGHT, expire: null }))
       .to.equal(PON_FORK_HEIGHT + 22_000 * ratio);
   });
 });
@@ -453,7 +452,7 @@ describe('remainingSecondsByHeight', () => {
 
   it('gives a pre-v6 app with no expire the default lifetime', () => {
     const height = PON_FORK_HEIGHT + 10;
-    expect(remainingSecondsByHeight({ chain: MAIN, height, expire: undefined, currentHeight: height })).to.equal(22000 * 120);
+    expect(remainingSecondsByHeight({ chain: MAIN, height, expire: null, currentHeight: height })).to.equal(22000 * 120);
   });
 
   it('refuses a chain height it cannot measure against', () => {

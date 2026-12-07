@@ -175,12 +175,6 @@ export class FluxAppSpecV4 extends FluxAppSpecBase {
    */
   get ttl() { return undefined; }
   /**
-   * @returns {undefined}
-   * @override
-   */
-  get expire() { return undefined; }
-
-  /**
    * A v4 spec has no term to shorten, so it cannot express a cancellation.
    * @returns {never}
    * @override

@@ -96,14 +96,14 @@ describe('labnet\'s numbers', () => {
   });
 
   it('an app registered at height 5,000 lasts a month of 30-second blocks', () => {
-    expect(expiresAtHeightFor({ chain: LABNET, height: 5_000 })).to.equal(5_000 + 88_000);
+    expect(expiresAtHeightFor({ chain: LABNET, height: 5_000, expire: null })).to.equal(5_000 + 88_000);
     expect(expiresAtHeightFor({ chain: LABNET, height: 5_000, expire: 1_000 })).to.equal(6_000);
     expect(subscriptionSeconds({ chain: LABNET, height: 5_000, expire: 1_000 })).to.equal(1_000 * 30);
   });
 
   it('the same app on mainnet at the same height ends at a different height', () => {
     // The control: a chain that did not reach the arithmetic would give these equal.
-    expect(expiresAtHeightFor({ chain: Chain.MAIN, height: 5_000 })).to.equal(5_000 + 22_000);
+    expect(expiresAtHeightFor({ chain: Chain.MAIN, height: 5_000, expire: null })).to.equal(5_000 + 22_000);
   });
 
   it('every app rule is in force from height 0', () => {
@@ -119,7 +119,7 @@ describe('labnet\'s numbers', () => {
 describe('a height means nothing without its chain', () => {
   /** @type {[string, (chain: Chain) => unknown][]} */
   const calls = [
-    ['expiresAtHeightFor', (chain) => expiresAtHeightFor({ chain, height: 5_000 })],
+    ['expiresAtHeightFor', (chain) => expiresAtHeightFor({ chain, height: 5_000, expire: null })],
     ['subscriptionSeconds', (chain) => subscriptionSeconds({ chain, height: 5_000, expire: 10 })],
     ['isExpiredByHeight', (chain) => isExpiredByHeight({
       chain, height: 5_000, expire: 10, currentHeight: 6_000,

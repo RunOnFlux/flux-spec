@@ -399,8 +399,8 @@ export class FluxAppSpecBase extends DomainObject {
   get instances() { return this._field('instances'); }
   /** @returns {number|undefined} seconds the app is paid for; undefined on a version that pays by blocks */
   get ttl() { return undefined; }
-  /** @returns {number|undefined} the term in blocks; undefined on a version without one */
-  get expire() { return undefined; }
+  /** @returns {number|null} the term in blocks; null when the spec states none, the default lifetime */
+  get expire() { return null; }
 
   /**
    * Has this app reached the end of its paid life?
