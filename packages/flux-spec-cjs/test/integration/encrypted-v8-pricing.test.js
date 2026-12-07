@@ -112,7 +112,7 @@ function networkRegistrationFee(doc, height) {
   });
 
   it('reads every encrypted message, and each carries the empty component list the network prices', () => {
-    expect(result.encrypted).to.equal(3599);
+    expect(result.encrypted).to.equal(15205);
     expect(result.withEmptyCompose).to.equal(result.encrypted);
   });
 
