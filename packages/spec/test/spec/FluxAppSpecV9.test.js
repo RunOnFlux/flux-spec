@@ -206,6 +206,32 @@ describe('FluxAppSpecV9', () => {
       }
     });
 
+    it('refuses a component\'s storage that states no size', () => {
+      const doc = minimalSpec();
+      const web = dig(doc, 'components', 'web');
+      assert(isRecord(web));
+      web['persistentStorage'] = { mounts: {} };
+      try {
+        FluxAppSpecV9.fromSubmission(doc, { chain: Chain.MAIN });
+        expect.fail('should throw');
+      } catch (err) {
+        assert.instanceOf(err, ValidationError);
+        expect(err.errors.some((e) => e.path.includes('persistentStorage') && JSON.stringify(e).includes('sizeGb')),
+          JSON.stringify(err.errors)).to.equal(true);
+      }
+    });
+
+    it('gives a component submitted without storage no storage: size 0, its disk the root filesystem and swap', () => {
+      const doc = minimalSpec();
+      const web = dig(doc, 'components', 'web');
+      assert(isRecord(web));
+      delete web['persistentStorage'];
+      const comp = FluxAppSpecV9.fromSubmission(doc, { chain: Chain.MAIN }).getComponent('web');
+      assert.exists(comp);
+      expect(comp.persistentStorage.sizeGb).to.equal(0);
+      expect(comp.reservableHostDiskGb()).to.equal(2);
+    });
+
     it('rejects ttl between 1 and 86399', () => {
       try {
         FluxAppSpecV9.fromSubmission(minimalSpec({ ttl: 100 }), { chain: Chain.MAIN });

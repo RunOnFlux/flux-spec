@@ -775,14 +775,6 @@ describe('AppComponentV9', () => {
       // 10 + 2 + 0 = 12
       expect(comp.reservableHostDiskGb()).to.equal(12);
     });
-
-    it('reads a persistentStorage with no sizeGb as zero storage', () => {
-      const comp = componentOf({
-        name: 'web', image: 'nginx:latest', cpu: 0.5, memory: 300,
-        rootFsGb: 2, swapGb: 1, persistentStorage: { mounts: {} },
-      });
-      expect(comp.reservableHostDiskGb()).to.equal(3);
-    });
   });
 
   describe('imageFitsRootFs', () => {
