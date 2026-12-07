@@ -123,26 +123,31 @@ export class TransportEnvelope {
    * Parse an on-wire JSON object into a validated envelope. `nonce` is optional
    * (present for the export/submission leg, absent for the seal/view leg).
    *
-   * @param {{ algorithm: string, encapsulatedKey: string, nonce?: string, ciphertext: string }} obj
+   * @param {unknown} obj - the envelope as received
    * @returns {TransportEnvelope}
    */
   static fromJSON(obj) {
-    if (!obj || typeof obj !== 'object') {
+    if (obj === null || typeof obj !== 'object') {
       throw new Error('TransportEnvelope.fromJSON: input must be an object');
     }
-    for (const key of /** @type {const} */ (['algorithm', 'encapsulatedKey', 'ciphertext'])) {
-      if (typeof obj[key] !== 'string') {
-        throw new Error(`TransportEnvelope.fromJSON: field '${key}' must be a base64 string`);
-      }
-    }
-    if (obj.nonce !== undefined && typeof obj.nonce !== 'string') {
+    /** @param {string} key @returns {string} */
+    const base64 = (key) => {
+      const value = Reflect.get(obj, key);
+      if (typeof value !== 'string') throw new Error(`TransportEnvelope.fromJSON: field '${key}' must be a base64 string`);
+      return value;
+    };
+    const algorithm = base64('algorithm');
+    const encapsulatedKey = base64('encapsulatedKey');
+    const ciphertext = base64('ciphertext');
+    const nonce = Reflect.get(obj, 'nonce');
+    if (nonce !== undefined && typeof nonce !== 'string') {
       throw new Error("TransportEnvelope.fromJSON: field 'nonce' must be a base64 string when present");
     }
     return new TransportEnvelope({
-      algorithm: obj.algorithm,
-      encapsulatedKey: base64ToBytes(obj.encapsulatedKey),
-      nonce: obj.nonce === undefined ? undefined : base64ToBytes(obj.nonce),
-      ciphertext: base64ToBytes(obj.ciphertext),
+      algorithm,
+      encapsulatedKey: base64ToBytes(encapsulatedKey),
+      nonce: nonce === undefined ? undefined : base64ToBytes(nonce),
+      ciphertext: base64ToBytes(ciphertext),
     });
   }
 }

@@ -110,14 +110,11 @@ describe('TransportEnvelope', () => {
     });
 
     it('fromJSON rejects a non-object input', () => {
-      // @ts-expect-error a caller in plain JavaScript can pass null
       expect(() => TransportEnvelope.fromJSON(null)).to.throw(/must be an object/);
-      // @ts-expect-error a caller in plain JavaScript can pass a string
       expect(() => TransportEnvelope.fromJSON('x')).to.throw(/must be an object/);
     });
 
     it('fromJSON rejects a missing required field', () => {
-      // @ts-expect-error a caller in plain JavaScript can leave out the ciphertext
       expect(() => TransportEnvelope.fromJSON({
         algorithm: TRANSPORT_ALGORITHM,
         encapsulatedKey: 'AAAA',
@@ -129,7 +126,6 @@ describe('TransportEnvelope', () => {
         algorithm: TRANSPORT_ALGORITHM,
         encapsulatedKey: 'AAAA',
         ciphertext: 'AAAA',
-        // @ts-expect-error a caller in plain JavaScript can pass a nonce that is not a string
         nonce: 123,
       })).to.throw(/nonce.*base64 string/);
     });
