@@ -55,11 +55,11 @@
  */
 
 /**
- * Why a session credential, revocation or instruction is refused: one of REFUSALS.
+ * Why a session credential, revocation, instruction or node report is refused: one of REFUSALS.
  * @typedef {'malformed'|'network'|'grant-signature'|'grant-expired'|'grant-lifetime'
  *   |'grant-issued-ahead'|'grant-revoked'|'grant-before-log'|'key'|'request-signature'|'clock'
  *   |'target'|'approval-required'|'approval'|'delegation-refused'|'delegation'|'instruction'
- *   |'instruction-signature'|'instruction-signer'} RefusalReason
+ *   |'instruction-signature'|'instruction-signer'|'report-signature'} RefusalReason
  */
 
 /** @typedef {{ok: false, reason: RefusalReason, message: string}} Refusal */
@@ -124,6 +124,20 @@
  * What a revocation verifier knows: it applies the protocol's limits, so every node
  * holds the same revocations.
  * @typedef {{network: string, now: number, curve?: RecoveryCurve|undefined}} RevocationVerifyOptions
+ */
+
+/**
+ * What a node report is checked against: the reporting node's public key from
+ * the deterministic node list (lowercase hex, compressed or uncompressed), this
+ * service's network and clock (ms).
+ * @typedef {{publicKey: string, network: string, now: number, curve?: RecoveryCurve|undefined}} NodeReportVerifyOptions
+ */
+
+/**
+ * A node report, verified: the node, when it signed, the SHA-256 of the body it
+ * vouches for, and the key the caller records against a replay.
+ * @typedef {{ok: true, node: string, issued: number, contentDigest: Uint8Array,
+ *   replayKey: {node: string, nonce: string, issued: number}}} NodeReportAcceptance
  */
 
 /**

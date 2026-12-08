@@ -5,10 +5,10 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import {
   verifySessionRequest, verifySocketConnect, verifyGrantRevocation, verifyDelegationRevocation,
-  verifySessionKeySignature, verifyDelegation, verifyAppInstruction, REFUSALS,
+  verifySessionKeySignature, verifyDelegation, verifyAppInstruction, verifyNodeReport, REFUSALS,
 } from '../../src/signature/sessionGrant.js';
 import {
-  parseSessionKey, parseAuthorization, parseLine, SESSION_LIMITS, GRANT_LINE, DELEGATION_LINE,
+  parseSessionKey, parseAuthorization, parseLine, SESSION_LIMITS, GRANT_LINE, DELEGATION_LINE, contentDigestFromHash,
 } from '@runonflux/flux-spec';
 
 const require = createRequire(import.meta.url);
@@ -139,6 +139,35 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
           expect(reasonOf(result), why(result)).to.equal(v.expect.reason);
         }
       });
+    }
+  });
+});
+
+describe('node report verification over vectors/sessionGrants.json', () => {
+  for (const v of VECTORS.nodeReports) {
+    it(v.name, async () => {
+      const result = await verifyNodeReport(v.line, v.sig, { publicKey: v.publicKey, network: context.network, now: context.now });
+      if (v.expect.ok) {
+        assert(result.ok, why(result));
+        expect({ ok: true, node: result.node, issued: result.issued, nonce: result.replayKey.nonce, digest: contentDigestFromHash(result.contentDigest) })
+          .to.deep.equal(v.expect);
+        expect(result.replayKey).to.deep.equal({ node: v.expect.node, nonce: v.expect.nonce, issued: v.expect.issued });
+      } else {
+        expect(reasonOf(result), why(result)).to.equal(v.expect.reason);
+      }
+    });
+  }
+
+  it('refuses to check a report against anything but a node public key', async () => {
+    const v = VECTORS.nodeReports[0];
+    for (const publicKey of [v.publicKey.toUpperCase(), v.publicKey.slice(2), '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', undefined]) {
+      let thrown = null;
+      try {
+        await verifyNodeReport(v.line, v.sig, { publicKey, network: context.network, now: context.now });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown, String(publicKey)).to.be.instanceOf(TypeError);
     }
   });
 });

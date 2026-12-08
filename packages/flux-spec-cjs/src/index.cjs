@@ -26,7 +26,7 @@
  * it loads, and raises that minimum in the same change that starts calling the new
  * export, so a mismatch is caught at startup, by name, rather than at first use.
  */
-const CONTRACT_VERSION = 2;
+const CONTRACT_VERSION = 3;
 
 let cache;
 

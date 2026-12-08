@@ -4,9 +4,11 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { p256 } from '@noble/curves/nist.js';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
-import { parseRequestSignature, parseSessionKey, requestSignatureBase, splitSignedUrl } from '@runonflux/flux-spec';
 import {
-  signEthMessage, ethAddressOf, lowSP256Signature, rawSessionSigner, signSessionRequest, signSessionUrl,
+  NODE_REPORT_LINE, contentDigest, parseLine, parseRequestSignature, parseSessionKey, requestSignatureBase, splitSignedUrl,
+} from '@runonflux/flux-spec';
+import {
+  signEthMessage, ethAddressOf, lowSP256Signature, rawSessionSigner, signSessionRequest, signSessionUrl, buildNodeReport,
 } from '../src/index.js';
 import { buildSessionGrantVectors } from '../src/testing/index.js';
 
@@ -77,6 +79,17 @@ describe('session grant signing', () => {
       if (!urlParsed) expect.fail('the URL signature does not parse');
       expect(verify(requestSignatureBase({ method: 'GET', target: split.target }, urlParsed.params, 'url'), urlParsed.signature)).to.equal(true);
     }
+  });
+
+  it('a node report names the node, the body\'s digest and the time, with a fresh nonce each time', () => {
+    const node = `${'ab'.repeat(32)}:0`;
+    const digest = contentDigest(new TextEncoder().encode('[{"event":"login"}]'));
+    const first = buildNodeReport({ network: 'mainnet', node, digest, now: 1764316800000 });
+    const second = buildNodeReport({ network: 'mainnet', node, digest, now: 1764316800000 });
+    const fields = parseLine(first, NODE_REPORT_LINE)?.fields;
+    expect(fields).to.include({ network: 'mainnet', node, issued: 1764316800000, digest });
+    expect(second).to.not.equal(first);
+    expect(() => buildNodeReport({ network: 'mainnet', node: node.toUpperCase(), digest })).to.throw(TypeError);
   });
 
   it('the generator remakes vectors/sessionGrants.json byte for byte', async () => {

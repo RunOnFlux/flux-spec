@@ -1,8 +1,9 @@
 import { sha256 } from '@noble/hashes/sha2.js';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  APP_INSTRUCTION_LINE, EMPTY_CONTENT_DIGEST, buildLine, encodeBase64url, targetsRoot, targetsProofs, encodeTargetProof,
+  APP_INSTRUCTION_LINE, NODE_REPORT_LINE, EMPTY_CONTENT_DIGEST, buildLine, encodeBase64url, targetsRoot, targetsProofs, encodeTargetProof,
   approvalRequest, requestSignatureBase, parseRequestSignature, parseAuthorization, buildAuthorization,
   requestSignatureFields, splitSignedUrl, contentDigest,
 } from '@runonflux/flux-spec';
@@ -32,6 +33,7 @@ import { rawSessionSigner, signLine, signSessionRequest, signSessionUrl } from '
 /** @import { SocketVector } from './types.js' */
 /** @import { RevocationVector } from './types.js' */
 /** @import { InstructionVector } from './types.js' */
+/** @import { NodeReportVector } from './types.js' */
 /** @import { VectorRequest } from './types.js' */
 /** @import { VectorOptions } from './types.js' */
 /** @import { DelegableRoute } from './types.js' */
@@ -413,6 +415,36 @@ export async function buildSessionGrantVectors() {
     { name: 'a delegation revocation past the longest delegation', kind: 'delegation', line: revokeLong, sig: signLine(revokeLong, ownerEth), expect: { ok: false, reason: 'delegation' } },
   ];
 
+  // ── Node reports ──
+  // A node key as nodes hold one (uncompressed, the form of most), and a compressed one.
+  const nodeKey = { kind: /** @type {const} */ ('btc'), privateKey: seed('node'), compressed: false };
+  const nodeKeyCompressed = { kind: /** @type {const} */ ('btc'), privateKey: seed('node-compressed'), compressed: true };
+  const otherNodeKey = { kind: /** @type {const} */ ('btc'), privateKey: seed('node-other'), compressed: false };
+  const publicKeyOf = (/** @type {{privateKey: Uint8Array, compressed: boolean}} */ key) => hex(secp256k1.getPublicKey(key.privateKey, key.compressed));
+  const outpoint = `${hex(sha256(utf8ToBytes('flux-spec test collateral')))}:0`;
+  const reportDigest = contentDigest(utf8ToBytes('[{"event":"login","fluxid":"test"}]'));
+  /**
+   * @param {{network?: SessionNetwork, issued?: number}} [fields]
+   * @returns {string}
+   */
+  const reportLine = (fields = {}) => buildLine(NODE_REPORT_LINE, {
+    network: NETWORK, node: outpoint, issued: NOW - 60_000, nonce: nonce('report'), digest: reportDigest, ...fields,
+  });
+  const report = reportLine();
+  const acceptedReport = (/** @type {number} */ issued) => ({ ok: /** @type {const} */ (true), node: outpoint, issued, nonce: nonce('report'), digest: reportDigest });
+  /** @type {NodeReportVector[]} */
+  const nodeReports = [
+    { name: 'a report signed with an uncompressed node key', line: report, sig: signLine(report, nodeKey), publicKey: publicKeyOf(nodeKey), expect: acceptedReport(NOW - 60_000) },
+    { name: 'a report signed with a compressed node key', line: report, sig: signLine(report, nodeKeyCompressed), publicKey: publicKeyOf(nodeKeyCompressed), expect: acceptedReport(NOW - 60_000) },
+    { name: 'a report issued the session window before the clock', line: reportLine({ issued: NOW - 300_000 }), sig: signLine(reportLine({ issued: NOW - 300_000 }), nodeKey), publicKey: publicKeyOf(nodeKey), expect: acceptedReport(NOW - 300_000) },
+    { name: 'a report signed by another node', line: report, sig: signLine(report, otherNodeKey), publicKey: publicKeyOf(nodeKey), expect: { ok: false, reason: 'report-signature' } },
+    { name: 'a report signed as the compressed form of an uncompressed node key', line: report, sig: signLine(report, { ...nodeKey, compressed: true }), publicKey: publicKeyOf(nodeKey), expect: { ok: false, reason: 'report-signature' } },
+    { name: 'a report for another network', line: reportLine({ network: 'testnet' }), sig: signLine(reportLine({ network: 'testnet' }), nodeKey), publicKey: publicKeyOf(nodeKey), expect: { ok: false, reason: 'network' } },
+    { name: 'a report issued past the session window before the clock', line: reportLine({ issued: NOW - 300_001 }), sig: signLine(reportLine({ issued: NOW - 300_001 }), nodeKey), publicKey: publicKeyOf(nodeKey), expect: { ok: false, reason: 'clock' } },
+    { name: 'a report issued past the session window ahead of the clock', line: reportLine({ issued: NOW + 300_001 }), sig: signLine(reportLine({ issued: NOW + 300_001 }), nodeKey), publicKey: publicKeyOf(nodeKey), expect: { ok: false, reason: 'clock' } },
+    { name: 'a grant revocation in place of a report', line: revokeGrant, sig: signLine(revokeGrant, nodeKey), publicKey: publicKeyOf(nodeKey), expect: { ok: false, reason: 'malformed' } },
+  ];
+
   // ── App instructions ──
   const registration = hex(sha256(utf8ToBytes('flux-spec test registration: myapp')));
   const otherRegistration = hex(sha256(utf8ToBytes('flux-spec test registration: myapp, registered again')));
@@ -503,5 +535,6 @@ export async function buildSessionGrantVectors() {
     sockets,
     revocations,
     instructions,
+    nodeReports,
   };
 }

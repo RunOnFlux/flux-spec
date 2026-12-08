@@ -276,11 +276,17 @@ export * from './placement/types.js';
  */
 
 /**
+ * A node report line's fields: the node's collateral outpoint and the
+ * Content-Digest of the body it reports.
+ * @typedef {{network: SessionNetwork, node: string, issued: number, nonce: string, digest: string}} NodeReportFields
+ */
+
+/**
  * Each line type's fields, by the line's type.
  * @typedef {{'flux-session-grant': GrantFields, 'flux-session-revoke': GrantRevokeFields,
  *   'flux-team-approval': TeamApprovalFields, 'flux-delegation': DelegationFields,
  *   'flux-delegation-revoke': DelegationRevokeFields, 'flux-socket': SocketFields,
- *   'flux-app-instruction': AppInstructionFields}} LineFieldsByType
+ *   'flux-app-instruction': AppInstructionFields, 'flux-node-report': NodeReportFields}} LineFieldsByType
  */
 
 /**

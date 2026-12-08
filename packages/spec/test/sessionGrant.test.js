@@ -5,7 +5,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { p256 } from '@noble/curves/nist.js';
 import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  APP_INSTRUCTION_LINE, APP_CHANGES, buildLine, parseLine, isNonce, approvalRequest, encodeTargetProof, parseTargetProof,
+  APP_INSTRUCTION_LINE, NODE_REPORT_LINE, APP_CHANGES, buildLine, parseLine, isNonce, approvalRequest, encodeTargetProof, parseTargetProof,
   buildAuthorization, parseAuthorization, requestSignatureBase, requestSignatureFields, parseRequestSignature,
   splitSignedUrl, signedUrl, NETWORKS, DELEGATION_SCOPES, isSessionNetwork, isDelegationScope, isAppChange,
 } from '../src/sessionGrant.js';
@@ -20,6 +20,7 @@ const ETH = '0x9b2bd3acf5b4dc4a4b7a5f2b7c6b1f0c8c8e8d1a';
 const THUMB = 'kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k';
 const NONCE = 'AAECAwQFBgcICQoLDA0ODw';
 const REGISTRATION = 'cd'.repeat(32);
+const OUTPOINT = `${'ef'.repeat(32)}:1`;
 
 /**
  * The bytes of a base64url text the test knows to be well formed.
@@ -51,7 +52,7 @@ describe('session grant lines', () => {
   /**
    * @type {[LineCase<typeof GRANT_LINE>, LineCase<typeof GRANT_REVOKE_LINE>, LineCase<typeof TEAM_APPROVAL_LINE>,
    *   LineCase<typeof DELEGATION_LINE>, LineCase<typeof DELEGATION_REVOKE_LINE>, LineCase<typeof SOCKET_LINE>,
-   *   LineCase<typeof APP_INSTRUCTION_LINE>, LineCase<typeof APP_INSTRUCTION_LINE>]}
+   *   LineCase<typeof APP_INSTRUCTION_LINE>, LineCase<typeof APP_INSTRUCTION_LINE>, LineCase<typeof NODE_REPORT_LINE>]}
    */
   const cases = [
     [GRANT_LINE, { network: 'mainnet', fluxid: OWNER, key: THUMB, issued: 1764316800000, expires: 1764403200000 },
@@ -72,6 +73,8 @@ describe('session grant lines', () => {
       `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=my-App1 registration=${REGISTRATION} change=stopped force=true date=1764316800000`],
     [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: ETH, app: 'my-App1', registration: REGISTRATION, component: 'web', change: 'reinstall', date: 1 },
       `flux-app-instruction v1 network=mainnet fluxid=${ETH} app=my-App1 registration=${REGISTRATION} component=web change=reinstall date=1`],
+    [NODE_REPORT_LINE, { network: 'labnet', node: OUTPOINT, issued: 1764316800000, nonce: NONCE, digest: EMPTY_CONTENT_DIGEST },
+      `flux-node-report v1 network=labnet node=${OUTPOINT} issued=1764316800000 nonce=${NONCE} digest=${EMPTY_CONTENT_DIGEST}`],
   ];
 
   for (const [type, fields, text] of cases) {
@@ -153,6 +156,19 @@ describe('session grant lines', () => {
     for (const change of APP_CHANGES.filter((c) => c !== 'remove')) {
       expect(instructionFields(line(change).replace(` change=${change}`, ` component=web change=${change}`))?.component).to.equal('web');
     }
+  });
+
+  it('a node report names its node by one spelling of the collateral outpoint', () => {
+    const report = cases[8][2];
+    for (const node of [
+      `${'EF'.repeat(32)}:1`, `${'ef'.repeat(32)}:01`, `${'ef'.repeat(32)}:123456`, `${'ef'.repeat(31)}:1`,
+      `${'ef'.repeat(32)}-1`, `${'ef'.repeat(32)}:`, '203.0.113.7:16127',
+    ]) {
+      expect(parseLine(report.replace(OUTPOINT, node)), node).to.equal(null);
+      expect(() => buildLine(NODE_REPORT_LINE, { ...cases[8][1], node }), node).to.throw(TypeError);
+    }
+    expect(parseLine(report.replace(OUTPOINT, `${'ef'.repeat(32)}:65535`))?.fields).to.have.property('node', `${'ef'.repeat(32)}:65535`);
+    expect(parseLine(report.replace(` digest=${EMPTY_CONTENT_DIGEST}`, ''))).to.equal(null);
   });
 
   it('buildLine refuses what parseLine would refuse', () => {
