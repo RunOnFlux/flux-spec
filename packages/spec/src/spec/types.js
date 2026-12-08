@@ -82,14 +82,38 @@
  */
 
 /**
- * The fields a version's message is built from.
- * @typedef {Object} MessageFields
- * @property {'fluxappregister'|'fluxappupdate'} type
+ * A registration's fields: the spec and when it is signed. A registration
+ * always buys a term.
+ * @typedef {Object} RegistrationFields
+ * @property {typeof import('../event/appEventType.js').APP_EVENT_TYPE.REGISTER} type
  * @property {import('../types.js').AppSpec} spec - a cleartext spec, or the OpenedSpec of a private one
  * @property {number} timestamp - milliseconds since epoch
- * @property {boolean|undefined} [extend] - whether a v9+ message buys a new term: required true on a
- *   registration, which always pays for one; false on an update when absent. A v1-v8
- *   message has no such flag.
+ */
+
+/**
+ * The registration an update replaces: its spec, and the block its term ends
+ * at (null for a term that ends at a time). flux-spec-backend's RegisteredSpec
+ * is one.
+ * @typedef {{spec: import('../types.js').AppSpec | import('../types.js').SealedSpecIdentity,
+ *   expiresAtHeight: number | null}} UpdatedRegistration
+ */
+
+/**
+ * An update's fields: the spec, when it is signed, whether it buys a new term,
+ * the registration it replaces and the chain height it is built at. An update
+ * that buys no new term keeps the term it replaces.
+ * @typedef {Object} UpdateFields
+ * @property {typeof import('../event/appEventType.js').APP_EVENT_TYPE.UPDATE} type
+ * @property {import('../types.js').AppSpec} spec - a cleartext spec, or the OpenedSpec of a private one
+ * @property {number} timestamp - milliseconds since epoch
+ * @property {boolean} extend - true buys a new term; false keeps the one it replaces
+ * @property {UpdatedRegistration} updating
+ * @property {number} height
+ */
+
+/**
+ * The fields a version's message is built from.
+ * @typedef {RegistrationFields | UpdateFields} MessageFields
  */
 
 /**

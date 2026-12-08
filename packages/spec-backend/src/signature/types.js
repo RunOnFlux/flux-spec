@@ -158,7 +158,7 @@
  * @property {string} fluxid - the caller
  * @property {boolean} team - the caller is a flux team Flux ID
  * @property {import('@runonflux/flux-spec').GrantFields} grant
- * @property {{key: string, nonce: string, created: number}} replayKey
+ * @property {{key: string, nonce: string, issued: number}} replayKey - `issued` in milliseconds
  * @property {Uint8Array|null} [contentDigest] - the signed SHA-256, on a request
  * @property {{fluxid: string, id: string, expires: number}} [approvalKey] - a team approval's
  *   replay key, on a team change

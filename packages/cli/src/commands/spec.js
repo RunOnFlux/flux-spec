@@ -2,6 +2,7 @@ import {
   UpdatePolicy,
   NodeTierV9, SpecConstraintsV9, BANNED_HOST_PORTS, PREMIUM_HOST_PORTS,
   buildSignaturePayload, buildSignaturePayloadV2,
+  APP_EVENT_TYPE,
 } from '@runonflux/flux-spec';
 import { DeploymentSpec } from '@runonflux/flux-spec-backend';
 import { CliError } from '../errors.js';
@@ -566,7 +567,7 @@ export function specSignPayload(file, opts, w) {
     rethrowAsLoadFailure(e, 'loading spec');
   }
 
-  const type = opts.type || 'fluxappregister';
+  const type = opts.type || APP_EVENT_TYPE.REGISTER;
   const timestamp = opts.timestamp ? Number(opts.timestamp) : Date.now();
 
   let payload;
@@ -579,10 +580,10 @@ export function specSignPayload(file, opts, w) {
     // cannot be corrected afterwards. A registration always pays for its initial
     // term: there is no false to sign, and quietly signing true would hand back a
     // payload that is not the one that was asked for.
-    if (type === 'fluxappregister' && opts.extend === false) {
+    if (type === APP_EVENT_TYPE.REGISTER && opts.extend === false) {
       throw new CliError('a registration always extends — --no-extend applies to --type fluxappupdate');
     }
-    const extend = type === 'fluxappregister' ? true : (opts.extend !== false);
+    const extend = type === APP_EVENT_TYPE.REGISTER ? true : (opts.extend !== false);
     payload = buildSignaturePayloadV2(type, 2, contentHash, timestamp, extend);
 
     if (opts.json) {

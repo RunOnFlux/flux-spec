@@ -1,3 +1,6 @@
+import { APP_EVENT_TYPE } from './appEventType.js';
+
+/** @import { AppEventFields } from '../types.js' */
 import { buildSignaturePayloadV2 } from '../signaturePayload.js';
 import { buildTransportAad } from '../transport/aad.js';
 import { assertContentHashDigest } from '../digest.js';
@@ -45,7 +48,7 @@ export class AppEvent {
   #sealedSpecification = null;
 
   /**
-   * @param {import('../spec/types.js').MessageFields & {version: number, contentHash: string}} fields -
+   * @param {AppEventFields & {version: number, contentHash: string}} fields -
    *   the message's fields, its envelope version (2 for v9) and the SHA-256 of its canonical spec
    */
   constructor(fields) {
@@ -61,7 +64,7 @@ export class AppEvent {
     this.#timestamp = fields.timestamp;
     this.#extend = fields.extend === undefined ? false : fields.extend;
 
-    if (this.#type === 'fluxappregister' && this.#extend !== true) {
+    if (this.#type === APP_EVENT_TYPE.REGISTER && this.#extend !== true) {
       throw new Error('AppEvent: registration must have extend=true');
     }
     // The payload below is built by concatenation, so a hash that is not a
@@ -78,7 +81,7 @@ export class AppEvent {
    *
    * @throws {TypeError} for a sealed container, which has no content hash an owner can sign
    *
-   * @param {import('../spec/types.js').MessageFields} fields
+   * @param {AppEventFields} fields
    * @returns {AppEvent}
    */
   static of({
@@ -107,8 +110,8 @@ export class AppEvent {
   get timestamp() { return this.#timestamp; }
   get extend() { return this.#extend; }
 
-  get isRegistration() { return this.#type === 'fluxappregister'; }
-  get isUpdate() { return this.#type === 'fluxappupdate'; }
+  get isRegistration() { return this.#type === APP_EVENT_TYPE.REGISTER; }
+  get isUpdate() { return this.#type === APP_EVENT_TYPE.UPDATE; }
 
   get isEncrypted() { return this.#spec.isEncrypted; }
 

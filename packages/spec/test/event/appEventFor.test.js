@@ -1,7 +1,7 @@
 import { assert, expect } from 'chai';
 // The package entry, with flux-spec-backend not loaded: what a browser has.
 import {
-  AppEvent, FluxAppSpecV9, appEventFor,
+  APP_EVENT_TYPE, AppEvent, FluxAppSpecV9, appEventFor,
 } from '../../src/index.js';
 import { Chain } from '../../src/Chain.js';
 
@@ -41,7 +41,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
     const spec = FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
 
     const message = await appEventFor({
-      type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true,
+      type: APP_EVENT_TYPE.REGISTER, spec, timestamp: TIMESTAMP,
     });
 
     assert.instanceOf(message, AppEvent);
@@ -61,7 +61,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
   it('refuses a document that is not a spec flux-spec built', async () => {
     const error = await rejection(appEventFor({
       // @ts-expect-error a caller in plain JavaScript can pass a document that is not a spec
-      type: 'fluxappregister', spec: { version: 8, isEncrypted: false, sealed: false }, timestamp: TIMESTAMP,
+      type: APP_EVENT_TYPE.REGISTER, spec: { version: 8, isEncrypted: false, sealed: false }, timestamp: TIMESTAMP,
     }));
     expect(error?.message).to.equal('appEventFor: spec is a spec flux-spec built, cleartext or the OpenedSpec of a private one');
   });
@@ -69,7 +69,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
   it('carries a private spec only sealed', async () => {
     const spec = FluxAppSpecV9.fromPrivateSubmission(v9Document({ imageAuth: 'registryuser:hunter2' }), { chain: Chain.MAIN });
     expect((await rejection(appEventFor({
-      type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true,
+      type: APP_EVENT_TYPE.REGISTER, spec, timestamp: TIMESTAMP,
     })))?.message).to.match(/a private spec is carried sealed/);
   });
 
@@ -77,7 +77,7 @@ describe('appEventFor in @runonflux/flux-spec alone', () => {
     const spec = FluxAppSpecV9.fromSubmission(v9Document(), { chain: Chain.MAIN });
     expect((await rejection(appEventFor({
       // @ts-expect-error a caller in plain JavaScript can pass anything
-      type: 'fluxappregister', spec, timestamp: TIMESTAMP, extend: true, seal: { provider: {}, recipient: {} },
+      type: APP_EVENT_TYPE.REGISTER, spec, timestamp: TIMESTAMP, seal: { provider: {}, recipient: {} },
     })))?.message).to.equal('appEventFor: only a private spec is sealed');
   });
 });

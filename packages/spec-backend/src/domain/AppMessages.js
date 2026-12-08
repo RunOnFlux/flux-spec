@@ -1,3 +1,4 @@
+import { APP_EVENT_TYPE } from '@runonflux/flux-spec';
 import {
   AppMessage, MESSAGE_CHECKS, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './AppMessage.js';
@@ -754,7 +755,7 @@ export class AppMessages {
     return this.#findOne({
       ...POOLED,
       nameKey: nameKeyOf(name),
-      type: 'fluxappupdate',
+      type: APP_EVENT_TYPE.UPDATE,
       'appSpecifications.owner': { ne: listedOwner },
       windowClosedAt: { exists: false },
     });

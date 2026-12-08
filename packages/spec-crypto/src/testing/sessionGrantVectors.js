@@ -55,7 +55,7 @@ const parsed = (value, what) => {
   if (value === null) throw new Error(`${what} does not parse`);
   return value;
 };
-/** @typedef {{target?: string, namespace?: string, created?: number}} SocketLineFields */
+/** @typedef {{target?: string, namespace?: string, issued?: number}} SocketLineFields */
 /**
  * @typedef {{network?: SessionNetwork, fluxid?: string, app?: string, registration?: string, component?: string,
  *   change?: AppChange, force?: boolean, date?: number}} InstructionFields
@@ -160,10 +160,10 @@ export async function buildSessionGrantVectors() {
   /**
    * @param {SessionSigner} signer
    * @param {string} id
-   * @param {number} [created]
+   * @param {number} [issued] - ms
    * @returns {ReplayKey}
    */
-  const replayKey = (signer, id, created = CREATED) => ({ key: signer.keyid, nonce: nonce(id), created });
+  const replayKey = (signer, id, issued = NOW) => ({ key: signer.keyid, nonce: nonce(id), issued });
 
   /**
    * @param {VectorRequest} request
@@ -380,14 +380,14 @@ export async function buildSessionGrantVectors() {
    * @param {SocketLineFields} fields
    * @returns {string}
    */
-  const connectLine = (fields) => buildLine(SOCKET_LINE, { target: OWN, namespace: '/terminal', created: CREATED, nonce: nonce('socket'), ...fields });
+  const connectLine = (fields) => buildLine(SOCKET_LINE, { target: OWN, namespace: '/terminal', issued: NOW, nonce: nonce('socket'), ...fields });
   /** @type {SocketVector[]} */
   const sockets = [];
   for (const [name, fields, expect, signer] of /** @satisfies {Array<[string, SocketLineFields, SocketVector['expect'], SessionSigner?]>} */ ([
     ['a terminal connection', {}, { ok: true, fluxid: owner.address, replayKey: replayKey(ed, 'socket') }],
     ['a connection for another node', { target: OTHER }, { ok: false, reason: 'target' }],
     ['a connection for another namespace', { namespace: '/logs' }, { ok: false, reason: 'target' }],
-    ['a connection signed 301 s ago', { created: CREATED - 301 }, { ok: false, reason: 'clock' }],
+    ['a connection signed 301 s ago', { issued: NOW - 301_000 }, { ok: false, reason: 'clock' }],
     ['a connect line signed by another key', {}, { ok: false, reason: 'request-signature' }, edOther],
   ])) {
     const line = connectLine(fields);

@@ -29,8 +29,16 @@ network's validation of a submission.
 A private app's spec goes through its version's private door instead:
 `FluxAppSpecV9.fromPrivateSubmission(blob, { chain })` validates it under the private rules and answers an
 `OpenedSpec`, which is readable and has no wire form — its routes to bytes are seals.
-`appEventFor({ type, spec, timestamp, extend, seal })` builds the unsigned message that
-registers or updates the app, sealing a private spec as it does.
+`appEventFor` builds the unsigned message that registers or updates the app, sealing a
+private spec as it does. `type` is an `APP_EVENT_TYPE`:
+
+- `appEventFor({ type: APP_EVENT_TYPE.REGISTER, spec, timestamp, seal })` registers it; a
+  registration always buys a term.
+- `appEventFor({ type: APP_EVENT_TYPE.UPDATE, spec, timestamp, extend, updating, height, seal })`
+  updates it. `updating` is the registration it replaces (a `RegisteredSpec`) and `height` the
+  chain height it is built at. `extend: true` buys a new term; `extend: false` keeps the one
+  it replaces, so the app ends where it did — a v1-v8 message carries the blocks left to that
+  end, which is what lets a change that buys nothing be a free update.
 
 ## Canonical form and why it is exact
 

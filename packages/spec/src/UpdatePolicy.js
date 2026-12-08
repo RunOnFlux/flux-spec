@@ -5,6 +5,7 @@ import { mapsEqual } from './component/partMaps.js';
 
 /** @import { FluxAppSpecBase } from './spec/FluxAppSpecBase.js' */
 /** @import { SealedSpecIdentity } from './types.js' */
+/** @import { AppSpec } from './types.js' */
 
 /**
  * Top-level fields to ignore when asking "did everything except the
@@ -124,8 +125,8 @@ export const UpdatePolicy = {
    * The component rule reads only v4-7 specs, which are never encrypted, so
    * it holds on any node.
    *
-   * @param {FluxAppSpecBase | SealedSpecIdentity} oldSpec - currently registered spec
-   * @param {FluxAppSpecBase | SealedSpecIdentity} newSpec - proposed update
+   * @param {AppSpec | SealedSpecIdentity} oldSpec - currently registered spec
+   * @param {AppSpec | SealedSpecIdentity} newSpec - proposed update
    * @throws {Error} if the update is structurally incompatible
    */
   assertCompatible(oldSpec, newSpec) {

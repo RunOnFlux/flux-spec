@@ -1,3 +1,4 @@
+import { isAppEventType, LEGACY_APP_EVENT_TYPE } from '@runonflux/flux-spec';
 import {
   readFields, required, optional, orNull, shapeOf, isString, isText, isNumber, isBoolean, isDate, isObject,
 } from '../provider/fieldChecks.js';
@@ -51,7 +52,7 @@ export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['cli
 
 const isManifest = isContentManifestDocument;
 /** @param {unknown} v @returns {v is 'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} */
-const isEventType = (v) => v === 'fluxappregister' || v === 'fluxappupdate' || v === 'zelappregister' || v === 'zelappupdate';
+const isEventType = (v) => isAppEventType(v) || v === LEGACY_APP_EVENT_TYPE.REGISTER || v === LEGACY_APP_EVENT_TYPE.UPDATE;
 /** @param {unknown} v @returns {v is 1} */
 const isOne = (v) => v === 1;
 /** @param {unknown} v @returns {v is 1|2} */

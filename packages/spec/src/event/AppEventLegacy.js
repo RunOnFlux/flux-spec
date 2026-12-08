@@ -1,7 +1,9 @@
+import { APP_EVENT_TYPE } from './appEventType.js';
 import { buildSignaturePayload } from '../signaturePayload.js';
 import { CryptoProvider } from '../provider/CryptoProvider.js';
 import { OpenedSpec } from '../spec/OpenedSpec.js';
 import { assertSignature } from './assertSignature.js';
+import { ValidationPurpose } from '../ValidationPurpose.js';
 
 /** @import { SpecDocument, MessageBuilder, LegacyEventFields } from '../spec/types.js' */
 
@@ -51,8 +53,8 @@ export class AppEventLegacy {
   get spec() { return this.#spec; }
   get timestamp() { return this.#timestamp; }
 
-  get isRegistration() { return this.#type === 'fluxappregister'; }
-  get isUpdate() { return this.#type === 'fluxappupdate'; }
+  get isRegistration() { return this.#type === APP_EVENT_TYPE.REGISTER; }
+  get isUpdate() { return this.#type === APP_EVENT_TYPE.UPDATE; }
 
   /**
    * The text the owner signs.
@@ -104,12 +106,46 @@ export class AppEventLegacy {
 }
 
 /**
+ * The spec a v1-v8 message carries. A v1-v8 message buys the term its spec's
+ * `expire` states, counted from the block it confirms in; an update that keeps
+ * the term it replaces carries the blocks left to that term's end, so the app
+ * ends where it did.
+ *
+ * @param {import('../spec/types.js').MessageFields} fields
+ * @returns {import('../types.js').AppSpec}
+ * @throws {Error} when the term has ended, has no end block, cannot be kept
+ *   across a block-time change, or the version's spec states no term: such an
+ *   update buys a new term (`extend: true`)
+ */
+function legacySpecFor(fields) {
+  if (fields.type !== APP_EVENT_TYPE.UPDATE || fields.extend) return fields.spec;
+  const { spec, updating, height } = fields;
+  const end = updating.expiresAtHeight;
+  if (end === null) throw new Error('the registration an update keeps the term of has no end block');
+  const expire = end - height;
+  if (expire < 1) {
+    throw new Error(`the term the update replaces ended at block ${end}; an update now buys a new term (extend: true)`);
+  }
+  const VersionClass = spec._versionClass();
+  const kept = spec instanceof OpenedSpec
+    ? VersionClass.fromPrivateSubmission(
+      { ...spec.toCanonical(), expire },
+      { purpose: ValidationPurpose.REGISTRATION, chain: spec.chain, height },
+    )
+    : VersionClass.deserialize({ ...spec.serialize(), expire }, { chain: spec.chain });
+  if (kept.expiresAt({ registeredAt: null, height }).height !== end) {
+    throw new Error(`a version ${spec.version} spec cannot end at block ${end} from block ${height}: it states no term, or the blocks cross a block-time change; buy a new term (extend: true)`);
+  }
+  return kept;
+}
+
+/**
  * How a v1-v7 message is built: each such version's `message`. `build` takes
  * a spec carried as it is, cleartext or sealed by its owner.
  * @type {Readonly<MessageBuilder>}
  */
 export const LEGACY_MESSAGE = Object.freeze({
-  build: ({ type, spec, timestamp }) => new AppEventLegacy({ type, spec, timestamp }),
+  build: (fields) => new AppEventLegacy({ type: fields.type, spec: legacySpecFor(fields), timestamp: fields.timestamp }),
 });
 
 /**
@@ -119,11 +155,12 @@ export const LEGACY_MESSAGE = Object.freeze({
  */
 export const V8_MESSAGE = Object.freeze({
   ...LEGACY_MESSAGE,
-  seal: async ({ type, spec, timestamp }, { provider }) => {
-    if (!(spec instanceof OpenedSpec)) throw new TypeError('V8_MESSAGE.seal: a private spec is sealed from its OpenedSpec');
+  seal: async (fields, { provider }) => {
+    if (!(fields.spec instanceof OpenedSpec)) throw new TypeError('V8_MESSAGE.seal: a private spec is sealed from its OpenedSpec');
     if (!(provider instanceof CryptoProvider)) {
       throw new TypeError('V8_MESSAGE.seal: a v8 private spec is sealed by the enterprise key\'s CryptoProvider');
     }
-    return new AppEventLegacy({ type, spec: await spec.seal(provider), timestamp });
+    const spec = /** @type {OpenedSpec} */ (legacySpecFor(fields));
+    return new AppEventLegacy({ type: fields.type, spec: await spec.seal(provider), timestamp: fields.timestamp });
   },
 });

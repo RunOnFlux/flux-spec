@@ -1,4 +1,4 @@
-import { Placement } from '@runonflux/flux-spec';
+import { APP_EVENT_TYPE, LEGACY_APP_EVENT_TYPE, Placement } from '@runonflux/flux-spec';
 
 /**
  * Free-update policy check for v9 specs.
@@ -182,7 +182,7 @@ function checkRateLimit(recentEvents, asOf) {
   // stamped after it is outside every window, so a node that re-reads the
   // chain with later messages already stored answers as it did the first time.
   const updates = recentEvents.filter(
-    (e) => e && (e.type === 'fluxappupdate' || e.type === 'zelappupdate') && e.timestamp <= asOf,
+    (e) => e && (e.type === APP_EVENT_TYPE.UPDATE || e.type === LEGACY_APP_EVENT_TYPE.UPDATE) && e.timestamp <= asOf,
   );
 
   const MS_PER_HOUR = 3600000;

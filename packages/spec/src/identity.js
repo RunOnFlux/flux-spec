@@ -19,7 +19,7 @@
  * Major version of this package. Asserted against package.json by identity.test.js —
  * read at runtime it would need fs from ESM, and injected it would need a build step.
  */
-export const IDENTITY_MAJOR = 2;
+export const IDENTITY_MAJOR = 3;
 
 const NAMESPACE = `@runonflux/flux-spec:v${IDENTITY_MAJOR}`;
 

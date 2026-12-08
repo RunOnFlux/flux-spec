@@ -180,13 +180,13 @@ async function checkGrant(credential, ctx) {
 }
 
 /**
- * @param {number} createdSeconds
- * @param {number} now
+ * @param {number} signedAt - when the request or line was signed, ms
+ * @param {number} now - ms
  * @param {typeof SESSION_LIMITS} limits
  * @returns {Refusal|null}
  */
-function checkClock(createdSeconds, now, limits) {
-  const skew = createdSeconds * 1000 - now;
+function checkClock(signedAt, now, limits) {
+  const skew = signedAt - now;
   if (Math.abs(skew) > limits.window) {
     return refuse('clock', `the request was signed ${Math.round(Math.abs(skew) / 1000)} s ${skew < 0 ? 'before' : 'after'} this node's clock; the window is ${limits.window / 1000} s`);
   }
@@ -382,7 +382,7 @@ export async function verifyDelegation(credential, fluxid, options) {
  *   credential is in the query)
  * @param {import('./types.js').SessionVerifyOptions} options
  * @returns {Promise<SessionAcceptance|Refusal>} on success: `fluxid` (the caller), `team`, `grant`,
- *   `replayKey` `{key, nonce, created}`, `contentDigest` (the signed SHA-256,
+ *   `replayKey` `{key, nonce, issued}` (ms), `contentDigest` (the signed SHA-256,
  *   header form), and `approvalKey` / `delegation` when present
  */
 export async function verifySessionRequest(request, options) {
@@ -438,7 +438,7 @@ export async function verifySessionRequest(request, options) {
   const covered = form === 'header'
     ? { method: request.method, target: path, headers: { 'flux-target': target, 'content-digest': contentDigestValue } }
     : { method: request.method, target: path };
-  const clock = checkClock(signed.params.created, ctx.now, ctx.limits);
+  const clock = checkClock(signed.params.created * 1000, ctx.now, ctx.limits);
   if (clock) return clock;
 
   const g = await checkGrant(credential, ctx);
@@ -458,7 +458,7 @@ export async function verifySessionRequest(request, options) {
 
   /** @type {Pick<SessionAcceptance, 'replayKey'|'contentDigest'|'approvalKey'>} */
   const extra = {
-    replayKey: { key: g.key.thumbprint, nonce: signed.params.nonce, created: signed.params.created },
+    replayKey: { key: g.key.thumbprint, nonce: signed.params.nonce, issued: signed.params.created * 1000 },
     contentDigest: parseContentDigest(contentDigestValue),
   };
   if (ctx.requireApproval) {
@@ -488,7 +488,7 @@ export async function verifySocketConnect(auth, namespace, options) {
   const c = connect.fields;
   if (c.target !== ctx.ownTarget) return refuse('target', `the connection is for ${c.target}, this is ${ctx.ownTarget}`);
   if (c.namespace !== namespace) return refuse('target', `the connection is for ${c.namespace}, not ${namespace}`);
-  const clock = checkClock(c.created, ctx.now, ctx.limits);
+  const clock = checkClock(c.issued, ctx.now, ctx.limits);
   if (clock) return clock;
   const g = await checkGrant(auth, ctx);
   if (!g.ok) return g;
@@ -497,7 +497,7 @@ export async function verifySocketConnect(auth, namespace, options) {
     || !verifySessionKeySignature(g.key, new TextEncoder().encode(auth.connect), new Uint8Array(signature))) {
     return refuse('request-signature', 'the connect line is not signed by the grant\'s key');
   }
-  return finish(auth, ctx, g, { replayKey: { key: g.key.thumbprint, nonce: c.nonce, created: c.created } });
+  return finish(auth, ctx, g, { replayKey: { key: g.key.thumbprint, nonce: c.nonce, issued: c.issued } });
 }
 
 /**

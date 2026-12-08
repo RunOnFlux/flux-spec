@@ -80,7 +80,7 @@
         "replayKey": {
           "key": "5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA",
           "nonce": "bTvx91ch7SVTxnurP_6WEg",
-          "created": 1764316800
+          "issued": 1764316800000
         }
       },
       "signatureBase": "\"@method\": GET\n\"@path\": /flux/infolog\n\"@query\": ?\n\"flux-target\": 203.0.113.7:16127\n\"content-digest\": sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:\n\"@signature-params\": (\"@method\" \"@path\" \"@query\" \"flux-target\" \"content-digest\");created=1764316800;nonce=\"bTvx91ch7SVTxnurP_6WEg\";keyid=\"5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA\";alg=\"ed25519\""
@@ -107,7 +107,7 @@
         "replayKey": {
           "key": "pG5E7JxXOAHkqRakEKjw6png0b1w-Zj_zNTcWgC5_kU",
           "nonce": "vLl1EWd_mTW61wM9oW1CVA",
-          "created": 1764316800
+          "issued": 1764316800000
         }
       },
       "signatureBase": "\"@method\": POST\n\"@path\": /apps/appexec\n\"@query\": ?\n\"flux-target\": 203.0.113.7:16127\n\"content-digest\": sha-256=:TqrmsO5m6gK9wUrDvPi9TGtQUAfoPXgNbtq2fon9nlk=:\n\"@signature-params\": (\"@method\" \"@path\" \"@query\" \"flux-target\" \"content-digest\");created=1764316800;nonce=\"vLl1EWd_mTW61wM9oW1CVA\";keyid=\"pG5E7JxXOAHkqRakEKjw6png0b1w-Zj_zNTcWgC5_kU\";alg=\"ecdsa-p256-sha256\""
@@ -127,7 +127,7 @@
         "replayKey": {
           "key": "5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA",
           "nonce": "2W5v-sSDojYzU7nLc6p_vw",
-          "created": 1764316800
+          "issued": 1764316800000
         }
       },
       "signatureBase": "\"@method\": GET\n\"@path\": /apps/downloadfile/myapp/web/a%20b.txt\n\"@query\": ?flux-target=203.0.113.7%3A16127\n\"@query-param\";name=\"flux-target\": 203.0.113.7%3A16127\n\"@signature-params\": (\"@method\" \"@path\" \"@query\" \"@query-param\";name=\"flux-target\");created=1764316800;nonce=\"2W5v-sSDojYzU7nLc6p_vw\";keyid=\"5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA\";alg=\"ed25519\""
@@ -155,7 +155,7 @@
         "replayKey": {
           "key": "5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA",
           "nonce": "mkJvA3YoEefpRj6BF8TDLA",
-          "created": 1764316800
+          "issued": 1764316800000
         },
         "approvalKey": {
           "fluxid": "1CJDBDg6aTc2Vjgez3yATYGQdDW1Xy9hHn",
@@ -189,7 +189,7 @@
         "replayKey": {
           "key": "5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA",
           "nonce": "_w3KbYmBZCLg0SIStAZGMA",
-          "created": 1764316800
+          "issued": 1764316800000
         },
         "approvalKey": {
           "fluxid": "1CJDBDg6aTc2Vjgez3yATYGQdDW1Xy9hHn",
@@ -225,7 +225,7 @@
         "replayKey": {
           "key": "5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA",
           "nonce": "dOP1K7m-NKcygiYGbAmVVA",
-          "created": 1764316800
+          "issued": 1764316800000
         },
         "delegation": {
           "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
@@ -1059,8 +1059,8 @@
         "grant": "flux-session-grant v1 network=mainnet fluxid=15NbY7kWRsz3mxwq6917zmVBy8jAauSce1 key=5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA issued=1764313200000 expires=1764320400000",
         "sig": "IAz5HEK991A0RCUx7yOgKYwX1tzKfUcNlJC6y9BNEfU0Ol8j71Z44Eca7g6gBhZGrfaQDcLFoAslA9/fzMS2C9I=",
         "key": "eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6ImpXSmlPdWt2UTNrU205bnNWLXB2cm1FUFRnYy11MmVNLW9Oak5lZDVySEkifQ",
-        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/terminal created=1764316800 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
-        "connect-sig": "hG85KaMKm_BXD0iWOV0rN8g5FGee2krRoXpuqCQfdekAMsUj_BQlvaF6fdDagAty36q6TsrDQgTMU2cPCMm-CQ"
+        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/terminal issued=1764316800000 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
+        "connect-sig": "FSbFmwW9CjfXxarrqsgm-27IZ6Vsl17Ed6cDuc5NopcGMXtVQ-a3LB8HmyOSPHiZy3jwL7YgNrk4-hBQFFLDDg"
       },
       "options": {},
       "expect": {
@@ -1069,7 +1069,7 @@
         "replayKey": {
           "key": "5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA",
           "nonce": "2V0wxAMRHf4g2VJlqKOrrQ",
-          "created": 1764316800
+          "issued": 1764316800000
         }
       }
     },
@@ -1080,8 +1080,8 @@
         "grant": "flux-session-grant v1 network=mainnet fluxid=15NbY7kWRsz3mxwq6917zmVBy8jAauSce1 key=5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA issued=1764313200000 expires=1764320400000",
         "sig": "IAz5HEK991A0RCUx7yOgKYwX1tzKfUcNlJC6y9BNEfU0Ol8j71Z44Eca7g6gBhZGrfaQDcLFoAslA9/fzMS2C9I=",
         "key": "eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6ImpXSmlPdWt2UTNrU205bnNWLXB2cm1FUFRnYy11MmVNLW9Oak5lZDVySEkifQ",
-        "connect": "flux-socket v1 target=203.0.113.8:16127 namespace=/terminal created=1764316800 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
-        "connect-sig": "W8sphRsArsDG4sCzjksIy-FOuj8n1n2J04dcul5I3Rfo4uSI31UkkSycs39DXOL7Zfr5EmPRGs4zlmQkcZINDw"
+        "connect": "flux-socket v1 target=203.0.113.8:16127 namespace=/terminal issued=1764316800000 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
+        "connect-sig": "KiEvcltWs78CezCMe0jAwww71b0RPoPtjSL3fA2BGSBZTwBjx17dzwqBypKFz4K_RloJ0i0vJLW4JnfbDYQvDQ"
       },
       "options": {},
       "expect": {
@@ -1096,8 +1096,8 @@
         "grant": "flux-session-grant v1 network=mainnet fluxid=15NbY7kWRsz3mxwq6917zmVBy8jAauSce1 key=5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA issued=1764313200000 expires=1764320400000",
         "sig": "IAz5HEK991A0RCUx7yOgKYwX1tzKfUcNlJC6y9BNEfU0Ol8j71Z44Eca7g6gBhZGrfaQDcLFoAslA9/fzMS2C9I=",
         "key": "eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6ImpXSmlPdWt2UTNrU205bnNWLXB2cm1FUFRnYy11MmVNLW9Oak5lZDVySEkifQ",
-        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/logs created=1764316800 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
-        "connect-sig": "Kueqdkh3LyE73qX6I_AYV8mERW2M5NvH36xmY7yz1G0NDMiENeKdVxg_B2z-mMtDaFgkyZoZH3Q0KBn1loNHCA"
+        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/logs issued=1764316800000 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
+        "connect-sig": "mJs54ZOmDInBMHowWoKihgXIGJ3_hF_s1kvptQ0n6E5BFGjfWe3Bo1sY0mk0W7-rK4maJEMVwXPhjxzSFY46Bg"
       },
       "options": {},
       "expect": {
@@ -1112,8 +1112,8 @@
         "grant": "flux-session-grant v1 network=mainnet fluxid=15NbY7kWRsz3mxwq6917zmVBy8jAauSce1 key=5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA issued=1764313200000 expires=1764320400000",
         "sig": "IAz5HEK991A0RCUx7yOgKYwX1tzKfUcNlJC6y9BNEfU0Ol8j71Z44Eca7g6gBhZGrfaQDcLFoAslA9/fzMS2C9I=",
         "key": "eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6ImpXSmlPdWt2UTNrU205bnNWLXB2cm1FUFRnYy11MmVNLW9Oak5lZDVySEkifQ",
-        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/terminal created=1764316499 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
-        "connect-sig": "y7kb4y29ydETekWZdrB-sKeTEnomZJHQ5hW2oszkXv5-nvfODxMYPFiNDr6R-W8DY8uUblOFhiHOCBbJD18QCw"
+        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/terminal issued=1764316499000 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
+        "connect-sig": "4Cn98H3Hz5GKgTtI-hR1GjwvfIocyhlrVBanh3l4BsdzjAAE2fEcHbZtvGzqIRk4PnSg_4YloKcG8eQKJPg0DA"
       },
       "options": {},
       "expect": {
@@ -1128,8 +1128,8 @@
         "grant": "flux-session-grant v1 network=mainnet fluxid=15NbY7kWRsz3mxwq6917zmVBy8jAauSce1 key=5ANmSGSwocTp29gv9DRc7lTbiN0zndjLiOqa-RaYzQA issued=1764313200000 expires=1764320400000",
         "sig": "IAz5HEK991A0RCUx7yOgKYwX1tzKfUcNlJC6y9BNEfU0Ol8j71Z44Eca7g6gBhZGrfaQDcLFoAslA9/fzMS2C9I=",
         "key": "eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6ImpXSmlPdWt2UTNrU205bnNWLXB2cm1FUFRnYy11MmVNLW9Oak5lZDVySEkifQ",
-        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/terminal created=1764316800 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
-        "connect-sig": "RrExRRvHj0kZgdT4aezg9vQiSH_663kx8bkGmueV6Oj088pNjy8D8LOqEOMiJVWLlTFoUARhiL9ycU48orJyAw"
+        "connect": "flux-socket v1 target=203.0.113.7:16127 namespace=/terminal issued=1764316800000 nonce=2V0wxAMRHf4g2VJlqKOrrQ",
+        "connect-sig": "CPG7JpxbWMvdqiDIKWitxt20spKDUBwcNIo6Tb9tr7tqvZEZFQDyDZfNMlfukkH6tGsnkq-QMohXBKtsOATeCQ"
       },
       "options": {},
       "expect": {
