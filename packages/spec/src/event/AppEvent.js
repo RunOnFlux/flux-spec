@@ -1,4 +1,6 @@
 import { APP_EVENT_TYPE } from './appEventType.js';
+
+/** @import { AppEventFields } from '../types.js' */
 import { buildSignaturePayloadV2 } from '../signaturePayload.js';
 import { buildTransportAad } from '../transport/aad.js';
 import { assertContentHashDigest } from '../digest.js';
@@ -17,14 +19,6 @@ import { assertSignature } from './assertSignature.js';
  * A private spec as its sealed message carries it.
  * @typedef {Readonly<{name: string, owner: string,
  *   transportEncrypted: ReturnType<import('../transport/TransportEnvelope.js').TransportEnvelope['toJSON']>}>} SealedSpecification
- */
-
-/**
- * What a v9 message is built from: its type, spec and signing time, and
- * whether it buys a new term: always, for a registration; for an update, false
- * when absent.
- * @typedef {{type: import('./appEventType.js').AppEventType, spec: import('../types.js').AppSpec,
- *   timestamp: number, extend?: boolean | undefined}} AppEventFields
  */
 
 /**

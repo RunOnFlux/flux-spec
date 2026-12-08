@@ -13,7 +13,7 @@ export const LEGACY_APP_EVENT_TYPE = Object.freeze(/** @type {const} */ ({
   UPDATE: 'zelappupdate',
 }));
 
-/** @typedef {typeof APP_EVENT_TYPE[keyof typeof APP_EVENT_TYPE]} AppEventType */
+/** @import { AppEventType } from '../types.js' */
 
 /**
  * Whether a value is an app message's type.

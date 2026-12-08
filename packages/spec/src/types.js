@@ -459,3 +459,16 @@ export * from './v9Types.js';
  * Where a paid term ends: at a height (v1-v8) or a block time (v9).
  * @typedef {{height: number, time?: undefined} | {time: number, height?: undefined}} TermExpiry
  */
+
+/**
+ * What a v9 message is built from: its type, spec and signing time, and
+ * whether it buys a new term: always, for a registration; for an update, false
+ * when absent.
+ * @typedef {{type: AppEventType, spec: AppSpec,
+ *   timestamp: number, extend?: boolean | undefined}} AppEventFields
+ */
+
+/**
+ * An app message's type: one of APP_EVENT_TYPE.
+ * @typedef {(typeof import('./event/appEventType.js').APP_EVENT_TYPE)[keyof typeof import('./event/appEventType.js').APP_EVENT_TYPE]} AppEventType
+ */
