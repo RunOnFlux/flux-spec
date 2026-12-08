@@ -101,8 +101,8 @@ export const UpdatePolicy = {
    * v1-8 expire bump), so this answers only the authority question "is the
    * content unchanged?".
    *
-   * @param {FluxAppSpecBase} oldSpec
-   * @param {FluxAppSpecBase} newSpec
+   * @param {AppSpec} oldSpec - readable, or the OpenedSpec of a private one
+   * @param {AppSpec} newSpec - readable, or the OpenedSpec of a private one
    * @returns {boolean}
    */
   contentUnchangedForRenewal(oldSpec, newSpec) {
