@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec-cjs",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "CommonJS consumption bridge for the ESM flux-spec packages: one cached dynamic-import entry so CJS consumers (FDM, FluxOS) don't each re-derive the accessor.",
   "license": "BlueOak-1.0.0",
   "repository": {
@@ -30,10 +30,10 @@
     "test": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/**/*.test.js' --fail-zero --timeout 20000"
   },
   "dependencies": {
-    "@runonflux/flux-spec": "^2.1.0",
-    "@runonflux/flux-spec-backend": "^2.1.0",
-    "@runonflux/flux-spec-crypto": "^2.1.0",
-    "@runonflux/flux-spec-policy": "^2.0.0"
+    "@runonflux/flux-spec": "^3.0.0",
+    "@runonflux/flux-spec-backend": "^3.0.0",
+    "@runonflux/flux-spec-crypto": "^3.0.0",
+    "@runonflux/flux-spec-policy": "^3.0.0"
   },
   "devDependencies": {
     "mocha": "^12.0.3"
