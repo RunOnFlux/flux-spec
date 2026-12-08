@@ -1,4 +1,8 @@
 import { expect } from 'chai';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { regionCodeFor, regionMap, regionCount } from '../src/index.js';
 
 describe('@runonflux/flux-region-map', () => {
@@ -43,5 +47,23 @@ describe('@runonflux/flux-region-map', () => {
     const first = regionMap();
     first['FI|Uusimaa'] = 'XX-99';
     expect(regionCodeFor('FI', 'Uusimaa')).to.equal('FI-18');
+  });
+
+  it('loads when a bundler hands it the data file as a path', async () => {
+    // ncc and webpack replace `new URL(<asset>, import.meta.url)` with the
+    // copied asset's absolute path.
+    const source = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+    const asset = "new URL('../data/region-map.json', import.meta.url)";
+    expect(source).to.include(asset);
+    const dataPath = fileURLToPath(new URL('../data/region-map.json', import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), 'region-map-bundled-'));
+    try {
+      const bundled = join(dir, 'index.mjs');
+      writeFileSync(bundled, source.replace(asset, JSON.stringify(dataPath)));
+      const loaded = await import(pathToFileURL(bundled).href);
+      expect(loaded.regionCount()).to.equal(2789);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
