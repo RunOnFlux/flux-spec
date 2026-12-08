@@ -1,10 +1,9 @@
 name: CI
 
 on:
-  # A push to master is tested by the publish workflow, which reuses this one, so nothing
-  # publishes on a matrix that never ran.
-  push:
-    branches-ignore: [master]
+  # A change reaches master only through a pull request, so a branch is tested once, as
+  # its pull request. A push to master is tested by the publish workflow, which reuses
+  # this one, so nothing publishes on a matrix that never ran.
   pull_request:
   workflow_call:
 
