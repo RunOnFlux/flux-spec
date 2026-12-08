@@ -545,7 +545,9 @@ export async function verifyNodeReport(line, signature, { publicKey, network, no
   const parsed = parseLine(line, NODE_REPORT_LINE);
   if (!parsed) return refuse('malformed', 'not a node report line');
   const r = parsed.fields;
+  // consensus: node-report-network
   if (r.network !== network) return refuse('network', `the report is for ${r.network}`);
+  // consensus: node-report-clock
   const skew = r.issued - now;
   if (Math.abs(skew) > SESSION_LIMITS.window) {
     return refuse('clock', `the report was signed ${Math.round(Math.abs(skew) / 1000)} s ${skew < 0 ? 'before' : 'after'} this clock; the window is ${SESSION_LIMITS.window / 1000} s`);
@@ -553,6 +555,7 @@ export async function verifyNodeReport(line, signature, { publicKey, network, no
   if (typeof publicKey !== 'string' || !/^(?:0[23][0-9a-f]{64}|04[0-9a-f]{128})$/.test(publicKey)) {
     throw new TypeError('publicKey is the node\'s secp256k1 public key, compressed or uncompressed, in lowercase hex');
   }
+  // consensus: node-report-signature
   if (!(await verifySignature(line, publicKey, signature, { curve }))) return refuse('report-signature', 'not signed by the node\'s key');
   const contentDigest = parseContentDigest(r.digest);
   if (!contentDigest) return refuse('malformed', 'the report\'s digest is not one sha-256 member');

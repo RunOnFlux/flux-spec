@@ -153,6 +153,7 @@ const TARGET = /^[A-Za-z0-9.:[\]-]{1,255}$/;
 const NAMESPACE = /^\/[a-z0-9-]{0,63}$/;
 const REQUEST = /^"([A-Z]{1,16}) (\/[\x21\x23-\x5b\x5d-\x7e]*)"$/;
 // A collateral outpoint, the node it names: one spelling per node.
+// consensus: node-report-outpoint-spelling
 const OUTPOINT = /^[0-9a-f]{64}:(?:0|[1-9][0-9]{0,4})$/;
 
 /**
