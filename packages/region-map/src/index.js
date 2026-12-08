@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 /**
  * The region vocabulary a legacy geolocation string is read through.
@@ -13,7 +12,7 @@ import { fileURLToPath } from 'node:url';
  * changes far more rarely than the addresses sitting in it.
  */
 const MAP = JSON.parse(readFileSync(
-  fileURLToPath(new URL('../data/region-map.json', import.meta.url)),
+  new URL('../data/region-map.json', import.meta.url),
   'utf8',
 ));
 
