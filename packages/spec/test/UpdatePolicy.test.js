@@ -406,6 +406,16 @@ describe('UpdatePolicy', () => {
     it('is false when a non-ttl field differs', () => {
       expect(UpdatePolicy.contentUnchangedForRenewal(makeSpec(), makeSpec({ instances: 5 }))).to.be.false;
     });
+
+    it('answers for private specs, opened, as for readable ones', () => {
+      /** @param {Partial<import('../src/v9Types.js').V9Submission>} [overrides] */
+      const opened = (overrides = {}) => FluxAppSpecV9.fromPrivateSubmission(
+        { ...makeSpec(overrides).serialize(), contacts: { email: ['admin@example.com'] } },
+        { chain: Chain.MAIN },
+      );
+      expect(UpdatePolicy.contentUnchangedForRenewal(opened({ ttl: 2592000 }), opened({ ttl: 86400 }))).to.be.true;
+      expect(UpdatePolicy.contentUnchangedForRenewal(opened(), opened({ instances: 5 }))).to.be.false;
+    });
   });
 
   describe('extensionSignerPermitted', () => {
