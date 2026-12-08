@@ -37,7 +37,7 @@
 
 /**
  * The key a node's replay table holds an accepted request under.
- * @typedef {{key: string, nonce: string, created: number}} ReplayKey
+ * @typedef {{key: string, nonce: string, issued: number}} ReplayKey
  */
 
 /**

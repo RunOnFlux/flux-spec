@@ -232,8 +232,8 @@ export * from './placement/types.js';
  */
 
 /**
- * A line's fields by name: timestamps, `created`, `targets` and `date` as
- * numbers, `force` as true, every other field as its text.
+ * A line's fields by name: timestamps, `targets` and `date` as numbers,
+ * `force` as true, every other field as its text.
  * @typedef {Record<string, string | number | boolean>} LineFields
  */
 
@@ -266,7 +266,7 @@ export * from './placement/types.js';
 
 /**
  * A socket connect line's fields.
- * @typedef {{target: string, namespace: string, created: number, nonce: string}} SocketFields
+ * @typedef {{target: string, namespace: string, issued: number, nonce: string}} SocketFields
  */
 
 /**

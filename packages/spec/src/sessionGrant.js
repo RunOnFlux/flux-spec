@@ -205,7 +205,6 @@ const FORMS = {
   issued: isTimestamp,
   expires: isTimestamp,
   before: isTimestamp,
-  created: isTimestamp,
   id: isNonce,
   nonce: isNonce,
   app: isAppName,
@@ -224,7 +223,7 @@ const FORMS = {
   namespace: (v) => NAMESPACE.test(v),
 };
 
-const NUMERIC = new Set(['issued', 'expires', 'before', 'created', 'targets', 'date']);
+const NUMERIC = new Set(['issued', 'expires', 'before', 'targets', 'date']);
 // A flag is written only when true.
 const BOOLEAN = new Set(['force']);
 
@@ -258,7 +257,7 @@ const LINES = new Map([
   [TEAM_APPROVAL_LINE, ['network', 'fluxid', 'key', 'id', 'request', { optional: 'digest' }, 'targets', 'root', 'issued', 'expires']],
   [DELEGATION_LINE, ['network', 'fluxid', 'to', 'app', 'scope', 'id', 'issued', 'expires']],
   [DELEGATION_REVOKE_LINE, ['network', 'fluxid', 'id', 'expires']],
-  [SOCKET_LINE, ['target', 'namespace', 'created', 'nonce']],
+  [SOCKET_LINE, ['target', 'namespace', 'issued', 'nonce']],
   [APP_INSTRUCTION_LINE, ['network', 'fluxid', 'app', 'registration', { optional: 'component' }, 'change', { optional: 'force' }, 'date']],
   [NODE_REPORT_LINE, ['network', 'node', 'issued', 'nonce', 'digest']],
 ]);
@@ -270,7 +269,7 @@ const LINES = new Map([
  *
  * @param {string} type - one of the *_LINE constants
  * @param {Record<string, string | number | boolean | undefined>} fields - by name; timestamps,
- *   `created`, `targets` and `date` as numbers, `force` as a boolean (written only when true)
+ *   `targets` and `date` as numbers, `force` as a boolean (written only when true)
  * @returns {string}
  * @throws {TypeError} when a field is missing, unknown or outside its form
  */
@@ -306,7 +305,7 @@ export function buildLine(type, fields) {
  * @template {keyof LineFieldsByType} [T=keyof LineFieldsByType]
  * @param {unknown} text
  * @param {T} [expectedType] - refuse any other type
- * @returns {ParsedLine<T>|null} timestamps, `created`,
+ * @returns {ParsedLine<T>|null} timestamps,
  *   `targets` and `date` as numbers, `force` as true when present,
  *   `request` without its quotes; null when the text is not exactly a line
  */

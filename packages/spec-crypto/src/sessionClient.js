@@ -183,7 +183,7 @@ export class SessionClient {
    * @returns {Promise<SocketAuth>}
    */
   async socketAuth(namespace, { target, delegation }) {
-    const connect = buildLine(SOCKET_LINE, { target, namespace, created: this.#created(), nonce: newNonce() });
+    const connect = buildLine(SOCKET_LINE, { target, namespace, issued: this.#now(), nonce: newNonce() });
     const signature = await this.#signer.sign(utf8ToBytes(connect));
     return {
       ...(await this.#credential()),
