@@ -107,6 +107,17 @@
  */
 
 /**
+ * A node report, the reporting node's public key from the node list, and the verdict.
+ * @typedef {object} NodeReportVector
+ * @property {string} name
+ * @property {string} line
+ * @property {string} sig
+ * @property {string} publicKey - lowercase hex, compressed or uncompressed
+ * @property {{ok: true, node: string, issued: number, nonce: string, digest: string} | Refused} expect -
+ *   on acceptance `digest` is the Content-Digest the line names
+ */
+
+/**
  * The session grant test vector file.
  * @typedef {object} SessionGrantVectors
  * @property {string} $comment
@@ -121,6 +132,7 @@
  * @property {SocketVector[]} sockets
  * @property {RevocationVector[]} revocations
  * @property {InstructionVector[]} instructions
+ * @property {NodeReportVector[]} nodeReports
  */
 
 export {};

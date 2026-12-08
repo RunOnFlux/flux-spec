@@ -1,5 +1,5 @@
 import {
-  GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, APP_INSTRUCTION_LINE,
+  GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, APP_INSTRUCTION_LINE, NODE_REPORT_LINE,
   DELEGATION_SCOPES, isDelegationScope, SESSION_LIMITS, NONCE_BYTES, EMPTY_CONTENT_DIGEST, buildLine, approvalRequest,
   contentDigest, encodeBase64url, targetsRoot, targetsProofs, encodeTargetProof,
 } from '@runonflux/flux-spec';
@@ -10,7 +10,8 @@ import { privateKeyFromWif, p2pkhAddressOf } from './messageSigning.js';
  * filled in and within the limits a node applies.
  *
  * Each builder answers the line; the wallet signs it (`signLine` for a key held
- * here, the user's wallet in a browser).
+ * here, the user's wallet in a browser). A node signs its report with its own
+ * key: `signLine(line, walletFromWif(<the node's WIF>))`.
  */
 
 /** @import { SessionNetwork, DelegationScope, AppChange } from '@runonflux/flux-spec' */
@@ -91,6 +92,19 @@ export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, 
  */
 export function buildDelegationRevocation({ network, fluxid, id, expires }) {
   return buildLine(DELEGATION_REVOKE_LINE, { network, fluxid, id, expires });
+}
+
+/**
+ * A node's report to a service: the node, by its collateral outpoint, vouches
+ * for the body whose Content-Digest the line names.
+ *
+ * @param {{network: SessionNetwork, node: string, digest: string, now?: number|undefined, nonce?: string|undefined}} options -
+ *   `node` is the collateral outpoint as `<txid>:<vout>`, the txid in lowercase hex; `digest`
+ *   is the body's Content-Digest (`contentDigest` of `@runonflux/flux-spec`)
+ * @returns {string}
+ */
+export function buildNodeReport({ network, node, digest, now = Date.now(), nonce = newNonce() }) {
+  return buildLine(NODE_REPORT_LINE, { network, node, issued: now, nonce, digest });
 }
 
 /**

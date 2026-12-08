@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {
   GRANT_LINE, GRANT_REVOKE_LINE, TEAM_APPROVAL_LINE, DELEGATION_LINE, DELEGATION_REVOKE_LINE, SOCKET_LINE,
-  APP_INSTRUCTION_LINE, EMPTY_CONTENT_DIGEST, parseLine, parseAuthorization, parseSessionKey, parseRequestSignature,
+  APP_INSTRUCTION_LINE, NODE_REPORT_LINE, EMPTY_CONTENT_DIGEST, parseLine, parseAuthorization, parseSessionKey, parseRequestSignature,
   requestSignatureBase, parseContentDigest, parseTargetProof, verifyTargetProof, splitSignedUrl,
   approvalRequest, formDecode, verifyEd25519, URL_TARGET_PARAM, SESSION_LIMITS, NETWORKS, isSessionNetwork,
 } from '@runonflux/flux-spec';
@@ -63,7 +63,7 @@ import { asError, hasOwnKey } from '@runonflux/flux-spec/internal';
 export const REFUSALS = Object.freeze([
   'malformed', 'network', 'grant-signature', 'grant-expired', 'grant-lifetime', 'grant-issued-ahead',
   'grant-revoked', 'grant-before-log', 'key', 'request-signature', 'clock', 'target', 'approval-required', 'approval',
-  'delegation-refused', 'delegation', 'instruction', 'instruction-signature', 'instruction-signer',
+  'delegation-refused', 'delegation', 'instruction', 'instruction-signature', 'instruction-signer', 'report-signature',
 ]);
 
 // consensus: instruction-delegation-scope
@@ -525,6 +525,38 @@ export async function verifyGrantRevocation(line, signature, { network, now, cur
   if (r.before > now + limits.window) return refuse('clock', 'the revocation\'s cutoff is ahead of this node\'s clock');
   if (!(await verifySignature(line, r.fluxid, signature, { curve }))) return refuse('grant-signature', 'not signed by its Flux ID');
   return { ok: true, fluxid: r.fluxid, before: r.before };
+}
+
+/**
+ * Verify a node's report: a node report line, signed with the node's key over
+ * the body it sends.
+ *
+ * The caller looks the line's `node` up in the deterministic node list and
+ * passes that node's public key; it hashes the body it received and compares it
+ * with the returned `contentDigest`, and records the replay key before acting,
+ * refusing one it already holds within the session window.
+ *
+ * @param {string} line
+ * @param {string} signature - the node key's Bitcoin message signature, base64
+ * @param {import('./types.js').NodeReportVerifyOptions} options
+ * @returns {Promise<import('./types.js').NodeReportAcceptance|Refusal>}
+ */
+export async function verifyNodeReport(line, signature, { publicKey, network, now, curve }) {
+  const parsed = parseLine(line, NODE_REPORT_LINE);
+  if (!parsed) return refuse('malformed', 'not a node report line');
+  const r = parsed.fields;
+  if (r.network !== network) return refuse('network', `the report is for ${r.network}`);
+  const skew = r.issued - now;
+  if (Math.abs(skew) > SESSION_LIMITS.window) {
+    return refuse('clock', `the report was signed ${Math.round(Math.abs(skew) / 1000)} s ${skew < 0 ? 'before' : 'after'} this clock; the window is ${SESSION_LIMITS.window / 1000} s`);
+  }
+  if (typeof publicKey !== 'string' || !/^(?:0[23][0-9a-f]{64}|04[0-9a-f]{128})$/.test(publicKey)) {
+    throw new TypeError('publicKey is the node\'s secp256k1 public key, compressed or uncompressed, in lowercase hex');
+  }
+  if (!(await verifySignature(line, publicKey, signature, { curve }))) return refuse('report-signature', 'not signed by the node\'s key');
+  const contentDigest = parseContentDigest(r.digest);
+  if (!contentDigest) return refuse('malformed', 'the report\'s digest is not one sha-256 member');
+  return { ok: true, node: r.node, issued: r.issued, contentDigest, replayKey: { node: r.node, nonce: r.nonce, issued: r.issued } };
 }
 
 /**

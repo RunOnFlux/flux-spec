@@ -146,5 +146,6 @@ export {
   verifySessionKeySignature,
   verifyDelegation,
   verifyAppInstruction,
+  verifyNodeReport,
 } from './signature/sessionGrant.js';
 export * from './types.js';

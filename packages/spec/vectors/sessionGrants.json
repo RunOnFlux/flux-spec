@@ -1669,5 +1669,106 @@
         "reason": "malformed"
       }
     }
+  ],
+  "nodeReports": [
+    {
+      "name": "a report signed with an uncompressed node key",
+      "line": "flux-node-report v1 network=mainnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764316740000 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "G91eVAfXuslhjCz5IM447aA1EpSdau8lUvEfoliCK1nnZIIdS/V+cHJFiE8akpa355J0Oti7IT9Nz6CF1Swc2og=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": true,
+        "node": "77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0",
+        "issued": 1764316740000,
+        "nonce": "0Cs73OTXQbLukFgB07lzSQ",
+        "digest": "sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:"
+      }
+    },
+    {
+      "name": "a report signed with a compressed node key",
+      "line": "flux-node-report v1 network=mainnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764316740000 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "IAmMxda8UGMg3WJbqJoz57iECddM+p6/sWlhEJ7/aCcneEaHGftu8VeDUfYrQU+nUlvej1TVSCNGAvKPjD20Nzc=",
+      "publicKey": "030188f267f9957b4a9e40e6b50df6c9c2d02898716bb30dad47117d0a33f84848",
+      "expect": {
+        "ok": true,
+        "node": "77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0",
+        "issued": 1764316740000,
+        "nonce": "0Cs73OTXQbLukFgB07lzSQ",
+        "digest": "sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:"
+      }
+    },
+    {
+      "name": "a report issued the session window before the clock",
+      "line": "flux-node-report v1 network=mainnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764316500000 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "HDj1Q8/uJyK96koJyVdTwK/kKSod4B4/QP5U564pE/GuXxQA+zH+g6H587JtWLLBiX9zElXOkHh+5r/3DPy5jZA=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": true,
+        "node": "77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0",
+        "issued": 1764316500000,
+        "nonce": "0Cs73OTXQbLukFgB07lzSQ",
+        "digest": "sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:"
+      }
+    },
+    {
+      "name": "a report signed by another node",
+      "line": "flux-node-report v1 network=mainnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764316740000 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "HKRDXGFRta61KF1Gj7crhsglDWFgmfTDKX5i/KrFrzCOU11vT5G9RcLcTsR5ZgGAaCMMNjKDSunfpRmXNiwmPfE=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": false,
+        "reason": "report-signature"
+      }
+    },
+    {
+      "name": "a report signed as the compressed form of an uncompressed node key",
+      "line": "flux-node-report v1 network=mainnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764316740000 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "H91eVAfXuslhjCz5IM447aA1EpSdau8lUvEfoliCK1nnZIIdS/V+cHJFiE8akpa355J0Oti7IT9Nz6CF1Swc2og=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": false,
+        "reason": "report-signature"
+      }
+    },
+    {
+      "name": "a report for another network",
+      "line": "flux-node-report v1 network=testnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764316740000 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "G3rBGDZbmXNa9H6scrtkuPHnXEYCySb8WG6765BHHJhjCWfajJ3SqOrzSkqwrwDNF+HKSP7KM5X3zvVROpot+Xk=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": false,
+        "reason": "network"
+      }
+    },
+    {
+      "name": "a report issued past the session window before the clock",
+      "line": "flux-node-report v1 network=mainnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764316499999 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "HGJGkSZ0yXzONaq9ynEZ+SxSvMtB48VS2vGW74V009iGaJyXnrYu/oXffIyDkE6qWVNnXlg1FzL6wskPRKphbe8=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": false,
+        "reason": "clock"
+      }
+    },
+    {
+      "name": "a report issued past the session window ahead of the clock",
+      "line": "flux-node-report v1 network=mainnet node=77ddfc8b4a0fc27221e4c898f9d51b5908477105f0e0ebb685c312827a82110d:0 issued=1764317100001 nonce=0Cs73OTXQbLukFgB07lzSQ digest=sha-256=:RipsmDo2XwwNWOJ3b1yJDMCHOpU942QUf25HixgUK88=:",
+      "sig": "HPo1RlKQjYaKWLkfGm1zCK4rROX2+4YXLlNSgk2aQLJyOGGGSmZnUMCECoZQQxym8gnfr32E2V7Ywt3Cnw86vYw=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": false,
+        "reason": "clock"
+      }
+    },
+    {
+      "name": "a grant revocation in place of a report",
+      "line": "flux-session-revoke v1 network=mainnet fluxid=15NbY7kWRsz3mxwq6917zmVBy8jAauSce1 before=1764316740000",
+      "sig": "G10ILrwrLdr5FwKDmkkl8keA+3RyWzTLDQ+NqDEjXNoFJLEs+iuaNTvMJn5er4N/olL6wYz4H5bdayPQCnsprhU=",
+      "publicKey": "049cfa13e3ef3eb6b09af7db0d57f0e8f134ac653a4505695d58d27d09a41d8c9ec3e0e4b4c0349769b2ba840125797ccd2fc2672e0650355a4b5ba44c3924a0ff",
+      "expect": {
+        "ok": false,
+        "reason": "malformed"
+      }
+    }
   ]
 }

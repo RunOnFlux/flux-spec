@@ -7,7 +7,8 @@
  * approval, a delegate adds the owner's delegation, and the wallet revokes
  * grants and delegations with lines of their own. A change to an app on every
  * node holding it is an app instruction, signed by a wallet and kept by each
- * node as the app's desired state. This module builds and
+ * node as the app's desired state. A node signs what it reports to a service
+ * with a node report line, over the body it sends. This module builds and
  * parses every line, the `Authorization: FluxGrant` value that carries them,
  * and the request signature's profile. Verification is
  * `@runonflux/flux-spec-backend`'s.
@@ -40,6 +41,7 @@ export const DELEGATION_LINE = 'flux-delegation';
 export const DELEGATION_REVOKE_LINE = 'flux-delegation-revoke';
 export const SOCKET_LINE = 'flux-socket';
 export const APP_INSTRUCTION_LINE = 'flux-app-instruction';
+export const NODE_REPORT_LINE = 'flux-node-report';
 
 /** @import { SessionNetwork, DelegationScope, AppChange } from './types.js' */
 
@@ -150,6 +152,8 @@ const HEX_DIGEST = /^[0-9a-f]{64}$/;
 const TARGET = /^[A-Za-z0-9.:[\]-]{1,255}$/;
 const NAMESPACE = /^\/[a-z0-9-]{0,63}$/;
 const REQUEST = /^"([A-Z]{1,16}) (\/[\x21\x23-\x5b\x5d-\x7e]*)"$/;
+// A collateral outpoint, the node it names: one spelling per node.
+const OUTPOINT = /^[0-9a-f]{64}:(?:0|[1-9][0-9]{0,4})$/;
 
 /**
  * @param {string} value
@@ -215,6 +219,7 @@ const FORMS = {
   targets: (v) => /^[1-9][0-9]{0,6}$/.test(v),
   root: (v) => HEX_DIGEST.test(v),
   target: (v) => TARGET.test(v),
+  node: (v) => OUTPOINT.test(v),
   namespace: (v) => NAMESPACE.test(v),
 };
 
@@ -254,6 +259,7 @@ const LINES = new Map([
   [DELEGATION_REVOKE_LINE, ['network', 'fluxid', 'id', 'expires']],
   [SOCKET_LINE, ['target', 'namespace', 'created', 'nonce']],
   [APP_INSTRUCTION_LINE, ['network', 'fluxid', 'app', 'registration', { optional: 'component' }, 'change', { optional: 'force' }, 'date']],
+  [NODE_REPORT_LINE, ['network', 'node', 'issued', 'nonce', 'digest']],
 ]);
 
 // ── Lines ────────────────────────────────────────────────────────────
