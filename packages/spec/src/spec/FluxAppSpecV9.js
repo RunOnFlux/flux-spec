@@ -1,3 +1,4 @@
+import { APP_EVENT_TYPE } from '../event/appEventType.js';
 import { FluxAppSpecBase } from './FluxAppSpecBase.js';
 import { ValidationPurpose, assertKnownPurpose } from '../ValidationPurpose.js';
 import {
@@ -2208,9 +2209,21 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
   }
 }
 
+/**
+ * A v9 message's fields: a registration always buys its term; an update buys
+ * one only when its `extend` says so.
+ * @param {import('./types.js').MessageFields} fields
+ */
+const v9EventFields = (fields) => ({
+  type: fields.type,
+  spec: fields.spec,
+  timestamp: fields.timestamp,
+  extend: fields.type === APP_EVENT_TYPE.REGISTER ? true : fields.extend,
+});
+
 /** @type {import('./types.js').MessageBuilder} */
 const V9_MESSAGE = {
-  build: (fields) => AppEvent.of(fields),
+  build: (fields) => AppEvent.of(v9EventFields(fields)),
   seal: (fields, seal) => {
     const { provider } = seal;
     const recipient = 'recipient' in seal ? seal.recipient : null;
@@ -2220,7 +2233,7 @@ const V9_MESSAGE = {
     if (!(recipient instanceof AttestedTransportKey)) {
       throw new TypeError('a v9 private spec is sealed for transport to an AttestedTransportKey');
     }
-    return AppEvent.of(fields).sealedTo(provider, recipient);
+    return AppEvent.of(v9EventFields(fields)).sealedTo(provider, recipient);
   },
 };
 

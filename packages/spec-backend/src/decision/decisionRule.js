@@ -1,6 +1,7 @@
 import {
   UpdatePolicy, ValidationError, appUuid, registrationIdentity, isAppIdentity, v7SecretsRefusal, v7RepoauthRefusal,
   SealedSpecBase, termEndTime,
+  APP_EVENT_TYPE,
 } from '@runonflux/flux-spec';
 import { AppDecision } from '../domain/AppDecision.js';
 import { authorizeAppEvent } from '../event/authorizeAppEvent.js';
@@ -321,7 +322,7 @@ async function appliedUpdatesBefore(entries, i, chain, uuid) {
     if (earlier.decision?.decision === APPLIED && earlier.type === UPDATE && earlier.decision.uuid === uuid) {
       // eslint-disable-next-line no-await-in-loop
       const blockTime = earlier.record.blockTime ?? await chain.blockTime(earlier);
-      events.push({ type: 'fluxappupdate', timestamp: blockTime * 1000 });
+      events.push({ type: APP_EVENT_TYPE.UPDATE, timestamp: blockTime * 1000 });
     }
   }
   return events;

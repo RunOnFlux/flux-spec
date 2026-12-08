@@ -1,6 +1,7 @@
 import {
   buildSignaturePayload, canonicalJson, RenewalVerdict, UpdatePolicy,
   SealedSpecBase, omit,
+  APP_EVENT_TYPE, LEGACY_APP_EVENT_TYPE,
 } from '@runonflux/flux-spec';
 import { computeMessageHash } from '../signature/signaturePayload.js';
 import { deserializeLegacySpec } from '../domain/deserializeSpec.js';
@@ -145,8 +146,8 @@ export class SignedAppEventLegacy {
    * @returns {string}
    */
   get type() {
-    if (this.#originalType === 'zelappregister') return 'fluxappregister';
-    if (this.#originalType === 'zelappupdate') return 'fluxappupdate';
+    if (this.#originalType === LEGACY_APP_EVENT_TYPE.REGISTER) return APP_EVENT_TYPE.REGISTER;
+    if (this.#originalType === LEGACY_APP_EVENT_TYPE.UPDATE) return APP_EVENT_TYPE.UPDATE;
     return this.#originalType;
   }
 
@@ -158,8 +159,8 @@ export class SignedAppEventLegacy {
   get timestamp() { return this.#timestamp; }
   get signature() { return this.#signature; }
 
-  get isRegistration() { return this.type === 'fluxappregister'; }
-  get isUpdate() { return this.type === 'fluxappupdate'; }
+  get isRegistration() { return this.type === APP_EVENT_TYPE.REGISTER; }
+  get isUpdate() { return this.type === APP_EVENT_TYPE.UPDATE; }
 
   /**
    * Whether the spec in this event is encrypted.

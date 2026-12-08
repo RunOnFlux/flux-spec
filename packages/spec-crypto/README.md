@@ -19,14 +19,14 @@ ESM only, Node 24+, and browser-safe. Depends on `@runonflux/flux-spec`.
 | `X25519SealProvider` | `SealProvider` | sealed boxes (`x25519-xchacha20poly1305`): the ingress attestation note and the playground audit record, to the fluxteam key. |
 
 ```js
-import { appEventFor } from '@runonflux/flux-spec';
+import { APP_EVENT_TYPE, appEventFor } from '@runonflux/flux-spec';
 import { RegisteredSpec, versionClassFor } from '@runonflux/flux-spec-backend';
 import { RsaWrapProvider } from '@runonflux/flux-spec-crypto';
 
 // Seal a private v8 spec into its message, to the key for the owner the spec names.
 const spec = versionClassFor(document.version).fromPrivateSubmission(document, { purpose, chain, height });
 const message = await appEventFor({
-  type, spec, timestamp, seal: { provider: await RsaWrapProvider.fromPublicKey(ownerKey) },
+  type: APP_EVENT_TYPE.REGISTER, spec, timestamp, seal: { provider: await RsaWrapProvider.fromPublicKey(ownerKey) },
 });
 
 // Read it back as its owner, with the key for its original owner (GET /apps/apporiginalowner/:name).

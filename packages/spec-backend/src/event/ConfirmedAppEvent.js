@@ -1,6 +1,7 @@
 import {
   assertContentHashDigest, buildSignaturePayloadV2, ValidationError, CODES, contentManifestFrom,
   SealedSpecBase,
+  APP_EVENT_TYPE,
 } from '@runonflux/flux-spec';
 import { computeMessageHashV2 } from '../signature/signaturePayload.js';
 import { buildArcaneAttestMessage, envelopeHash, verifyArcaneAttestationSignature } from '../signature/arcaneAttestation.js';
@@ -144,7 +145,7 @@ export class ConfirmedAppEvent {
         value: this.#extend,
       }]);
     }
-    if (this.#type === 'fluxappregister' && this.#extend !== true) {
+    if (this.#type === APP_EVENT_TYPE.REGISTER && this.#extend !== true) {
       throw new Error('ConfirmedAppEvent: registration must have extend=true');
     }
     // Before the reconcile below: for a sealed spec that reconcile is deferred
@@ -213,8 +214,8 @@ export class ConfirmedAppEvent {
    */
   get contentManifest() { return this.#contentManifest; }
 
-  get isRegistration() { return this.#type === 'fluxappregister'; }
-  get isUpdate() { return this.#type === 'fluxappupdate'; }
+  get isRegistration() { return this.#type === APP_EVENT_TYPE.REGISTER; }
+  get isUpdate() { return this.#type === APP_EVENT_TYPE.UPDATE; }
 
   /** @returns {boolean} */
   get isEncrypted() { return this.#spec instanceof SealedSpecBase; }

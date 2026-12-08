@@ -1,3 +1,5 @@
+import { APP_EVENT_TYPE } from '../event/appEventType.js';
+
 /**
  * Transport encryption constants.
  *
@@ -59,8 +61,8 @@ export const CONTENT_LOCATOR_AAD_REF = 'bloblocator';
  * binds the signed type directly.
  */
 export const TRANSPORT_PURPOSE = Object.freeze({
-  REGISTER: 'fluxappregister',
-  UPDATE: 'fluxappupdate',
+  REGISTER: APP_EVENT_TYPE.REGISTER,
+  UPDATE: APP_EVENT_TYPE.UPDATE,
   PREFLIGHT: 'fluxapppreflight',
 });
 

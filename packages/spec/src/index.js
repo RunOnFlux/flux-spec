@@ -126,6 +126,7 @@ export { OpenedSpec } from './spec/OpenedSpec.js';
 export { SealedSpecBase } from './spec/SealedSpecBase.js';
 export { SealedSpecV9 } from './spec/SealedSpecV9.js';
 export { SpecDraft, OpenedSpecDraft } from './spec/SpecDraft.js';
+export { APP_EVENT_TYPE, LEGACY_APP_EVENT_TYPE, isAppEventType } from './event/appEventType.js';
 export { AppEvent } from './event/AppEvent.js';
 export { AppEventLegacy } from './event/AppEventLegacy.js';
 export { appEventFor } from './event/appEventFor.js';
