@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec-backend",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "type": "module",
   "description": "Flux app spec legacy classes, encryption, app events, deployment, and business logic",
   "license": "BlueOak-1.0.0",
