@@ -387,6 +387,10 @@ describe('decisionRule', () => {
       expect(verdicts(await decide([entry({ label: 'r', height: H, spec: null })]))).to.deep.equal(['invalid']);
       const { chain } = makeChain({ activationHeight: () => H + 1 });
       expect(verdicts(await decide([entry({ label: 'r', height: H })], chain))).to.deep.equal(['not-activated']);
+      for (const never of [null, undefined]) {
+        const { chain: unscheduled } = makeChain({ activationHeight: () => never });
+        expect(verdicts(await decide([entry({ label: 'r', height: H })], unscheduled)), String(never)).to.deep.equal(['not-activated']);
+      }
     });
   });
 
@@ -491,12 +495,14 @@ describe('decisionRule', () => {
       expect(verdicts(await at(cancelledAt + HOLD_BLOCKS + 100))).to.deep.equal(['applied', 'applied', 'applied']);
     });
 
-    it('judges nothing below the v9 height, and reads a v1-v8 term\'s end as its end height\'s block time', async () => {
+    it('judges nothing below the v9 height or on a chain with none, and reads a v1-v8 term\'s end as its end height\'s block time', async () => {
       const again = () => entry({ label: 'again', height: legacyEnd() + 100, signers: [OTHER], spec: v8Spec({ owner: OTHER }) });
       const { chain } = makeChain({ activationHeight: (version) => new Map([[7, 0], [8, 0], [9, legacyEnd() + 200]]).get(version) });
       expect(verdicts(await decide([entry({ label: 'first', height: H }), again()], chain))).to.deep.equal(['applied', 'applied']);
       const { chain: atIt } = makeChain({ activationHeight: (version) => new Map([[7, 0], [8, 0], [9, legacyEnd() + 100]]).get(version) });
       expect(verdicts(await decide([entry({ label: 'first', height: H }), again()], atIt))).to.deep.equal(['applied', 'name-reserved']);
+      const { chain: unscheduled } = makeChain({ activationHeight: (version) => new Map([[7, 0], [8, 0], [9, null]]).get(version) });
+      expect(verdicts(await decide([entry({ label: 'first', height: H }), again()], unscheduled))).to.deep.equal(['applied', 'applied']);
       /** @type {number[]} */
       const heights = [];
       const { chain: reading } = makeChain({ blockTimeAtHeight: async (h) => { heights.push(h); return stamp(h); } });

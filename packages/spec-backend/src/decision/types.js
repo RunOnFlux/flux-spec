@@ -48,8 +48,8 @@
 /**
  * The node's chain state, as the rule asks it.
  * @typedef {object} DecisionChain
- * @property {(version: number) => (number|undefined)} activationHeight - the
- *   height a spec version is accepted from; undefined for a version never accepted.
+ * @property {(version: number) => (number|null|undefined)} activationHeight - the
+ *   height a spec version is accepted from; null or undefined for a version never accepted.
  *   Version 9's is the height every v9 rule starts at
  * @property {(spec: import('../types.js').StoredSpec, at: PriceMoment) => Promise<bigint>} registrationFee - 0n
  *   when no price is in force

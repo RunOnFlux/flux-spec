@@ -856,6 +856,15 @@ export const MUTATIONS = [
     to: "export const V9_ACTIVATION = new Activation({ main: 1, labnet: null }, { name: 'v9' });",
   },
   {
+    id: 'decision-version-activated',
+    what: 'a spec version accepted only from a height the chain names',
+    why: 'a version the chain has not scheduled would be accepted from block 0',
+    package: 'spec-backend',
+    file: 'packages/spec-backend/src/decision/decisionRule.js',
+    from: "  return typeof from === 'number' && Number.isSafeInteger(from) && height >= from;",
+    to: '  return height >= (from ?? 0);',
+  },
+  {
     id: 'quorum-grant-activation-height',
     what: 'the height the grant plane activates at on mainnet',
     why: 'the plane decides a primary where every other node still elects one',
