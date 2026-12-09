@@ -7,4 +7,4 @@ import { Activation } from './Activation.js';
  * its last owner. Every message below it is judged as the releases before v9
  * judged it.
  */
-export const V9_ACTIVATION = new Activation({ main: 3_223_500, labnet: 0 }, { name: 'v9' });
+export const V9_ACTIVATION = new Activation({ main: 3_223_500, labnet: null }, { name: 'v9' });

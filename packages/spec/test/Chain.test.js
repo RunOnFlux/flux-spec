@@ -258,9 +258,10 @@ describe('a test chain', () => {
 });
 
 describe('V9_ACTIVATION', () => {
-  it('is one height per network, set by its name on the harness', () => {
+  it('is set on mainnet, unscheduled on labnet, and set by its name on the harness', () => {
     expect(V9_ACTIVATION.heightOn(Chain.MAIN)).to.equal(3_223_500);
-    expect(V9_ACTIVATION.heightOn(Chain.LABNET)).to.equal(0);
+    expect(V9_ACTIVATION.heightOn(Chain.LABNET)).to.equal(null);
+    expect(V9_ACTIVATION.isActive(Chain.LABNET, Number.MAX_SAFE_INTEGER)).to.equal(false);
     expect(V9_ACTIVATION.heightOn(Chain.HARNESS)).to.equal(3_223_500);
     expect(V9_ACTIVATION.heightOn(Chain.HARNESS.withActivations([[V9_ACTIVATION, 2_000_000]]))).to.equal(2_000_000);
   });

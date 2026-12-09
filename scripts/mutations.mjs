@@ -852,8 +852,8 @@ export const MUTATIONS = [
     why: "v9 rules apply where every other node applies v8's",
     package: 'spec',
     file: 'packages/spec/src/v9Activation.js',
-    from: "export const V9_ACTIVATION = new Activation({ main: 3_223_500, labnet: 0 }, { name: 'v9' });",
-    to: "export const V9_ACTIVATION = new Activation({ main: 1, labnet: 0 }, { name: 'v9' });",
+    from: "export const V9_ACTIVATION = new Activation({ main: 3_223_500, labnet: null }, { name: 'v9' });",
+    to: "export const V9_ACTIVATION = new Activation({ main: 1, labnet: null }, { name: 'v9' });",
   },
   {
     id: 'quorum-grant-activation-height',
