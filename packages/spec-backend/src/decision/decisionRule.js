@@ -248,6 +248,19 @@ async function sealedFieldsRefusal(spec, { name, record, isRegistration, entries
 }
 
 /**
+ * Whether a spec version is accepted at a height: only a height the chain names
+ * activates it.
+ * @param {DecisionChain} chain
+ * @param {number} version
+ * @param {number} height
+ */
+function activeAt(chain, version, height) {
+  const from = chain.activationHeight(version);
+  // consensus: decision-version-activated
+  return typeof from === 'number' && Number.isSafeInteger(from) && height >= from;
+}
+
+/**
  * Whether a decided entry was applied: an applied decision is made only on a parsed spec.
  * @param {DecisionEntry} entry
  * @returns {entry is AppliedEntry}
@@ -359,8 +372,7 @@ async function decideOne(entries, i, name, chain) {
   // A name in an identity's form is reserved for identities, whatever version
   // the message is: the legacy classes tolerate it on read so history replays.
   if (isAppIdentity(spec.name)) return refused(entry, name, 'invalid');
-  const activation = chain.activationHeight(spec.version);
-  if (activation === undefined || record.height < activation) return refused(entry, name, 'not-activated');
+  if (!activeAt(chain, spec.version, record.height)) return refused(entry, name, 'not-activated');
 
   // Content in the clear is invalid wherever it is read: a content app is
   // encrypted, and a cleartext spec carrying content came through a node that
@@ -392,8 +404,7 @@ async function decideOne(entries, i, name, chain) {
       // name again, judged at this block's time against the term's end, from
       // the v9 height on so that it never judges history. A cancelled term
       // ended at the cancellation's block.
-      const v9From = chain.activationHeight(9);
-      if (v9From !== undefined && record.height >= v9From && !entry.signers.includes(standing.spec.owner)) {
+      if (activeAt(chain, 9, record.height) && !entry.signers.includes(standing.spec.owner)) {
         const now = clock.tipBlockTime ?? await chain.blockTime(entry);
         const ended = standing.spec.isCancellation
           ? standing.record.blockTime ?? await chain.blockTime(standing)
