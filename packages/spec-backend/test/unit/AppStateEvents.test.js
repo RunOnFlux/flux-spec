@@ -1,0 +1,172 @@
+import { expect } from 'chai';
+import { AppStateEvents } from '../../src/domain/AppStateEvents.js';
+import { StorageProvider } from '../../src/provider/StorageProvider.js';
+import { InMemoryStorageProvider } from '../../src/testing/InMemoryStorageProvider.js';
+import * as backend from '../../src/index.js';
+
+/** @import { AggregationStage, StorageRecord } from '../../src/provider/types.js' */
+
+// What the store asks of its provider and makes of the answer. What the pipeline
+// answers over stored events is test/mongo's (npm run test:mongo).
+
+/** A provider that answers every aggregation with the rows it is given, and keeps each call. */
+class AnsweringProvider extends StorageProvider {
+  /** @type {Array<{store: string, pipeline: readonly AggregationStage[]}>} */
+  calls = [];
+
+  /** @param {StorageRecord[]} rows */
+  constructor(rows) {
+    super();
+    this.rows = rows;
+  }
+
+  /**
+   * @param {string} store
+   * @param {readonly AggregationStage[]} pipeline
+   * @returns {Promise<StorageRecord[]>}
+   * @override
+   */
+  async aggregate(store, pipeline) {
+    this.calls.push({ store, pipeline });
+    return structuredClone(this.rows);
+  }
+}
+
+const TIMING = { runningExpiryMs: 7500 * 1000, nodeDownGraceMs: 420 * 1000 };
+const now = new Date('2026-12-11T12:00:00Z');
+const at = new Date('2026-12-11T11:58:00Z');
+
+/**
+ * @param {Partial<Record<string, unknown>>} fields
+ * @returns {StorageRecord}
+ */
+const row = (fields) => ({
+  name: 'AppA',
+  hash: 'h1',
+  ip: '10.0.0.1:16127',
+  outpoint: null,
+  broadcastedAt: at,
+  state: 'active',
+  replica: null,
+  meshCa: null,
+  meshVoucher: null,
+  meshPort: null,
+  meshMtu: null,
+  meshAnchor: null,
+  expireAt: new Date(at.getTime() + TIMING.runningExpiryMs),
+  ...fields,
+});
+
+/**
+ * Every value under `node` whose key is `key`.
+ * @param {unknown} node
+ * @param {string} key
+ * @returns {unknown[]}
+ */
+function valuesAt(node, key) {
+  if (Array.isArray(node)) return node.flatMap((item) => valuesAt(item, key));
+  if (node === null || typeof node !== 'object' || node instanceof Date || node instanceof RegExp) return [];
+  return Object.entries(node).flatMap(([k, v]) => (k === key ? [v, ...valuesAt(v, key)] : valuesAt(v, key)));
+}
+
+describe('AppStateEvents', () => {
+  it('is exported from the package', () => {
+    expect(backend.AppStateEvents).to.equal(AppStateEvents);
+  });
+
+  it('takes a StorageProvider and the running timing', () => {
+    expect(() => new AppStateEvents(/** @type {any} */ ({ aggregate() {} }), TIMING)).to.throw(/StorageProvider/);
+    expect(() => new AppStateEvents(new AnsweringProvider([]), /** @type {any} */ ({ runningExpiryMs: 1 }))).to.throw(/nodeDownGraceMs/);
+    expect(() => new AppStateEvents(new AnsweringProvider([]), /** @type {any} */ ({ nodeDownGraceMs: 1 }))).to.throw(/runningExpiryMs/);
+  });
+
+  it('declares its indexes: the event key unique, and the name indexes partial on their type', async () => {
+    const provider = new InMemoryStorageProvider();
+    await new AppStateEvents(provider, TIMING).ensureIndexes();
+    expect(provider.indexes.get('appStateEvents')).to.deep.equal([
+      { fields: ['ip', 'type', 'dedupKey'], unique: true },
+      { fields: ['type', 'expireAt'] },
+      { fields: ['type', 'ip', 'expireAt'] },
+      { fields: ['appNames', 'expireAt'], where: { type: 'apprunning' } },
+      { fields: ['removedNames', 'expireAt'], where: { type: 'appremoved' } },
+    ]);
+  });
+
+  it('refuses a read that states no instant', async () => {
+    const store = new AppStateEvents(new AnsweringProvider([]), TIMING);
+    for (const bad of [undefined, Date.now(), new Date(Number.NaN)]) {
+      let refused = null;
+      try { await store.running(/** @type {any} */ ({ now: bad, rules: {} })); } catch (error) { refused = error; }
+      expect(refused, String(bad)).to.be.an('error');
+    }
+  });
+
+  it('runs one pipeline over its store and answers its rows', async () => {
+    const provider = new AnsweringProvider([row({}), row({ name: 'AppB', ip: '10.0.0.2:16127' })]);
+    const store = new AppStateEvents(provider, TIMING);
+    const rows = await store.running({ now, rules: {} });
+    expect(rows.map((r) => `${r.name}@${r.ip}`)).to.deep.equal(['AppA@10.0.0.1:16127', 'AppB@10.0.0.2:16127']);
+    expect(provider.calls).to.have.length(1);
+    expect(provider.calls[0]?.store).to.equal('appStateEvents');
+    expect(Object.keys(provider.calls[0]?.pipeline[0] ?? {})).to.deep.equal(['$match']);
+  });
+
+  it('reports and leaves out a row that fails its checks', async () => {
+    /** @type {Array<[object, string]>} */
+    const unreadable = [];
+    const provider = new AnsweringProvider([row({}), row({ name: 7 }), row({ expireAt: 'soon' })]);
+    const store = new AppStateEvents(provider, { ...TIMING, onUnreadable: (stored, error) => unreadable.push([stored, error.message]) });
+    expect((await store.running({ now, rules: {} })).map((r) => r.name)).to.deep.equal(['AppA']);
+    expect(unreadable.map(([, message]) => message)).to.deep.equal([
+      'appStateEvents: a running row stores name of the wrong type',
+      'appStateEvents: a running row stores expireAt of the wrong type',
+    ]);
+  });
+
+  it('reads the rows standing at an address with those carried to it, and answers only those standing there', async () => {
+    const provider = new AnsweringProvider([row({ ip: '10.0.0.2:16127' }), row({ name: 'AppB', ip: '10.0.0.3:16127' })]);
+    const store = new AppStateEvents(provider, TIMING);
+    const translate = new Map([['10.0.0.1:16127', '10.0.0.2:16127'], ['10.0.0.2:16127', '10.0.0.3:16127']]);
+    const rows = await store.running({ now, rules: { translate }, ip: '10.0.0.2:16127' });
+    expect(rows.map((r) => `${r.name}@${r.ip}`)).to.deep.equal(['AppA@10.0.0.2:16127']);
+    expect(valuesAt(provider.calls[0]?.pipeline[0], 'ip')[0]).to.deep.equal({ $in: ['10.0.0.2:16127', '10.0.0.1:16127'] });
+  });
+
+  it('compares an off-list return given in milliseconds as a Date, in every form of read', async () => {
+    const before = Date.parse('2026-12-11T11:59:00Z');
+    for (const read of [{}, { appname: 'AppA' }]) {
+      const provider = new AnsweringProvider([]);
+      await new AppStateEvents(provider, TIMING).running({
+        now, rules: { offListReturned: [{ keys: ['10.0.0.1:16127'], before }] }, ...read,
+      });
+      const compared = [
+        ...valuesAt(provider.calls[0]?.pipeline[0], '$lt').filter((v) => !Array.isArray(v)),
+        ...valuesAt(provider.calls[0]?.pipeline[0], '$lt').filter(Array.isArray).map((pair) => pair[1]),
+      ];
+      expect(compared, JSON.stringify(read)).to.deep.equal([new Date(before)]);
+    }
+  });
+
+  it('refuses an off-list return that is not an instant', async () => {
+    const store = new AppStateEvents(new AnsweringProvider([]), TIMING);
+    let refused = null;
+    try {
+      await store.running({ now, rules: { offListReturned: [{ keys: ['10.0.0.1:16127'], before: /** @type {any} */ ('later') }] } });
+    } catch (error) { refused = error; }
+    expect(refused).to.be.an('error').with.property('message').that.matches(/not an instant/);
+  });
+
+  it('counts every spelling of a name together, by the name lowercased', async () => {
+    const provider = new AnsweringProvider([{ _id: 'AppA', count: 2 }, { _id: 'appa', count: 3 }, { _id: 'APPA', count: 1 }, { _id: 'web', count: 4 }]);
+    const counts = await new AppStateEvents(provider, TIMING).runningCounts({ now, rules: {} });
+    expect([...counts]).to.deep.equal([['appa', 6], ['web', 4]]);
+    expect(provider.calls[0]?.pipeline.at(-1)).to.deep.equal({ $group: { _id: '$ann.apps.name', count: { $sum: 1 } } });
+  });
+
+  it('takes the translate map as a Map', async () => {
+    const store = new AppStateEvents(new AnsweringProvider([]), TIMING);
+    let refused = null;
+    try { await store.running({ now, rules: { translate: /** @type {any} */ ({ a: 'b' }) } }); } catch (error) { refused = error; }
+    expect(refused).to.be.an('error').with.property('message').that.matches(/translate is a Map/);
+  });
+});

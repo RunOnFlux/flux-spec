@@ -531,4 +531,72 @@
  * @typedef {{component: string, resource: 'cpu'|'memory'|'persistentStorage', from: number, to: number}} ResourceChange
  */
 
+/**
+ * The address rules a read of the running set applies, decided by the node
+ * before the read.
+ * @typedef {Object} RunningSetRules
+ * @property {readonly string[]} [supersededIps] - addresses whose announcement the
+ *   node has replaced from a new address: their announcements yield no row
+ * @property {Map<string, string>} [translate] - the address each carried
+ *   announcement's rows stand at, by the address it was announced at
+ * @property {readonly string[]} [offListIps] - addresses off the node list past
+ *   its grace: every event at them is left out
+ * @property {ReadonlyArray<{keys: readonly string[], before: number|Date}>} [offListReturned] -
+ *   addresses back on the list after a departure past the grace, with the instant
+ *   of the return (epoch milliseconds or a Date): the events at them broadcast
+ *   before it are left out
+ */
+
+/**
+ * A read of the running set: the instant it is read at, the address rules, and
+ * what it is narrowed to.
+ * @typedef {Object} RunningSetRead
+ * @property {Date} now
+ * @property {RunningSetRules} rules
+ * @property {?string} [appname] - one app's rows, by name without case
+ * @property {?string} [ip] - the rows standing at one address
+ * @property {?string} [host] - the rows announced at one host, at any port
+ * @property {readonly string[]} [excludeHashes] - specs of another app of the same
+ *   name: their rows are left out
+ */
+
+/**
+ * A value as an announcing node signed it: JSON.
+ * @typedef {string|number|boolean|null|AnnouncedList|AnnouncedObject} AnnouncedValue
+ */
+
+/**
+ * A JSON array an announcing node signed.
+ * @typedef {Array<AnnouncedValue>} AnnouncedList
+ */
+
+/**
+ * A JSON object an announcing node signed.
+ * @typedef {{[key: string]: AnnouncedValue}} AnnouncedObject
+ */
+
+/**
+ * One running replica of an app, where it stands, and until when the row holds.
+ * The fields the announcing node signed are its values as it signed them.
+ * @typedef {Object} RunningRow
+ * @property {string} name - the app's name as announced
+ * @property {AnnouncedValue} [hash] - the spec the replica runs
+ * @property {string} ip - the address the row stands at
+ * @property {?string} outpoint
+ * @property {Date} broadcastedAt - the announcement's
+ * @property {AnnouncedValue} [runningSince] - the entry's, else the announcement's
+ * @property {AnnouncedValue} [osUptime]
+ * @property {AnnouncedValue} [staticIp]
+ * @property {'active'|'draining'|'stopping'} state
+ * @property {?string} replica
+ * @property {AnnouncedValue} meshCa
+ * @property {AnnouncedValue} meshVoucher
+ * @property {AnnouncedValue} meshPort
+ * @property {AnnouncedValue} meshMtu
+ * @property {AnnouncedValue} meshAnchor
+ * @property {Date} expireAt - the announcement's time plus the running expiry, or,
+ *   under a node-down certificate newer than it, the certificate's `since` plus the
+ *   node-down grace
+ */
+
 export {};

@@ -99,6 +99,7 @@ export { HostedInstance, HOSTED_FIELDS } from './domain/HostedInstance.js';
 export { HostedInstances, HOSTED_DERIVED_FIELDS, HOSTED_LEGACY_FIELDS } from './domain/HostedInstances.js';
 export { InstanceResources, COMPONENT_RESOURCE_FIELDS, RESOURCES_DOCUMENT_FIELDS } from './domain/InstanceResources.js';
 export { InstanceResourceStore, RESOURCES_DERIVED_FIELDS } from './domain/InstanceResourceStore.js';
+export { AppStateEvents } from './domain/AppStateEvents.js';
 export {
   AppMessage, PAYMENT_FIELDS, CONTENTS_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './domain/AppMessage.js';
