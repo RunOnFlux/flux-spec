@@ -11,8 +11,8 @@ import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields the collection stores beside each record so that every query it
- * answers is an indexed comparison. Computed on every write, taken off on
- * every read.
+ * answers is an indexed comparison. Computed on every write; a record read
+ * back holds none of them.
  *
  *   nameKey  the name the contents carry, in lower case
  *   paid     whether the record holds a payment
@@ -203,15 +203,13 @@ export class AppMessages {
   }
 
   /**
-   * The record a stored form holds.
+   * The record a stored form holds. AppMessage reads only the fields of its
+   * halves, so the derived fields stay out of it.
    * @param {object} stored
    * @returns {AppMessage}
    */
   static fromStored(stored) {
-    /** @type {Record<string, unknown>} */
-    const doc = { ...stored };
-    for (const field of MESSAGE_DERIVED_FIELDS) delete doc[field];
-    return AppMessage.deserialize(doc);
+    return AppMessage.deserialize(stored);
   }
 
   /**
