@@ -148,3 +148,14 @@ export function queryMatches(record, query = {}) {
     return holds(valueAt(record, field), condition);
   });
 }
+
+/**
+ * Refuses an addOrSet write whose `add` holds a field one of its `set` paths
+ * names or runs through.
+ * @param {{add: Record<string, unknown>, set?: Record<string, unknown>}} write
+ * @param {string} who - the refuser, for the error
+ */
+export function assertAddOrSet({ add, set = {} }, who) {
+  const clash = Object.keys(set).find((path) => Object.keys(add).some((field) => path === field || path.startsWith(`${field}.`)));
+  if (clash !== undefined) throw new Error(`${who}: ${clash} is both added and set`);
+}

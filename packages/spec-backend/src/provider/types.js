@@ -25,6 +25,22 @@
  */
 
 /**
+ * One write of `replaceNewer`: the identity it is written as, and the record.
+ * @typedef {{query: StorageQuery, record: StorageRecord}} NewerWrite
+ */
+
+/**
+ * One write of `addOrSet`: the identity it is written as, the record added when
+ * none matches, and the fields set on it either way.
+ * @typedef {{query: StorageQuery, add: StorageRecord, set?: Record<string, unknown>}} AddOrSetWrite
+ */
+
+/**
+ * A write of a list of writes, as a MongoDB bulkWrite takes it.
+ * @typedef {{updateOne: {filter: MongoFilter, update: Record<string, unknown>|Array<Record<string, unknown>>, upsert: true}}} MongoWrite
+ */
+
+/**
  * How `find` answers. `fields`: only these top-level fields are returned; `sort`:
  * by field, 1 ascending, -1 descending, in key order; `limit`: at most this many.
  * @typedef {{fields?: string[], sort?: Record<string, 1|-1>, limit?: number}} FindOptions

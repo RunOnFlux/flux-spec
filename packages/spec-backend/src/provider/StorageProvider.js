@@ -8,6 +8,8 @@ import { brandClass } from '@runonflux/flux-spec';
 /** @import { ReplaceOptions } from './types.js' */
 /** @import { StorageIndex } from './types.js' */
 /** @import { AggregationStage } from './types.js' */
+/** @import { NewerWrite } from './types.js' */
+/** @import { AddOrSetWrite } from './types.js' */
 
 /**
  * StorageProvider — the port through which flux-spec's record collections store
@@ -37,6 +39,12 @@ import { brandClass } from '@runonflux/flux-spec';
  *
  * A change sets and unsets fields by dotted path: `{ set: { 'a.b': 1 } }` sets
  * `b` inside `a`, creating `a` when it is absent, and leaves `a`'s other fields.
+ *
+ * Ordered writes: `replaceNewer` keeps, for each identity, the record whose
+ * ordering field is greatest, whichever order the writes arrive in; `addOrSet`
+ * adds a record once and changes only named fields of it after. A write's
+ * query names one record's identity by equality on the fields of a unique
+ * index, so two writes of one identity at once leave one record.
  *
  * Indexes: a collection declares the fields it finds records by, whether
  * their combination is unique, and the records it covers; the implementation
@@ -137,6 +145,38 @@ export class StorageProvider {
    */
   async updateEach(store, changes) {
     throw new Error('Not implemented: updateEach');
+  }
+
+  /**
+   * Writes each record as the record its query matches, unless the record held
+   * there holds `field` with a value at least as large: an older or equal write
+   * never replaces a newer record. Values are ordered as a range compares them
+   * (a Date with a Date); a held record without the field is older than any
+   * write. A record is added when none matches. Each record holds its query's
+   * fields with the values the query names.
+   *
+   * @param {string} store
+   * @param {string} field
+   * @param {readonly NewerWrite[]} writes
+   * @returns {Promise<number>} how many records were added or replaced
+   */
+  async replaceNewer(store, field, writes) {
+    throw new Error('Not implemented: replaceNewer');
+  }
+
+  /**
+   * For each write, adds `add` with `set`'s fields when no record matches its
+   * query; otherwise sets `set`'s fields, by dotted path, on the record that
+   * does and leaves its other fields. `add` holds the query's fields with the
+   * values the query names, and no field a path of `set` names or runs
+   * through; a write that does is refused.
+   *
+   * @param {string} store
+   * @param {readonly AddOrSetWrite[]} writes
+   * @returns {Promise<number>} how many records were added
+   */
+  async addOrSet(store, writes) {
+    throw new Error('Not implemented: addOrSet');
   }
 
   /**

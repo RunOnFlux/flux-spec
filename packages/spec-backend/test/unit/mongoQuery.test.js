@@ -1,5 +1,7 @@
 import { expect } from 'chai';
-import { toMongoFilter, toMongoUpdate, toMongoIndex } from '../../src/provider/mongoQuery.js';
+import {
+  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet,
+} from '../../src/provider/mongoQuery.js';
 import { StorageProvider } from '../../src/provider/StorageProvider.js';
 import * as backend from '../../src/index.js';
 
@@ -13,6 +15,8 @@ describe('StorageProvider queries as MongoDB reads them', () => {
     expect(backend.toMongoFilter).to.equal(toMongoFilter);
     expect(backend.toMongoIndex).to.equal(toMongoIndex);
     expect(backend.toMongoUpdate).to.equal(toMongoUpdate);
+    expect(backend.toMongoNewerWrite).to.equal(toMongoNewerWrite);
+    expect(backend.toMongoAddOrSet).to.equal(toMongoAddOrSet);
   });
 
   it('matches everything for an empty query', () => {
@@ -83,5 +87,40 @@ describe('StorageProvider.aggregate', () => {
     let refused = null;
     try { await new Bare().aggregate('s', []); } catch (error) { refused = error; }
     expect(refused).to.be.an('error').with.property('message', 'Not implemented: aggregate');
+  });
+});
+
+describe('StorageProvider ordered writes as MongoDB takes them', () => {
+  it('writes a newer-wins write as an upsert on its identity', () => {
+    const { updateOne } = toMongoNewerWrite('at', { query: { k: 'a', r: null }, record: { k: 'a', r: null, at: 5 } });
+    expect(updateOne.filter).to.deep.equal({ $and: [{ k: 'a' }, { r: { $type: 'null' } }] });
+    expect(updateOne.upsert).to.equal(true);
+    expect(updateOne.update).to.be.an('array').with.length(1);
+  });
+
+  it('takes the ordering field as a field path', () => {
+    expect(() => toMongoNewerWrite('$at', { query: { k: 'a' }, record: { k: 'a' } })).to.throw(/field path/);
+  });
+
+  it('adds on insert and sets either way, and refuses a field both added and set', () => {
+    expect(toMongoAddOrSet({ query: { k: 'a' }, add: { k: 'a', n: 1 }, set: { seen: true } }).updateOne).to.deep.equal({
+      filter: { k: 'a' }, update: { $setOnInsert: { k: 'a', n: 1 }, $set: { seen: true } }, upsert: true,
+    });
+    expect(toMongoAddOrSet({ query: { k: 'a' }, add: { k: 'a' } }).updateOne.update).to.deep.equal({ $setOnInsert: { k: 'a' } });
+    expect(() => toMongoAddOrSet({ query: { k: 'a' }, add: { k: 'a', m: { x: 1 } }, set: { 'm.y': 2 } })).to.throw(/m.y is both added and set/);
+  });
+});
+
+describe('StorageProvider ordered writes', () => {
+  it('are operations a provider implements', async () => {
+    class Bare extends StorageProvider {}
+    for (const [op, call] of /** @type {const} */ ([
+      ['replaceNewer', () => new Bare().replaceNewer('s', 'at', [])],
+      ['addOrSet', () => new Bare().addOrSet('s', [])],
+    ])) {
+      let refused = null;
+      try { await call(); } catch (error) { refused = error; }
+      expect(refused).to.be.an('error').with.property('message', `Not implemented: ${op}`);
+    }
   });
 });

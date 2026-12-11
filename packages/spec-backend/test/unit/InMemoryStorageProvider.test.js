@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
+import { orderedWritesBehaviour } from '../helpers/orderedWritesBehaviour.js';
 
 describe('InMemoryStorageProvider', () => {
   it('sets and unsets fields by dotted path, creating the path and leaving the rest', async () => {
@@ -63,4 +64,8 @@ describe('InMemoryStorageProvider', () => {
     try { await new InMemoryStorageProvider().aggregate('s', [{ $match: {} }]); } catch (error) { refused = error; }
     expect(refused).to.be.an('error').with.property('message').that.matches(/runs no aggregation pipeline/);
   });
+});
+
+describe('InMemoryStorageProvider ordered writes', () => {
+  orderedWritesBehaviour(async () => new InMemoryStorageProvider());
 });

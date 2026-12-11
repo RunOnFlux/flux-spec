@@ -1,6 +1,6 @@
 import { present } from '@runonflux/flux-spec/internal';
 import { StorageProvider } from '../provider/StorageProvider.js';
-import { queryMatches, valueAt } from '../provider/query.js';
+import { assertAddOrSet, queryMatches, valueAt } from '../provider/query.js';
 
 /** @import { StorageRecord } from '../provider/types.js' */
 /** @import { StorageQuery } from '../provider/types.js' */
@@ -10,6 +10,8 @@ import { queryMatches, valueAt } from '../provider/query.js';
 /** @import { ReplaceOptions } from '../provider/types.js' */
 /** @import { StorageIndex } from '../provider/types.js' */
 /** @import { AggregationStage } from '../provider/types.js' */
+/** @import { NewerWrite } from '../provider/types.js' */
+/** @import { AddOrSetWrite } from '../provider/types.js' */
 
 // A dotted path's keys: the objects it walks through, and the last key, which
 // `split` always answers.
@@ -227,6 +229,53 @@ export class InMemoryStorageProvider extends StorageProvider {
       matched += await this.update(store, query, change);
     }
     return matched;
+  }
+
+  /**
+   * @param {string} store
+   * @param {string} field
+   * @param {readonly NewerWrite[]} writes
+   * @returns {Promise<number>}
+   * @override
+   */
+  async replaceNewer(store, field, writes) {
+    let written = 0;
+    for (const { query, record } of writes) {
+      const records = this.#records(store);
+      const i = records.findIndex((r) => queryMatches(r, query));
+      const held = i >= 0 ? records[i] : undefined;
+      // consensus: newer-write-strictly-newer-in-memory
+      const newer = held === undefined || sortOrder(valueAt(record, field), valueAt(held, field)) > 0;
+      if (newer) {
+        if (i >= 0) records[i] = structuredClone(record);
+        else records.push(structuredClone(record));
+        written += 1;
+      }
+    }
+    return written;
+  }
+
+  /**
+   * @param {string} store
+   * @param {readonly AddOrSetWrite[]} writes
+   * @returns {Promise<number>}
+   * @override
+   */
+  async addOrSet(store, writes) {
+    writes.forEach((write) => assertAddOrSet(write, 'InMemoryStorageProvider.addOrSet'));
+    let added = 0;
+    for (const { query, add, set = {} } of writes) {
+      const held = this.#records(store).find((r) => queryMatches(r, query));
+      if (held === undefined) {
+        const record = structuredClone(add);
+        Object.entries(set).forEach(([path, value]) => setAt(record, path, structuredClone(value)));
+        this.#records(store).push(record);
+        added += 1;
+      } else {
+        Object.entries(set).forEach(([path, value]) => setAt(held, path, structuredClone(value)));
+      }
+    }
+    return added;
   }
 
   /**

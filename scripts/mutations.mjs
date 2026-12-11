@@ -1154,4 +1154,23 @@ export const MUTATIONS = [
     from: "            { $and: [{ $eq: [{ $type: '$sd' }, 'object'] }, { $gt: ['$sd.at', '$ann.broadcastedAt'] }] },",
     to: "            { $and: [{ $eq: [{ $type: '$sd' }, 'object'] }, { $gte: ['$sd.at', '$ann.broadcastedAt'] }] },",
   },
+  {
+    id: 'newer-write-strictly-newer',
+    what: 'a newer-wins write replaces a record only with one ordered strictly after it',
+    why: 'a stale copy of an event at the same instant would replace the one a node holds, and two nodes would serve different copies',
+    package: 'spec-backend',
+    suite: 'test:mongo',
+    file: 'packages/spec-backend/src/provider/mongoQuery.js',
+    from: '  const isNewer = { $gt: [',
+    to: '  const isNewer = { $gte: [',
+  },
+  {
+    id: 'newer-write-strictly-newer-in-memory',
+    what: 'the in-memory provider replaces a record only with one ordered strictly after it',
+    why: 'the unit tier would hold a store\'s writes to a rule MongoDB does not keep',
+    package: 'spec-backend',
+    file: 'packages/spec-backend/src/testing/InMemoryStorageProvider.js',
+    from: '      const newer = held === undefined || sortOrder(valueAt(record, field), valueAt(held, field)) > 0;',
+    to: '      const newer = held === undefined || sortOrder(valueAt(record, field), valueAt(held, field)) >= 0;',
+  },
 ];

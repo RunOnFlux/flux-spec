@@ -11,7 +11,9 @@
  * query: the port reads no further than the array.
  */
 
-import { isOperatorObject, isQuery } from './query.js';
+import {
+  assertAddOrSet, isOperatorObject, isQuery, valueAt,
+} from './query.js';
 
 /** @import { StorageQuery } from './types.js' */
 /** @import { StorageChange } from './types.js' */
@@ -19,6 +21,9 @@ import { isOperatorObject, isQuery } from './query.js';
 /** @import { MongoUpdate } from './types.js' */
 /** @import { StorageIndex } from './types.js' */
 /** @import { MongoIndex } from './types.js' */
+/** @import { MongoWrite } from './types.js' */
+/** @import { NewerWrite } from './types.js' */
+/** @import { AddOrSetWrite } from './types.js' */
 
 const PRESENT_AND_NULL = { $type: 'null' };
 
@@ -102,4 +107,43 @@ export function toMongoIndex({ fields, unique, where }) {
     model.partialFilterExpression = { ...where };
   }
   return model;
+}
+
+/**
+ * A `replaceNewer` write as one write of a MongoDB bulkWrite: an upsert whose
+ * update pipeline replaces the held document with the record only when the
+ * record's `field` is greater than the held one's. The written count of the
+ * bulkWrite is its upserted count plus its modified count.
+ * @param {string} field
+ * @param {NewerWrite} write
+ * @returns {MongoWrite}
+ */
+export function toMongoNewerWrite(field, { query, record }) {
+  if (field.startsWith('$')) throw new Error('toMongoNewerWrite: the ordering field is a field path');
+  // consensus: newer-write-strictly-newer
+  const isNewer = { $gt: [{ $literal: valueAt(record, field) }, { $ifNull: [`$${field}`, null] }] };
+  return {
+    updateOne: {
+      filter: toMongoFilter(query),
+      update: [{ $replaceWith: { $cond: [isNewer, { $mergeObjects: [{ $literal: record }, { _id: '$_id' }] }, '$$ROOT'] } }],
+      upsert: true,
+    },
+  };
+}
+
+/**
+ * An `addOrSet` write as one write of a MongoDB bulkWrite. The added count of
+ * the bulkWrite is its upserted count.
+ * @param {AddOrSetWrite} write
+ * @returns {MongoWrite}
+ */
+export function toMongoAddOrSet({ query, add, set = {} }) {
+  assertAddOrSet({ add, set }, 'toMongoAddOrSet');
+  return {
+    updateOne: {
+      filter: toMongoFilter(query),
+      update: { $setOnInsert: add, ...(Object.keys(set).length ? { $set: set } : {}) },
+      upsert: true,
+    },
+  };
 }
