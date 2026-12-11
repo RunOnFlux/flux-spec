@@ -32,7 +32,9 @@ class AnsweringProvider extends StorageProvider {
   }
 }
 
-const TIMING = { runningExpiryMs: 7500 * 1000, nodeDownGraceMs: 420 * 1000 };
+const TIMING = {
+  runningExpiryMs: 7500 * 1000, nodeDownGraceMs: 420 * 1000, installingExpiryMs: 900 * 1000, installErrorExpiryMs: 86400 * 1000,
+};
 const now = new Date('2026-12-11T12:00:00Z');
 const at = new Date('2026-12-11T11:58:00Z');
 
@@ -74,10 +76,12 @@ describe('AppStateEvents', () => {
     expect(backend.AppStateEvents).to.equal(AppStateEvents);
   });
 
-  it('takes a StorageProvider and the running timing', () => {
+  it('takes a StorageProvider and the timing of its events', () => {
     expect(() => new AppStateEvents(/** @type {any} */ ({ aggregate() {} }), TIMING)).to.throw(/StorageProvider/);
     expect(() => new AppStateEvents(new AnsweringProvider([]), /** @type {any} */ ({ runningExpiryMs: 1 }))).to.throw(/nodeDownGraceMs/);
     expect(() => new AppStateEvents(new AnsweringProvider([]), /** @type {any} */ ({ nodeDownGraceMs: 1 }))).to.throw(/runningExpiryMs/);
+    expect(() => new AppStateEvents(new AnsweringProvider([]), /** @type {any} */ ({ runningExpiryMs: 1, nodeDownGraceMs: 1, installErrorExpiryMs: 1 }))).to.throw(/installingExpiryMs/);
+    expect(() => new AppStateEvents(new AnsweringProvider([]), /** @type {any} */ ({ runningExpiryMs: 1, nodeDownGraceMs: 1, installingExpiryMs: 1 }))).to.throw(/installErrorExpiryMs/);
   });
 
   it('declares its indexes: the event key unique, and the name indexes partial on their type', async () => {
@@ -89,6 +93,10 @@ describe('AppStateEvents', () => {
       { fields: ['type', 'ip', 'expireAt'] },
       { fields: ['appNames', 'expireAt'], where: { type: 'apprunning' } },
       { fields: ['removedNames', 'expireAt'], where: { type: 'appremoved' } },
+      { fields: ['type', 'broadcastedAt'] },
+      { fields: ['nameKey', 'hash', 'expireAt'], where: { type: 'appinstallingerror' } },
+      { fields: ['hash', 'expireAt'], where: { type: 'appinstallingerror' } },
+      { fields: ['nameKey', 'expireAt'], where: { type: 'appinstalling' } },
     ]);
   });
 
@@ -118,8 +126,8 @@ describe('AppStateEvents', () => {
     const store = new AppStateEvents(provider, { ...TIMING, onUnreadable: (stored, error) => unreadable.push([stored, error.message]) });
     expect((await store.running({ now, rules: {} })).map((r) => r.name)).to.deep.equal(['AppA']);
     expect(unreadable.map(([, message]) => message)).to.deep.equal([
-      'appStateEvents: a running row stores name of the wrong type',
-      'appStateEvents: a running row stores expireAt of the wrong type',
+      'appStateEvents: an answer row stores name of the wrong type',
+      'appStateEvents: an answer row stores expireAt of the wrong type',
     ]);
   });
 

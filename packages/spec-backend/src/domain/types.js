@@ -599,4 +599,56 @@
  *   node-down grace
  */
 
+/**
+ * A node's signed broadcast of an app state event, as it arrived: the
+ * envelope and the message signed.
+ * @typedef {Object} SignedStateBroadcast
+ * @property {number} version
+ * @property {number} timestamp
+ * @property {string} pubKey
+ * @property {string} signature
+ * @property {AnnouncedObject} data
+ */
+
+/**
+ * A stored broadcast as a syncing peer is served it: the signed broadcast,
+ * the instant it was made and the instant this node took it.
+ * @typedef {SignedStateBroadcast & {broadcastedAt: Date, receivedAt: Date, expireAt?: Date}} ServedBroadcast
+ */
+
+/**
+ * A node's claim on an app it is installing: the app, the node, the replica it
+ * claims (null for the app's untagged claim), when the claim was first made
+ * (version 2) and when this copy of it was broadcast.
+ * @typedef {Object} InstallingClaimRow
+ * @property {string} name
+ * @property {string} ip
+ * @property {?string} replica
+ * @property {Date} [announcedAt]
+ * @property {Date} broadcastedAt
+ * @property {Date} expireAt
+ */
+
+/**
+ * The claims a message settles: those of the node at `ip` sent at or before
+ * `at`, on each app it names (a replica's alone when the entry names one), or
+ * on every app when `apps` is empty.
+ * @typedef {Object} ClaimRelease
+ * @property {string} ip
+ * @property {Date} at
+ * @property {ReadonlyArray<{name: string, replica?: ?string}>} apps
+ */
+
+/**
+ * An install error a node reported: the app, the spec it failed to install,
+ * the node and what it said.
+ * @typedef {Object} InstallErrorRow
+ * @property {string} name
+ * @property {string} hash
+ * @property {string} ip
+ * @property {string} error
+ * @property {Date} broadcastedAt
+ * @property {Date} expireAt
+ */
+
 export {};
