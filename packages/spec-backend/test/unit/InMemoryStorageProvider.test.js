@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { InMemoryStorageProvider } from '../../src/testing/index.js';
 import { orderedWritesBehaviour } from '../helpers/orderedWritesBehaviour.js';
+import { storageChangesBehaviour } from '../helpers/storageChangesBehaviour.js';
 
 describe('InMemoryStorageProvider', () => {
   it('sets and unsets fields by dotted path, creating the path and leaving the rest', async () => {
@@ -51,12 +52,15 @@ describe('InMemoryStorageProvider', () => {
     expect(store.indexes.get('s')).to.deep.equal([{ fields: ['a', 'b'], unique: true }, { fields: ['c'] }]);
   });
 
-  it('sorts as MongoDB does: by kind (absent or null, numbers, strings), then by value', async () => {
+  it('sorts as MongoDB does: by kind (absent or null, numbers, strings, booleans, Dates), then by value', async () => {
     const store = new InMemoryStorageProvider();
-    await store.insert('mixed', [{ id: 1, k: 'b' }, { id: 2, k: 10 }, { id: 3 }, { id: 4, k: 'a' }, { id: 5, k: 9 }, { id: 6, k: null }]);
+    await store.insert('mixed', [
+      { id: 1, k: 'b' }, { id: 2, k: 10 }, { id: 3 }, { id: 4, k: 'a' }, { id: 5, k: 9 }, { id: 6, k: null },
+      { id: 7, k: new Date(5) }, { id: 8, k: true }, { id: 9, k: false }, { id: 10, k: new Date(1) },
+    ]);
     const ids = (await store.find('mixed', {}, { sort: { k: 1 } })).map((r) => r['id']);
     expect(ids.slice(0, 2).sort()).to.deep.equal([3, 6]);
-    expect(ids.slice(2)).to.deep.equal([5, 2, 4, 1]);
+    expect(ids.slice(2)).to.deep.equal([5, 2, 4, 1, 9, 8, 10, 7]);
   });
 
   it('runs no aggregation pipeline', async () => {
@@ -68,4 +72,8 @@ describe('InMemoryStorageProvider', () => {
 
 describe('InMemoryStorageProvider ordered writes', () => {
   orderedWritesBehaviour(async () => new InMemoryStorageProvider());
+});
+
+describe('InMemoryStorageProvider changes, prefixes and streams', () => {
+  storageChangesBehaviour(async () => new InMemoryStorageProvider());
 });

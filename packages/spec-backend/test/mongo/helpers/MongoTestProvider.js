@@ -1,10 +1,11 @@
 import { StorageProvider } from '../../../src/provider/StorageProvider.js';
 import {
-  toMongoAddOrSet, toMongoFilter, toMongoIndex, toMongoNewerWrite, toMongoUpdate,
+  toMongoAddOrSet, toMongoFilter, toMongoIndex, toMongoMergeWrite, toMongoNewerWrite, toMongoUpdate,
 } from '../../../src/provider/mongoQuery.js';
+import { isNewerThan } from '../../../src/provider/query.js';
 
 /** @import { Db } from 'mongodb' */
-/** @import { AddOrSetWrite, AggregationStage, FindOptions, NewerWrite, StorageChange, StorageIndex, StorageQuery, StorageRecord } from '../../../src/provider/types.js' */
+/** @import { AddOrSetWrite, AggregationStage, FindOptions, MergeOrderField, MergeWrite, NewerWrite, StorageChange, StorageIndex, StorageQuery, StorageRecord } from '../../../src/provider/types.js' */
 
 /**
  * The StorageProvider operations the store tier uses, over one MongoDB database:
@@ -48,14 +49,34 @@ export class MongoTestProvider extends StorageProvider {
    * @returns {Promise<StorageRecord[]>}
    * @override
    */
-  async find(store, query, { fields, sort, limit } = {}) {
+  async find(store, query, options = {}) {
+    return this.#cursor(store, query, options).toArray();
+  }
+
+  /**
+   * @param {string} store
+   * @param {StorageQuery} [query]
+   * @param {FindOptions} [options]
+   * @returns {AsyncIterable<StorageRecord>}
+   * @override
+   */
+  stream(store, query, options = {}) {
+    return this.#cursor(store, query, options);
+  }
+
+  /**
+   * @param {string} store
+   * @param {StorageQuery|undefined} query
+   * @param {FindOptions} options
+   */
+  #cursor(store, query, { fields, sort, limit }) {
     /** @type {Record<string, 0|1>} */
     const projection = { _id: 0 };
     if (fields) for (const field of fields) projection[field] = 1;
     let cursor = this.#db.collection(store).find(toMongoFilter(query), { projection });
     if (sort) cursor = cursor.sort(sort);
     if (limit !== undefined) cursor = cursor.limit(limit);
-    return cursor.toArray();
+    return cursor;
   }
 
   /**
@@ -124,6 +145,27 @@ export class MongoTestProvider extends StorageProvider {
     if (writes.length === 0) return 0;
     const result = await this.#db.collection(store).bulkWrite(writes.map((write) => toMongoNewerWrite(field, write)), { ordered: true });
     return result.upsertedCount + result.modifiedCount;
+  }
+
+  /**
+   * @param {string} store
+   * @param {readonly MergeOrderField[]} order
+   * @param {readonly MergeWrite[]} writes
+   * @returns {Promise<boolean[]>}
+   * @override
+   */
+  async mergeNewer(store, order, writes) {
+    const operations = writes.map((write) => ({ write, ...toMongoMergeWrite(order, write) }));
+    /** @type {boolean[]} */
+    const newer = [];
+    for (const {
+      write, filter, update, projection,
+    } of operations) {
+      // eslint-disable-next-line no-await-in-loop
+      const before = await this.#db.collection(store).findOneAndUpdate(filter, update, { upsert: true, returnDocument: 'before', projection });
+      newer.push(isNewerThan(order, write.record, before));
+    }
+    return newer;
   }
 
   /**

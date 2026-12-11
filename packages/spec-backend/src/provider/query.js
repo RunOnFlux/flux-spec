@@ -5,10 +5,14 @@
 
 /** @import { StorageRecord } from './types.js' */
 /** @import { StorageQuery } from './types.js' */
+/** @import { StorageChange } from './types.js' */
+/** @import { MergeOrderField } from './types.js' */
+/** @import { MergeWrite } from './types.js' */
+/** @import { StorageIndex } from './types.js' */
 
 /** @typedef {'gt'|'gte'|'lt'|'lte'} RangeOperator */
 
-const OPERATORS = new Set(['in', 'ne', 'exists', 'gt', 'gte', 'lt', 'lte']);
+const OPERATORS = new Set(['in', 'ne', 'exists', 'gt', 'gte', 'lt', 'lte', 'startsWith']);
 
 /**
  * A field of a record by dotted path, or undefined. The field holds whatever the
@@ -116,6 +120,9 @@ function holds(value, condition) {
       case 'lt':
       case 'lte':
         return candidates(value).some((v) => inRange(v, op, operand));
+      case 'startsWith':
+        if (typeof operand !== 'string') throw new Error('queryMatches: startsWith takes a string');
+        return candidates(value).some((v) => typeof v === 'string' && v.startsWith(operand));
       default: throw new Error(`queryMatches: unknown operator ${op}`);
     }
   });
@@ -150,12 +157,125 @@ export function queryMatches(record, query = {}) {
 }
 
 /**
- * Refuses an addOrSet write whose `add` holds a field one of its `set` paths
- * names or runs through.
- * @param {{add: Record<string, unknown>, set?: Record<string, unknown>}} write
+ * How two stored values order, as MongoDB orders them: by kind first (absent or
+ * null, then numbers, then strings, then other objects, then booleans, then
+ * Dates), then by value within a kind. Two other objects order as equal.
+ * @param {unknown} a
+ * @param {unknown} b
+ * @returns {number} negative, zero or positive
+ */
+export function compareValues(a, b) {
+  /** @param {unknown} v */
+  const kind = (v) => {
+    if (v === undefined || v === null) return 0;
+    if (typeof v === 'number') return 1;
+    if (typeof v === 'string') return 2;
+    if (typeof v === 'boolean') return 4;
+    if (v instanceof Date) return 5;
+    return 3;
+  };
+  if (kind(a) !== kind(b)) return kind(a) - kind(b);
+  if (typeof a === 'number' && typeof b === 'number') return (a < b && -1) || (a > b && 1) || 0;
+  if (typeof a === 'string' && typeof b === 'string') return (a < b && -1) || (a > b && 1) || 0;
+  if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+  if (a instanceof Date && b instanceof Date) return compareValues(a.getTime(), b.getTime());
+  return 0;
+}
+
+/**
+ * A `mergeNewer` order field's value in a record: the field's, or the order's
+ * `absent` where the record holds it absent or null.
+ * @param {StorageRecord|null} record
+ * @param {MergeOrderField} orderField
+ * @returns {unknown}
+ */
+export function orderValue(record, { field, absent }) {
+  const value = record === null ? undefined : valueAt(record, field);
+  return value === undefined || value === null ? absent : value;
+}
+
+/**
+ * Whether a `mergeNewer` record is newer than the record held: the first order
+ * field whose values differ decides, and a record equal on every field is not
+ * newer. With no record held, every order field counts as absent.
+ * @param {readonly MergeOrderField[]} order
+ * @param {StorageRecord} record
+ * @param {StorageRecord|null} held
+ * @returns {boolean}
+ */
+export function isNewerThan(order, record, held) {
+  const decided = order
+    .map((orderField) => compareValues(orderValue(record, orderField), orderValue(held, orderField)))
+    .find((difference) => difference !== 0);
+  // consensus: merge-newer-strictly-newer
+  return decided !== undefined && decided > 0;
+}
+
+/**
+ * The paths a change names, each with the part that names it. A change that
+ * names one path twice, or a path and one it runs through, is refused.
+ * @param {StorageChange} change
+ * @param {string} who - the refuser, for the error
+ * @returns {string[]}
+ */
+export function assertChange({
+  set = {}, unset = [], inc = {}, max = {},
+}, who) {
+  const paths = [...Object.keys(set), ...unset, ...Object.keys(inc), ...Object.keys(max)];
+  paths.forEach((path, i) => {
+    const clash = paths.find((other, j) => j !== i && (other === path || other.startsWith(`${path}.`)));
+    if (clash !== undefined) throw new Error(`${who}: ${clash === path ? path : `${path} and ${clash}`} changed twice`);
+  });
+  Object.entries(inc).forEach(([path, by]) => {
+    if (typeof by !== 'number' || !Number.isFinite(by)) throw new Error(`${who}: inc of ${path} is not a number`);
+  });
+  return paths;
+}
+
+/**
+ * Refuses an addOrSet write whose `add` holds a field one of its changed paths
+ * names or runs through, or whose changes name one path twice.
+ * @param {{add: Record<string, unknown>, set?: Record<string, unknown>, inc?: Record<string, number>, max?: Record<string, unknown>}} write
  * @param {string} who - the refuser, for the error
  */
-export function assertAddOrSet({ add, set = {} }, who) {
-  const clash = Object.keys(set).find((path) => Object.keys(add).some((field) => path === field || path.startsWith(`${field}.`)));
+export function assertAddOrSet({
+  add, set = {}, inc = {}, max = {},
+}, who) {
+  const paths = assertChange({ set, inc, max }, who);
+  const clash = paths.find((path) => Object.keys(add).some((field) => path === field || path.startsWith(`${field}.`)));
   if (clash !== undefined) throw new Error(`${who}: ${clash} is both added and set`);
+}
+
+/**
+ * Refuses an index the port cannot declare: `where` of anything but equality
+ * conditions, or an expiry that is not a whole number of seconds over one field.
+ * @param {StorageIndex} index
+ * @param {string} who - the refuser, for the error
+ */
+export function assertIndex({ fields, where, expireAfterSeconds }, who) {
+  if (where !== undefined && !Object.values(where).every((value) => value === null || ['string', 'number', 'boolean'].includes(typeof value))) {
+    throw new Error(`${who}: where holds equality conditions only`);
+  }
+  if (expireAfterSeconds === undefined) return;
+  if (fields.length !== 1) throw new Error(`${who}: an expiring index is over one field`);
+  if (!Number.isSafeInteger(expireAfterSeconds) || expireAfterSeconds < 0) {
+    throw new Error(`${who}: expireAfterSeconds is a whole number of seconds`);
+  }
+}
+
+/**
+ * Refuses a `mergeNewer` write the port cannot take: an empty order, a field
+ * that is not a path, or a path the write writes twice.
+ * @param {readonly MergeOrderField[]} order
+ * @param {MergeWrite} write
+ * @param {string} who - the refuser, for the error
+ */
+export function assertMergeWrite(order, { record, always = {}, min = {} }, who) {
+  if (order.length === 0) throw new Error(`${who}: an order names at least one field`);
+  const written = [...Object.keys(record), ...Object.keys(always), ...Object.keys(min)];
+  for (const path of [...order.map(({ field }) => field), ...written]) {
+    if (path.startsWith('$')) throw new Error(`${who}: ${path} is not a field path`);
+  }
+  const twice = written.find((path, i) => written.indexOf(path) !== i);
+  if (twice !== undefined) throw new Error(`${who}: ${twice} is written twice`);
 }

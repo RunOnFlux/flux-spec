@@ -8,11 +8,12 @@
  * null, `{ f: { in: [null, ...] } }` for one present and listed. Mongo reads an
  * absent field as null in each of those, so they are translated to filters that
  * answer as the port does. A path through an array of objects is not a port
- * query: the port reads no further than the array.
+ * query: the port reads no further than the array. `startsWith` is an anchored
+ * regular expression of the escaped prefix, which an index on the field serves.
  */
 
 import {
-  assertAddOrSet, isOperatorObject, isQuery, valueAt,
+  assertAddOrSet, assertChange, assertIndex, assertMergeWrite, isOperatorObject, isQuery, orderValue, valueAt,
 } from './query.js';
 
 /** @import { StorageQuery } from './types.js' */
@@ -24,6 +25,9 @@ import {
 /** @import { MongoWrite } from './types.js' */
 /** @import { NewerWrite } from './types.js' */
 /** @import { AddOrSetWrite } from './types.js' */
+/** @import { MergeOrderField } from './types.js' */
+/** @import { MergeWrite } from './types.js' */
+/** @import { MongoMergeWrite } from './types.js' */
 
 const PRESENT_AND_NULL = { $type: 'null' };
 
@@ -51,6 +55,10 @@ function clausesFor(field, condition) {
         return { [field]: operand === null ? { $not: PRESENT_AND_NULL } : { $ne: operand } };
       case 'exists':
         return { [field]: { $exists: operand } };
+      case 'startsWith':
+        if (typeof operand !== 'string') throw new Error('toMongoFilter: startsWith takes a string');
+        // consensus: starts-with-escaped
+        return { [field]: { $regex: `^${operand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` } };
       default:
         return { [field]: { [`$${op}`]: operand } };
     }
@@ -78,34 +86,44 @@ export function toMongoFilter(query = {}) {
 }
 
 /**
- * A change as a Mongo update, or null for a change that sets and unsets nothing.
+ * A change as a Mongo update, or null for a change that changes nothing.
  * @param {StorageChange} [change]
  * @returns {?MongoUpdate}
  */
-export function toMongoUpdate({ set = {}, unset = [] } = {}) {
+export function toMongoUpdate(change = {}) {
+  assertChange(change, 'toMongoUpdate');
+  const {
+    set = {}, unset = [], inc = {}, max = {},
+  } = change;
   /** @type {MongoUpdate} */
   const update = {};
   if (Object.keys(set).length) update.$set = set;
   if (unset.length) update.$unset = Object.fromEntries(unset.map((field) => [field, '']));
+  if (Object.keys(inc).length) update.$inc = inc;
+  if (Object.keys(max).length) update.$max = max;
   return Object.keys(update).length ? update : null;
 }
 
 /**
  * A declared index as a MongoDB index model: its fields ascending, in order;
- * `where` as the partial filter.
+ * `where` as the partial filter, a null condition as a field present and null;
+ * an expiry as a TTL index's `expireAfterSeconds`.
  * @param {StorageIndex} index
  * @returns {MongoIndex}
  */
-export function toMongoIndex({ fields, unique, where }) {
+export function toMongoIndex(index) {
+  assertIndex(index, 'toMongoIndex');
+  const {
+    fields, unique, where, expireAfterSeconds,
+  } = index;
   /** @type {MongoIndex} */
   const model = { key: Object.fromEntries(fields.map((field) => [field, /** @type {const} */ (1)])) };
   if (unique) model.unique = true;
   if (where !== undefined) {
-    if (!Object.values(where).every((value) => ['string', 'number', 'boolean'].includes(typeof value))) {
-      throw new Error('toMongoIndex: where holds equality conditions only');
-    }
-    model.partialFilterExpression = { ...where };
+    // consensus: index-where-null-present
+    model.partialFilterExpression = Object.fromEntries(Object.entries(where).map(([field, value]) => [field, value === null ? PRESENT_AND_NULL : value]));
   }
+  if (expireAfterSeconds !== undefined) model.expireAfterSeconds = expireAfterSeconds;
   return model;
 }
 
@@ -137,13 +155,59 @@ export function toMongoNewerWrite(field, { query, record }) {
  * @param {AddOrSetWrite} write
  * @returns {MongoWrite}
  */
-export function toMongoAddOrSet({ query, add, set = {} }) {
-  assertAddOrSet({ add, set }, 'toMongoAddOrSet');
+export function toMongoAddOrSet({
+  query, add, set = {}, inc = {}, max = {},
+}) {
+  assertAddOrSet({
+    add, set, inc, max,
+  }, 'toMongoAddOrSet');
   return {
     updateOne: {
       filter: toMongoFilter(query),
-      update: { $setOnInsert: add, ...(Object.keys(set).length ? { $set: set } : {}) },
+      update: { $setOnInsert: add, ...toMongoUpdate({ set, inc, max }) },
       upsert: true,
     },
+  };
+}
+
+/**
+ * A `mergeNewer` write as one upserting findOneAndUpdate: its update pipeline
+ * decides on the server whether the record is newer than the held document and
+ * writes each field as `mergeNewer` states; `projection` names the held fields
+ * the write is ordered against, so the caller answers whether it was newer from
+ * the document as it was before (`isNewerThan`).
+ * @param {readonly MergeOrderField[]} order
+ * @param {MergeWrite} write
+ * @returns {MongoMergeWrite}
+ */
+export function toMongoMergeWrite(order, write) {
+  assertMergeWrite(order, write, 'toMongoMergeWrite');
+  const { query, record, always = {}, min = {} } = write;
+  /** @param {unknown} value */
+  const literal = (value) => ({ $literal: value });
+  /** @param {MergeOrderField} orderField */
+  const held = (orderField) => ({ $ifNull: [`$${orderField.field}`, literal(orderField.absent)] });
+  /** @param {MergeOrderField} orderField */
+  const given = (orderField) => literal(orderValue(record, orderField));
+  const isNewer = {
+    $or: order.map((orderField, i) => ({
+      $and: [
+        ...order.slice(0, i).map((before) => ({ $eq: [given(before), held(before)] })),
+        // consensus: merge-newer-strictly-newer-on-mongodb
+        { $gt: [given(orderField), held(orderField)] },
+      ],
+    })),
+  };
+  /** @type {Record<string, unknown>} */
+  const fields = {};
+  for (const [path, value] of Object.entries(record)) {
+    fields[path] = { $cond: [isNewer, literal(value), { $ifNull: [`$${path}`, literal(value)] }] };
+  }
+  for (const [path, value] of Object.entries(always)) fields[path] = literal(value);
+  for (const [path, value] of Object.entries(min)) fields[path] = { $min: [{ $ifNull: [`$${path}`, literal(value)] }, literal(value)] };
+  return {
+    filter: toMongoFilter(query),
+    update: [{ $set: fields }],
+    projection: { _id: 0, ...Object.fromEntries(order.map(({ field }) => [field, /** @type {const} */ (1)])) },
   };
 }

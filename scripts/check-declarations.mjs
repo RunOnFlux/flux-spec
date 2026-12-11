@@ -42,6 +42,10 @@ const ALLOWED = new Map([
   ['spec/types/src/errorPath.d.ts#resolvePointer.value', 'holds a value of any shape by nature'],
   ['spec-backend/types/src/provider/query.d.ts#valueAt',
     "reads a record's field by path; the field holds whatever the record's writer stored there"],
+  ['spec-backend/types/src/provider/query.d.ts#orderValue',
+    "reads a record's order field by path; the field holds whatever the record's writer stored there"],
+  ['spec-backend/types/src/provider/types.d.ts#MergeOrderField.absent',
+    'stands in for a stored value of any kind, and orders against one as stored values order'],
   ['spec-backend/types/src/decision/types.d.ts#DecideNameResult.blocked.error',
     'whatever a rule or chain callback threw: a thrown value of any shape'],
   ...['LegacySpecFields._hash', 'LegacySpecFields._height'].map((at) => [

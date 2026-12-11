@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import {
-  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet,
+  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet, toMongoMergeWrite,
 } from '../../src/provider/mongoQuery.js';
 import { StorageProvider } from '../../src/provider/StorageProvider.js';
 import * as backend from '../../src/index.js';
@@ -17,6 +17,14 @@ describe('StorageProvider queries as MongoDB reads them', () => {
     expect(backend.toMongoUpdate).to.equal(toMongoUpdate);
     expect(backend.toMongoNewerWrite).to.equal(toMongoNewerWrite);
     expect(backend.toMongoAddOrSet).to.equal(toMongoAddOrSet);
+    expect(backend.toMongoMergeWrite).to.equal(toMongoMergeWrite);
+  });
+
+  it('writes startsWith as an anchored regular expression of the prefix, each special character escaped', () => {
+    expect(toMongoFilter({ k: { startsWith: 'ip:' } })).to.deep.equal({ k: { $regex: '^ip:' } });
+    expect(toMongoFilter({ k: { startsWith: 'a.b*c+d?e^f$g{h}i(j)k|l[m]n\\o' } }))
+      .to.deep.equal({ k: { $regex: '^a\\.b\\*c\\+d\\?e\\^f\\$g\\{h\\}i\\(j\\)k\\|l\\[m\\]n\\\\o' } });
+    expect(() => toMongoFilter({ k: { startsWith: 1 } })).to.throw('startsWith takes a string');
   });
 
   it('matches everything for an empty query', () => {
@@ -66,6 +74,17 @@ describe('StorageProvider queries as MongoDB reads them', () => {
     expect(toMongoUpdate({})).to.equal(null);
     expect(toMongoUpdate()).to.equal(null);
   });
+
+  it('adds with $inc and raises with $max', () => {
+    expect(toMongoUpdate({ inc: { n: 1 }, max: { at: 5 } })).to.deep.equal({ $inc: { n: 1 }, $max: { at: 5 } });
+    expect(toMongoUpdate({ set: { a: 1 }, inc: { 'b.c': -2 } })).to.deep.equal({ $set: { a: 1 }, $inc: { 'b.c': -2 } });
+  });
+
+  it('refuses a change naming a path twice, or an inc that is not a number', () => {
+    expect(() => toMongoUpdate({ set: { a: 1 }, max: { a: 2 } })).to.throw('a changed twice');
+    expect(() => toMongoUpdate({ unset: ['a'], inc: { 'a.b': 1 } })).to.throw('a and a.b changed twice');
+    expect(() => toMongoUpdate({ inc: { n: /** @type {any} */ ('1') } })).to.throw('inc of n is not a number');
+  });
 });
 
 describe('StorageProvider indexes as MongoDB reads them', () => {
@@ -74,6 +93,18 @@ describe('StorageProvider indexes as MongoDB reads them', () => {
     expect(Object.keys(toMongoIndex({ fields: ['b', 'a'] }).key)).to.deep.equal(['b', 'a']);
     expect(toMongoIndex({ fields: ['appNames', 'expireAt'], where: { type: 'apprunning' } }))
       .to.deep.equal({ key: { appNames: 1, expireAt: 1 }, partialFilterExpression: { type: 'apprunning' } });
+  });
+
+  it('writes a null `where` as a field present and null, and an expiry as the TTL', () => {
+    expect(toMongoIndex({ fields: ['expireAt'], where: { signer: null, kind: 'm' }, expireAfterSeconds: 0 })).to.deep.equal({
+      key: { expireAt: 1 }, partialFilterExpression: { signer: { $type: 'null' }, kind: 'm' }, expireAfterSeconds: 0,
+    });
+    expect(toMongoIndex({ fields: ['createdAt'], expireAfterSeconds: 900 })).to.deep.equal({ key: { createdAt: 1 }, expireAfterSeconds: 900 });
+  });
+
+  it('refuses an expiry over more than one field, or of anything but whole seconds', () => {
+    expect(() => toMongoIndex({ fields: ['a', 'b'], expireAfterSeconds: 1 })).to.throw('over one field');
+    expect(() => toMongoIndex({ fields: ['a'], expireAfterSeconds: 0.5 })).to.throw('whole number of seconds');
   });
 
   it('takes equality conditions only in `where`', () => {
@@ -109,6 +140,31 @@ describe('StorageProvider ordered writes as MongoDB takes them', () => {
     expect(toMongoAddOrSet({ query: { k: 'a' }, add: { k: 'a' } }).updateOne.update).to.deep.equal({ $setOnInsert: { k: 'a' } });
     expect(() => toMongoAddOrSet({ query: { k: 'a' }, add: { k: 'a', m: { x: 1 } }, set: { 'm.y': 2 } })).to.throw(/m.y is both added and set/);
   });
+
+  it('counts and raises with $inc and $max beside the fields set', () => {
+    expect(toMongoAddOrSet({
+      query: { k: 'a' }, add: { k: 'a' }, set: { seen: true }, inc: { n: 1 }, max: { at: 5 },
+    }).updateOne.update).to.deep.equal({
+      $setOnInsert: { k: 'a' }, $set: { seen: true }, $inc: { n: 1 }, $max: { at: 5 },
+    });
+    expect(() => toMongoAddOrSet({ query: { k: 'a' }, add: { k: 'a', n: 0 }, inc: { n: 1 } })).to.throw(/n is both added and set/);
+  });
+
+  it('writes a merge as an upserting pipeline over its identity, projecting the order fields', () => {
+    const { filter, update, projection } = toMongoMergeWrite([{ field: 'data.g', absent: 0 }, { field: 'at', absent: 0 }], {
+      query: { k: 'a' }, record: { k: 'a', at: 5, data: { g: 1 } }, always: { seen: 1 }, min: { first: 5 },
+    });
+    expect(filter).to.deep.equal({ k: 'a' });
+    expect(projection).to.deep.equal({ _id: 0, 'data.g': 1, at: 1 });
+    expect(update).to.be.an('array').with.length(1);
+    expect(Object.keys(/** @type {Record<string, unknown>} */ (update[0]?.['$set']))).to.deep.equal(['k', 'at', 'data', 'seen', 'first']);
+  });
+
+  it('refuses a merge with no order, a field that is not a path, or a path written twice', () => {
+    expect(() => toMongoMergeWrite([], { query: {}, record: {} })).to.throw('at least one field');
+    expect(() => toMongoMergeWrite([{ field: '$at', absent: 0 }], { query: {}, record: {} })).to.throw('$at is not a field path');
+    expect(() => toMongoMergeWrite([{ field: 'at', absent: 0 }], { query: {}, record: { x: 1 }, min: { x: 1 } })).to.throw('x is written twice');
+  });
 });
 
 describe('StorageProvider ordered writes', () => {
@@ -117,6 +173,8 @@ describe('StorageProvider ordered writes', () => {
     for (const [op, call] of /** @type {const} */ ([
       ['replaceNewer', () => new Bare().replaceNewer('s', 'at', [])],
       ['addOrSet', () => new Bare().addOrSet('s', [])],
+      ['mergeNewer', () => new Bare().mergeNewer('s', [], [])],
+      ['stream', async () => new Bare().stream('s', {})],
     ])) {
       let refused = null;
       try { await call(); } catch (error) { refused = error; }

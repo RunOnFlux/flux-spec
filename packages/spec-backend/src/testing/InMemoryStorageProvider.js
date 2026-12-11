@@ -1,6 +1,8 @@
 import { present } from '@runonflux/flux-spec/internal';
 import { StorageProvider } from '../provider/StorageProvider.js';
-import { assertAddOrSet, queryMatches, valueAt } from '../provider/query.js';
+import {
+  assertAddOrSet, assertChange, assertIndex, assertMergeWrite, compareValues, isNewerThan, queryMatches, valueAt,
+} from '../provider/query.js';
 
 /** @import { StorageRecord } from '../provider/types.js' */
 /** @import { StorageQuery } from '../provider/types.js' */
@@ -12,6 +14,8 @@ import { assertAddOrSet, queryMatches, valueAt } from '../provider/query.js';
 /** @import { AggregationStage } from '../provider/types.js' */
 /** @import { NewerWrite } from '../provider/types.js' */
 /** @import { AddOrSetWrite } from '../provider/types.js' */
+/** @import { MergeOrderField } from '../provider/types.js' */
+/** @import { MergeWrite } from '../provider/types.js' */
 
 // A dotted path's keys: the objects it walks through, and the last key, which
 // `split` always answers.
@@ -75,33 +79,29 @@ function unsetAt(record, path) {
 }
 
 /**
- * How two stored values sort, as MongoDB sorts them: by kind first (absent or
- * null, then numbers, then strings, then other objects, then Dates), then by
- * value within a kind.
- * @param {unknown} a
- * @param {unknown} b
- * @returns {number}
+ * Applies a change's parts to a record, as MongoDB applies an update.
+ * @param {StorageRecord} record
+ * @param {StorageChange} change
  */
-function sortOrder(a, b) {
-  /** @param {unknown} v */
-  const kind = (v) => {
-    if (v === undefined || v === null) return 0;
-    if (typeof v === 'number') return 1;
-    if (typeof v === 'string') return 2;
-    if (v instanceof Date) return 4;
-    return 3;
-  };
-  if (kind(a) !== kind(b)) return kind(a) - kind(b);
-  if (typeof a === 'number' && typeof b === 'number') return (a < b && -1) || (a > b && 1) || 0;
-  if (typeof a === 'string' && typeof b === 'string') return (a < b && -1) || (a > b && 1) || 0;
-  if (a instanceof Date && b instanceof Date) return sortOrder(a.getTime(), b.getTime());
-  return 0;
+function applyChange(record, {
+  set = {}, unset = [], inc = {}, max = {},
+}) {
+  const notNumber = Object.keys(inc).find((path) => valueAt(record, path) !== undefined && typeof valueAt(record, path) !== 'number');
+  if (notNumber !== undefined) throw new Error(`InMemoryStorageProvider: inc of ${notNumber}, which holds no number`);
+  Object.entries(set).forEach(([path, value]) => setAt(record, path, structuredClone(value)));
+  unset.forEach((path) => unsetAt(record, path));
+  Object.entries(inc).forEach(([path, by]) => setAt(record, path, Number(valueAt(record, path) ?? 0) + by));
+  Object.entries(max).forEach(([path, value]) => {
+    const held = valueAt(record, path);
+    if (held === undefined || compareValues(value, held) > 0) setAt(record, path, structuredClone(value));
+  });
 }
 
 /**
  * A StorageProvider held in memory, for tests: answers every query by
- * queryMatches, and records the indexes collections declare. It runs no
- * aggregation pipeline: a collection that aggregates is tested on MongoDB.
+ * queryMatches, and records the indexes collections declare; it expires no
+ * record. It runs no aggregation pipeline: a collection that aggregates is
+ * tested on MongoDB.
  */
 export class InMemoryStorageProvider extends StorageProvider {
   /** @type {Map<string, StorageRecord[]>} */
@@ -124,7 +124,7 @@ export class InMemoryStorageProvider extends StorageProvider {
   }
 
   /**
-   * Sorted as MongoDB sorts the fields' values (sortOrder).
+   * Sorted as MongoDB sorts the fields' values (compareValues).
    * @param {string} store
    * @param {StorageQuery} [query]
    * @param {FindOptions} [options]
@@ -137,7 +137,7 @@ export class InMemoryStorageProvider extends StorageProvider {
       const keys = Object.entries(sort);
       found = [...found].sort((a, b) => {
         for (const [key, dir] of keys) {
-          const order = sortOrder(valueAt(a, key), valueAt(b, key));
+          const order = compareValues(valueAt(a, key), valueAt(b, key));
           if (order !== 0) return order * dir;
         }
         return 0;
@@ -161,6 +161,17 @@ export class InMemoryStorageProvider extends StorageProvider {
   async findOne(store, query, options = {}) {
     const [first] = await this.find(store, query, { ...options, limit: 1 });
     return first ?? null;
+  }
+
+  /**
+   * @param {string} store
+   * @param {StorageQuery} [query]
+   * @param {FindOptions} [options]
+   * @returns {AsyncIterable<StorageRecord>}
+   * @override
+   */
+  async* stream(store, query = {}, options = {}) {
+    yield* await this.find(store, query, options);
   }
 
   /**
@@ -205,13 +216,13 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @returns {Promise<number>}
    * @override
    */
-  async update(store, query, { set = {}, unset = [] }) {
+  async update(store, query, change) {
+    assertChange(change, 'InMemoryStorageProvider.update');
     let matched = 0;
     for (const r of this.#records(store)) {
       if (!queryMatches(r, query)) continue;
       matched += 1;
-      Object.entries(set).forEach(([path, value]) => setAt(r, path, structuredClone(value)));
-      unset.forEach((path) => unsetAt(r, path));
+      applyChange(r, change);
     }
     return matched;
   }
@@ -245,7 +256,7 @@ export class InMemoryStorageProvider extends StorageProvider {
       const i = records.findIndex((r) => queryMatches(r, query));
       const held = i >= 0 ? records[i] : undefined;
       // consensus: newer-write-strictly-newer-in-memory
-      const newer = held === undefined || sortOrder(valueAt(record, field), valueAt(held, field)) > 0;
+      const newer = held === undefined || compareValues(valueAt(record, field), valueAt(held, field)) > 0;
       if (newer) {
         if (i >= 0) records[i] = structuredClone(record);
         else records.push(structuredClone(record));
@@ -264,18 +275,49 @@ export class InMemoryStorageProvider extends StorageProvider {
   async addOrSet(store, writes) {
     writes.forEach((write) => assertAddOrSet(write, 'InMemoryStorageProvider.addOrSet'));
     let added = 0;
-    for (const { query, add, set = {} } of writes) {
+    for (const {
+      query, add, set = {}, inc = {}, max = {},
+    } of writes) {
       const held = this.#records(store).find((r) => queryMatches(r, query));
       if (held === undefined) {
         const record = structuredClone(add);
-        Object.entries(set).forEach(([path, value]) => setAt(record, path, structuredClone(value)));
+        applyChange(record, { set, inc, max });
         this.#records(store).push(record);
         added += 1;
       } else {
-        Object.entries(set).forEach(([path, value]) => setAt(held, path, structuredClone(value)));
+        applyChange(held, { set, inc, max });
       }
     }
     return added;
+  }
+
+  /**
+   * @param {string} store
+   * @param {readonly MergeOrderField[]} order
+   * @param {readonly MergeWrite[]} writes
+   * @returns {Promise<boolean[]>}
+   * @override
+   */
+  async mergeNewer(store, order, writes) {
+    writes.forEach((write) => assertMergeWrite(order, write, 'InMemoryStorageProvider.mergeNewer'));
+    return writes.map(({
+      query, record, always = {}, min = {},
+    }) => {
+      const records = this.#records(store);
+      const found = records.find((r) => queryMatches(r, query));
+      const held = found ?? {};
+      const newer = isNewerThan(order, record, found ?? null);
+      for (const [path, value] of Object.entries(record)) {
+        if (newer || valueAt(held, path) === undefined || valueAt(held, path) === null) setAt(held, path, structuredClone(value));
+      }
+      for (const [path, value] of Object.entries(always)) setAt(held, path, structuredClone(value));
+      for (const [path, value] of Object.entries(min)) {
+        const was = valueAt(held, path);
+        if (was === undefined || was === null || compareValues(value, was) < 0) setAt(held, path, structuredClone(value));
+      }
+      if (found === undefined) records.push(held);
+      return newer;
+    });
   }
 
   /**
@@ -298,6 +340,7 @@ export class InMemoryStorageProvider extends StorageProvider {
    * @override
    */
   async ensureIndexes(store, indexes) {
+    indexes.forEach((index) => assertIndex(index, 'InMemoryStorageProvider.ensureIndexes'));
     this.indexes.set(store, indexes);
   }
 

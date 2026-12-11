@@ -55,11 +55,13 @@ MongoDB pipeline, which no in-memory provider runs. `test/mongo/` runs those
 stores on MongoDB, in a database of its own that it drops at the end. Without
 `FLUX_SPEC_MONGO_URI` the suite FAILS rather than skipping.
 
-`AppStateEvents.writes.test.js`, `heldAndIngress.test.js` and
-`orderedWrites.test.js` run on MongoDB the behaviour the unit tier runs on the
-in-memory provider (`test/helpers/*Behaviour.js`, declared once for both): the
-stores' writes, reads and sync answers, and `replaceNewer` and `addOrSet`
-through the package's own MongoDB translations.
+`AppStateEvents.writes.test.js`, `heldAndIngress.test.js`,
+`orderedWrites.test.js` and `storageChanges.test.js` run on MongoDB the
+behaviour the unit tier runs on the in-memory provider
+(`test/helpers/*Behaviour.js`, declared once for both): the stores' writes,
+reads and sync answers; `replaceNewer`, `addOrSet` and `mergeNewer`; `inc`,
+`max`, `startsWith`, `stream` and expiring indexes, through the package's own
+MongoDB translations.
 
 The entries of `scripts/mutations.mjs` that name `suite: 'test:mongo'` are
 checked by `check:mutations -- --suite test:mongo`.

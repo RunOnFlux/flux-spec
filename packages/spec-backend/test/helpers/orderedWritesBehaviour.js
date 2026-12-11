@@ -55,6 +55,92 @@ export function orderedWritesBehaviour(freshProvider) {
     });
   });
 
+  describe('mergeNewer', () => {
+    const byTime = [{ field: 'at', absent: new Date(0) }];
+    const ordinals = [{ field: 'data.generation', absent: 0 }, { field: 'rank', absent: 0 }, { field: 'data.epoch', absent: -1 }, { field: 'at', absent: new Date(0) }];
+
+    it('answers per write whether its record was newer, and adds a record no record matches', async () => {
+      expect(await provider.mergeNewer('s', byTime, [
+        { query: { k: 'a' }, record: { k: 'a', at: t(2), v: 'second' } },
+        { query: { k: 'a' }, record: { k: 'a', at: t(1), v: 'first' } },
+        { query: { k: 'a' }, record: { k: 'a', at: t(2), v: 'equal' } },
+        { query: { k: 'a' }, record: { k: 'a', at: t(3), v: 'third' } },
+        { query: { k: 'b' }, record: { k: 'b', at: t(1) } },
+      ])).to.deep.equal([true, false, false, true, true]);
+      expect(await provider.mergeNewer('s', byTime, [])).to.deep.equal([]);
+      expect(await all()).to.deep.equal([{ k: 'a', at: t(3), v: 'third' }, { k: 'b', at: t(1) }]);
+    });
+
+    it('writes a newer record field by field, keeping the held fields it does not name', async () => {
+      await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: t(1), v: 'old', kept: true } }]);
+      await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: t(2), v: 'new' } }]);
+      expect(await all()).to.deep.equal([{ k: 'a', at: t(2), v: 'new', kept: true }]);
+    });
+
+    it('fills from an older record only the held fields that are absent or null', async () => {
+      await provider.insert('s', [{ k: 'a', at: t(5), v: 'held', gap: null }]);
+      expect(await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: t(1), v: 'older', gap: 'filled', extra: 1 } }])).to.deep.equal([false]);
+      expect(await all()).to.deep.equal([{ k: 'a', at: t(5), v: 'held', gap: 'filled', extra: 1 }]);
+    });
+
+    it('takes a held record without the order fields as holding their absent values', async () => {
+      await provider.insert('s', [{ k: 'a', v: 'unordered' }]);
+      expect(await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: new Date(0), v: 'epoch' } }])).to.deep.equal([false]);
+      expect(await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: t(0), v: 'ordered' } }])).to.deep.equal([true]);
+      expect(await all()).to.deep.equal([{ k: 'a', at: t(0), v: 'ordered' }]);
+    });
+
+    it('orders by the first field that differs, a record without one counting as its absent value', async () => {
+      const lease = (/** @type {number|undefined} */ generation, /** @type {number} */ rank, /** @type {number} */ epoch, /** @type {number} */ minute) => ({
+        query: { k: 'a' },
+        record: {
+          k: 'a', data: generation === undefined ? { epoch } : { generation, epoch }, rank, at: t(minute),
+        },
+      });
+      expect(await provider.mergeNewer('s', ordinals, [
+        lease(undefined, 0, 1, 5),
+        lease(0, 0, 1, 4),
+        lease(0, 0, 1, 6),
+        lease(0, 1, 1, 1),
+        lease(0, 0, 9, 9),
+        lease(0, 1, 2, 0),
+        lease(1, 0, 1, 0),
+        lease(0, 1, 9, 9),
+      ])).to.deep.equal([true, false, true, true, false, true, true, false]);
+      expect(await all()).to.deep.equal([{
+        k: 'a', data: { generation: 1, epoch: 1 }, rank: 0, at: t(0),
+      }]);
+    });
+
+    it('sets `always` either way, and lowers `min` either way', async () => {
+      const move = (/** @type {number} */ minute, /** @type {number} */ received) => ({
+        query: { k: 'a' }, record: { k: 'a', at: t(minute) }, always: { receivedAt: t(received), expireAt: null }, min: { firstAt: t(minute) },
+      });
+      expect(await provider.mergeNewer('s', byTime, [move(5, 10), move(3, 11), move(7, 12)])).to.deep.equal([true, false, true]);
+      expect(await all()).to.deep.equal([{
+        k: 'a', at: t(7), receivedAt: t(12), expireAt: null, firstAt: t(3),
+      }]);
+    });
+
+    it('writes a value as given, a string that reads as an expression included', async () => {
+      await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: t(1), v: '$at' } }]);
+      await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: t(0), w: '$k' } }]);
+      expect(await all()).to.deep.equal([{
+        k: 'a', at: t(1), v: '$at', w: '$k',
+      }]);
+    });
+
+    it('refuses an empty order, and a write naming a path twice', async () => {
+      let refused = null;
+      try { await provider.mergeNewer('s', [], [{ query: { k: 'a' }, record: { k: 'a' } }]); } catch (error) { refused = error; }
+      expect(refused).to.be.an('error').with.property('message').that.matches(/at least one field/);
+      refused = null;
+      try { await provider.mergeNewer('s', byTime, [{ query: { k: 'a' }, record: { k: 'a', at: t(1) }, always: { at: t(2) } }]); } catch (error) { refused = error; }
+      expect(refused).to.be.an('error').with.property('message').that.matches(/at is written twice/);
+      expect(await all()).to.deep.equal([]);
+    });
+  });
+
   describe('addOrSet', () => {
     it('refuses a write that both adds a field and sets a path through it', async () => {
       let refused = null;

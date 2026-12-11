@@ -130,10 +130,14 @@ export { readAppPayment } from './domain/readAppPayment.js';
 export { sealForStorage } from './domain/sealForStorage.js';
 
 export { StorageProvider } from './provider/StorageProvider.js';
-export { queryMatches } from './provider/query.js';
+export { queryMatches, isNewerThan } from './provider/query.js';
 export {
-  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet,
+  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet, toMongoMergeWrite,
 } from './provider/mongoQuery.js';
+export { RecordStore } from './provider/RecordStore.js';
+export {
+  required, optional, isString, isText, isNumber, isInteger, isBoolean, isDate, isObject, orNull, listOf, tableOf, shapeOf,
+} from './provider/fieldChecks.js';
 // The domain classes here take one; re-exported so a provider written against this
 // package keeps importing the interface from it.
 export { CryptoProvider, assertBindsAad } from '@runonflux/flux-spec';
