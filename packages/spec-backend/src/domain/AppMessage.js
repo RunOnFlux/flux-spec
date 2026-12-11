@@ -27,6 +27,12 @@ export const CONTENTS_FIELDS = Object.freeze(/** @type {const} */ ([
   'signature', 'arcaneAttestation', 'contentManifest',
 ]));
 
+/** The payment fields every payment holds. */
+export const PAYMENT_REQUIRED = Object.freeze(/** @type {const} */ (['txid', 'height', 'value']));
+
+/** The contents fields every contents hold. */
+export const CONTENTS_REQUIRED = Object.freeze(/** @type {const} */ (['type', 'version', 'appSpecifications', 'timestamp', 'signature']));
+
 /**
  * The temporary pool's facts about contents the chain has not paid: when they
  * arrived, until when a payment counts, and the height the window was seen

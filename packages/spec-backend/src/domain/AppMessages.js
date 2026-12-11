@@ -1,6 +1,6 @@
 import { APP_EVENT_TYPE } from '@runonflux/flux-spec';
 import {
-  AppMessage, MESSAGE_CHECKS, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
+  AppMessage, MESSAGE_CHECKS, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS, PAYMENT_REQUIRED, CONTENTS_REQUIRED,
 } from './AppMessage.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
@@ -48,6 +48,41 @@ const STORED_CHECKS = Object.freeze({
 const PAID = { paid: true, notOnChain: { ne: true } };
 const CONFIRMED = { ...PAID, held: true };
 const POOLED = { held: true, paid: false };
+
+/** The fields every confirmed record holds: a payment's and its contents'. */
+const CONFIRMED_REQUIRED = Object.freeze([...PAYMENT_REQUIRED, ...CONTENTS_REQUIRED]);
+
+/** @typedef {keyof StoredAppMessage & string} StoredField */
+/** @typedef {typeof PAYMENT_FIELDS[number]} PaymentField */
+/** @typedef {typeof PAYMENT_REQUIRED[number]} PaidField */
+/** @typedef {PaidField|typeof CONTENTS_REQUIRED[number]} ConfirmedField */
+
+/**
+ * A confirmed record read as named fields: each one a confirmed record holds is present.
+ * @template {StoredField} K
+ * @typedef {Pick<StoredAppMessage, K> & Required<Pick<StoredAppMessage, K & ConfirmedField>>} ConfirmedFields
+ */
+
+/**
+ * A payment read as named fields: each one every payment holds is present.
+ * @template {PaymentField} K
+ * @typedef {Omit<Pick<StoredAppMessage, 'hash'|K> & Required<Pick<StoredAppMessage, K & PaidField>>, 'hash'>} PaymentFields
+ */
+
+/**
+ * The fields read that a whole read requires of every record the query matches:
+ * a record without one is unreadable, as it is to a whole read.
+ * @template {string} K
+ * @template {string} D
+ * @param {readonly K[]} fields
+ * @param {readonly D[]} demanded
+ * @returns {Array<K & D>}
+ */
+function requiredAmong(fields, demanded) {
+  /** @type {ReadonlySet<string>} */
+  const among = new Set(demanded);
+  return fields.filter(/** @returns {field is K & D} */ (field) => among.has(field));
+}
 
 /** @param {unknown} name @returns {string} */
 function nameKeyOf(name) {
@@ -253,11 +288,38 @@ export class AppMessages {
 
   /**
    * The payments the chain holds for hashes, by hash.
+   * @overload
    * @param {string[]} hashes
    * @returns {Promise<Map<string, AppMessagePayment>>}
    */
-  async payments(hashes) {
+  /**
+   * The payments the chain holds for hashes, by hash, each as the named
+   * payment fields alone, its record checked on those fields.
+   * @template {PaymentField} K
+   * @overload
+   * @param {string[]} hashes
+   * @param {{fields: K[]}} options
+   * @returns {Promise<Map<string, PaymentFields<K>>>}
+   */
+  /**
+   * @template {PaymentField} K
+   * @param {string[]} hashes
+   * @param {{fields?: K[]}} [options]
+   * @returns {Promise<Map<string, AppMessagePayment>|Map<string, PaymentFields<K>>>}
+   */
+  async payments(hashes, { fields } = {}) {
     if (hashes.length === 0) return new Map();
+    if (fields) {
+      const stored = await this.#records.find(
+        { hash: { in: hashes }, ...PAID },
+        // consensus: payment-fields-required
+        { fields: ['hash', ...fields], required: requiredAmong(fields, PAYMENT_REQUIRED) },
+      );
+      /** @type {Map<string, PaymentFields<K>>} */
+      const named = new Map();
+      for (const { hash, ...payment } of stored) named.set(hash, payment);
+      return named;
+    }
     const records = await this.#find({ hash: { in: hashes }, ...PAID });
     /** @type {Map<string, AppMessagePayment>} */
     const byHash = new Map();
@@ -847,10 +909,35 @@ export class AppMessages {
 
   /**
    * Every confirmed message: paid and held.
+   * @overload
    * @returns {Promise<AppMessage[]>}
    */
-  async confirmed() {
+  /**
+   * Every confirmed message as the named fields alone, its record checked on those fields.
+   * @template {StoredField} K
+   * @overload
+   * @param {{fields: K[]}} options
+   * @returns {Promise<Array<ConfirmedFields<K>>>}
+   */
+  /**
+   * @template {StoredField} K
+   * @param {{fields?: K[]}} [options]
+   * @returns {Promise<AppMessage[]|Array<ConfirmedFields<K>>>}
+   */
+  async confirmed({ fields } = {}) {
+    if (fields) return this.#confirmedFields(CONFIRMED, fields);
     return this.#find(CONFIRMED);
+  }
+
+  /**
+   * @template {StoredField} K
+   * @param {StorageQuery} query - one matching only confirmed records
+   * @param {K[]} fields
+   * @returns {Promise<Array<ConfirmedFields<K>>>}
+   */
+  async #confirmedFields(query, fields) {
+    // consensus: confirmed-fields-required
+    return this.#records.find(query, { fields, required: requiredAmong(fields, CONFIRMED_REQUIRED) });
   }
 
   /**
@@ -902,11 +989,27 @@ export class AppMessages {
    * The confirmed messages whose spec is of a version, mined before a chain
    * position when one is given: a message decided late on one node and early
    * on another meets the same uses.
+   * @overload
    * @param {number} version the spec version
    * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined}} [options]
    * @returns {Promise<AppMessage[]>}
    */
-  async confirmedOfSpecVersion(version, { before = null } = {}) {
+  /**
+   * The confirmed messages whose spec is of a version, as the named fields
+   * alone, each record checked on those fields.
+   * @template {StoredField} K
+   * @overload
+   * @param {number} version the spec version
+   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined, fields: K[]}} options
+   * @returns {Promise<Array<ConfirmedFields<K>>>}
+   */
+  /**
+   * @template {StoredField} K
+   * @param {number} version
+   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined, fields?: K[]}} [options]
+   * @returns {Promise<AppMessage[]|Array<ConfirmedFields<K>>>}
+   */
+  async confirmedOfSpecVersion(version, { before = null, fields } = {}) {
     /** @type {StorageQuery & {or?: StorageQuery[]}} */
     const query = { ...CONFIRMED, 'appSpecifications.version': version };
     if (before) {
@@ -915,6 +1018,7 @@ export class AppMessages {
         ...(Number.isInteger(before.txIndex) ? [{ height: before.height, txIndex: { lt: before.txIndex } }] : []),
       ];
     }
+    if (fields) return this.#confirmedFields(query, fields);
     return this.#find(query);
   }
 
