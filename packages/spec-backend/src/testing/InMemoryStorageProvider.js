@@ -9,6 +9,7 @@ import { queryMatches, valueAt } from '../provider/query.js';
 /** @import { FindOptions } from '../provider/types.js' */
 /** @import { ReplaceOptions } from '../provider/types.js' */
 /** @import { StorageIndex } from '../provider/types.js' */
+/** @import { AggregationStage } from '../provider/types.js' */
 
 // A dotted path's keys: the objects it walks through, and the last key, which
 // `split` always answers.
@@ -97,7 +98,8 @@ function sortOrder(a, b) {
 
 /**
  * A StorageProvider held in memory, for tests: answers every query by
- * queryMatches, and records the indexes collections declare.
+ * queryMatches, and records the indexes collections declare. It runs no
+ * aggregation pipeline: a collection that aggregates is tested on MongoDB.
  */
 export class InMemoryStorageProvider extends StorageProvider {
   /** @type {Map<string, StorageRecord[]>} */
@@ -248,5 +250,15 @@ export class InMemoryStorageProvider extends StorageProvider {
    */
   async ensureIndexes(store, indexes) {
     this.indexes.set(store, indexes);
+  }
+
+  /**
+   * @param {string} store
+   * @param {readonly AggregationStage[]} pipeline
+   * @returns {Promise<never>}
+   * @override
+   */
+  async aggregate(store, pipeline) {
+    throw new Error(`InMemoryStorageProvider runs no aggregation pipeline (store ${store}, ${pipeline.length} stages)`);
   }
 }

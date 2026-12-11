@@ -128,7 +128,7 @@ export { sealForStorage } from './domain/sealForStorage.js';
 
 export { StorageProvider } from './provider/StorageProvider.js';
 export { queryMatches } from './provider/query.js';
-export { toMongoFilter, toMongoUpdate } from './provider/mongoQuery.js';
+export { toMongoFilter, toMongoUpdate, toMongoIndex } from './provider/mongoQuery.js';
 // The domain classes here take one; re-exported so a provider written against this
 // package keeps importing the interface from it.
 export { CryptoProvider, assertBindsAad } from '@runonflux/flux-spec';

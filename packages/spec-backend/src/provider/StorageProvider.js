@@ -7,6 +7,7 @@ import { brandClass } from '@runonflux/flux-spec';
 /** @import { FindOptions } from './types.js' */
 /** @import { ReplaceOptions } from './types.js' */
 /** @import { StorageIndex } from './types.js' */
+/** @import { AggregationStage } from './types.js' */
 
 /**
  * StorageProvider — the port through which flux-spec's record collections store
@@ -37,9 +38,15 @@ import { brandClass } from '@runonflux/flux-spec';
  * A change sets and unsets fields by dotted path: `{ set: { 'a.b': 1 } }` sets
  * `b` inside `a`, creating `a` when it is absent, and leaves `a`'s other fields.
  *
- * Indexes: a collection declares the fields it finds records by, and whether
- * their combination is unique; the implementation creates whatever index
- * serves them.
+ * Indexes: a collection declares the fields it finds records by, whether
+ * their combination is unique, and the records it covers; the implementation
+ * creates whatever index serves them.
+ *
+ * Aggregation: a collection that derives its answer from many records at once
+ * hands the engine a MongoDB aggregation pipeline (MongoDB 8.0's language, its
+ * values as the records hold them: a Date is a Date). An implementation over
+ * MongoDB runs it on the store's collection; one over another engine answers
+ * it as MongoDB 8.0 would, or refuses it.
  */
 export class StorageProvider {
   constructor() {
@@ -153,6 +160,19 @@ export class StorageProvider {
    */
   async ensureIndexes(store, indexes) {
     throw new Error('Not implemented: ensureIndexes');
+  }
+
+  /**
+   * The documents a MongoDB aggregation pipeline outputs over a store's records,
+   * in its output order, each as the pipeline shapes it: the engine's document
+   * id appears only where a stage puts it there.
+   *
+   * @param {string} store
+   * @param {readonly AggregationStage[]} pipeline
+   * @returns {Promise<StorageRecord[]>}
+   */
+  async aggregate(store, pipeline) {
+    throw new Error('Not implemented: aggregate');
   }
 }
 

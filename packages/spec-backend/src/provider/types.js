@@ -37,13 +37,24 @@
 
 /**
  * A set of fields a collection finds records by, and whether their combination
- * is unique.
- * @typedef {{fields: string[], unique?: boolean}} StorageIndex
+ * is unique. `where`: only the records matching these equality conditions are
+ * indexed, and only a query that holds the same conditions is answered by it.
+ * @typedef {{fields: string[], unique?: boolean, where?: Record<string, string|number|boolean>}} StorageIndex
+ */
+
+/**
+ * One stage of a MongoDB aggregation pipeline, in MongoDB's own language.
+ * @typedef {Record<string, unknown>} AggregationStage
  */
 
 /**
  * A MongoDB filter, as `toMongoFilter` writes one.
  * @typedef {Record<string, unknown>} MongoFilter
+ */
+
+/**
+ * A MongoDB index model, as `toMongoIndex` writes one.
+ * @typedef {{key: Record<string, 1>, unique?: true, partialFilterExpression?: MongoFilter}} MongoIndex
  */
 
 /**

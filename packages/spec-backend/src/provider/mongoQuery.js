@@ -17,6 +17,8 @@ import { isOperatorObject, isQuery } from './query.js';
 /** @import { StorageChange } from './types.js' */
 /** @import { MongoFilter } from './types.js' */
 /** @import { MongoUpdate } from './types.js' */
+/** @import { StorageIndex } from './types.js' */
+/** @import { MongoIndex } from './types.js' */
 
 const PRESENT_AND_NULL = { $type: 'null' };
 
@@ -81,4 +83,23 @@ export function toMongoUpdate({ set = {}, unset = [] } = {}) {
   if (Object.keys(set).length) update.$set = set;
   if (unset.length) update.$unset = Object.fromEntries(unset.map((field) => [field, '']));
   return Object.keys(update).length ? update : null;
+}
+
+/**
+ * A declared index as a MongoDB index model: its fields ascending, in order;
+ * `where` as the partial filter.
+ * @param {StorageIndex} index
+ * @returns {MongoIndex}
+ */
+export function toMongoIndex({ fields, unique, where }) {
+  /** @type {MongoIndex} */
+  const model = { key: Object.fromEntries(fields.map((field) => [field, /** @type {const} */ (1)])) };
+  if (unique) model.unique = true;
+  if (where !== undefined) {
+    if (!Object.values(where).every((value) => ['string', 'number', 'boolean'].includes(typeof value))) {
+      throw new Error('toMongoIndex: where holds equality conditions only');
+    }
+    model.partialFilterExpression = { ...where };
+  }
+  return model;
 }

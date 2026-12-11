@@ -1,5 +1,6 @@
 import { expect } from 'chai';
-import { toMongoFilter, toMongoUpdate } from '../../src/provider/mongoQuery.js';
+import { toMongoFilter, toMongoUpdate, toMongoIndex } from '../../src/provider/mongoQuery.js';
+import { StorageProvider } from '../../src/provider/StorageProvider.js';
 import * as backend from '../../src/index.js';
 
 // What each filter matches in MongoDB is held to queryMatches by the hosts that
@@ -10,6 +11,7 @@ describe('StorageProvider queries as MongoDB reads them', () => {
 
   it('is exported from the package', () => {
     expect(backend.toMongoFilter).to.equal(toMongoFilter);
+    expect(backend.toMongoIndex).to.equal(toMongoIndex);
     expect(backend.toMongoUpdate).to.equal(toMongoUpdate);
   });
 
@@ -59,5 +61,27 @@ describe('StorageProvider queries as MongoDB reads them', () => {
     expect(toMongoUpdate({ unset: ['c'] })).to.deep.equal({ $unset: { c: '' } });
     expect(toMongoUpdate({})).to.equal(null);
     expect(toMongoUpdate()).to.equal(null);
+  });
+});
+
+describe('StorageProvider indexes as MongoDB reads them', () => {
+  it('writes the fields ascending in order, unique when declared, and `where` as the partial filter', () => {
+    expect(toMongoIndex({ fields: ['ip', 'type', 'dedupKey'], unique: true })).to.deep.equal({ key: { ip: 1, type: 1, dedupKey: 1 }, unique: true });
+    expect(Object.keys(toMongoIndex({ fields: ['b', 'a'] }).key)).to.deep.equal(['b', 'a']);
+    expect(toMongoIndex({ fields: ['appNames', 'expireAt'], where: { type: 'apprunning' } }))
+      .to.deep.equal({ key: { appNames: 1, expireAt: 1 }, partialFilterExpression: { type: 'apprunning' } });
+  });
+
+  it('takes equality conditions only in `where`', () => {
+    expect(() => toMongoIndex({ fields: ['a'], where: /** @type {any} */ ({ type: { $ne: 'x' } }) })).to.throw(/equality conditions only/);
+  });
+});
+
+describe('StorageProvider.aggregate', () => {
+  it('is an operation a provider implements', async () => {
+    class Bare extends StorageProvider {}
+    let refused = null;
+    try { await new Bare().aggregate('s', []); } catch (error) { refused = error; }
+    expect(refused).to.be.an('error').with.property('message', 'Not implemented: aggregate');
   });
 });

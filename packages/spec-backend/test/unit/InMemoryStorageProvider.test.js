@@ -57,4 +57,10 @@ describe('InMemoryStorageProvider', () => {
     expect(ids.slice(0, 2).sort()).to.deep.equal([3, 6]);
     expect(ids.slice(2)).to.deep.equal([5, 2, 4, 1]);
   });
+
+  it('runs no aggregation pipeline', async () => {
+    let refused = null;
+    try { await new InMemoryStorageProvider().aggregate('s', [{ $match: {} }]); } catch (error) { refused = error; }
+    expect(refused).to.be.an('error').with.property('message').that.matches(/runs no aggregation pipeline/);
+  });
 });
