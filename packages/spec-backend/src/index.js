@@ -100,6 +100,8 @@ export { HostedInstances, HOSTED_DERIVED_FIELDS, HOSTED_LEGACY_FIELDS } from './
 export { InstanceResources, COMPONENT_RESOURCE_FIELDS, RESOURCES_DOCUMENT_FIELDS } from './domain/InstanceResources.js';
 export { InstanceResourceStore, RESOURCES_DERIVED_FIELDS } from './domain/InstanceResourceStore.js';
 export { AppStateEvents } from './domain/AppStateEvents.js';
+export { IngressAttestations } from './domain/IngressAttestations.js';
+export { HeldMessages } from './domain/HeldMessages.js';
 export {
   AppMessage, PAYMENT_FIELDS, CONTENTS_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './domain/AppMessage.js';

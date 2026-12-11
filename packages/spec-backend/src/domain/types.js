@@ -651,4 +651,36 @@
  * @property {Date} expireAt
  */
 
+/**
+ * What a held message's row holds of the broadcast it arrived in: the
+ * envelope, the network path and the peer it came from; each null for a
+ * message that arrived by sync.
+ * @typedef {{envelope: ?Record<string, unknown>, networkPath: ?unknown[], from: ?string}} HeldArrival
+ */
+
+/**
+ * One arrival of an app message to hold.
+ * @typedef {Object} HeldArrivalWrite
+ * @property {Record<string, unknown> & {hash: string}} message
+ * @property {boolean} authenticated - whether it arrived over an authenticated link
+ * @property {?HeldArrival} arrival - the broadcast it arrived in; null for a synced copy
+ * @property {?Record<string, unknown>} admission - what an unpaid message was admitted with; null for a paid one
+ * @property {Date} heldAt
+ * @property {Date} expireAt
+ */
+
+/**
+ * A held message's row.
+ * @typedef {Object} HeldMessage
+ * @property {string} key
+ * @property {Record<string, unknown>} message
+ * @property {Date} heldAt
+ * @property {Date} expireAt
+ * @property {Record<string, unknown>} [admission]
+ * @property {?Record<string, unknown>} envelope
+ * @property {?unknown[]} networkPath
+ * @property {?string} from
+ * @property {boolean} authenticated
+ */
+
 export {};
