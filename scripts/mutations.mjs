@@ -1,5 +1,6 @@
 /**
- * Each entry breaks one thing and names the package whose suite must notice.
+ * Each entry breaks one thing and names the package whose suite must notice:
+ * its `test` script, or the script `suite` names.
  *
  * The rule an entry breaks carries `// consensus: <id>` on the line above it, or
  * above its doc comment, with the entry's `id`. spec-backend's
