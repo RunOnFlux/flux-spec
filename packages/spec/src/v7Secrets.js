@@ -148,7 +148,7 @@ export function pgpPayloadFingerprint(armored) {
  * @returns {?{code: string, message: string, meta: Record<string, unknown>}}
  */
 function sealedFieldRefusal(field, submission, uses, ownerMayReuse) {
-  const wanted = pgpPayloadFingerprint(submission[field]);
+  const wanted = submission.fingerprint ?? pgpPayloadFingerprint(submission[field]);
   if (!wanted) return null;
   const component = submission.componentName ?? '';
   // consensus: sealed-use-fingerprint-carried

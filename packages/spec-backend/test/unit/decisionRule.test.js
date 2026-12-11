@@ -550,6 +550,25 @@ describe('decisionRule', () => {
       expect(verdicts(result)).to.deep.equal(['applied', 'secrets-conflict', 'applied']);
       expect(reads).to.equal(0);
     });
+
+    it('reads each spec\'s secrets once, however many later messages of the name meet them', async () => {
+      /** @type {Map<string, number>} */
+      const reads = new Map();
+      /** @template {object} T @param {string} label @param {T} spec @returns {T} */
+      const counted = (label, spec) => new Proxy(spec, {
+        get(target, key) {
+          const value = Reflect.get(target, key);
+          if (key === 'getComponentSecrets') reads.set(label, (reads.get(label) ?? 0) + 1);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+      const labels = ['r', 'u1', 'u2', 'u3'];
+      const result = await decide(labels.map((label, i) => entry({
+        label, type: i === 0 ? 'registration' : 'update', height: H + (100 * i), spec: counted(label, v7Spec({ secrets: SECRETS })),
+      })));
+      expect(verdicts(result)).to.deep.equal(['applied', 'applied', 'applied', 'applied']);
+      expect(Object.fromEntries(reads)).to.deep.equal({ r: 1, u1: 1, u2: 1, u3: 1 });
+    });
   });
 
   describe('component repository credentials', () => {

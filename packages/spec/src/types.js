@@ -376,6 +376,8 @@ export * from './placement/types.js';
  * @property {boolean} isRegistration
  * @property {string|undefined} [secrets]
  * @property {string|undefined} [repoauth]
+ * @property {string|undefined} [fingerprint] - pgpPayloadFingerprint of the field it
+ *   carries; the refusal takes it in place of the field
  */
 export * from './component/types.js';
 export * from './constraints/types.js';
