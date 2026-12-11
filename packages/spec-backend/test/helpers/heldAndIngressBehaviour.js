@@ -9,7 +9,8 @@ import { HeldMessages } from '../../src/domain/HeldMessages.js';
 // row written through their writers. Declared once, run by the unit tier on
 // the in-memory provider and by the store tier on MongoDB.
 
-const T0 = Date.parse('2026-12-11T12:00:00Z');
+// Past any run, so the stores' expiring indexes reap nothing while one runs on MongoDB.
+const T0 = Date.parse('2126-12-11T12:00:00Z');
 
 /**
  * @param {string} hash

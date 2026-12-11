@@ -90,6 +90,10 @@ export class AppRegistry {
     { fields: ['expiresAtHeight'] },
     { fields: ['expiresAtTime'] },
     { fields: ['pinTargets'] },
+    // completeDerivedFields rewrites a record stored without them by its name
+    { fields: ['name'] },
+    { fields: ['repotag'] },
+    { fields: ['height'] },
   ]);
 
   /** @type {StorageProvider} */

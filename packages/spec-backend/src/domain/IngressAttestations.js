@@ -56,6 +56,8 @@ export class IngressAttestations {
     { fields: ['hash', 'node'], unique: true },
     { fields: ['hash'] },
     { fields: ['bucket', 'expireAt'] },
+    // an attestation of a message never confirmed goes at its expireAt
+    { fields: ['expireAt'], expireAfterSeconds: 0 },
   ]);
 
   /** @type {StorageProvider} */

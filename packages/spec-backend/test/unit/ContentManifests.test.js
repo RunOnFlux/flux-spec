@@ -151,6 +151,7 @@ describe('ContentManifests', () => {
     expect(provider.indexes.get(ContentManifests.STORE)).to.deep.equal([
       { fields: ['identity', 'hash'], unique: true },
       { fields: ['identity'] },
+      { fields: ['expireAt'], where: { signer: null }, expireAfterSeconds: 0 },
     ]);
   });
 

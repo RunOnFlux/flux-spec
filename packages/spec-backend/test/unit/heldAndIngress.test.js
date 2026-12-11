@@ -17,9 +17,11 @@ describe('ingress attestation and held message stores', () => {
     await new HeldMessages(provider).ensureIndexes();
     expect(provider.indexes.get('ingressAttestations')).to.deep.equal([
       { fields: ['hash', 'node'], unique: true }, { fields: ['hash'] }, { fields: ['bucket', 'expireAt'] },
+      { fields: ['expireAt'], expireAfterSeconds: 0 },
     ]);
     expect(provider.indexes.get('heldMessages')).to.deep.equal([
       { fields: ['key'], unique: true }, { fields: ['heldAt'] }, { fields: ['admission.clientTag'] }, { fields: ['admission.originKey'] },
+      { fields: ['expireAt'], expireAfterSeconds: 0 },
     ]);
   });
 

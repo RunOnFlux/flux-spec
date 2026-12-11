@@ -45,6 +45,8 @@ export class HeldMessages {
     { fields: ['heldAt'] },
     { fields: ['admission.clientTag'] },
     { fields: ['admission.originKey'] },
+    // a row never checked goes at its expireAt
+    { fields: ['expireAt'], expireAfterSeconds: 0 },
   ]);
 
   /** @type {StorageProvider} */
