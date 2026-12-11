@@ -36,6 +36,8 @@
 
 /**
  * A sealed v7 field's earlier uses, as v7SecretsRefusal and v7RepoauthRefusal read them.
+ * A use carrying its `fingerprint` (pgpPayloadFingerprint of its field, computed once
+ * per read of the uses) is judged by it, its field not fingerprinted again.
  * @typedef {(record: DecisionPaymentRecord) => Promise<import('@runonflux/flux-spec').SealedFieldUse[]>} SealedUsesBefore
  */
 

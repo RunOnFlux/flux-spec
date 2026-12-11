@@ -857,6 +857,15 @@ export const MUTATIONS = [
     to: "export const V9_ACTIVATION = new Activation({ main: 1, labnet: null }, { name: 'v9' });",
   },
   {
+    id: 'sealed-use-fingerprint-carried',
+    what: 'a sealed use carrying its fingerprint is judged by it',
+    why: 'every check fingerprints every earlier use again: the decider pass grows with the square of the sealed uses',
+    package: 'spec',
+    file: 'packages/spec/src/v7Secrets.js',
+    from: '  const same = (/** @type {SealedFieldUse} */ entry) => (entry.fingerprint ?? pgpPayloadFingerprint(entry[field])) === wanted;',
+    to: '  const same = (/** @type {SealedFieldUse} */ entry) => pgpPayloadFingerprint(entry[field]) === wanted;',
+  },
+  {
     id: 'confirmed-fields-required',
     what: 'a confirmed record read as named fields holds each one a confirmed record requires',
     why: 'a confirmed message without its height or contents would be read where a whole read leaves it out, and decided on what it lacks',

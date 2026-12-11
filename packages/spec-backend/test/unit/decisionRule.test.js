@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { assert, expect } from 'chai';
 import {
   APP_EXTEND_SIGNERS, APP_SUPPORT_SIGNERS, Chain, CODES, FluxAppSpecV9, ValidationError, ValidationPurpose, appUuid,
-  registrationIdentity,
+  registrationIdentity, pgpPayloadFingerprint,
 } from '@runonflux/flux-spec';
 import {
   AppDecision, ConfirmedAppEventLegacy, ConfirmedAppEvent, CryptoProvider, SealedSpecV9, deserializeSpec,
@@ -533,6 +533,22 @@ describe('decisionRule', () => {
         entry({ label: 'r2', height: legacyEnd() + 100, spec: v7Spec({ secrets: SECRETS }) }),
       ]);
       expect(verdicts(result)).to.deep.equal(['applied', 'secrets-conflict']);
+    });
+
+    it('judges each earlier use by the fingerprint its read carries, never fingerprinting its value again', async () => {
+      const OTHER_SECRETS = '-----BEGIN PGP MESSAGE-----\n\nnot sealed for this app\n-----END PGP MESSAGE-----\n';
+      let reads = 0;
+      /** @param {string} owner @param {string} value */
+      const use = (owner, value) => ({ owner, fingerprint: pgpPayloadFingerprint(value), get secrets() { reads += 1; return value; } });
+      const read = [use(OTHER, SECRETS), use(OWNER, OTHER_SECRETS)];
+      const { chain } = makeChain({ historicalV7SecretsBefore: async () => [...read] });
+      const result = await decide([
+        entry({ label: 'r', height: H, spec: v7Spec({ secrets: OTHER_SECRETS }) }),
+        entry({ label: 'u', type: 'update', height: H + 100, spec: v7Spec({ secrets: SECRETS }) }),
+        entry({ label: 'v', type: 'update', height: H + 200, spec: v7Spec({ secrets: OTHER_SECRETS }) }),
+      ], chain);
+      expect(verdicts(result)).to.deep.equal(['applied', 'secrets-conflict', 'applied']);
+      expect(reads).to.equal(0);
     });
   });
 
