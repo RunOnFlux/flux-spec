@@ -11,10 +11,110 @@ import {
 /** @import { FieldChecks } from '../provider/fieldChecks.js' */
 /** @import { AnnouncedValue, RunningRow, RunningSetRead } from './types.js' */
 /** @import { SignedStateBroadcast, ServedBroadcast, InstallErrorRow, InstallingClaimRow, ClaimRelease } from './types.js' */
-/** @import { StorageRecord } from '../provider/types.js' */
+/** @import { StorageRecord, StorageQuery, MergeOrderField, MergeWrite, AggregationStage } from '../provider/types.js' */
+/** @import { StateEventRow, StateEventEnvelope, RunningAnnouncement, StateMessageWrite, NodeDownWrite, GrantWorld, SignedHolder } from './types.js' */
 
 const INSTALL_ERROR = 'appinstallingerror';
 const INSTALLING = 'appinstalling';
+const RUNNING = 'apprunning';
+const REMOVED = 'appremoved';
+const MOVED = 'ipchanged';
+const RELEASED = 'addressreleased';
+const ALIVE = 'nodealive';
+const NODE_DOWN = 'nodedown';
+const MASTERLEASE = 'masterlease';
+const GRANT_GENERATION = 'grantgeneration';
+
+// The types a running sync answer serves whatever their age: records published
+// once that a node rejoining after the freshness floor can receive no other way.
+// consensus: state-sync-whatever-age
+const SERVED_WHATEVER_THEIR_AGE = Object.freeze([MASTERLEASE, GRANT_GENERATION, NODE_DOWN, ALIVE]);
+
+/** @type {readonly MergeOrderField[]} */
+const BY_BROADCAST = Object.freeze([{ field: 'broadcastedAt', absent: new Date(0) }]);
+
+// consensus: masterlease-order
+/** @type {readonly MergeOrderField[]} */
+const MASTERLEASE_ORDER = Object.freeze([
+  { field: 'data.generation', absent: 0 },
+  { field: 'proofRank', absent: 0 },
+  { field: 'data.epoch', absent: -1 },
+  { field: 'broadcastedAt', absent: new Date(0) },
+]);
+
+// A recorded move's fields its readers follow it by.
+// consensus: move-fields-signer
+const MOVE_FIELDS = Object.freeze(['ip', 'broadcastedAt', 'data.newIP', 'data.version', 'envelope.pubKey']);
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isPlainObject = (value) => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+
+/** @typedef {{[key: string]: ProjectionTree|true}} ProjectionTree */
+
+/**
+ * The fields of a record a MongoDB inclusion projection of `paths` keeps, in
+ * the record's own field order: a path through an object keeps the fields it
+ * names, one through an array keeps each object element's (and each nested
+ * array's) and drops every other element, and one through any other value
+ * keeps nothing.
+ * @param {StorageRecord} record
+ * @param {readonly string[]} paths
+ * @returns {StateEventRow}
+ */
+function projected(record, paths) {
+  /** @type {ProjectionTree} */
+  const tree = {};
+  for (const path of paths) {
+    const keys = path.split('.');
+    /** @type {ProjectionTree} */
+    let node = tree;
+    keys.forEach((key, i) => {
+      if (i === keys.length - 1) node[key] = true;
+      else {
+        const next = node[key];
+        if (next === true) return;
+        const child = next ?? {};
+        node[key] = child;
+        node = child;
+      }
+    });
+  }
+  /**
+   * @param {Record<string, unknown>} value
+   * @param {ProjectionTree} names
+   * @returns {Record<string, unknown>}
+   */
+  const keep = (value, names) => {
+    /** @type {Record<string, unknown>} */
+    const out = {};
+    for (const [key, held] of Object.entries(value)) {
+      const named = names[key];
+      if (named === undefined || held === undefined) continue;
+      if (named === true) out[key] = held;
+      else if (Array.isArray(held)) out[key] = keepEach(held, named);
+      else if (isPlainObject(held)) out[key] = keep(held, named);
+    }
+    return out;
+  };
+  /**
+   * @param {unknown[]} list
+   * @param {ProjectionTree} names
+   * @returns {unknown[]}
+   */
+  const keepEach = (list, names) => list.flatMap((element) => {
+    if (Array.isArray(element)) return [keepEach(element, names)];
+    // consensus: projection-drops-array-scalars
+    return isPlainObject(element) ? [keep(element, names)] : [];
+  });
+  return keep(record, tree);
+}
+
+/**
+ * The top-level fields a projection of `paths` reads.
+ * @param {readonly string[]} paths
+ * @returns {string[]}
+ */
+const rootsOf = (paths) => [...new Set(paths.map((path) => String(path.split('.')[0])))];
 
 /** @param {unknown} value @returns {value is AnnouncedValue} */
 function isAnnounced(value) {
@@ -139,12 +239,21 @@ export class AppStateEvents {
     { fields: ['nameKey', 'hash', 'expireAt'], where: { type: INSTALL_ERROR } },
     { fields: ['hash', 'expireAt'], where: { type: INSTALL_ERROR } },
     { fields: ['nameKey', 'expireAt'], where: { type: INSTALLING } },
+    // a row goes at its expireAt; a row whose expireAt holds no Date stays
+    { fields: ['expireAt'], expireAfterSeconds: 0 },
+    { fields: ['broadcastedAt'] },
+    { fields: ['createdAt'] },
+    { fields: ['data.newIP'], where: { type: MOVED } },
+    { fields: ['envelope.pubKey', 'type'] },
+    { fields: ['subject'], where: { type: NODE_DOWN } },
+    { fields: ['outpoint', 'broadcastedAt'] },
+    { fields: ['type', 'dedupKey'] },
   ]);
 
   /** @type {StorageProvider} */
   #provider;
 
-  /** @type {{runningExpiryMs: number, nodeDownGraceMs: number, installingExpiryMs: number, installErrorExpiryMs: number}} */
+  /** @type {{runningExpiryMs: number, nodeDownGraceMs: number, installingExpiryMs: number, installErrorExpiryMs: number, nodeRecordLifetimeMs: ?number}} */
   #timing;
 
   /** @type {(row: object, error: Error) => void} */
@@ -153,22 +262,26 @@ export class AppStateEvents {
   /**
    * @param {StorageProvider} provider
    * @param {{runningExpiryMs: number, nodeDownGraceMs: number, installingExpiryMs: number,
-   *   installErrorExpiryMs: number, onUnreadable?: ((row: object, error: Error) => void)|undefined}} options
+   *   installErrorExpiryMs: number, nodeRecordLifetimeMs?: number|undefined,
+   *   onUnreadable?: ((row: object, error: Error) => void)|undefined}} options
    *   `runningExpiryMs`: how long an announcement's rows hold; `nodeDownGraceMs`:
    *   how long after a certified drop the node's rows hold; `installingExpiryMs`:
    *   how long a claim holds; `installErrorExpiryMs`: how long an install error
-   *   holds; `onUnreadable` is told of each answer row that fails its checks,
-   *   which is left out
+   *   holds; `nodeRecordLifetimeMs`: how long a node-down certificate and a
+   *   node's alive record hold, which the store records only when it is given;
+   *   `onUnreadable` is told of each answer row that fails its checks, which is
+   *   left out
    */
   constructor(provider, options) {
     if (!(provider instanceof StorageProvider)) {
       throw new Error('AppStateEvents requires a StorageProvider instance');
     }
     const {
-      runningExpiryMs, nodeDownGraceMs, installingExpiryMs, installErrorExpiryMs, onUnreadable = () => {},
+      runningExpiryMs, nodeDownGraceMs, installingExpiryMs, installErrorExpiryMs, nodeRecordLifetimeMs, onUnreadable = () => {},
     } = options ?? {};
     for (const [what, value] of Object.entries({
       runningExpiryMs, nodeDownGraceMs, installingExpiryMs, installErrorExpiryMs,
+      ...(nodeRecordLifetimeMs === undefined ? {} : { nodeRecordLifetimeMs }),
     })) {
       if (!Number.isFinite(value) || Number(value) < 0) throw new Error(`AppStateEvents: ${what} is a duration in milliseconds`);
     }
@@ -178,6 +291,7 @@ export class AppStateEvents {
       nodeDownGraceMs: Number(nodeDownGraceMs),
       installingExpiryMs: Number(installingExpiryMs),
       installErrorExpiryMs: Number(installErrorExpiryMs),
+      nodeRecordLifetimeMs: nodeRecordLifetimeMs === undefined ? null : Number(nodeRecordLifetimeMs),
     };
     this.#onUnreadable = onUnreadable;
   }
@@ -476,6 +590,705 @@ export class AppStateEvents {
    */
   async installingSince(after) {
     return this.#served(INSTALLING, after, { withExpiry: false });
+  }
+
+  /**
+   * Records nodes' running announcements (version 2 and 3, naming every app the
+   * node runs), one row per address, newest by broadcast time: a newer
+   * announcement's fields replace the row's, an older one's fill only those the
+   * row lacks. With `receivedAt` each row is stamped with it either way.
+   *
+   * @param {readonly RunningAnnouncement[]} announcements
+   * @param {{receivedAt?: Date|undefined}} [options]
+   * @returns {Promise<boolean[]>} per announcement, whether it was newer than the row held
+   */
+  async recordRunning(announcements, { receivedAt } = {}) {
+    if (receivedAt !== undefined) AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    const writes = announcements.map(({ broadcast, outpoint }) => {
+      const data = broadcast?.data;
+      const apps = isPlainObject(data) ? data['apps'] : undefined;
+      if (!isPlainObject(data) || !isNamed(data['ip']) || !isInstant(data['broadcastedAt']) || !Array.isArray(apps)
+        || !apps.every((app) => isPlainObject(app) && typeof app['name'] === 'string')
+        || !(outpoint === null || isString(outpoint))) {
+        throw new Error('AppStateEvents: a running announcement holds ip, broadcastedAt and the apps it names, with its outpoint or null');
+      }
+      const ip = String(data['ip']);
+      const at = Number(data['broadcastedAt']);
+      /** @type {MergeWrite} */
+      const write = {
+        query: { ip, type: RUNNING, dedupKey: 'v2' },
+        record: {
+          ip,
+          outpoint,
+          type: RUNNING,
+          dedupKey: 'v2',
+          broadcastedAt: new Date(at),
+          expireAt: new Date(at + this.#timing.runningExpiryMs),
+          // consensus: running-names-lowercased
+          appNames: apps.map((app) => String(app['name']).toLowerCase()),
+          data,
+          envelope: {
+            version: broadcast.version, timestamp: broadcast.timestamp, pubKey: broadcast.pubKey, signature: broadcast.signature,
+          },
+        },
+        // consensus: running-received-stamp
+        ...(receivedAt === undefined ? {} : { always: { receivedAt } }),
+      };
+      return write;
+    });
+    if (writes.length === 0) return [];
+    return this.#provider.mergeNewer(AppStateEvents.STORE, BY_BROADCAST, writes);
+  }
+
+  /**
+   * Records a node's removal of apps: one row per app it names (version 1), or
+   * per message naming several (version 2), newest by broadcast time.
+   *
+   * @param {StateMessageWrite} write
+   * @returns {Promise<boolean>} whether it was newer than the row held
+   */
+  async recordRemoved({ message, envelope, receivedAt }) {
+    AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    const names = AppStateEvents.#removedNames(message);
+    if (!isNamed(message['ip']) || !isInstant(message['broadcastedAt']) || names === null) {
+      throw new Error('AppStateEvents: a removal holds ip, broadcastedAt and the apps it removes');
+    }
+    const ip = String(message['ip']);
+    const at = Number(message['broadcastedAt']);
+    // consensus: removed-row-per-message
+    const dedupKey = message['version'] === 2 ? `appremoved:v2:${at}` : `appremoved:${String(message['appName'])}`;
+    return this.#mergeOne(BY_BROADCAST, {
+      query: { ip, type: REMOVED, dedupKey },
+      record: {
+        ip,
+        type: REMOVED,
+        dedupKey,
+        broadcastedAt: new Date(at),
+        expireAt: new Date(at + this.#timing.runningExpiryMs),
+        // consensus: removed-names-lowercased
+        removedNames: names.map((name) => name.toLowerCase()),
+        envelope: envelope ?? null,
+        data: message,
+      },
+      always: { receivedAt },
+    });
+  }
+
+  /**
+   * Records a node's move from one address to another: one row per address it
+   * moved from, newest by broadcast time, holding the earliest move from that
+   * address it has held (`firstMovedAt`).
+   *
+   * @param {StateMessageWrite} write
+   * @returns {Promise<boolean>} whether it was newer than the row held
+   */
+  async recordMove({ message, envelope, receivedAt }) {
+    AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    if (!isNamed(message['oldIP']) || !isNamed(message['newIP']) || !isInstant(message['broadcastedAt'])) {
+      throw new Error('AppStateEvents: a move holds oldIP, newIP and broadcastedAt');
+    }
+    const ip = String(message['oldIP']);
+    const at = new Date(Number(message['broadcastedAt']));
+    return this.#mergeOne(BY_BROADCAST, {
+      query: { ip, type: MOVED, dedupKey: MOVED },
+      record: {
+        ip,
+        type: MOVED,
+        dedupKey: MOVED,
+        broadcastedAt: at,
+        expireAt: new Date(at.getTime() + this.#timing.runningExpiryMs),
+        data: message,
+        envelope: envelope ?? null,
+      },
+      always: { receivedAt },
+      // consensus: move-first-moved-at
+      min: { firstMovedAt: at },
+    });
+  }
+
+  /**
+   * Records a node's statement that it holds nothing from an address its
+   * collateral moved away from: one row per released address (as given,
+   * normalized by the caller), newest by broadcast time.
+   *
+   * @param {StateMessageWrite & {released: string}} write
+   * @returns {Promise<boolean>} whether it was newer than the row held
+   */
+  async recordAddressReleased({
+    message, envelope, released, receivedAt,
+  }) {
+    AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    if (!isNamed(released) || !isInstant(message['broadcastedAt'])) {
+      throw new Error('AppStateEvents: a release names the released address and holds broadcastedAt');
+    }
+    const dedupKey = `${RELEASED}:${released}`;
+    const at = Number(message['broadcastedAt']);
+    return this.#mergeOne(BY_BROADCAST, {
+      query: { type: RELEASED, dedupKey },
+      record: {
+        // consensus: release-at-released-address
+        ip: released,
+        type: RELEASED,
+        dedupKey,
+        broadcastedAt: new Date(at),
+        expireAt: new Date(at + this.#timing.runningExpiryMs),
+        data: message,
+        envelope: envelope ?? null,
+      },
+      always: { receivedAt },
+    });
+  }
+
+  /**
+   * Records a node's statement that it is alive: one row per announcing
+   * outpoint, newest by broadcast time, held for the node record lifetime.
+   *
+   * @param {StateMessageWrite & {outpoint: string}} write
+   * @returns {Promise<boolean>} whether it was newer than the row held
+   */
+  async recordNodeAlive({
+    message, envelope, outpoint, receivedAt,
+  }) {
+    AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    if (!isNamed(message['ip']) || !isNamed(outpoint) || !isInstant(message['broadcastedAt'])) {
+      throw new Error('AppStateEvents: an alive record holds ip and broadcastedAt, with its announcer\'s outpoint');
+    }
+    const dedupKey = `${ALIVE}:${outpoint}`;
+    const at = Number(message['broadcastedAt']);
+    return this.#mergeOne(BY_BROADCAST, {
+      query: { type: ALIVE, dedupKey },
+      record: {
+        ip: message['ip'],
+        outpoint,
+        type: ALIVE,
+        dedupKey,
+        broadcastedAt: new Date(at),
+        // consensus: alive-record-lifetime
+        expireAt: new Date(at + this.#nodeRecordLifetimeMs()),
+        data: message,
+        envelope: envelope ?? null,
+      },
+      always: { receivedAt },
+    });
+  }
+
+  /**
+   * The row key of a published grant record: one per app role, and a held
+   * term's one per world it was granted in.
+   *
+   * @param {string} identity
+   * @param {string} role
+   * @param {?GrantWorld} [world] - a held term's world; null for a founding or ordinal record
+   * @returns {string}
+   */
+  static masterleaseKey(identity, role, world = null) {
+    const row = `${MASTERLEASE}:${identity}/${role}`;
+    // consensus: masterlease-world-row
+    return world ? `${row}@${world.generation}:${world.height ?? 'registration'}` : row;
+  }
+
+  /**
+   * Records a published grant record in its row (masterleaseKey; a held
+   * record's world is its generation and generation height): a record newer
+   * by generation, then proof rank, then epoch, then broadcast time replaces
+   * the row's fields. The row never expires.
+   *
+   * @param {StateMessageWrite & {outpoint: ?string, proofRank: number, verified: ?boolean}} write
+   *   `proofRank`: 0 for a held record whose term this node could not verify, 1
+   *   otherwise; `verified`: the verdict on a held record's term, null for one
+   *   carrying none
+   * @returns {Promise<boolean>} whether it was newer than the row held
+   */
+  async recordMasterlease({
+    message, envelope, outpoint, proofRank, verified, receivedAt,
+  }) {
+    AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    if (!isNamed(message['ip']) || !isNamed(message['identity']) || !isNamed(message['role'])
+      || !isInstant(message['broadcastedAt']) || !isInstant(proofRank)
+      || !(verified === null || typeof verified === 'boolean') || !(outpoint === null || isString(outpoint))) {
+      throw new Error('AppStateEvents: a grant record holds ip, identity, role and broadcastedAt, with its outpoint, proof rank and verdict');
+    }
+    const world = message['mode'] === 'held'
+      ? { generation: Number(message['generation'] ?? 0), height: message['generationHeight'] === undefined || message['generationHeight'] === null ? null : Number(message['generationHeight']) }
+      : null;
+    const dedupKey = AppStateEvents.masterleaseKey(String(message['identity']), String(message['role']), world);
+    return this.#mergeOne(MASTERLEASE_ORDER, {
+      query: { type: MASTERLEASE, dedupKey },
+      record: {
+        ip: message['ip'],
+        outpoint,
+        type: MASTERLEASE,
+        dedupKey,
+        broadcastedAt: new Date(Number(message['broadcastedAt'])),
+        envelope: envelope ?? null,
+        data: message,
+        proofRank,
+        verified,
+      },
+      // consensus: masterlease-never-expires
+      always: { receivedAt, expireAt: null },
+    });
+  }
+
+  /**
+   * Records a node-down certificate in its row, held for the node record
+   * lifetime: added once, its fields set on every write.
+   *
+   * @param {NodeDownWrite} write
+   * @returns {Promise<boolean>} whether the row was added
+   */
+  async recordNodeDown({
+    dedupKey, certificate, ip, broadcastedAt, since, reason, death, envelope, receivedAt,
+  }) {
+    AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    if (!isNamed(dedupKey) || !isPlainObject(certificate) || !isNamed(certificate['subject']) || !(ip === null || isString(ip))
+      || !isInstant(broadcastedAt) || !isInstant(since) || !(death === null || isInstant(death))) {
+      throw new Error('AppStateEvents: a node-down record holds its key, certificate (with its subject), address, instants and death');
+    }
+    const added = await this.#provider.addOrSet(AppStateEvents.STORE, [{
+      query: { type: NODE_DOWN, dedupKey },
+      add: { type: NODE_DOWN, dedupKey },
+      set: {
+        subject: certificate['subject'],
+        ip,
+        broadcastedAt: new Date(broadcastedAt),
+        since: new Date(since),
+        reason,
+        death,
+        expireAt: new Date(broadcastedAt + this.#nodeRecordLifetimeMs()),
+        // consensus: node-down-certificate-whole
+        data: { certificate },
+        envelope: envelope ?? null,
+        receivedAt,
+      },
+    }]);
+    return added === 1;
+  }
+
+  /**
+   * Records an owner generation record: one row per record (by its hash),
+   * added once; every write stamps it received and keeps it from expiring.
+   *
+   * @param {StateMessageWrite & {hash: string, signer: string}} write - `signer`: the owner whose signature verified
+   * @returns {Promise<boolean>} whether the row was added
+   */
+  async recordGrantGeneration({
+    message, envelope, hash, signer, receivedAt,
+  }) {
+    AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
+    if (!isNamed(message['identity']) || !isNamed(message['role']) || !isInstant(message['broadcastedAt'])
+      || !isNamed(hash) || !isNamed(signer)) {
+      throw new Error('AppStateEvents: a generation record holds identity, role and broadcastedAt, with its hash and signer');
+    }
+    const dedupKey = `${GRANT_GENERATION}:${String(message['identity'])}/${String(message['role'])}/${hash}`;
+    const added = await this.#provider.addOrSet(AppStateEvents.STORE, [{
+      query: { type: GRANT_GENERATION, dedupKey },
+      add: {
+        type: GRANT_GENERATION,
+        dedupKey,
+        identity: message['identity'],
+        role: message['role'],
+        hash,
+        signer,
+        broadcastedAt: new Date(Number(message['broadcastedAt'])),
+        envelope: envelope ?? null,
+        data: message,
+      },
+      // consensus: generation-never-expires
+      set: { receivedAt, expireAt: null },
+    }]);
+    return added === 1;
+  }
+
+  /**
+   * Whether a running row stands recorded at an address, of any age.
+   * @param {string} ip
+   * @returns {Promise<boolean>}
+   */
+  async hasRunningRow(ip) {
+    // consensus: has-running-row-type
+    return (await this.#provider.findOne(AppStateEvents.STORE, { ip: String(ip), type: RUNNING }, { fields: ['ip'] })) !== null;
+  }
+
+  /**
+   * The running announcement recorded at an address as it was broadcast, the
+   * envelope around the message, or null.
+   * @param {string} ip
+   * @returns {Promise<?Record<string, unknown>>}
+   */
+  async runningBroadcastOf(ip) {
+    const row = await this.#provider.findOne(AppStateEvents.STORE, { ip: String(ip), type: RUNNING, dedupKey: 'v2' }, { fields: ['envelope', 'data'] });
+    const envelope = row?.['envelope'];
+    // consensus: running-broadcast-signed
+    if (!isPlainObject(envelope) || !row?.['data']) return null;
+    return { ...envelope, data: row['data'] };
+  }
+
+  /**
+   * The moves recorded away from any of `ips` that stand at `now`: each
+   * row's ip, broadcastedAt, data.newIP, data.version and envelope.pubKey.
+   * @param {readonly string[]} ips
+   * @param {Date} now
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async movesFrom(ips, now) {
+    AppStateEvents.#checkInstant(now, 'now');
+    // consensus: moves-from-standing
+    return this.#projectedRows({ ip: { in: [...ips] }, type: MOVED, expireAt: { gt: now } }, MOVE_FIELDS);
+  }
+
+  /**
+   * The moves recorded to any of `addresses` (as each row names it) that
+   * stand at `now`, with movesFrom's fields.
+   * @param {readonly string[]} addresses
+   * @param {Date} now
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async movesTo(addresses, now) {
+    AppStateEvents.#checkInstant(now, 'now');
+    // consensus: moves-to-destination
+    return this.#projectedRows({ type: MOVED, 'data.newIP': { in: [...addresses] }, expireAt: { gt: now } }, MOVE_FIELDS);
+  }
+
+  /**
+   * The moves recorded away from an address at one host that stand at `now`:
+   * each row's ip.
+   * @param {string} host - an IP, matched against addresses in ip:port form
+   * @param {Date} now
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async movesAtHost(host, now) {
+    AppStateEvents.#checkInstant(now, 'now');
+    // consensus: moves-at-host-whole-ip
+    return this.#projectedRows({ ip: { startsWith: `${String(host)}:` }, type: MOVED, expireAt: { gt: now } }, ['ip']);
+  }
+
+  /**
+   * Every move that stands at `now`: each row's ip, broadcastedAt,
+   * firstMovedAt and data.newIP.
+   * @param {Date} now
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async standingMoves(now) {
+    AppStateEvents.#checkInstant(now, 'now');
+    // consensus: standing-moves-standing
+    return this.#projectedRows({ type: MOVED, expireAt: { gt: now } }, ['ip', 'broadcastedAt', 'firstMovedAt', 'data.newIP']);
+  }
+
+  /**
+   * The newest broadcast time of the running rows standing at `now` at each of
+   * `ips`: `{_id: ip, latest}`.
+   * @param {readonly string[]} ips
+   * @param {Date} now
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async runningStamps(ips, now) {
+    AppStateEvents.#checkInstant(now, 'now');
+    return this.#provider.aggregate(AppStateEvents.STORE, [
+      { $match: { type: RUNNING, ip: { $in: [...ips] }, expireAt: { $gt: now } } },
+      // consensus: running-stamps-newest
+      { $group: { _id: '$ip', latest: { $max: '$broadcastedAt' } } },
+    ]);
+  }
+
+  /**
+   * The newest broadcast time of the running rows recorded at each of `ips`,
+   * of any age: `{_id: {ip, type}, at}`.
+   * @param {readonly string[]} ips
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async runningStampsOfAnyAge(ips) {
+    return this.#provider.aggregate(AppStateEvents.STORE, [
+      { $match: { type: RUNNING, ip: { $in: [...ips] } } },
+      // consensus: running-stamps-any-age-newest
+      { $group: { _id: { ip: '$ip', type: '$type' }, at: { $max: '$broadcastedAt' } } },
+    ]);
+  }
+
+  /**
+   * The node-down rows filed at any of `ips`: each row's ip, broadcastedAt
+   * and since.
+   * @param {readonly string[]} ips
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async nodeDownAt(ips) {
+    // consensus: node-down-at-since
+    return this.#projectedRows({ type: NODE_DOWN, ip: { in: [...ips] } }, ['ip', 'broadcastedAt', 'since']);
+  }
+
+  /**
+   * The releases of any of `ips`: each row's ip, data.ip and broadcastedAt.
+   * @param {readonly string[]} ips
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async releasesOf(ips) {
+    // consensus: release-names-releaser
+    return this.#projectedRows({ type: RELEASED, ip: { in: [...ips] } }, ['ip', 'data.ip', 'broadcastedAt']);
+  }
+
+  /**
+   * Every address a running row standing at `now` is recorded at, once each.
+   * @param {Date} now
+   * @returns {Promise<string[]>}
+   */
+  async runningIps(now) {
+    AppStateEvents.#checkInstant(now, 'now');
+    const grouped = await this.#provider.aggregate(AppStateEvents.STORE, [
+      // consensus: running-ips-standing
+      { $match: { type: RUNNING, expireAt: { $gt: now } } },
+      { $group: { _id: '$ip' } },
+    ]);
+    return grouped.map(({ _id }) => _id).filter((ip) => ip !== null && ip !== undefined).map(String);
+  }
+
+  /**
+   * A node's own running announcements: the one recorded at `ip`, and the one
+   * at each address a recorded move led from to `ip`, of any age. Each row's
+   * broadcastedAt and data.apps.
+   * @param {string} ip
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async ownAnnounced(ip) {
+    const movedFrom = (await this.#projectedRows({ type: MOVED, 'data.newIP': String(ip) }, ['ip'])).map((move) => move['ip']);
+    // consensus: own-announced-moved-from
+    return this.#projectedRows({ type: RUNNING, dedupKey: 'v2', ip: { in: [String(ip), ...movedFrom] } }, ['broadcastedAt', 'data.apps']);
+  }
+
+  /**
+   * Every row recorded at an address, of any type and age: each row's type,
+   * dedupKey, broadcastedAt, expireAt, receivedAt, since, data.apps.name and
+   * data.appName.
+   * @param {string} ip
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async rowsAt(ip) {
+    return this.#projectedRows({ ip: String(ip) }, [
+      // consensus: rows-at-since
+      'type', 'dedupKey', 'broadcastedAt', 'expireAt', 'receivedAt', 'since', 'data.apps.name', 'data.appName',
+    ]);
+  }
+
+  /**
+   * The holders of an app by their own signed word at an instant: each signing
+   * key whose newest version 2 announcement standing then names the app (by
+   * name without case), and which signed no removal of it standing then and
+   * newer than that announcement.
+   * @param {string} appName
+   * @param {number} atMs - epoch ms
+   * @returns {Promise<SignedHolder[]>} one per key: its newest announcement's address and expiry
+   */
+  async signedHolders(appName, atMs) {
+    const nameKey = String(appName).toLowerCase();
+    const standing = { gt: new Date(atMs) };
+    const fields = ['ip', 'type', 'broadcastedAt', 'expireAt', 'appNames', 'envelope.pubKey'];
+    const naming = await this.#projectedRows({
+      type: RUNNING, dedupKey: 'v2', appNames: nameKey, expireAt: standing,
+    }, fields);
+    const keys = [...new Set(naming.map(AppStateEvents.#signerOf).filter((key) => key !== null))];
+    if (keys.length === 0) return [];
+    const [announcements, removals] = await Promise.all([
+      this.#projectedRows({
+        type: RUNNING, dedupKey: 'v2', 'envelope.pubKey': { in: keys }, expireAt: standing,
+      }, fields),
+      this.#projectedRows({
+        type: REMOVED, removedNames: nameKey, 'envelope.pubKey': { in: keys }, expireAt: standing,
+      }, fields),
+    ]);
+    /** @type {Map<string, StateEventRow>} */
+    const newest = new Map();
+    for (const event of announcements) {
+      const key = String(AppStateEvents.#signerOf(event));
+      const held = newest.get(key);
+      if (!held || AppStateEvents.#later(event['broadcastedAt'], held['broadcastedAt'])) newest.set(key, event);
+    }
+    /** @type {Map<string, unknown>} */
+    const removedAt = new Map();
+    for (const event of removals) {
+      const key = String(AppStateEvents.#signerOf(event));
+      if (!removedAt.has(key) || AppStateEvents.#later(event['broadcastedAt'], removedAt.get(key))) removedAt.set(key, event['broadcastedAt']);
+    }
+    /** @type {SignedHolder[]} */
+    const holders = [];
+    newest.forEach((event, key) => {
+      const names = event['appNames'];
+      if (!(Array.isArray(names) && names.includes(nameKey))) return;
+      // consensus: signed-holder-removal-newer
+      if (removedAt.has(key) && AppStateEvents.#later(removedAt.get(key), event['broadcastedAt'])) return;
+      holders.push({ key, ip: event['ip'], expireAt: event['expireAt'] });
+    });
+    return holders;
+  }
+
+  /**
+   * The node-down rows about a subject, of any age, each whole.
+   * @param {string} subject - collateral outpoint
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async nodeDownRows(subject) {
+    // consensus: node-down-rows-type
+    return this.#provider.find(AppStateEvents.STORE, { type: NODE_DOWN, subject: String(subject) });
+  }
+
+  /**
+   * An outpoint's newest announcement (running or alive), whole: of any time,
+   * or broadcast at or after `since`; null when there is none.
+   * @param {string} outpoint
+   * @param {?Date} [since]
+   * @returns {Promise<?StateEventRow>}
+   */
+  async latestAnnouncement(outpoint, since = null) {
+    if (since !== null) AppStateEvents.#checkInstant(since, 'since');
+    return this.#provider.findOne(AppStateEvents.STORE, {
+      type: { in: [RUNNING, ALIVE] },
+      outpoint: String(outpoint),
+      ...(since === null ? {} : { broadcastedAt: { gte: since } }),
+    // consensus: latest-announcement-newest
+    }, { sort: { broadcastedAt: -1 } });
+  }
+
+  /**
+   * The grant record of one app role (and world, for a held term), whole, or null.
+   * @param {string} identity
+   * @param {string} role
+   * @param {?GrantWorld} [world]
+   * @returns {Promise<?StateEventRow>}
+   */
+  async masterlease(identity, role, world = null) {
+    return this.#provider.findOne(AppStateEvents.STORE, { type: MASTERLEASE, dedupKey: AppStateEvents.masterleaseKey(identity, role, world) });
+  }
+
+  /**
+   * Every grant record, of any app, whose role starts with a prefix and which
+   * names a grantee, whole.
+   * @param {string} rolePrefix
+   * @param {string} grantee - collateral outpoint
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async masterleasesByGrantee(rolePrefix, grantee) {
+    // The role follows the first `/` of the row key; an identity holds none.
+    const rolePrefixed = new RegExp(`^${MASTERLEASE}:[^/]+/${String(rolePrefix).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+    const rows = await this.#provider.find(AppStateEvents.STORE, {
+      type: MASTERLEASE, dedupKey: { startsWith: `${MASTERLEASE}:` }, 'data.grantee': String(grantee),
+    });
+    // consensus: grantee-role-after-identity
+    return rows.filter((row) => typeof row['dedupKey'] === 'string' && rolePrefixed.test(row['dedupKey']));
+  }
+
+  /**
+   * Every grant record of one app whose role starts with a prefix, whole.
+   * @param {string} identity
+   * @param {string} rolePrefix
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async masterleasesByRolePrefix(identity, rolePrefix) {
+    return this.#provider.find(AppStateEvents.STORE, {
+      // consensus: role-prefix-of-identity
+      type: MASTERLEASE, dedupKey: { startsWith: `${MASTERLEASE}:${identity}/${rolePrefix}` },
+    });
+  }
+
+  /**
+   * Every owner generation record held for one app role, whole.
+   * @param {string} identity
+   * @param {string} role
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async grantGenerations(identity, role) {
+    // consensus: generation-records-of-role
+    return this.#provider.find(AppStateEvents.STORE, { type: GRANT_GENERATION, identity: String(identity), role: String(role) });
+  }
+
+  /**
+   * The rows a running sync answer serves, oldest first, each without its
+   * expiry: every type but the claims and install errors (which have answers
+   * of their own), broadcast or created after `after`, and the grant records,
+   * generation records, node-down certificates and alive records whatever
+   * their age.
+   * @param {Date} after
+   * @returns {AsyncIterable<StateEventRow>}
+   */
+  async* runningSyncSince(after) {
+    AppStateEvents.#checkInstant(after, 'after');
+    const rows = this.#provider.stream(AppStateEvents.STORE, {
+      // consensus: state-sync-no-claims
+      type: { ne: INSTALLING },
+      or: [
+        { type: { in: [...SERVED_WHATEVER_THEIR_AGE] } },
+        { type: { ne: INSTALL_ERROR }, or: [{ broadcastedAt: { gt: after } }, { createdAt: { gt: after } }] },
+      ],
+    }, { sort: { broadcastedAt: 1 } });
+    // consensus: state-sync-without-expiry
+    for await (const { expireAt, ...served } of rows) yield served;
+  }
+
+  /**
+   * @param {readonly MergeOrderField[]} order
+   * @param {MergeWrite} write
+   * @returns {Promise<boolean>}
+   */
+  async #mergeOne(order, write) {
+    const [newer] = await this.#provider.mergeNewer(AppStateEvents.STORE, order, [write]);
+    return newer === true;
+  }
+
+  /**
+   * @param {StorageQuery} query
+   * @param {readonly string[]} paths
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async #projectedRows(query, paths) {
+    const rows = await this.#provider.find(AppStateEvents.STORE, query, { fields: rootsOf(paths) });
+    return rows.map((row) => projected(row, paths));
+  }
+
+  /** @returns {number} */
+  #nodeRecordLifetimeMs() {
+    const lifetime = this.#timing.nodeRecordLifetimeMs;
+    if (lifetime === null) throw new Error('AppStateEvents: node records need nodeRecordLifetimeMs');
+    return lifetime;
+  }
+
+  /**
+   * The key that signed a row, or null.
+   * @param {StateEventRow} row
+   * @returns {?string}
+   */
+  static #signerOf(row) {
+    const envelope = row['envelope'];
+    const key = isPlainObject(envelope) ? envelope['pubKey'] : undefined;
+    return key ? String(key) : null;
+  }
+
+  /**
+   * Whether a stored instant is after another, as JavaScript's `>` orders them.
+   * @param {unknown} a
+   * @param {unknown} b
+   * @returns {boolean}
+   */
+  static #later(a, b) {
+    return /** @type {number} */ (a) > /** @type {number} */ (b);
+  }
+
+  /**
+   * The names a removal message removes: version 2's list, or version 1's one
+   * name; null for one naming none.
+   * @param {Record<string, unknown>} message
+   * @returns {?string[]}
+   */
+  static #removedNames(message) {
+    if (message['version'] === 2) {
+      const apps = message['apps'];
+      return Array.isArray(apps) && apps.length > 0 && apps.every(isNamed) ? apps : null;
+    }
+    return isNamed(message['appName']) ? [message['appName']] : null;
+  }
+
+  /**
+   * @param {unknown} value
+   * @param {string} what
+   */
+  static #checkInstant(value, what) {
+    if (!(value instanceof Date) || Number.isNaN(value.getTime())) throw new Error(`AppStateEvents: ${what} is a Date`);
   }
 
   /**

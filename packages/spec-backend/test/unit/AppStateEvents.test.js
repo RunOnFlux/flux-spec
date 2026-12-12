@@ -97,7 +97,61 @@ describe('AppStateEvents', () => {
       { fields: ['nameKey', 'hash', 'expireAt'], where: { type: 'appinstallingerror' } },
       { fields: ['hash', 'expireAt'], where: { type: 'appinstallingerror' } },
       { fields: ['nameKey', 'expireAt'], where: { type: 'appinstalling' } },
+      { fields: ['expireAt'], expireAfterSeconds: 0 },
+      { fields: ['broadcastedAt'] },
+      { fields: ['createdAt'] },
+      { fields: ['data.newIP'], where: { type: 'ipchanged' } },
+      { fields: ['envelope.pubKey', 'type'] },
+      { fields: ['subject'], where: { type: 'nodedown' } },
+      { fields: ['outpoint', 'broadcastedAt'] },
+      { fields: ['type', 'dedupKey'] },
     ]);
+  });
+
+  it('records node-down certificates and alive records only when it is told how long they hold', async () => {
+    const receivedAt = new Date();
+    const alive = { message: { ip: '10.0.0.1:16127', broadcastedAt: Date.now() }, outpoint: 'tx:0', receivedAt };
+    const without = new AppStateEvents(new InMemoryStorageProvider(), TIMING);
+    let refused = null;
+    try { await without.recordNodeAlive(alive); } catch (error) { refused = error; }
+    expect(refused).to.be.an('error').with.property('message').that.includes('nodeRecordLifetimeMs');
+    const provider = new InMemoryStorageProvider();
+    expect(await new AppStateEvents(provider, { ...TIMING, nodeRecordLifetimeMs: 1000 }).recordNodeAlive(alive)).to.equal(true);
+    const [row] = await provider.find('appStateEvents', {});
+    expect(row?.['expireAt']).to.deep.equal(new Date(alive.message.broadcastedAt + 1000));
+    expect(() => new AppStateEvents(provider, { ...TIMING, nodeRecordLifetimeMs: -1 })).to.throw('nodeRecordLifetimeMs');
+  });
+
+  it('names a grant record\'s row by app role, and a held term\'s by its world', () => {
+    expect(AppStateEvents.masterleaseKey('app', 'master')).to.equal('masterlease:app/master');
+    expect(AppStateEvents.masterleaseKey('app', 'master', { generation: 2, height: null })).to.equal('masterlease:app/master@2:registration');
+    expect(AppStateEvents.masterleaseKey('app', 'master', { generation: 1, height: 100 })).to.equal('masterlease:app/master@1:100');
+  });
+
+  it('refuses a network write missing what names its row', async () => {
+    const store = new AppStateEvents(new InMemoryStorageProvider(), { ...TIMING, nodeRecordLifetimeMs: 1000 });
+    const receivedAt = new Date();
+    const writes = [
+      () => store.recordRunning([{ broadcast: /** @type {any} */ ({ data: { ip: 'a', broadcastedAt: 1 } }), outpoint: null }]),
+      () => store.recordRemoved({ message: { ip: 'a', broadcastedAt: 1, version: 2, apps: [] }, receivedAt }),
+      () => store.recordMove({ message: { oldIP: 'a', broadcastedAt: 1 }, receivedAt }),
+      () => store.recordAddressReleased({ message: { broadcastedAt: 1 }, released: '', receivedAt }),
+      () => store.recordMasterlease({
+        message: { ip: 'a', identity: 'x', broadcastedAt: 1 }, outpoint: null, proofRank: 1, verified: null, receivedAt,
+      }),
+      () => store.recordNodeDown(/** @type {any} */ ({
+        dedupKey: 'k', certificate: {}, ip: null, broadcastedAt: 1, since: 1, reason: 'r', death: null, receivedAt,
+      })),
+      () => store.recordGrantGeneration({
+        message: { identity: 'x', role: 'master', broadcastedAt: 1 }, hash: 'h', signer: '', receivedAt,
+      }),
+      () => store.recordMove({ message: { oldIP: 'a', newIP: 'b', broadcastedAt: 1 }, receivedAt: /** @type {any} */ (1) }),
+    ];
+    for (const [i, write] of writes.entries()) {
+      let refused = null;
+      try { await write(); } catch (error) { refused = error; }
+      expect(refused, String(i)).to.be.an('error');
+    }
   });
 
   it('refuses a read that states no instant', async () => {

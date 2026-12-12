@@ -683,4 +683,61 @@
  * @property {boolean} authenticated
  */
 
+/**
+ * A stored app state event as a read hands it out: the fields the read names,
+ * as the store holds them.
+ * @typedef {Record<string, unknown>} StateEventRow
+ */
+
+/**
+ * The envelope a node signed a state event in, as a row keeps it beside the
+ * message; null or absent for a record taken without one.
+ * @typedef {?Record<string, unknown>|undefined} StateEventEnvelope
+ */
+
+/**
+ * A node's running announcement to record: the signed broadcast, and the
+ * outpoint of the node that announced it (null when unresolved).
+ * @typedef {Object} RunningAnnouncement
+ * @property {SignedStateBroadcast} broadcast
+ * @property {?string} outpoint
+ */
+
+/**
+ * A signed state message to record: the message, the envelope it came in and
+ * when this node took it.
+ * @typedef {Object} StateMessageWrite
+ * @property {Record<string, unknown>} message
+ * @property {StateEventEnvelope} [envelope]
+ * @property {Date} receivedAt
+ */
+
+/**
+ * A node-down certificate to record, as its intake judged it: the row key, the
+ * address it is filed at, its broadcast and drop instants (ms), why the node
+ * dropped and the death it numbers.
+ * @typedef {Object} NodeDownWrite
+ * @property {string} dedupKey
+ * @property {Record<string, unknown> & {subject: string}} certificate
+ * @property {?string} ip
+ * @property {number} broadcastedAt
+ * @property {number} since
+ * @property {unknown} reason
+ * @property {?number} death
+ * @property {StateEventEnvelope} [envelope]
+ * @property {Date} receivedAt
+ */
+
+/**
+ * The world a held term was granted in: its generation, and the height it
+ * began at (null for the registration).
+ * @typedef {{generation: number, height: ?number}} GrantWorld
+ */
+
+/**
+ * One holder of an app by its own signed word: its signing key, the address
+ * of its newest announcement and when that expires.
+ * @typedef {{key: string, ip: unknown, expireAt: unknown}} SignedHolder
+ */
+
 export {};
