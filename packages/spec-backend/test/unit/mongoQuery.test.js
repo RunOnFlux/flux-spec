@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import {
-  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet, toMongoMergeWrite,
+  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet, toMongoMergeWrite, toMongoMergeBatch,
 } from '../../src/provider/mongoQuery.js';
 import { StorageProvider } from '../../src/provider/StorageProvider.js';
 import * as backend from '../../src/index.js';
@@ -18,6 +18,7 @@ describe('StorageProvider queries as MongoDB reads them', () => {
     expect(backend.toMongoNewerWrite).to.equal(toMongoNewerWrite);
     expect(backend.toMongoAddOrSet).to.equal(toMongoAddOrSet);
     expect(backend.toMongoMergeWrite).to.equal(toMongoMergeWrite);
+    expect(backend.toMongoMergeBatch).to.equal(toMongoMergeBatch);
   });
 
   it('writes startsWith as an anchored regular expression of the prefix, each special character escaped', () => {
@@ -158,6 +159,24 @@ describe('StorageProvider ordered writes as MongoDB takes them', () => {
     expect(projection).to.deep.equal({ _id: 0, 'data.g': 1, at: 1 });
     expect(update).to.be.an('array').with.length(1);
     expect(Object.keys(/** @type {Record<string, unknown>} */ (update[0]?.['$set']))).to.deep.equal(['k', 'at', 'data', 'seen', 'first']);
+  });
+
+  it('writes a list of merges as one read of their identities and one write each, reading the order and query fields', () => {
+    const order = [{ field: 'data.g', absent: 0 }, { field: 'at', absent: 0 }];
+    const writes = [
+      { query: { k: 'a', 'id.n': 1 }, record: { k: 'a', at: 5 } },
+      { query: { k: 'b', or: [{ alt: 1 }] }, record: { k: 'b', at: 6 } },
+    ];
+    const { filter, projection, operations } = toMongoMergeBatch(order, writes);
+    expect(filter).to.deep.equal({ $or: writes.map((write) => toMongoMergeWrite(order, write).filter) });
+    expect(projection).to.deep.equal({
+      _id: 0, data: 1, at: 1, k: 1, id: 1, alt: 1,
+    });
+    expect(operations).to.deep.equal(writes.map((write) => {
+      const { filter: one, update } = toMongoMergeWrite(order, write);
+      return { updateOne: { filter: one, update, upsert: true } };
+    }));
+    expect(toMongoMergeBatch(order, []).filter).to.deep.equal({ _id: { $exists: false } });
   });
 
   it('refuses a merge with no order, a field that is not a path, or a path written twice', () => {

@@ -211,3 +211,46 @@ export function toMongoMergeWrite(order, write) {
     projection: { _id: 0, ...Object.fromEntries(order.map(({ field }) => [field, /** @type {const} */ (1)])) },
   };
 }
+
+/**
+ * The fields a query names, by their top-level field.
+ * @param {StorageQuery} query
+ * @returns {string[]}
+ */
+function rootsOf(query) {
+  return Object.entries(query).flatMap(([field, condition]) => (field === 'or' && Array.isArray(condition)
+    ? condition.flatMap((q) => (isQuery(q) ? rootsOf(q) : []))
+    : [String(field.split('.')[0])]));
+}
+
+/**
+ * A list of `mergeNewer` writes as one read and one ordered MongoDB bulkWrite:
+ * `filter` and `projection` read the documents the writes' queries match, with
+ * the fields their answers are decided on, before the bulkWrite runs
+ * `operations`; `mergeNewerAnswers` (./query.js) answers each write from them.
+ * The documents written are those the writes leave one at a time. Each answer
+ * is decided against the documents as the read found them: a write another
+ * caller makes to one of them between the read and the bulkWrite is not seen.
+ * @param {readonly MergeOrderField[]} order
+ * @param {readonly MergeWrite[]} writes
+ * @returns {{filter: MongoFilter, projection: Record<string, 0|1>, operations: MongoWrite[]}}
+ */
+export function toMongoMergeBatch(order, writes) {
+  /** @type {MongoWrite[]} */
+  const operations = [];
+  /** @type {MongoFilter[]} */
+  const filters = [];
+  // consensus: merge-batch-reads-order-fields
+  const roots = new Set(order.map(({ field }) => String(field.split('.')[0])));
+  for (const write of writes) {
+    const { filter, update } = toMongoMergeWrite(order, write);
+    operations.push({ updateOne: { filter, update, upsert: true } });
+    filters.push(filter);
+    rootsOf(write.query).forEach((root) => roots.add(root));
+  }
+  return {
+    filter: filters.length ? { $or: filters } : NOTHING,
+    projection: { _id: 0, ...Object.fromEntries([...roots].map((root) => [root, /** @type {const} */ (1)])) },
+    operations,
+  };
+}

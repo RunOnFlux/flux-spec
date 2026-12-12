@@ -1,8 +1,8 @@
 import { StorageProvider } from '../../../src/provider/StorageProvider.js';
 import {
-  toMongoAddOrSet, toMongoFilter, toMongoIndex, toMongoMergeWrite, toMongoNewerWrite, toMongoUpdate,
+  toMongoAddOrSet, toMongoFilter, toMongoIndex, toMongoMergeBatch, toMongoMergeWrite, toMongoNewerWrite, toMongoUpdate,
 } from '../../../src/provider/mongoQuery.js';
-import { isNewerThan } from '../../../src/provider/query.js';
+import { isNewerThan, mergeNewerAnswers } from '../../../src/provider/query.js';
 
 /** @import { Db } from 'mongodb' */
 /** @import { AddOrSetWrite, AggregationStage, FindOptions, MergeOrderField, MergeWrite, NewerWrite, StorageChange, StorageIndex, StorageQuery, StorageRecord } from '../../../src/provider/types.js' */
@@ -155,6 +155,25 @@ export class MongoTestProvider extends StorageProvider {
    * @override
    */
   async mergeNewer(store, order, writes) {
+    if (writes.length > 1) {
+      const { filter, projection, operations } = toMongoMergeBatch(order, writes);
+      const held = await this.#db.collection(store).find(filter, { projection }).toArray();
+      const newer = mergeNewerAnswers(order, writes, held);
+      await this.#db.collection(store).bulkWrite(operations, { ordered: true });
+      return newer;
+    }
+    return this.mergeNewerEach(store, order, writes);
+  }
+
+  /**
+   * mergeNewer one write at a time, each answered from the document as its own
+   * findOneAndUpdate found it.
+   * @param {string} store
+   * @param {readonly MergeOrderField[]} order
+   * @param {readonly MergeWrite[]} writes
+   * @returns {Promise<boolean[]>}
+   */
+  async mergeNewerEach(store, order, writes) {
     const operations = writes.map((write) => ({ write, ...toMongoMergeWrite(order, write) }));
     /** @type {boolean[]} */
     const newer = [];

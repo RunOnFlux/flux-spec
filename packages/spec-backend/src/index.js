@@ -130,9 +130,9 @@ export { readAppPayment } from './domain/readAppPayment.js';
 export { sealForStorage } from './domain/sealForStorage.js';
 
 export { StorageProvider } from './provider/StorageProvider.js';
-export { queryMatches, isNewerThan } from './provider/query.js';
+export { queryMatches, isNewerThan, mergeNewerAnswers } from './provider/query.js';
 export {
-  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet, toMongoMergeWrite,
+  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet, toMongoMergeWrite, toMongoMergeBatch,
 } from './provider/mongoQuery.js';
 export { RecordStore } from './provider/RecordStore.js';
 export {

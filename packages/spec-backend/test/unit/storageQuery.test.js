@@ -1,7 +1,8 @@
 import { expect } from 'chai';
 import {
-  compareValues, isNewerThan, queryMatches, valueAt,
+  compareValues, isNewerThan, mergeNewerAnswers, queryMatches, valueAt,
 } from '../../src/provider/query.js';
+import { InMemoryStorageProvider } from '../../src/testing/InMemoryStorageProvider.js';
 import * as backend from '../../src/index.js';
 
 describe('StorageProvider queries', () => {
@@ -111,8 +112,72 @@ describe('StorageProvider.mergeNewer order', () => {
 
   it('is exported from the package, with the record store and its field checks', () => {
     expect(backend.isNewerThan).to.equal(isNewerThan);
+    expect(backend.mergeNewerAnswers).to.equal(mergeNewerAnswers);
     for (const name of ['RecordStore', 'required', 'optional', 'isString', 'isText', 'isNumber', 'isInteger', 'isBoolean', 'isDate', 'isObject', 'orNull', 'listOf', 'tableOf', 'shapeOf']) {
       expect(Reflect.get(backend, name), name).to.be.a('function');
     }
+  });
+});
+
+describe('mergeNewerAnswers', () => {
+  /** @param {number} initialSeed */
+  const generator = (initialSeed) => {
+    let seed = initialSeed;
+    const rand = () => {
+      seed = (seed + 0x6D2B79F5) | 0;
+      let t = seed;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    /** @template T @param {readonly T[]} list @returns {T} */
+    const pick = (list) => /** @type {T} */ (list[Math.floor(rand() * list.length)]);
+    return { pick, chance: (/** @type {number} */ p) => rand() < p };
+  };
+
+  it('answers each write of a list as mergeNewer applying them one at a time does, from the records held before it', async () => {
+    const { pick, chance } = generator(7);
+    const orders = [
+      [{ field: 'at', absent: new Date(0) }],
+      [{ field: 'data.g', absent: 0 }, { field: 'rank', absent: 0 }, { field: 'at', absent: new Date(0) }],
+      [{ field: 'first', absent: new Date(0) }],
+    ];
+    let newerSeen = 0;
+    let olderSeen = 0;
+    for (let sequence = 0; sequence < 300; sequence += 1) {
+      const order = pick(orders);
+      const provider = new InMemoryStorageProvider();
+      const lists = Array.from({ length: 3 }, () => Array.from({ length: pick([1, 2, 4, 9]) }, (_, n) => {
+        const id = pick(['a', 'b', 'c']);
+        /** @type {Record<string, unknown>} */
+        const record = { id, kind: 'e' };
+        if (chance(0.9)) record['at'] = pick([null, new Date(1), new Date(2), new Date(3)]);
+        if (chance(0.7)) record['data'] = chance(0.8) ? { g: pick([0, 1, 2, null]), n } : { n };
+        if (chance(0.6)) record['rank'] = pick([0, 1, null]);
+        return {
+          query: chance(0.1) ? { id: { in: [id] }, kind: 'e' } : { id, kind: 'e' },
+          record,
+          always: { seen: n },
+          ...(chance(0.5) ? { min: { first: pick([new Date(1), new Date(2), new Date(3)]) } } : {}),
+        };
+      }));
+      for (const writes of lists) {
+        // eslint-disable-next-line no-await-in-loop
+        const held = await provider.find('s', {});
+        const answered = mergeNewerAnswers(order, writes, held);
+        // eslint-disable-next-line no-await-in-loop
+        const applied = await provider.mergeNewer('s', order, writes);
+        expect(answered, `sequence ${sequence}`).to.deep.equal(applied);
+        answered.forEach((newer) => { if (newer) newerSeen += 1; else olderSeen += 1; });
+      }
+    }
+    expect(newerSeen).to.be.above(300);
+    expect(olderSeen).to.be.above(300);
+  });
+
+  it('leaves the records it is given as they were', () => {
+    const held = [{ id: 'a', at: new Date(1) }];
+    mergeNewerAnswers([{ field: 'at', absent: new Date(0) }], [{ query: { id: 'a' }, record: { id: 'a', at: new Date(2) } }], held);
+    expect(held).to.deep.equal([{ id: 'a', at: new Date(1) }]);
   });
 });

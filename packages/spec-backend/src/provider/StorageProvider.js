@@ -210,7 +210,10 @@ export class StorageProvider {
    * are absent or null. The held record's other fields are kept. `always` is
    * set and `min` lowered either way. With no record matching, every order field
    * counts as absent and the record is added. Each record holds its query's
-   * fields with the values the query names.
+   * fields with the values the query names. An implementation may answer a list
+   * of several writes from the records as they stood when the call read them, so
+   * a write another caller makes to one of them meanwhile can leave an answer
+   * stale; the records written are the same either way.
    *
    * @param {string} store
    * @param {readonly MergeOrderField[]} order

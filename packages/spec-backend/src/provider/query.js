@@ -212,6 +212,99 @@ export function isNewerThan(order, record, held) {
 }
 
 /**
+ * Sets a field by dotted path, creating the objects it runs through.
+ * @param {StorageRecord} record
+ * @param {string} path
+ * @param {unknown} value
+ */
+function setPath(record, path, value) {
+  const keys = path.split('.');
+  /** @type {StorageRecord} */
+  let node = record;
+  for (const key of keys.slice(0, -1)) {
+    const next = node[key];
+    if (next === null || typeof next !== 'object') node[key] = {};
+    node = /** @type {StorageRecord} */ (node[key]);
+  }
+  node[String(keys[keys.length - 1])] = value;
+}
+
+/**
+ * A query's identity key: its fields and values, when every condition is an
+ * equality on a value; null otherwise.
+ * @param {StorageQuery} query
+ * @param {readonly string[]} fields - the query's fields, sorted
+ * @param {(field: string) => unknown} valueOf
+ * @returns {?string}
+ */
+function identityKey(query, fields, valueOf) {
+  const parts = [];
+  for (const field of fields) {
+    const value = valueOf(field);
+    if (value === undefined || field === 'or' || isOperatorObject(query[field])) return null;
+    parts.push(value instanceof Date ? `d${value.getTime()}` : `j${JSON.stringify(value)}`);
+  }
+  return `${fields.join('\u0000')}\u0001${parts.join('\u0000')}`;
+}
+
+/**
+ * The answers a `mergeNewer` call gives, from the records its writes' queries
+ * matched before it: each write applied in turn, as mergeNewer applies it, to
+ * the record its query matches among `held` and those the writes before it
+ * wrote. `held` needs only the fields the queries and the order name.
+ * @param {readonly MergeOrderField[]} order
+ * @param {readonly MergeWrite[]} writes
+ * @param {readonly StorageRecord[]} held
+ * @returns {boolean[]} per write, whether its record was newer
+ */
+export function mergeNewerAnswers(order, writes, held) {
+  /** @type {StorageRecord[]} */
+  const known = held.map((record) => structuredClone(record));
+  /** @type {Map<string, StorageRecord>} */
+  const byIdentity = new Map();
+  const shapes = new Set(writes.map(({ query }) => Object.keys(query).sort().join('\u0000')));
+  const index = (/** @type {StorageRecord} */ record) => {
+    for (const shape of shapes) {
+      const fields = shape.split('\u0000');
+      const key = identityKey(Object.fromEntries(fields.map((field) => [field, null])), fields, (field) => valueAt(record, field));
+      if (key !== null && !byIdentity.has(key)) byIdentity.set(key, record);
+    }
+  };
+  known.forEach(index);
+  return writes.map(({
+    query, record, always = {}, min = {},
+  }) => {
+    const fields = Object.keys(query).sort();
+    const key = identityKey(query, fields, (field) => query[field]);
+    const found = (key === null ? known.find((candidate) => queryMatches(candidate, query)) : byIdentity.get(key)) ?? null;
+    const newer = isNewerThan(order, record, found);
+    /** @type {StorageRecord} */
+    const merged = found ?? {};
+    // An upsert starts from its query's equality fields.
+    if (found === null && key !== null) {
+      for (const field of fields) if (query[field] !== null) setPath(merged, field, query[field]);
+    }
+    for (const [path, value] of Object.entries(record)) {
+      const was = valueAt(merged, path);
+      // consensus: merge-batch-older-fills-gaps
+      if (newer || was === undefined || was === null) setPath(merged, path, value);
+    }
+    for (const [path, value] of Object.entries(always)) setPath(merged, path, value);
+    for (const [path, value] of Object.entries(min)) {
+      const was = valueAt(merged, path);
+      if (was === undefined || was === null || compareValues(value, was) < 0) setPath(merged, path, value);
+    }
+    // consensus: merge-batch-sees-earlier-writes
+    if (found === null) {
+      known.push(merged);
+      if (key !== null) byIdentity.set(key, merged);
+      else index(merged);
+    }
+    return newer;
+  });
+}
+
+/**
  * The paths a change names, each with the part that names it. A change that
  * names one path twice, or a path and one it runs through, is refused.
  * @param {StorageChange} change
