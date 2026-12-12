@@ -1,6 +1,6 @@
 {
   "name": "@runonflux/flux-spec-cli",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "description": "CLI tool for inspecting, validating, and converting Flux app specs",
   "license": "BlueOak-1.0.0",
