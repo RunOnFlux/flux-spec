@@ -1338,8 +1338,8 @@ export const MUTATIONS = [
     package: 'spec-backend',
     suite: 'test:mongo',
     file: 'packages/spec-backend/src/domain/AppStateEvents.js',
-    from: "    return isPlainObject(element) ? [keep(element, names)] : [];",
-    to: "    return isPlainObject(element) ? [keep(element, names)] : [element];",
+    from: "      else if (isPlainObject(element)) kept.push(keep(element, names));",
+    to: "      else kept.push(isPlainObject(element) ? keep(element, names) : element);",
   },
   {
     id: "running-names-lowercased",
@@ -1348,8 +1348,8 @@ export const MUTATIONS = [
     package: 'spec-backend',
     suite: 'test:mongo',
     file: 'packages/spec-backend/src/domain/AppStateEvents.js',
-    from: "          appNames: apps.map((app) => String(app['name']).toLowerCase()),",
-    to: "          appNames: apps.map((app) => String(app['name'])),",
+    from: "          appNames: apps.map((app) => String(/** @type {Record<string, unknown>} */ (app)['name']).toLowerCase()),",
+    to: "          appNames: apps.map((app) => String(/** @type {Record<string, unknown>} */ (app)['name'])),",
   },
   {
     id: "running-received-stamp",

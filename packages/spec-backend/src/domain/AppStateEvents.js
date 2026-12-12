@@ -101,11 +101,16 @@ function projected(record, paths) {
    * @param {ProjectionTree} names
    * @returns {unknown[]}
    */
-  const keepEach = (list, names) => list.flatMap((element) => {
-    if (Array.isArray(element)) return [keepEach(element, names)];
-    // consensus: projection-drops-array-scalars
-    return isPlainObject(element) ? [keep(element, names)] : [];
-  });
+  const keepEach = (list, names) => {
+    /** @type {unknown[]} */
+    const kept = [];
+    for (const element of list) {
+      if (Array.isArray(element)) kept.push(keepEach(element, names));
+      // consensus: projection-drops-array-scalars
+      else if (isPlainObject(element)) kept.push(keep(element, names));
+    }
+    return kept;
+  };
   return keep(record, tree);
 }
 
@@ -625,7 +630,7 @@ export class AppStateEvents {
           broadcastedAt: new Date(at),
           expireAt: new Date(at + this.#timing.runningExpiryMs),
           // consensus: running-names-lowercased
-          appNames: apps.map((app) => String(app['name']).toLowerCase()),
+          appNames: apps.map((app) => String(/** @type {Record<string, unknown>} */ (app)['name']).toLowerCase()),
           data,
           envelope: {
             version: broadcast.version, timestamp: broadcast.timestamp, pubKey: broadcast.pubKey, signature: broadcast.signature,
