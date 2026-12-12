@@ -70,7 +70,7 @@ function leafCommands() {
 // here: a fixture restated by hand drifts from the schema, and every command
 // below that takes a spec would then be exercised against something the tool no
 // longer accepts.
-const SPEC_JSON = runCli(['spec', 'generate', '--owner', '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', '--profile', 'typical']).stdout;
+const SPEC_JSON = (await runCli(['spec', 'generate', '--owner', '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm', '--profile', 'typical'])).stdout;
 const SPEC = fixtureFile(SPEC_JSON, 'spec.json');
 
 // A legacy spec, for the one command whose whole job is converting one. A v9
@@ -220,9 +220,9 @@ describe('every subcommand is driven', () => {
 
   describe('each one runs', () => {
     for (const [name, args] of Object.entries(INVOCATIONS)) {
-      it(`${name} does its work and exits 0`, function test() {
+      it(`${name} does its work and exits 0`, async function test() {
         this.timeout(30000);
-        const result = runCli([...name.split(' '), ...args]);
+        const result = await runCli([...name.split(' '), ...args]);
         expect(result.status, `${name} exited ${result.status}: ${result.stderr}`).to.equal(0);
         expect(result.stdout.trim(), `${name} produced no output`).to.not.equal('');
       });
@@ -240,9 +240,9 @@ describe('every subcommand is driven', () => {
 
     for (const path of groupCommands()) {
       const name = path.length === 0 ? '(root)' : path.join(' ');
-      it(`${name} exits non-zero with nothing on stdout`, function test() {
+      it(`${name} exits non-zero with nothing on stdout`, async function test() {
         this.timeout(30000);
-        const result = runCli(path);
+        const result = await runCli(path);
         expect(result.status, `${name} reported success`).to.not.equal(0);
         expect(result.stdout, `${name} wrote to stdout, where a caller reads a result`)
           .to.equal('');
@@ -251,21 +251,21 @@ describe('every subcommand is driven', () => {
     }
   });
 
-  it('still gives help when help is what was asked for', () => {
+  it('still gives help when help is what was asked for', async () => {
     // The refusal is about an ABSENT subcommand, not about help. Asking for help
     // and getting it is a success, and must stay on stdout.
-    const result = runCli(['spec', '--help']);
+    const result = await runCli(['spec', '--help']);
     expect(result.status).to.equal(0);
     expect(result.stdout).to.match(/Usage/);
   });
 
   describe('each declared gap is still a gap', () => {
     for (const [name, gap] of Object.entries(KNOWN_GAPS)) {
-      it(`${name} — ${gap.reason}`, function test() {
+      it(`${name} — ${gap.reason}`, async function test() {
         this.timeout(30000);
         // Driven with no arguments: if that starts succeeding, the command no
         // longer needs what this entry says it needs, and the entry is a lie.
-        const result = runCli(name.split(' '));
+        const result = await runCli(name.split(' '));
         expect(
           result.status,
           `${name} succeeded with no arguments — the gap is closed, remove this entry`,

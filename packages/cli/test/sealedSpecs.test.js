@@ -24,8 +24,8 @@ describe('sealed specs', () => {
 
   describe('commands that need the contents refuse', () => {
     for (const [command, verb] of [['validate', 'validate'], ['hash', 'hash']]) {
-      it(`spec ${command} exits non-zero and says it cannot ${verb} a sealed spec`, () => {
-        const { status, stderr, stdout } = runCli(['spec', command], stdin());
+      it(`spec ${command} exits non-zero and says it cannot ${verb} a sealed spec`, async () => {
+        const { status, stderr, stdout } = await runCli(['spec', command], stdin());
         expect(status, 'exit code').to.not.equal(0);
         expect(stderr).to.match(new RegExp(`Cannot ${verb} a sealed spec`, 'i'));
         expect(stdout.trim(), 'nothing on stdout a caller could mistake for a result').to.equal('');
@@ -33,8 +33,8 @@ describe('sealed specs', () => {
     }
 
     for (const command of ['convert', 'deployment']) {
-      it(`spec ${command} exits non-zero naming decryption as the blocker`, () => {
-        const { status, stderr } = runCli(['spec', command], stdin());
+      it(`spec ${command} exits non-zero naming decryption as the blocker`, async () => {
+        const { status, stderr } = await runCli(['spec', command], stdin());
         expect(status, 'exit code').to.not.equal(0);
         expect(stderr).to.match(/require decryption/i);
       });
@@ -46,8 +46,8 @@ describe('sealed specs', () => {
   // it asks whether it is readable.
   describe('every refusal names where the cleartext is, on the v8 channel', () => {
     for (const args of [['spec', 'validate'], ['spec', 'hash']]) {
-      it(args.join(' '), () => {
-        const { stderr } = runCli(args, stdin());
+      it(args.join(' '), async () => {
+        const { stderr } = await runCli(args, stdin());
         expect(stderr).to.include('/apps/appspecifications/<name>/decrypt');
         expect(stderr, 'v8 presents the enterprise key, not an HPKE view key')
           .to.include('enterprise-key');
@@ -60,8 +60,8 @@ describe('sealed specs', () => {
   // never sees a routing instruction meant for a programmer.
   describe('never leaks an internal routing instruction to the operator', () => {
     for (const command of ['validate', 'hash', 'convert', 'deployment', 'inspect', 'canonical']) {
-      it(`spec ${command}`, () => {
-        const { stderr, stdout } = runCli(['spec', command], stdin());
+      it(`spec ${command}`, async () => {
+        const { stderr, stdout } = await runCli(['spec', command], stdin());
         const output = stderr + stdout;
         expect(output).to.not.match(/route via|SealedSpecV[89]\.|\.fromSubmission/);
         expect(output, 'threw instead of reporting').to.not.match(/TypeError|at Object\.|node:internal/);
@@ -70,8 +70,8 @@ describe('sealed specs', () => {
   });
 
   describe('commands answerable from the wrapper still work', () => {
-    it('spec inspect reports the metadata and marks it encrypted', () => {
-      const { status, stdout } = runCli(['spec', 'inspect'], stdin());
+    it('spec inspect reports the metadata and marks it encrypted', async () => {
+      const { status, stdout } = await runCli(['spec', 'inspect'], stdin());
       expect(status).to.equal(0);
       expect(stdout).to.include(sealedDoc.name);
       expect(stdout).to.match(/Encrypted/);
@@ -79,8 +79,8 @@ describe('sealed specs', () => {
 
     // null, not a hash over the ciphertext: that would mint a second identity for the
     // app, differing from the one the network derives after decrypting.
-    it('spec inspect --json reports contentHash null rather than inventing one', () => {
-      const { json } = runCliJson(['spec', 'inspect', '--json'], stdin());
+    it('spec inspect --json reports contentHash null rather than inventing one', async () => {
+      const { json } = await runCliJson(['spec', 'inspect', '--json'], stdin());
       expect(json.encrypted).to.equal(true);
       expect(json.contentHash).to.equal(null);
       expect(json.name).to.equal(sealedDoc.name);
@@ -88,16 +88,16 @@ describe('sealed specs', () => {
 
     // The ciphertext IS part of an encrypted spec's signable form, so this is a real
     // answer rather than a partial one.
-    it('spec canonical emits the signable form including the ciphertext', () => {
-      const { status, stdout } = runCli(['spec', 'canonical'], stdin());
+    it('spec canonical emits the signable form including the ciphertext', async () => {
+      const { status, stdout } = await runCli(['spec', 'canonical'], stdin());
       expect(status).to.equal(0);
       expect(stdout).to.include(sealedDoc.enterprise.slice(0, 40));
     });
   });
 
-  it('a cleartext spec of the same version is unaffected', function () {
+  it('a cleartext spec of the same version is unaffected', async function () {
     if (!cleartextDoc) this.skip();
-    const { status, json } = runCliJson(['spec', 'inspect', '--json'], { input: JSON.stringify(cleartextDoc) });
+    const { status, json } = await runCliJson(['spec', 'inspect', '--json'], { input: JSON.stringify(cleartextDoc) });
     expect(status).to.equal(0);
     expect(json.encrypted).to.equal(false);
     expect(json.contentHash, 'a readable spec still reports its hash').to.be.a('string');

@@ -18,16 +18,16 @@ import { runCli, runCliJson } from './helpers/runCli.js';
 const bytesOf = (hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
 
 /** Encode through the CLI and hand the payload back as bytes. */
-function encode(args) {
-  const result = runCliJson(['policy', ...args, '--json']);
+async function encode(args) {
+  const result = await runCliJson(['policy', ...args, '--json']);
   expect(result.status, `${args.join(' ')} failed: ${result.stderr}`).to.equal(0);
   expect(result.json.payloadHex, 'no payload emitted').to.be.a('string');
   return { json: result.json, bytes: bytesOf(result.json.payloadHex) };
 }
 
 describe('policy encoders produce the bytes they claim', () => {
-  it('encode-price carries the rates it was given', () => {
-    const { bytes } = encode([
+  it('encode-price carries the rates it was given', async () => {
+    const { bytes } = await encode([
       'encode-price', '--cpu-rate', '150000', '--memory-rate', '50000', '--storage-rate', '20000',
     ]);
     const parsed = policy.PriceMessage.parse(bytes);
@@ -36,57 +36,57 @@ describe('policy encoders produce the bytes they claim', () => {
     expect(parsed.fields.storageRate).to.equal(20000);
   });
 
-  it('encode-price omits a rate it was not given, rather than defaulting one', () => {
+  it('encode-price omits a rate it was not given, rather than defaulting one', async () => {
     // A rate absent from the message means "unchanged", not "zero". An encoder
     // that helpfully filled in a default would publish a rate nobody set.
-    const { bytes } = encode(['encode-price', '--cpu-rate', '150000']);
+    const { bytes } = await encode(['encode-price', '--cpu-rate', '150000']);
     const parsed = policy.PriceMessage.parse(bytes);
     expect(parsed.fields.cpuRate).to.equal(150000);
     expect(parsed.fields).to.not.have.property('memoryRate');
     expect(parsed.fields).to.not.have.property('storageRate');
   });
 
-  it('encode-rate carries the FLUX/USD rate', () => {
-    const { bytes, json } = encode(['encode-rate', '--flux-usd-price-e4', '691']);
+  it('encode-rate carries the FLUX/USD rate', async () => {
+    const { bytes, json } = await encode(['encode-rate', '--flux-usd-price-e4', '691']);
     const parsed = policy.RateMessage.parse(bytes);
     expect(parsed.fluxUsdPriceE4).to.equal(691);
     expect(parsed.timestamp).to.equal(json.timestamp);
   });
 
-  it('encode-modifier carries the discount', () => {
-    const { bytes } = encode(['encode-modifier', '--update-discount-bp', '1000']);
+  it('encode-modifier carries the discount', async () => {
+    const { bytes } = await encode(['encode-modifier', '--update-discount-bp', '1000']);
     const parsed = policy.PriceModifierMessage.parse(bytes);
     expect(parsed.fields.updateDiscountBp).to.equal(1000);
   });
 
-  it('encode-modifier refuses a discount past the bound the wire enforces', () => {
+  it('encode-modifier refuses a discount past the bound the wire enforces', async () => {
     // 10000bp is 100%; past it the price would go negative. The refusal belongs
     // to the message format, and this is the command that would publish it — so
     // it has to refuse here, before the bytes exist, not on ingest afterwards.
-    const result = runCli(['policy', 'encode-modifier', '--update-discount-bp', '10001', '--json']);
+    const result = await runCli(['policy', 'encode-modifier', '--update-discount-bp', '10001', '--json']);
     expect(result.status).to.not.equal(0);
     expect(result.stdout, 'a refused message must emit no payload').to.equal('');
     expect(result.stderr).to.match(/exceeds the maximum 10000/);
   });
 
-  it('encode-oracle-key carries the pubkey, for the oracle unless a role is named', () => {
+  it('encode-oracle-key carries the pubkey, for the oracle unless a role is named', async () => {
     const pubkey = '02c7f5b5e6e7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4';
-    const { bytes } = encode(['encode-oracle-key', '--pubkey', pubkey]);
+    const { bytes } = await encode(['encode-oracle-key', '--pubkey', pubkey]);
     const parsed = policy.OracleKeyMessage.parse(bytes);
     expect(Buffer.from(parsed.pubkey).toString('hex')).to.equal(pubkey);
     expect(parsed.role).to.equal(policy.OracleKeyMessage.ROLE.ORACLE);
   });
 
-  it('encode-oracle-key --role availability establishes the availability key', () => {
+  it('encode-oracle-key --role availability establishes the availability key', async () => {
     const pubkey = '03c7f5b5e6e7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4';
-    const { bytes } = encode(['encode-oracle-key', '--pubkey', pubkey, '--role', 'availability']);
+    const { bytes } = await encode(['encode-oracle-key', '--pubkey', pubkey, '--role', 'availability']);
     const parsed = policy.OracleKeyMessage.parse(bytes);
     expect(parsed.role).to.equal(policy.OracleKeyMessage.ROLE.AVAILABILITY);
     expect(Buffer.from(parsed.pubkey).toString('hex')).to.equal(pubkey);
   });
 
-  it('encode-group-definition carries the grants it names, as their bits', () => {
-    const { bytes } = encode(['encode-group-definition', '--group-id', '1', '--grants', 'httpLb']);
+  it('encode-group-definition carries the grants it names, as their bits', async () => {
+    const { bytes } = await encode(['encode-group-definition', '--group-id', '1', '--grants', 'httpLb']);
     const parsed = policy.PolicyGroupMessage.parse(bytes);
     expect(parsed.subtype).to.equal('definition');
     expect(parsed.groupId).to.equal(1);
@@ -97,8 +97,8 @@ describe('policy encoders produce the bytes they claim', () => {
     expect(parsed.bitmap).to.equal(256);
   });
 
-  it('encode-group-definition sets one bit per grant, not a blanket', () => {
-    const { bytes } = encode([
+  it('encode-group-definition sets one bit per grant, not a blanket', async () => {
+    const { bytes } = await encode([
       'encode-group-definition', '--group-id', '2', '--grants', 'httpLb,tcpLb',
     ]);
     const parsed = policy.PolicyGroupMessage.parse(bytes);
@@ -107,9 +107,9 @@ describe('policy encoders produce the bytes they claim', () => {
     expect(parsed.groupId).to.equal(2);
   });
 
-  it('encode-group-membership carries the fluxid it names', () => {
+  it('encode-group-membership carries the fluxid it names', async () => {
     const fluxid = '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm';
-    const { bytes } = encode([
+    const { bytes } = await encode([
       'encode-group-membership', '--group-id', '1', '--fluxids', fluxid,
     ]);
     const parsed = policy.PolicyGroupMessage.parse(bytes);
@@ -121,11 +121,11 @@ describe('policy encoders produce the bytes they claim', () => {
     expect(parsed.fluxids).to.have.lengthOf(1);
   });
 
-  it('every encoded payload fits an OP_RETURN, and says so when it does not', () => {
+  it('every encoded payload fits an OP_RETURN, and says so when it does not', async () => {
     // 80 bytes is the standard relay limit. A payload past it is a transaction
     // no node will relay, and the command has to say that before it is broadcast
     // rather than after.
-    const { json } = encode(['encode-rate', '--flux-usd-price-e4', '691']);
+    const { json } = await encode(['encode-rate', '--flux-usd-price-e4', '691']);
     expect(json.byteLength).to.be.at.most(80);
   });
 
@@ -149,26 +149,26 @@ describe('policy encoders produce the bytes they claim', () => {
       '--pre-stop-fee', '100000', '--telemetry-fee', '100000', '--mesh-fee', '100000',
     ];
 
-    it('fails, rather than emitting something that cannot be mined', () => {
-      const result = runCli(['policy', ...TOO_MANY]);
+    it('fails, rather than emitting something that cannot be mined', async () => {
+      const result = await runCli(['policy', ...TOO_MANY]);
       expect(result.status, 'an unbroadcastable payload reported success').to.not.equal(0);
       expect(result.stderr).to.match(/exceeds the 80-byte OP_RETURN limit/);
     });
 
-    it('points at the flag that solves it', () => {
-      const result = runCli(['policy', ...TOO_MANY]);
+    it('points at the flag that solves it', async () => {
+      const result = await runCli(['policy', ...TOO_MANY]);
       expect(result.stderr).to.match(/--split/);
     });
 
-    it('keeps the warning off stdout, where a pipe would swallow it', () => {
+    it('keeps the warning off stdout, where a pipe would swallow it', async () => {
       // `... > payload.hex` must not produce a file holding anything but a payload.
-      const result = runCli(['policy', ...TOO_MANY]);
+      const result = await runCli(['policy', ...TOO_MANY]);
       expect(result.stdout).to.not.match(/WARNING/);
       expect(result.stderr).to.match(/WARNING/);
     });
 
-    it('--split succeeds, and every batch fits', () => {
-      const result = runCli(['policy', ...TOO_MANY, '--split', '--json']);
+    it('--split succeeds, and every batch fits', async () => {
+      const result = await runCli(['policy', ...TOO_MANY, '--split', '--json']);
       expect(result.status, result.stderr).to.equal(0);
       const batches = JSON.parse(result.stdout);
       expect(batches.length, 'nothing was split').to.be.greaterThan(1);
@@ -177,10 +177,10 @@ describe('policy encoders produce the bytes they claim', () => {
       }
     });
 
-    it('holds for another encoder, so the refusal is shared and not local', () => {
+    it('holds for another encoder, so the refusal is shared and not local', async () => {
       // Four fluxids in a membership message is 92 bytes. All four are identities
       // the encoder accepts, so the refusal is the size one.
-      const result = runCli([
+      const result = await runCli([
         'policy', 'encode-group-membership', '--group-id', '1', '--fluxids',
         '1EHNa6Q4Jz2uvNExL497mE43ikXhwF6kZm,1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa,'
         + '19z6SjrVrWqBTLiCXWLRjcu9ydnzWNz3UD,15n7TanbULKdyjscrxCVqtfgyrwf7KXdzG',
@@ -190,17 +190,17 @@ describe('policy encoders produce the bytes they claim', () => {
       expect(result.stdout).to.not.match(/WARNING/);
     });
 
-    it('a payload that fits is unaffected', () => {
+    it('a payload that fits is unaffected', async () => {
       // The refusal must not be reached by an ordinary message, or every
       // encoder would be broken in the other direction.
-      const result = runCli(['policy', 'encode-price', '--cpu-rate', '150000']);
+      const result = await runCli(['policy', 'encode-price', '--cpu-rate', '150000']);
       expect(result.status, result.stderr).to.equal(0);
       expect(result.stderr).to.equal('');
     });
   });
 
-  it('the script hex is the payload wrapped in an OP_RETURN push', () => {
-    const { json } = encode(['encode-rate', '--flux-usd-price-e4', '691']);
+  it('the script hex is the payload wrapped in an OP_RETURN push', async () => {
+    const { json } = await encode(['encode-rate', '--flux-usd-price-e4', '691']);
     const payload = json.payloadHex;
     // 6a is OP_RETURN, then a single-byte push of the payload's length.
     const pushLen = (payload.length / 2).toString(16).padStart(2, '0');

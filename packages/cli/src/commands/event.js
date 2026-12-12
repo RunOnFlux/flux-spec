@@ -64,7 +64,7 @@ function loadEvent(blob, chain) {
  * @param {import('../output.js').Writer} w
  */
 export async function eventInspect(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireEvent(blob);
   let event;
   try {
@@ -154,7 +154,7 @@ export async function eventInspect(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export async function eventVerify(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireEvent(blob);
   let event;
   try {
@@ -196,7 +196,7 @@ export async function eventVerify(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function eventCanonical(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireEvent(blob);
   let event;
   try {
@@ -219,7 +219,7 @@ export function eventCanonical(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function eventHash(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireEvent(blob);
   let event;
   try {

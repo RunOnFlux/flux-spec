@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs';
 import { CliError } from './errors.js';
 
 /**
- * Read a command's input: the named file, or stdin when no file was given.
+ * Read a command's input: the named file, or the command's stdin when no file
+ * was given.
  * @param {string} [file]
+ * @param {import('./output.js').Writer} w - the command's stdin is read through it
  * @returns {string}
  */
-export function readInput(file) {
+export function readInput(file, w) {
   if (file) {
     try {
       return readFileSync(file, 'utf8');
@@ -15,7 +17,7 @@ export function readInput(file) {
     }
   }
   try {
-    return readFileSync(0, 'utf8');
+    return w.input();
   } catch {
     throw new CliError('no input provided. Pass a file or pipe JSON to stdin.');
   }
@@ -35,7 +37,12 @@ export function parseJson(raw) {
   }
 }
 
-/** Read and parse in one step — the shape nearly every command starts with. */
-export function readJson(file) {
-  return parseJson(readInput(file));
+/**
+ * Read and parse in one step — the shape nearly every command starts with.
+ * @param {string} [file]
+ * @param {import('./output.js').Writer} w
+ * @returns {*}
+ */
+export function readJson(file, w) {
+  return parseJson(readInput(file, w));
 }

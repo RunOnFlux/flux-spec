@@ -19,8 +19,8 @@ const TIMESTAMP = '1750000000000';
 describe('spec sign-payload can say what spec compare tells it to say', () => {
   const spec = fixtureFile(v9.allOptionalFields);
 
-  it('signs extend false for an update when asked', () => {
-    const { status, json } = runCliJson([
+  it('signs extend false for an update when asked', async () => {
+    const { status, json } = await runCliJson([
       'spec', 'sign-payload', spec,
       '--type', 'fluxappupdate', '--timestamp', TIMESTAMP, '--no-extend', '--json',
     ]);
@@ -29,8 +29,8 @@ describe('spec sign-payload can say what spec compare tells it to say', () => {
     expect(json.payload.endsWith('0'), `payload ${json.payload}`).to.equal(true);
   });
 
-  it('still signs extend true for an update by default', () => {
-    const { status, json } = runCliJson([
+  it('still signs extend true for an update by default', async () => {
+    const { status, json } = await runCliJson([
       'spec', 'sign-payload', spec,
       '--type', 'fluxappupdate', '--timestamp', TIMESTAMP, '--json',
     ]);
@@ -39,23 +39,23 @@ describe('spec sign-payload can say what spec compare tells it to say', () => {
     expect(json.payload.endsWith('1')).to.equal(true);
   });
 
-  it('produces two different payloads, so the flag is signed and not decoration', () => {
-    const withExtend = runCliJson([
+  it('produces two different payloads, so the flag is signed and not decoration', async () => {
+    const withExtend = (await runCliJson([
       'spec', 'sign-payload', spec,
       '--type', 'fluxappupdate', '--timestamp', TIMESTAMP, '--json',
-    ]).json.payload;
-    const without = runCliJson([
+    ])).json.payload;
+    const without = (await runCliJson([
       'spec', 'sign-payload', spec,
       '--type', 'fluxappupdate', '--timestamp', TIMESTAMP, '--no-extend', '--json',
-    ]).json.payload;
+    ])).json.payload;
     expect(without).to.not.equal(withExtend);
   });
 
-  it('refuses --no-extend on a registration rather than quietly signing true', () => {
+  it('refuses --no-extend on a registration rather than quietly signing true', async () => {
     // A registration always pays for its initial term, so there is no false to sign.
     // Ignoring the flag would be the same fault the other way round: a payload that
     // is not the one the operator asked for.
-    const { status, stderr } = runCli([
+    const { status, stderr } = await runCli([
       'spec', 'sign-payload', spec,
       '--type', 'fluxappregister', '--timestamp', TIMESTAMP, '--no-extend',
     ]);

@@ -130,7 +130,7 @@ async function decryptIngressRecord(record, privByKid) {
  */
 export async function ingressDecrypt(file, opts, w) {
   const privByKid = loadIngressKeyring(opts.keyring);
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   const records = normalizeIngressRecords(blob);
 
   const results = await Promise.all(records.map((record) => decryptIngressRecord(record, privByKid)));

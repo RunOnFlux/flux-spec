@@ -43,8 +43,8 @@ describe('sealed v9 specs', () => {
     ];
 
     for (const [args, doc, expected] of refusals) {
-      it(`${args.join(' ')} refuses, and says so to an operator`, () => {
-        const { status, stderr, stdout } = runCli(args, stdin(doc));
+      it(`${args.join(' ')} refuses, and says so to an operator`, async () => {
+        const { status, stderr, stdout } = await runCli(args, stdin(doc));
         expect(status, 'exit code').to.equal(1);
         expect(stderr).to.match(expected);
         expect(stdout.trim(), 'nothing on stdout a caller could read as a result')
@@ -60,8 +60,8 @@ describe('sealed v9 specs', () => {
       ['spec', 'canonical'], ['spec', 'sign-payload'], ['spec', 'validate'],
       ['spec', 'hash'], ['policy', 'price'],
     ]) {
-      it(args.join(' '), () => {
-        const { stderr } = runCli(args, stdin(sealedDoc));
+      it(args.join(' '), async () => {
+        const { stderr } = await runCli(args, stdin(sealedDoc));
         expect(stderr).to.include('/apps/appspecifications/<name>/decrypt');
         expect(stderr, 'v9 negotiates an HPKE view key, not the v8 enterprise key')
           .to.include('flux-transport-pubkey');
@@ -81,8 +81,8 @@ describe('sealed v9 specs', () => {
       [['event', 'inspect'], sealedEvent], [['event', 'hash'], sealedEvent],
     ];
     for (const [args, doc] of commands) {
-      it(args.join(' '), () => {
-        const { stdout, stderr } = runCli(args, stdin(doc));
+      it(args.join(' '), async () => {
+        const { stdout, stderr } = await runCli(args, stdin(doc));
         const output = stdout + stderr;
         expect(output, 'threw instead of reporting')
           .to.not.match(/TypeError|is not a function|node:internal|at Object\./);
@@ -97,8 +97,8 @@ describe('sealed v9 specs', () => {
   // than a big one partially. Each one field the key would unlock reads null,
   // and everything else is there.
   describe('commands that report answer what they can', () => {
-    it('spec inspect gives the metadata, and null for what needs the key', () => {
-      const { json } = runCliJson(['spec', 'inspect', '--json'], stdin(sealedDoc));
+    it('spec inspect gives the metadata, and null for what needs the key', async () => {
+      const { json } = await runCliJson(['spec', 'inspect', '--json'], stdin(sealedDoc));
       expect(json.encrypted).to.equal(true);
       expect(json.version).to.equal(9);
       expect(json.name).to.equal(sealedDoc.name);
@@ -107,8 +107,8 @@ describe('sealed v9 specs', () => {
       expect(json.signableSpec, 'the canonical form is over the cleartext').to.equal(null);
     });
 
-    it('event inspect gives the envelope, and null for the canonical spec', () => {
-      const { json } = runCliJson(['event', 'inspect', '--json'], stdin(sealedEvent));
+    it('event inspect gives the envelope, and null for the canonical spec', async () => {
+      const { json } = await runCliJson(['event', 'inspect', '--json'], stdin(sealedEvent));
       expect(json.spec.encrypted).to.equal(true);
       expect(json.hash.valid, 'the message hash checks without the key').to.equal(true);
       expect(json.canonical).to.equal(null);
@@ -117,16 +117,16 @@ describe('sealed v9 specs', () => {
     });
 
     // Two of the three hashes need no key, and are reported.
-    it('event hash gives the two hashes that do not need the key', () => {
-      const { json } = runCliJson(['event', 'hash', '--json'], stdin(sealedEvent));
+    it('event hash gives the two hashes that do not need the key', async () => {
+      const { json } = await runCliJson(['event', 'hash', '--json'], stdin(sealedEvent));
       expect(json.message).to.equal(sealedEvent.hash);
       expect(json.stored).to.equal(sealedEvent.contentHash);
       expect(json.content, 'recomputing it needs the cleartext').to.equal(null);
     });
 
-    it('event hash does the same for a sealed v8 event from the chain', function v8Hash() {
+    it('event hash does the same for a sealed v8 event from the chain', async function v8Hash() {
       if (!sealedV8Event) this.skip();
-      const { json } = runCliJson(['event', 'hash', '--json'], stdin(sealedV8Event));
+      const { json } = await runCliJson(['event', 'hash', '--json'], stdin(sealedV8Event));
       expect(json.message).to.equal(sealedV8Event.hash);
       expect(json.content).to.equal(null);
     });
@@ -135,8 +135,8 @@ describe('sealed v9 specs', () => {
   // Answerable without the key, and they must stay answerable: refusing these
   // would make the sealed form useless to the operators who actually hold one.
   describe('commands answerable from the wrapper still work', () => {
-    it('spec placement reports the cleartext placement', () => {
-      const { status, stdout } = runCli(['spec', 'placement'], stdin(sealedDoc));
+    it('spec placement reports the cleartext placement', async () => {
+      const { status, stdout } = await runCli(['spec', 'placement'], stdin(sealedDoc));
       expect(status).to.equal(0);
       expect(stdout).to.match(/Static IP/i);
     });
@@ -147,17 +147,17 @@ describe('sealed v9 specs', () => {
   // state, opposite answers, because v8 and v9 seal in opposite places.
   describe('does not disturb the cleartext v9 path', () => {
     for (const args of [['spec', 'canonical'], ['spec', 'sign-payload'], ['policy', 'price']]) {
-      it(`${args.join(' ')} still answers for a cleartext v9 spec`, () => {
-        const { status } = runCli(args, stdin(cleartextDoc));
+      it(`${args.join(' ')} still answers for a cleartext v9 spec`, async () => {
+        const { status } = await runCli(args, stdin(cleartextDoc));
         expect(status).to.equal(0);
       });
     }
 
-    it('spec inspect still shows a sealed v8 its canonical form', function v8Inspect() {
+    it('spec inspect still shows a sealed v8 its canonical form', async function v8Inspect() {
       const v8 = sealedV8Event && (sealedV8Event.appSpecifications
         || sealedV8Event.zelAppSpecifications);
       if (!v8) this.skip();
-      const { json } = runCliJson(['spec', 'inspect', '--json'], stdin(v8));
+      const { json } = await runCliJson(['spec', 'inspect', '--json'], stdin(v8));
       expect(json.encrypted).to.equal(true);
       expect(json.signableSpec, 'v8 seals owner-side — the ciphertext IS the signable form')
         .to.not.equal(null);
