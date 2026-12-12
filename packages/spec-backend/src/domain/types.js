@@ -740,4 +740,17 @@
  * @typedef {{key: string, ip: unknown, expireAt: unknown}} SignedHolder
  */
 
+/**
+ * A limit-counter record a node announced: a caller's start under one purpose
+ * and key hash, one per session, carrying when it ends (ms).
+ * @typedef {Object} LimitCounterRecord
+ * @property {'fluxlimitcounterrecord'} type
+ * @property {number} version
+ * @property {string} purpose
+ * @property {string} key
+ * @property {string} sessionId
+ * @property {number} startedAt
+ * @property {number} endsAt
+ */
+
 export {};

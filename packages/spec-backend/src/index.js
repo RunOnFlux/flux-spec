@@ -102,6 +102,7 @@ export { InstanceResourceStore, RESOURCES_DERIVED_FIELDS } from './domain/Instan
 export { AppStateEvents } from './domain/AppStateEvents.js';
 export { IngressAttestations } from './domain/IngressAttestations.js';
 export { HeldMessages } from './domain/HeldMessages.js';
+export { LimitCounterRecords } from './domain/LimitCounterRecords.js';
 export {
   AppMessage, PAYMENT_FIELDS, CONTENTS_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './domain/AppMessage.js';
