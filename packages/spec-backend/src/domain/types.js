@@ -722,7 +722,7 @@
  * @property {?string} ip
  * @property {number} broadcastedAt
  * @property {number} since
- * @property {unknown} reason
+ * @property {string} reason
  * @property {?number} death
  * @property {StateEventEnvelope} [envelope]
  * @property {Date} receivedAt
@@ -737,7 +737,7 @@
 /**
  * One holder of an app by its own signed word: its signing key, the address
  * of its newest announcement and when that expires.
- * @typedef {{key: string, ip: unknown, expireAt: unknown}} SignedHolder
+ * @typedef {{key: string, ip: string, expireAt: Date}} SignedHolder
  */
 
 /**

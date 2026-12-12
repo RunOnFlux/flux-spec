@@ -846,9 +846,9 @@ export class AppStateEvents {
     dedupKey, certificate, ip, broadcastedAt, since, reason, death, envelope, receivedAt,
   }) {
     AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
-    if (!isNamed(dedupKey) || !isPlainObject(certificate) || !isNamed(certificate['subject']) || !(ip === null || isString(ip))
+    if (!isNamed(dedupKey) || !isPlainObject(certificate) || !isNamed(certificate['subject']) || !(ip === null || isString(ip)) || !isString(reason)
       || !isInstant(broadcastedAt) || !isInstant(since) || !(death === null || isInstant(death))) {
-      throw new Error('AppStateEvents: a node-down record holds its key, certificate (with its subject), address, instants and death');
+      throw new Error('AppStateEvents: a node-down record holds its key, certificate (with its subject), address, instants, reason and death');
     }
     const added = await this.#provider.addOrSet(AppStateEvents.STORE, [{
       query: { type: NODE_DOWN, dedupKey },
@@ -1119,7 +1119,7 @@ export class AppStateEvents {
       if (!(Array.isArray(names) && names.includes(nameKey))) return;
       // consensus: signed-holder-removal-newer
       if (removedAt.has(key) && AppStateEvents.#later(removedAt.get(key), event['broadcastedAt'])) return;
-      holders.push({ key, ip: event['ip'], expireAt: event['expireAt'] });
+      holders.push({ key, ip: /** @type {string} */ (event['ip']), expireAt: /** @type {Date} */ (event['expireAt']) });
     });
     return holders;
   }
