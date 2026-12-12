@@ -63,6 +63,12 @@ reads and sync answers; `replaceNewer`, `addOrSet` and `mergeNewer`; `inc`,
 `max`, `startsWith`, `stream` and expiring indexes, through the package's own
 MongoDB translations.
 
+`mergeNewer.test.js` requires that a list of writes run as one read and one
+bulkWrite (`toMongoMergeBatch`) leaves the same documents and gives the same
+newer-wins answers as the same writes one at a time; `FLUX_SPEC_EQUALITY_SEED`
+(default 1) chooses the lists. `storeIndexes.test.js` reads back the indexes
+each store declares, as MongoDB builds them.
+
 The entries of `scripts/mutations.mjs` that name `suite: 'test:mongo'` are
 checked by `check:mutations -- --suite test:mongo`.
 
