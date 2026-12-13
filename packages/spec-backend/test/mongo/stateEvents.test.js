@@ -170,6 +170,14 @@ describe('AppStateEvents on MongoDB', () => {
       expect(where(await runningRows(moved(A, B)))).to.deep.equal([`AppC@${B}`]);
     });
 
+    it('the newest of two removals of an app at one address decides', async () => {
+      await store.recordRunning([running(A, 10, [{ name: 'AppA' }])]);
+      await store.recordRemoved(removalV1(A, 5, 'AppA'));
+      await store.recordRemoved(removalV2(A, 12, ['AppA']));
+
+      expect(await runningRows()).to.deep.equal([]);
+    });
+
     it('the newest node-down certificate at an address decides', async () => {
       await store.recordRunning([running(A, 10, [{ name: 'AppA' }])]);
       await store.recordNodeDown(nodeDown(A, 5));
@@ -219,6 +227,14 @@ describe('AppStateEvents on MongoDB', () => {
       const at = (/** @type {string} */ ip) => rows.find((row) => row.ip === ip)?.expireAt?.getTime();
       expect(at(A), 'certified after the announcement').to.equal(T0 + 26 * MIN + TIMING.nodeDownGraceMs);
       expect(at(B), 'announced after the certificate').to.equal(T0 + 20 * MIN + TIMING.runningExpiryMs);
+    });
+
+    it('a row announced at the instant of a certificate holds for the running expiry', async () => {
+      await store.recordRunning([running(A, 10, [{ name: 'AppA' }])]);
+      await store.recordNodeDown(nodeDown(A, 10, 26));
+
+      const [row] = await runningRows();
+      expect(row?.expireAt?.getTime()).to.equal(T0 + 10 * MIN + TIMING.runningExpiryMs);
     });
 
     it('a read for one app answers only that app\'s rows, by its name without case', async () => {
@@ -356,6 +372,7 @@ describe('AppStateEvents on MongoDB', () => {
 
       it('is read by role prefix within one app', async () => {
         await store.recordMasterlease(grant({ atMin: 1 }));
+        await store.recordMasterlease({ ...grant({ atMin: 1 }), message: { ...grant({ atMin: 1 }).message, role: 'ordinal-0' } });
         await store.recordMasterlease({ ...grant({ atMin: 1 }), message: { ...grant({ atMin: 1 }).message, identity: 'app2' } });
 
         const keys = (await store.masterleasesByRolePrefix('app1', 'found')).map((row) => row['dedupKey']);
