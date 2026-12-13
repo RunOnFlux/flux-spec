@@ -522,7 +522,7 @@ describe('AppStateEvents on MongoDB', () => {
 
     it('projects through an array as MongoDB does, keeping only its object elements', async () => {
       await store.recordRunning([running(A, 10, [{ name: 'AppA' }])]);
-      await collection.updateOne({ ip: A }, { $push: { 'data.apps': 'not-an-app' } });
+      await collection.updateOne({ ip: A }, { $set: { 'data.apps': [{ name: 'AppA', hash: 'h1' }, 'not-an-app'] } });
 
       const [row] = await store.rowsAt(A);
       expect(row?.['data']).to.deep.equal({ apps: [{ name: 'AppA' }] });
