@@ -51,16 +51,16 @@ describe('event verify: who may sign', () => {
   const owner = TestNodeKey.generate();
   const attacker = TestNodeKey.generate();
 
-  const verify = (file, ...args) => runCliJson(['event', 'verify', file, ...args, '--json']);
+  const verify = async (file, ...args) => await runCliJson(['event', 'verify', file, ...args, '--json']);
 
   it('verifies a registration by the owner its spec names', async () => {
-    const { status, json } = verify(await eventFile({ type: 'fluxappregister', owner: owner.address, signer: owner }));
+    const { status, json } = await verify(await eventFile({ type: 'fluxappregister', owner: owner.address, signer: owner }));
     expect(status).to.equal(0);
     expect(json.signature.signer).to.equal(owner.address);
   });
 
   it('verifies an update by the owner on record', async () => {
-    const { status, json } = verify(
+    const { status, json } = await verify(
       await eventFile({ owner: owner.address, signer: owner }), '--previous-owner', owner.address, '--height', '100',
     );
     expect(status).to.equal(0);
@@ -69,7 +69,7 @@ describe('event verify: who may sign', () => {
 
   // The takeover: an update naming its signer as owner, genuinely signed by it.
   it('fails an update that names its own signer as owner, against the owner on record', async () => {
-    const { status, json } = verify(
+    const { status, json } = await verify(
       await eventFile({ owner: attacker.address, signer: attacker }), '--previous-owner', owner.address, '--height', '100',
     );
     expect(status).to.equal(1);
@@ -78,21 +78,21 @@ describe('event verify: who may sign', () => {
   });
 
   it('will not judge an update without the owner on record', async () => {
-    const { status, json } = verify(await eventFile({ owner: attacker.address, signer: attacker }));
+    const { status, json } = await verify(await eventFile({ owner: attacker.address, signer: attacker }));
     expect(status).to.equal(1);
     expect(json.signature).to.deep.equal({ valid: false, signer: null, authority: 'unchecked' });
   });
 
   it('will not judge an unconfirmed update without the height it is judged at', async () => {
     const file = await eventFile({ owner: owner.address, signer: owner });
-    const { status, json } = verify(file, '--previous-owner', owner.address);
+    const { status, json } = await verify(file, '--previous-owner', owner.address);
     expect(status).to.equal(1);
     expect(json.signature).to.deep.equal({ valid: false, signer: null, authority: 'unchecked' });
-    expect(runCli(['event', 'verify', file, '--previous-owner', owner.address]).stdout).to.contain('--height');
+    expect((await runCli(['event', 'verify', file, '--previous-owner', owner.address])).stdout).to.contain('--height');
   });
 
   it('says why in the text view', async () => {
-    const run = runCli(['event', 'verify', await eventFile({ owner: owner.address, signer: owner })]);
+    const run = await runCli(['event', 'verify', await eventFile({ owner: owner.address, signer: owner })]);
     expect(run.status).to.equal(1);
     expect(run.stdout).to.contain('pass --previous-owner');
   });
@@ -103,9 +103,9 @@ describe('event verify: who may sign', () => {
       .find((m) => m.type === 'fluxappupdate');
     const file = fixtureFile(mined, 'mined.json');
     const onRecord = mined.appSpecifications.owner;
-    expect(verify(file, '--previous-owner', onRecord).status).to.equal(0);
-    expect(verify(file).status).to.equal(1);
-    expect(verify(file, '--previous-owner', attacker.address).status).to.equal(1);
+    expect((await verify(file, '--previous-owner', onRecord)).status).to.equal(0);
+    expect((await verify(file)).status).to.equal(1);
+    expect((await verify(file, '--previous-owner', attacker.address)).status).to.equal(1);
   });
 });
 
@@ -113,14 +113,14 @@ describe('event inspect: who may sign', () => {
   const owner = TestNodeKey.generate();
 
   it('reports an update\'s signature as unchecked without the owner on record, and exits 0', async () => {
-    const { status, json } = runCliJson(['event', 'inspect', await eventFile({ owner: owner.address, signer: owner }), '--json']);
+    const { status, json } = await runCliJson(['event', 'inspect', await eventFile({ owner: owner.address, signer: owner }), '--json']);
     expect(status).to.equal(0);
     expect(json.signature.authority).to.equal('unchecked');
     expect(json.signature.valid).to.equal(false);
   });
 
   it('checks it against the owner on record when given', async () => {
-    const { json } = runCliJson([
+    const { json } = await runCliJson([
       'event', 'inspect', await eventFile({ owner: owner.address, signer: owner }), '--previous-owner', owner.address, '--height', '100', '--json',
     ]);
     expect(json.signature.valid).to.equal(true);

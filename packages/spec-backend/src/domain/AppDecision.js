@@ -12,7 +12,7 @@ export const DECISION_FIELDS = Object.freeze(/** @type {const} */ ([
 ]));
 
 /** @import { AppDecisionFields } from './types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /** @param {unknown} value @returns {value is number} */
 const isFinite = (value) => Number.isFinite(value);

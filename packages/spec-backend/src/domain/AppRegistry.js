@@ -32,7 +32,7 @@ export const REGISTRY_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['regi
 /** @import { AppFilter } from './types.js' */
 /** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
 /** @import { RegisteredOwnFields } from './RegisteredSpec.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /**
  * The fields a registry record holds beside the spec's own: the registered
@@ -90,6 +90,10 @@ export class AppRegistry {
     { fields: ['expiresAtHeight'] },
     { fields: ['expiresAtTime'] },
     { fields: ['pinTargets'] },
+    // completeDerivedFields rewrites a record stored without them by its name
+    { fields: ['name'] },
+    { fields: ['repotag'] },
+    { fields: ['height'] },
   ]);
 
   /** @type {StorageProvider} */

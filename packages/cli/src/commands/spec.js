@@ -51,7 +51,7 @@ function writeDraft(draft, w) {
  * @param {import('../output.js').Writer} w
  */
 export async function specInspect(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {
@@ -135,7 +135,7 @@ export async function specInspect(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function specValidate(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   const VersionClass = resolveVersionClass(blob);
   const version = blob.version;
@@ -230,7 +230,7 @@ export function specValidate(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function specCanonical(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {
@@ -253,7 +253,7 @@ export function specCanonical(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function specHash(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {
@@ -280,7 +280,7 @@ export function specHash(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export async function specConvert(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {
@@ -334,13 +334,13 @@ export async function specConvert(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function specCompare(oldFile, newFile, opts, w) {
-  const oldBlob = readJson(oldFile);
+  const oldBlob = readJson(oldFile, w);
   requireSpec(oldBlob);
 
   if (!newFile) {
     throw new CliError('two spec files are required (old and new)');
   }
-  const newBlob = readJson(newFile);
+  const newBlob = readJson(newFile, w);
   requireSpec(newBlob);
 
   let oldSpec;
@@ -448,7 +448,7 @@ function containerView(comp) {
  * @param {import('../output.js').Writer} w
  */
 export function specDeploy(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {
@@ -558,7 +558,7 @@ export function specConstraints(opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function specSignPayload(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {
@@ -636,7 +636,7 @@ export function specSignPayload(file, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function specPlacement(file, opts, w) {
-  const blob = readJson(file);
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {

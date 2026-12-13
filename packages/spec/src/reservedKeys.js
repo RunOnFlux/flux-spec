@@ -61,6 +61,35 @@ function materialise(trail) {
 }
 
 /**
+ * Whether any map key in a document uses a reserved name. Iterative, as
+ * findReservedKeys is, and holding no path: a clean document allocates only
+ * its walk.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function holdsReservedKey(value) {
+  /** @type {object[]} */
+  const stack = [];
+  if (value !== null && typeof value === 'object') stack.push(value);
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i += 1) {
+        const child = node[i];
+        if (child !== null && typeof child === 'object') stack.push(child);
+      }
+      continue;
+    }
+    for (const key of Object.keys(node)) {
+      if (RESERVED.has(key)) return true;
+      const child = Reflect.get(node, key);
+      if (child !== null && typeof child === 'object') stack.push(child);
+    }
+  }
+  return false;
+}
+
+/**
  * Walk a document and return the path of every map key using a reserved
  * name, deepest-first order of discovery.
  *
@@ -77,6 +106,7 @@ function materialise(trail) {
  *   destination — which may itself contain a dot. Rendering is renderPath's job.
  */
 export function findReservedKeys(value) {
+  if (!holdsReservedKey(value)) return [];
   const found = [];
   // Iterative: a recursive scan overflows the stack on a deeply nested
   // document, and this runs on untrusted input before anything has bounded it.

@@ -99,6 +99,10 @@ export { HostedInstance, HOSTED_FIELDS } from './domain/HostedInstance.js';
 export { HostedInstances, HOSTED_DERIVED_FIELDS, HOSTED_LEGACY_FIELDS } from './domain/HostedInstances.js';
 export { InstanceResources, COMPONENT_RESOURCE_FIELDS, RESOURCES_DOCUMENT_FIELDS } from './domain/InstanceResources.js';
 export { InstanceResourceStore, RESOURCES_DERIVED_FIELDS } from './domain/InstanceResourceStore.js';
+export { AppStateEvents } from './domain/AppStateEvents.js';
+export { IngressAttestations } from './domain/IngressAttestations.js';
+export { HeldMessages } from './domain/HeldMessages.js';
+export { LimitCounterRecords } from './domain/LimitCounterRecords.js';
 export {
   AppMessage, PAYMENT_FIELDS, CONTENTS_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
 } from './domain/AppMessage.js';
@@ -127,8 +131,14 @@ export { readAppPayment } from './domain/readAppPayment.js';
 export { sealForStorage } from './domain/sealForStorage.js';
 
 export { StorageProvider } from './provider/StorageProvider.js';
-export { queryMatches } from './provider/query.js';
-export { toMongoFilter, toMongoUpdate } from './provider/mongoQuery.js';
+export { queryMatches, isNewerThan, mergeNewerAnswers } from './provider/query.js';
+export {
+  toMongoFilter, toMongoUpdate, toMongoIndex, toMongoNewerWrite, toMongoAddOrSet, toMongoMergeWrite, toMongoMergeBatch,
+} from './provider/mongoQuery.js';
+export { RecordStore } from './provider/RecordStore.js';
+export {
+  required, optional, isString, isText, isNumber, isInteger, isBoolean, isDate, isObject, orNull, listOf, tableOf, shapeOf,
+} from './provider/fieldChecks.js';
 // The domain classes here take one; re-exported so a provider written against this
 // package keeps importing the interface from it.
 export { CryptoProvider, assertBindsAad } from '@runonflux/flux-spec';

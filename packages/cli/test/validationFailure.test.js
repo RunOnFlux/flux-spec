@@ -36,28 +36,28 @@ describe('how a validation failure reaches the caller', () => {
   //
   // Spawned, because an exit code is the one thing an in-process call cannot prove.
   describe('the exit status says whose problem it is', () => {
-    it('an invalid spec exits INVALID_SPEC, not the catch-all', () => {
-      const { status } = runCli(['spec', 'validate'], { input: JSON.stringify(broken()) });
+    it('an invalid spec exits INVALID_SPEC, not the catch-all', async () => {
+      const { status } = await runCli(['spec', 'validate'], { input: JSON.stringify(broken()) });
       expect(status).to.equal(EXIT.INVALID_SPEC);
     });
 
-    it('a valid spec exits 0', () => {
-      const { status } = runCli(['spec', 'validate'], { input: JSON.stringify(v9.minimal) });
+    it('a valid spec exits 0', async () => {
+      const { status } = await runCli(['spec', 'validate'], { input: JSON.stringify(v9.minimal) });
       expect(status).to.equal(0);
     });
 
     // The distinction the scheme exists for: a script that branches on the status must
     // be able to tell "your spec is wrong" from "this tool could not run". A sealed spec
     // is a refusal — the spec is not invalid, it is unreadable from here.
-    it('a refusal exits GENERAL, so it never reads as a verdict on the spec', function () {
+    it('a refusal exits GENERAL, so it never reads as a verdict on the spec', async function () {
       if (!sealedDoc) this.skip();
-      const { status } = runCli(['spec', 'validate'], { input: JSON.stringify(sealedDoc) });
+      const { status } = await runCli(['spec', 'validate'], { input: JSON.stringify(sealedDoc) });
       expect(status).to.equal(EXIT.GENERAL);
       expect(status).to.not.equal(EXIT.INVALID_SPEC);
     });
 
-    it('an unsupported version exits GENERAL', () => {
-      const { status } = runCli(['spec', 'validate'], { input: '{"version":99}' });
+    it('an unsupported version exits GENERAL', async () => {
+      const { status } = await runCli(['spec', 'validate'], { input: '{"version":99}' });
       expect(status).to.equal(EXIT.GENERAL);
     });
 
@@ -66,8 +66,8 @@ describe('how a validation failure reaches the caller', () => {
     // different routes: `hash` wraps the throw directly, `inspect` and `deployment` go
     // through rethrowAsLoadFailure, and `validate` collects entries and reports them.
     for (const command of ['hash', 'canonical', 'inspect', 'deployment']) {
-      it(`spec ${command} exits INVALID_SPEC on the same invalid spec`, () => {
-        const { status } = runCli(['spec', command], { input: JSON.stringify(broken()) });
+      it(`spec ${command} exits INVALID_SPEC on the same invalid spec`, async () => {
+        const { status } = await runCli(['spec', command], { input: JSON.stringify(broken()) });
         expect(status, 'a status that varies by subcommand is one a script cannot use')
           .to.equal(EXIT.INVALID_SPEC);
       });
@@ -76,13 +76,13 @@ describe('how a validation failure reaches the caller', () => {
     // spec-policy raises a ValidationError for a chain payload that will not parse and
     // a bare Error for a bad argument; the CLI's one classifier turns those into two
     // statuses.
-    it('a chain payload that will not parse exits INVALID_SPEC', () => {
-      const { status } = runCli(['policy', 'decode', '03ff']);
+    it('a chain payload that will not parse exits INVALID_SPEC', async () => {
+      const { status } = await runCli(['policy', 'decode', '03ff']);
       expect(status).to.equal(EXIT.INVALID_SPEC);
     });
 
-    it('a well-formed chain payload still exits 0', () => {
-      const { status } = runCli(['policy', 'decode', '036a684e6b00000183']);
+    it('a well-formed chain payload still exits 0', async () => {
+      const { status } = await runCli(['policy', 'decode', '036a684e6b00000183']);
       expect(status).to.equal(0);
     });
 
@@ -200,8 +200,8 @@ describe('how a validation failure reaches the caller', () => {
       expect(status).to.equal(EXIT.INVALID_SPEC);
     });
 
-    it('a --canonical failure reports the same shape', () => {
-      const { json, status } = runCliJson(
+    it('a --canonical failure reports the same shape', async () => {
+      const { json, status } = await runCliJson(
         ['spec', 'validate', '--canonical', '--json'],
         { input: '{"version":9,"name":"x"}' },
       );

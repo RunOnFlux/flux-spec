@@ -29,8 +29,10 @@
  *   STALE      the source no longer contains what this file says it does, so the
  *              mutation tested nothing. A hard failure.
  *
- * The verdict is read from mutation-verdict-reporter.cjs, run through each
- * package's own `npm test`, never from the exit code alone.
+ * The verdict is read from mutation-verdict-reporter.cjs, run through the
+ * package script an entry names (`suite`, `test` when it names none), never from
+ * the exit code alone. A run checks the entries of one suite:
+ * `npm run check:mutations -- --suite test:mongo` those of the MongoDB tier.
  */
 
 import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
@@ -52,17 +54,18 @@ const MIN_TIMEOUT_MS = 60_000;
  * Run a package's suite through the verdict reporter.
  *
  * @param {string} pkg
+ * @param {string} suite - the package script that runs it
  * @param {string} reportFile
  * @param {number} [timeoutMs] - kill the run after this long
  * @returns {Promise<{report: ?Object, durationMs: number, timedOut: boolean}>}
  *   `report` null when the suite never ran
  */
-function runSuite(pkg, reportFile, timeoutMs) {
+function runSuite(pkg, suite, reportFile, timeoutMs) {
   const started = Date.now();
   return new Promise((resolve) => {
     // Its own process group, so a timeout ends npm and the mocha under it.
     const child = spawn('npm', [
-      'test', '--silent', '--', '--reporter', REPORTER, '--reporter-option', `output=${reportFile}`,
+      'run', suite, '--silent', '--', '--reporter', REPORTER, '--reporter-option', `output=${reportFile}`,
     ], {
       cwd: join(ROOT, 'packages', pkg),
       stdio: 'ignore',
@@ -135,8 +138,20 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   });
 }
 
+/** The suite named after `--suite`, `test` when none is. */
+function suiteAsked() {
+  const at = process.argv.indexOf('--suite');
+  if (at < 0) return 'test';
+  const suite = process.argv[at + 1];
+  if (!suite) throw new Error('--suite names a package script');
+  return suite;
+}
+
 async function main() {
-  const packages = [...new Set(MUTATIONS.map((m) => m.package))];
+  const suite = suiteAsked();
+  const mutations = MUTATIONS.filter((m) => (m.suite ?? 'test') === suite);
+  if (mutations.length === 0) throw new Error(`no entry names the suite ${suite}`);
+  const packages = [...new Set(mutations.map((m) => m.package))];
   const scratch = await mkdtemp(join(tmpdir(), 'flux-spec-mutations-'));
   const reportFile = join(scratch, 'report.json');
 
@@ -145,7 +160,7 @@ async function main() {
   const baselines = new Map();
   process.stdout.write('baseline\n');
   for (const pkg of packages) {
-    const run = await runSuite(pkg, reportFile);
+    const run = await runSuite(pkg, suite, reportFile);
     const { report } = run;
     const clean = report !== null && report.testFailures.length === 0 && report.hookFailures.length === 0
       && report.ran === report.registered && report.ran > 0;
@@ -166,7 +181,7 @@ async function main() {
   const stale = [];
 
   process.stdout.write('\nmutations\n');
-  for (const m of MUTATIONS) {
+  for (const m of mutations) {
     const file = join(ROOT, m.file);
     const before = await readFile(file, 'utf8');
 
@@ -181,7 +196,7 @@ async function main() {
     try {
       await writeFile(file, before.replace(m.from, m.to));
       const baseline = baselines.get(m.package);
-      const result = verdict(await runSuite(m.package, reportFile, baseline.timeoutMs), baseline);
+      const result = verdict(await runSuite(m.package, suite, reportFile, baseline.timeoutMs), baseline);
       process.stdout.write(`  ${result.state.padEnd(8)} ${m.what}\n`);
       if (result.state === 'SURVIVED' || result.state === 'ERROR') failed.push({ ...m, ...result });
     } finally {
@@ -193,7 +208,7 @@ async function main() {
   await rm(scratch, { recursive: true, force: true });
 
   if (failed.length === 0 && stale.length === 0) {
-    process.stdout.write(`\neverything listed is noticed when it is broken (${MUTATIONS.length} checked)\n`);
+    process.stdout.write(`\neverything listed is noticed when it is broken (${mutations.length} checked, suite ${suite})\n`);
     return;
   }
 

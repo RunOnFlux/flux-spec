@@ -27,7 +27,7 @@ function keyOf(identity, hash) {
  * The content manifests a node holds: one StoredContentManifest per manifest, keyed
  * by the app identity and the manifest's hash, stored through a
  * StorageProvider. A record is resolved once the node found an owner's
- * signature over it; until then it is held, with an expiry the host enforces,
+ * signature over it; until then it is held, and removed at its `expireAt`,
  * for an app the node has not listed. Which record an app stands on is the
  * reader's rule over the records of its identity.
  */
@@ -39,6 +39,8 @@ export class ContentManifests {
   static INDEXES = Object.freeze([
     { fields: ['identity', 'hash'], unique: true },
     { fields: ['identity'] },
+    // a held record goes at its expireAt; a resolved one holds none and stays
+    { fields: ['expireAt'], where: { signer: null }, expireAfterSeconds: 0 },
   ]);
 
   /** @type {StorageProvider} */

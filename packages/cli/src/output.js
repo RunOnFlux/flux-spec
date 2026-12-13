@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { inspect as utilInspect } from 'node:util';
 
 /**
@@ -18,9 +19,10 @@ export function pretty(obj) {
 }
 
 /**
- * Where a command's output goes. Handlers write through this rather than calling
- * console directly, so a test can collect what a command produced without spawning a
- * process or monkey-patching globals.
+ * Where a command's input comes from and its output goes. Handlers read stdin and
+ * write through this rather than touching the process, so a test can give a command
+ * its input and collect what it produced without spawning a process or
+ * monkey-patching globals.
  *
  * `out` is the command's result — the thing a caller would pipe. `err` is everything
  * else: warnings, progress, diagnostics. Keeping them apart is what makes `cmd | jq`
@@ -31,6 +33,9 @@ export class Writer {
   out(line = '') { console.log(line); }
 
   err(line = '') { console.error(line); }
+
+  /** The command's stdin, whole. */
+  input() { return readFileSync(0, 'utf8'); }
   /* eslint-enable class-methods-use-this */
 
   /** Section heading, padded to a fixed rule width. */
@@ -62,6 +67,16 @@ export class CollectingWriter extends Writer {
   #out = [];
 
   #err = [];
+
+  #stdin;
+
+  /** @param {{stdin?: string}} [opts] what the command reads as its stdin */
+  constructor({ stdin = '' } = {}) {
+    super();
+    this.#stdin = stdin;
+  }
+
+  input() { return this.#stdin; }
 
   out(line = '') { this.#out.push(String(line)); }
 

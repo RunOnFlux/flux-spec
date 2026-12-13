@@ -66,6 +66,33 @@ jobs:
       - name: Publication surface (offline)
         run: npm run verify:publish -- --no-install
 
+  # A store that runs an aggregation pipeline is tested on the MongoDB the nodes run:
+  # its suite, and the entries of scripts/mutations.mjs that name it.
+  mongo:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8.0.20
+        ports:
+          - 27017:27017
+    env:
+      FLUX_SPEC_MONGO_URI: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Stores on MongoDB
+        run: npm run test:mongo -w packages/spec-backend
+
+      - name: Breaking a store's pipeline is noticed
+        run: npm run check:mutations -- --suite test:mongo
+
   # Unit tests import from source, so they cannot see a published package that fails
   # to import. The assertions live in scripts/verify-publish.mjs so that
   # `npm run verify:publish` runs the same checks before a push.

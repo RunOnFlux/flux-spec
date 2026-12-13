@@ -27,6 +27,12 @@ export const CONTENTS_FIELDS = Object.freeze(/** @type {const} */ ([
   'signature', 'arcaneAttestation', 'contentManifest',
 ]));
 
+/** The payment fields every payment holds. */
+export const PAYMENT_REQUIRED = Object.freeze(/** @type {const} */ (['txid', 'height', 'value']));
+
+/** The contents fields every contents hold. */
+export const CONTENTS_REQUIRED = Object.freeze(/** @type {const} */ (['type', 'version', 'appSpecifications', 'timestamp', 'signature']));
+
 /**
  * The temporary pool's facts about contents the chain has not paid: when they
  * arrived, until when a payment counts, and the height the window was seen
@@ -48,7 +54,7 @@ export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['cli
 /** @import { AppMessagePool } from './types.js' */
 /** @import { AppMessageFields } from './types.js' */
 /** @import { AppMessageRecord } from './types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 const isManifest = isContentManifestDocument;
 /** @param {unknown} v @returns {v is 'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} */

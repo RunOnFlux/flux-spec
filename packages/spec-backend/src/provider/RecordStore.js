@@ -2,14 +2,7 @@ import { asError } from '@runonflux/flux-spec/internal';
 import { readFields, readRecord } from './fieldChecks.js';
 
 /** @import { StorageProvider } from './StorageProvider.js' */
-/** @import { StorageQuery, FindOptions } from './types.js' */
-/** @import { FieldChecks } from './fieldChecks.js' */
-
-/**
- * A whole record as a store hands it out: R's fields, keyed by name.
- * @template {object} R
- * @typedef {Pick<R, keyof R & string>} Whole
- */
+/** @import { FieldChecks, FindOptions, StorageQuery, WholeRecord } from './types.js' */
 
 /**
  * One store's records read through a provider, each checked against the
@@ -54,7 +47,7 @@ export class RecordStore {
    * @overload
    * @param {StorageQuery} [query]
    * @param {Omit<FindOptions, 'fields'>} [options]
-   * @returns {Promise<Array<Whole<R>>>}
+   * @returns {Promise<Array<WholeRecord<R>>>}
    */
   /**
    * Records matching a query, each with only the fields named. `required`
@@ -73,13 +66,13 @@ export class RecordStore {
    * @template {K} [Q=never]
    * @param {StorageQuery} [query]
    * @param {Omit<FindOptions, 'fields'> & {fields?: K[], required?: Q[]|undefined}} [options]
-   * @returns {Promise<Array<Whole<R>|(Pick<R, K> & Required<Pick<R, Q>>)>>}
+   * @returns {Promise<Array<WholeRecord<R>|(Pick<R, K> & Required<Pick<R, Q>>)>>}
    */
   async find(query, options = {}) {
     const { required = [], ...findOptions } = options;
     const stored = await this.#provider.find(this.#store, query, findOptions);
     const { fields } = findOptions;
-    /** @type {Array<Whole<R>|(Pick<R, K> & Required<Pick<R, Q>>)>} */
+    /** @type {Array<WholeRecord<R>|(Pick<R, K> & Required<Pick<R, Q>>)>} */
     const read = [];
     for (const record of stored) {
       const checked = fields === undefined ? this.#whole(record) : this.#named(record, fields, required);
@@ -93,7 +86,7 @@ export class RecordStore {
    *
    * @param {StorageQuery} query
    * @param {Omit<FindOptions, 'limit'|'fields'>} [options]
-   * @returns {Promise<Whole<R>|null>}
+   * @returns {Promise<WholeRecord<R>|null>}
    */
   async findOne(query, options) {
     const stored = await this.#provider.findOne(this.#store, query, options);
@@ -102,7 +95,7 @@ export class RecordStore {
 
   /**
    * @param {object} stored
-   * @returns {Whole<R>|null}
+   * @returns {WholeRecord<R>|null}
    */
   #whole(stored) {
     try {

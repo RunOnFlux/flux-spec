@@ -32,7 +32,7 @@ export const RESOURCES_DOCUMENT_FIELDS = Object.freeze(/** @type {const} */ (['n
 
 /** @import { ComponentResourceBlock } from './types.js' */
 /** @import { SyncFolder } from './types.js' */
-/** @import { FieldChecks, Guard } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks, FieldGuard } from '../provider/types.js' */
 /** @import { NewBlockFacts } from './types.js' */
 /** @import { InstanceResourcesFields } from './types.js' */
 /** @import { InstanceResourcesDocument } from './types.js' */
@@ -47,14 +47,14 @@ function assertBlock(component, block) {
   }
 }
 
-/** @type {Guard<SyncFolder>} */
+/** @type {FieldGuard<SyncFolder>} */
 export const isSyncFolder = shapeOf({ id: isString, path: isString });
 /** @param {unknown} value @returns {value is 'ufw'|'upnp'} */
 const isOpener = (value) => value === 'ufw' || value === 'upnp';
 /** @param {unknown} value @returns {value is 'file'|'dir'} */
 const isSourceKind = (value) => value === 'file' || value === 'dir';
 
-/** @type {Guard<ComponentResourceBlock>} */
+/** @type {FieldGuard<ComponentResourceBlock>} */
 const isBlock = shapeOf({
   identifier: isText,
   image: shapeOf({ reference: isString, digest: orNull(isString) }),

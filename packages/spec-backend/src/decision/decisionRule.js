@@ -1,5 +1,5 @@
 import {
-  UpdatePolicy, ValidationError, appUuid, registrationIdentity, isAppIdentity, v7SecretsRefusal, v7RepoauthRefusal,
+  UpdatePolicy, ValidationError, appUuid, registrationIdentity, isAppIdentity, v7SecretsRefusal, v7RepoauthRefusal, pgpPayloadFingerprint,
   SealedSpecBase, termEndTime,
   APP_EVENT_TYPE,
 } from '@runonflux/flux-spec';
@@ -193,6 +193,31 @@ function sealedComponents(spec, read) {
   return read === 'getComponentSecrets' ? spec.getComponentSecrets() : spec.getComponentRepoauth();
 }
 
+/** @typedef {SealedComponent & {fingerprint: string}} FingerprintedComponent */
+
+/**
+ * Each spec's components carrying a sealed field, with the field's fingerprint,
+ * by field. A spec does not change, so each is fingerprinted once.
+ * @type {Record<SealedField['field'], WeakMap<StoredSpec, FingerprintedComponent[]>>}
+ */
+const FINGERPRINTED = { secrets: new WeakMap(), repoauth: new WeakMap() };
+
+/**
+ * A spec's components carrying a sealed field, each with its fingerprint.
+ * @param {StoredSpec} spec
+ * @param {SealedField} sealed
+ * @returns {FingerprintedComponent[]}
+ */
+function fingerprintedComponents(spec, { field, read }) {
+  const known = FINGERPRINTED[field].get(spec);
+  if (known) return known;
+  const components = sealedComponents(spec, read);
+  if (components.length === 0) return [];
+  const fingerprinted = components.map((component) => ({ ...component, fingerprint: pgpPayloadFingerprint(component[field]) }));
+  FINGERPRINTED[field].set(spec, fingerprinted);
+  return fingerprinted;
+}
+
 /**
  * What the app that holds this name carries in a sealed field in its applied
  * messages before index `i`: what an update of its own may keep, whoever it
@@ -203,13 +228,16 @@ function sealedComponents(spec, read) {
  * @param {SealedField} sealed
  * @returns {SealedFieldUse[]}
  */
-function ownSealedUses(entries, i, name, { field, read }) {
+function ownSealedUses(entries, i, name, sealed) {
+  const { field } = sealed;
   /** @type {SealedFieldUse[]} */
   const uses = [];
   for (const earlier of entries.slice(0, i)) {
     if (earlier.decision?.decision !== APPLIED || !earlier.spec) continue;
-    for (const component of sealedComponents(earlier.spec, read)) {
-      uses.push({ appName: name, owner: earlier.spec.owner, [field]: component[field] });
+    for (const component of fingerprintedComponents(earlier.spec, sealed)) {
+      uses.push({
+        appName: name, owner: earlier.spec.owner, [field]: component[field], fingerprint: component.fingerprint,
+      });
     }
   }
   return uses;
@@ -229,7 +257,7 @@ function ownSealedUses(entries, i, name, { field, read }) {
  */
 async function sealedFieldsRefusal(spec, { name, record, isRegistration, entries, i }, chain) {
   for (const sealed of SEALED_FIELDS) {
-    const components = sealedComponents(spec, sealed.read);
+    const components = fingerprintedComponents(spec, sealed);
     if (components.length === 0) continue;
     // eslint-disable-next-line no-await-in-loop
     const earlier = await chain[sealed.earlier](record);
@@ -237,7 +265,12 @@ async function sealedFieldsRefusal(spec, { name, record, isRegistration, entries
     for (const component of components) {
       const refusal = sealed.rule(
         {
-          [sealed.field]: component[sealed.field], appName: name, owner: spec.owner, componentName: component.componentName, isRegistration,
+          [sealed.field]: component[sealed.field],
+          fingerprint: component.fingerprint,
+          appName: name,
+          owner: spec.owner,
+          componentName: component.componentName,
+          isRegistration,
         },
         { live: ownUses, earlier },
       );

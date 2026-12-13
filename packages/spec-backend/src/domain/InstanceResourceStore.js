@@ -24,7 +24,7 @@ export const RESOURCES_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['na
 /** @import { StoredInstanceResources } from './types.js' */
 /** @import { InstanceResourcesFields } from './types.js' */
 /** @import { StorageIndex } from '../provider/types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /**
  * A stored record's fields: the document's and the derived fields.

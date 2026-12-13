@@ -101,6 +101,29 @@ describe('document depth bound', () => {
     });
   });
 
+  describe('findReservedKeys', () => {
+    /** @param {string} key @param {unknown} value */
+    const own = (key, value) => Object.defineProperty({}, key, {
+      value, enumerable: true, writable: true, configurable: true,
+    });
+
+    it('finds none in a clean document', () => {
+      expect(findReservedKeys({ a: [1, { b: null, c: ['x', { d: {} }] }], e: 'constructor' })).to.deep.equal([]);
+      expect(findReservedKeys('__proto__')).to.deep.equal([]);
+      expect(findReservedKeys(null)).to.deep.equal([]);
+    });
+
+    it('finds every reserved key, inside maps and lists, with its path', () => {
+      const doc = { a: [1, { b: own('constructor', 1) }], c: own('__proto__', { toString: 2 }) };
+      expect(findReservedKeys(doc)).to.have.deep.members([
+        ['a', 1, 'b', 'constructor'],
+        ['c', '__proto__'],
+        ['c', '__proto__', 'toString'],
+      ]);
+      expect(findReservedKeys([[own('valueOf', null)]])).to.deep.equal([[0, 0, 'valueOf']]);
+    });
+  });
+
   describe('entry points reject instead of crashing', () => {
     it('ContentManifest.from refuses it with an error, honouring its contract', () => {
       const errors = manifestErrors(manifest({ padding: nest(200000) }));

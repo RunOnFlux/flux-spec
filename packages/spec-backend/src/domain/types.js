@@ -531,4 +531,249 @@
  * @typedef {{component: string, resource: 'cpu'|'memory'|'persistentStorage', from: number, to: number}} ResourceChange
  */
 
+/**
+ * The address rules a read of the running set applies, decided by the node
+ * before the read.
+ * @typedef {Object} RunningSetRules
+ * @property {readonly string[]} [supersededIps] - addresses whose announcement the
+ *   node has replaced from a new address: their announcements yield no row
+ * @property {Map<string, string>} [translate] - the address each carried
+ *   announcement's rows stand at, by the address it was announced at
+ * @property {readonly string[]} [offListIps] - addresses off the node list past
+ *   its grace: every event at them is left out
+ * @property {ReadonlyArray<{keys: readonly string[], before: number|Date}>} [offListReturned] -
+ *   addresses back on the list after a departure past the grace, with the instant
+ *   of the return (epoch milliseconds or a Date): the events at them broadcast
+ *   before it are left out
+ */
+
+/**
+ * A read of the running set: the instant it is read at, the address rules, and
+ * what it is narrowed to.
+ * @typedef {Object} RunningSetRead
+ * @property {Date} now
+ * @property {RunningSetRules} rules
+ * @property {?string} [appname] - one app's rows, by name without case
+ * @property {?string} [ip] - the rows standing at one address
+ * @property {?string} [host] - the rows announced at one host, at any port
+ * @property {readonly string[]} [excludeHashes] - specs of another app of the same
+ *   name: their rows are left out
+ */
+
+/**
+ * A value as an announcing node signed it: JSON.
+ * @typedef {string|number|boolean|null|AnnouncedList|AnnouncedObject} AnnouncedValue
+ */
+
+/**
+ * A JSON array an announcing node signed.
+ * @typedef {Array<AnnouncedValue>} AnnouncedList
+ */
+
+/**
+ * A JSON object an announcing node signed.
+ * @typedef {{[key: string]: AnnouncedValue}} AnnouncedObject
+ */
+
+/**
+ * One running replica of an app, where it stands, and until when the row holds.
+ * The fields the announcing node signed are its values as it signed them.
+ * @typedef {Object} RunningRow
+ * @property {string} name - the app's name as announced
+ * @property {AnnouncedValue} [hash] - the spec the replica runs
+ * @property {string} ip - the address the row stands at
+ * @property {?string} outpoint
+ * @property {Date} broadcastedAt - the announcement's
+ * @property {AnnouncedValue} [runningSince] - the entry's, else the announcement's
+ * @property {AnnouncedValue} [osUptime]
+ * @property {AnnouncedValue} [staticIp]
+ * @property {'active'|'draining'|'stopping'} state
+ * @property {?string} replica
+ * @property {AnnouncedValue} meshCa
+ * @property {AnnouncedValue} meshVoucher
+ * @property {AnnouncedValue} meshPort
+ * @property {AnnouncedValue} meshMtu
+ * @property {AnnouncedValue} meshAnchor
+ * @property {Date} expireAt - the announcement's time plus the running expiry, or,
+ *   under a node-down certificate newer than it, the certificate's `since` plus the
+ *   node-down grace
+ */
+
+/**
+ * A node's signed broadcast of an app state event, as it arrived: the
+ * envelope and the message signed.
+ * @typedef {Object} SignedStateBroadcast
+ * @property {number} version
+ * @property {number} timestamp
+ * @property {string} pubKey
+ * @property {string} signature
+ * @property {AnnouncedObject} data
+ */
+
+/**
+ * A stored broadcast as a syncing peer is served it: the signed broadcast,
+ * the instant it was made and the instant this node took it.
+ * @typedef {SignedStateBroadcast & {broadcastedAt: Date, receivedAt: Date, expireAt?: Date}} ServedBroadcast
+ */
+
+/**
+ * A node's claim on an app it is installing: the app, the node, the replica it
+ * claims (null for the app's untagged claim), when the claim was first made
+ * (version 2) and when this copy of it was broadcast.
+ * @typedef {Object} InstallingClaimRow
+ * @property {string} name
+ * @property {string} ip
+ * @property {?string} replica
+ * @property {Date} [announcedAt]
+ * @property {Date} broadcastedAt
+ * @property {Date} expireAt
+ */
+
+/**
+ * The claims a message settles: those of the node at `ip` sent at or before
+ * `at`, on each app it names (a replica's alone when the entry names one), or
+ * on every app when `apps` is empty.
+ * @typedef {Object} ClaimRelease
+ * @property {string} ip
+ * @property {Date} at
+ * @property {ReadonlyArray<{name: string, replica?: ?string}>} apps
+ */
+
+/**
+ * An install error a node reported: the app, the spec it failed to install,
+ * the node and what it said.
+ * @typedef {Object} InstallErrorRow
+ * @property {string} name
+ * @property {string} hash
+ * @property {string} ip
+ * @property {string} error
+ * @property {Date} broadcastedAt
+ * @property {Date} expireAt
+ */
+
+/**
+ * What a held message's row holds of the broadcast it arrived in: the
+ * envelope, the network path and the peer it came from; each null for a
+ * message that arrived by sync.
+ * @typedef {{envelope: ?Record<string, unknown>, networkPath: ?unknown[], from: ?string}} HeldArrival
+ */
+
+/**
+ * One arrival of an app message to hold.
+ * @typedef {Object} HeldArrivalWrite
+ * @property {Record<string, unknown> & {hash: string}} message
+ * @property {boolean} authenticated - whether it arrived over an authenticated link
+ * @property {?HeldArrival} arrival - the broadcast it arrived in; null for a synced copy
+ * @property {?Record<string, unknown>} admission - what an unpaid message was admitted with; null for a paid one
+ * @property {Date} heldAt
+ * @property {Date} expireAt
+ */
+
+/**
+ * A held message's row.
+ * @typedef {Object} HeldMessage
+ * @property {string} key
+ * @property {Record<string, unknown>} message
+ * @property {Date} heldAt
+ * @property {Date} expireAt
+ * @property {Record<string, unknown>} [admission]
+ * @property {?Record<string, unknown>} envelope
+ * @property {?unknown[]} networkPath
+ * @property {?string} from
+ * @property {boolean} authenticated
+ */
+
+/**
+ * A stored app state event as a read hands it out: the fields the read names,
+ * as the store holds them.
+ * @typedef {Record<string, unknown>} StateEventRow
+ */
+
+/**
+ * The envelope a node signed a state event in, as a row keeps it beside the
+ * message; null or absent for a record taken without one.
+ * @typedef {?Record<string, unknown>|undefined} StateEventEnvelope
+ */
+
+/**
+ * A node's running announcement to record: the signed broadcast, and the
+ * outpoint of the node that announced it (null when unresolved).
+ * @typedef {Object} RunningAnnouncement
+ * @property {SignedStateBroadcast} broadcast
+ * @property {?string} outpoint
+ */
+
+/**
+ * A signed state message to record: the message, the envelope it came in and
+ * when this node took it.
+ * @typedef {Object} StateMessageWrite
+ * @property {Record<string, unknown>} message
+ * @property {StateEventEnvelope} [envelope]
+ * @property {Date} receivedAt
+ */
+
+/**
+ * A node-down certificate to record, as its intake judged it: the row key, the
+ * address it is filed at, its broadcast and drop instants (ms), why the node
+ * dropped and the death it numbers.
+ * @typedef {Object} NodeDownWrite
+ * @property {string} dedupKey
+ * @property {Record<string, unknown> & {subject: string}} certificate
+ * @property {?string} ip
+ * @property {number} broadcastedAt
+ * @property {number} since
+ * @property {string} reason
+ * @property {?number} death
+ * @property {StateEventEnvelope} [envelope]
+ * @property {Date} receivedAt
+ */
+
+/**
+ * The world a held term was granted in: its generation, and the height it
+ * began at (null for the registration).
+ * @typedef {{generation: number, height: ?number}} GrantWorld
+ */
+
+/**
+ * One holder of an app by its own signed word: its signing key, the address
+ * of its newest announcement and when that expires.
+ * @typedef {{key: string, ip: string, expireAt: Date}} SignedHolder
+ */
+
+/**
+ * A limit-counter record a node announced: a caller's start under one purpose
+ * and key hash, one per session, carrying when it ends (ms).
+ * @typedef {Object} LimitCounterRecord
+ * @property {'fluxlimitcounterrecord'} type
+ * @property {number} version
+ * @property {string} purpose
+ * @property {string} key
+ * @property {string} sessionId
+ * @property {number} startedAt
+ * @property {number} endsAt
+ */
+
+/**
+ * A field a confirmed message is read by name.
+ * @typedef {keyof StoredAppMessage & string} ConfirmedMessageField
+ */
+
+/**
+ * A confirmed message read as named fields: each one every confirmed message holds is present.
+ * @template {ConfirmedMessageField} K
+ * @typedef {Pick<StoredAppMessage, K> & Required<Pick<StoredAppMessage, K & (typeof import('./AppMessage.js').PAYMENT_REQUIRED[number]
+ *   | typeof import('./AppMessage.js').CONTENTS_REQUIRED[number])>>} ConfirmedMessageFields
+ */
+
+/**
+ * A payment field AppMessages.payments reads by name.
+ * @typedef {typeof import('./AppMessage.js').PAYMENT_FIELDS[number]} PaymentField
+ */
+
+/**
+ * A payment read as named fields: each one every payment holds is present.
+ * @template {PaymentField} K
+ * @typedef {Omit<Pick<StoredAppMessage, 'hash'|K> & Required<Pick<StoredAppMessage, K & typeof import('./AppMessage.js').PAYMENT_REQUIRED[number]>>, 'hash'>} PaymentFields
+ */
+
 export {};

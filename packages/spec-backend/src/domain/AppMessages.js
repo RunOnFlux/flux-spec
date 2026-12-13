@@ -1,6 +1,6 @@
 import { APP_EVENT_TYPE } from '@runonflux/flux-spec';
 import {
-  AppMessage, MESSAGE_CHECKS, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS,
+  AppMessage, MESSAGE_CHECKS, PAYMENT_FIELDS, POOL_FIELDS, ADMISSION_SENDER_FIELDS, PAYMENT_REQUIRED, CONTENTS_REQUIRED,
 } from './AppMessage.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
@@ -11,8 +11,8 @@ import { asError } from '@runonflux/flux-spec/internal';
 
 /**
  * The fields the collection stores beside each record so that every query it
- * answers is an indexed comparison. Computed on every write, taken off on
- * every read.
+ * answers is an indexed comparison. Computed on every write; a record read
+ * back holds none of them.
  *
  *   nameKey  the name the contents carry, in lower case
  *   paid     whether the record holds a payment
@@ -34,8 +34,9 @@ export const MESSAGE_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['name
 /** @import { UnplacedPayment } from './types.js' */
 /** @import { ReplacedPayment } from './types.js' */
 /** @import { AppFilter } from './types.js' */
+/** @import { ConfirmedMessageField, ConfirmedMessageFields, PaymentField, PaymentFields } from './types.js' */
 /** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /** @type {FieldChecks<StoredAppMessage>} */
 const STORED_CHECKS = Object.freeze({
@@ -48,6 +49,43 @@ const STORED_CHECKS = Object.freeze({
 const PAID = { paid: true, notOnChain: { ne: true } };
 const CONFIRMED = { ...PAID, held: true };
 const POOLED = { held: true, paid: false };
+
+/** The fields every confirmed record holds: a payment's and its contents'. */
+const CONFIRMED_REQUIRED = Object.freeze([...PAYMENT_REQUIRED, ...CONTENTS_REQUIRED]);
+
+/**
+ * The fields read that a whole read requires of every record the query matches:
+ * a record without one is unreadable, as it is to a whole read.
+ * @template {string} K
+ * @template {string} D
+ * @param {readonly K[]} fields
+ * @param {readonly D[]} demanded
+ * @returns {Array<K & D>}
+ */
+function requiredAmong(fields, demanded) {
+  /** @type {ReadonlySet<string>} */
+  const among = new Set(demanded);
+  return fields.filter(/** @returns {field is K & D} */ (field) => among.has(field));
+}
+
+/**
+ * The confirmed messages whose spec is of a version, mined before a chain
+ * position when one is given.
+ * @param {number} version
+ * @param {{height: number, txIndex?: number|undefined}|null} before
+ * @returns {StorageQuery}
+ */
+function specVersionQuery(version, before) {
+  const query = { ...CONFIRMED, 'appSpecifications.version': version };
+  if (!before) return query;
+  return {
+    ...query,
+    or: [
+      { height: { lt: before.height } },
+      ...(Number.isInteger(before.txIndex) ? [{ height: before.height, txIndex: { lt: before.txIndex } }] : []),
+    ],
+  };
+}
 
 /** @param {unknown} name @returns {string} */
 function nameKeyOf(name) {
@@ -168,15 +206,13 @@ export class AppMessages {
   }
 
   /**
-   * The record a stored form holds.
+   * The record a stored form holds. AppMessage reads only the fields of its
+   * halves, so the derived fields stay out of it.
    * @param {object} stored
    * @returns {AppMessage}
    */
   static fromStored(stored) {
-    /** @type {Record<string, unknown>} */
-    const doc = { ...stored };
-    for (const field of MESSAGE_DERIVED_FIELDS) delete doc[field];
-    return AppMessage.deserialize(doc);
+    return AppMessage.deserialize(stored);
   }
 
   /**
@@ -253,11 +289,38 @@ export class AppMessages {
 
   /**
    * The payments the chain holds for hashes, by hash.
+   * @overload
    * @param {string[]} hashes
    * @returns {Promise<Map<string, AppMessagePayment>>}
    */
-  async payments(hashes) {
+  /**
+   * The payments the chain holds for hashes, by hash, each as the named
+   * payment fields alone, its record checked on those fields.
+   * @template {PaymentField} K
+   * @overload
+   * @param {string[]} hashes
+   * @param {{fields: K[]}} options
+   * @returns {Promise<Map<string, PaymentFields<K>>>}
+   */
+  /**
+   * @template {PaymentField} K
+   * @param {string[]} hashes
+   * @param {{fields?: K[]}} [options]
+   * @returns {Promise<Map<string, AppMessagePayment>|Map<string, PaymentFields<K>>>}
+   */
+  async payments(hashes, { fields } = {}) {
     if (hashes.length === 0) return new Map();
+    if (fields) {
+      const stored = await this.#records.find(
+        { hash: { in: hashes }, ...PAID },
+        // consensus: payment-fields-required
+        { fields: ['hash', ...fields], required: requiredAmong(fields, PAYMENT_REQUIRED) },
+      );
+      /** @type {Map<string, PaymentFields<K>>} */
+      const named = new Map();
+      for (const { hash, ...payment } of stored) named.set(hash, payment);
+      return named;
+    }
     const records = await this.#find({ hash: { in: hashes }, ...PAID });
     /** @type {Map<string, AppMessagePayment>} */
     const byHash = new Map();
@@ -854,6 +917,27 @@ export class AppMessages {
   }
 
   /**
+   * Every confirmed message as the named fields alone, its record checked on those fields.
+   * @template {ConfirmedMessageField} K
+   * @param {K[]} fields
+   * @returns {Promise<Array<ConfirmedMessageFields<K>>>}
+   */
+  async confirmedFields(fields) {
+    return this.#findConfirmedFields(CONFIRMED, fields);
+  }
+
+  /**
+   * @template {ConfirmedMessageField} K
+   * @param {StorageQuery} query - one matching only confirmed records
+   * @param {K[]} fields
+   * @returns {Promise<Array<ConfirmedMessageFields<K>>>}
+   */
+  async #findConfirmedFields(query, fields) {
+    // consensus: confirmed-fields-required
+    return this.#records.find(query, { fields, required: requiredAmong(fields, CONFIRMED_REQUIRED) });
+  }
+
+  /**
    * The confirmed messages paid from one height to another, both included, in the
    * order the chain paid them: by height, then by position in the block.
    * @param {{fromHeight: number, toHeight: number}} range
@@ -907,15 +991,20 @@ export class AppMessages {
    * @returns {Promise<AppMessage[]>}
    */
   async confirmedOfSpecVersion(version, { before = null } = {}) {
-    /** @type {StorageQuery & {or?: StorageQuery[]}} */
-    const query = { ...CONFIRMED, 'appSpecifications.version': version };
-    if (before) {
-      query.or = [
-        { height: { lt: before.height } },
-        ...(Number.isInteger(before.txIndex) ? [{ height: before.height, txIndex: { lt: before.txIndex } }] : []),
-      ];
-    }
-    return this.#find(query);
+    return this.#find(specVersionQuery(version, before));
+  }
+
+  /**
+   * The messages confirmedOfSpecVersion answers, as the named fields alone,
+   * each record checked on those fields.
+   * @template {ConfirmedMessageField} K
+   * @param {number} version the spec version
+   * @param {K[]} fields
+   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined}} [options]
+   * @returns {Promise<Array<ConfirmedMessageFields<K>>>}
+   */
+  async confirmedFieldsOfSpecVersion(version, fields, { before = null } = {}) {
+    return this.#findConfirmedFields(specVersionQuery(version, before), fields);
   }
 
   /**

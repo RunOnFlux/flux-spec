@@ -38,31 +38,31 @@ const FOUR_MEMBERS = [
 // `broadcast-plan` must refuse it too: an empty fluxid list produces no membership
 // message, so a plan from it would publish a group with grants and no members.
 describe('policy broadcast-plan validates the config it plans', () => {
-  it('refuses the committed launch config while its membership is empty', () => {
-    const { status, stderr } = runCli(['policy', 'broadcast-plan', BASE]);
+  it('refuses the committed launch config while its membership is empty', async () => {
+    const { status, stderr } = await runCli(['policy', 'broadcast-plan', BASE]);
     expect(status, 'a plan for an invalid config is not a plan').to.not.equal(0);
     expect(`${stderr}`).to.contain('fluxids');
   });
 
-  it('agrees with encode-config on the same file', () => {
+  it('agrees with encode-config on the same file', async () => {
     // Two commands reading one document must not disagree about whether it is
     // publishable.
-    const plan = runCli(['policy', 'broadcast-plan', BASE]);
-    const encode = runCli(['policy', 'encode-config', BASE]);
+    const plan = await runCli(['policy', 'broadcast-plan', BASE]);
+    const encode = await runCli(['policy', 'encode-config', BASE]);
     expect(plan.status).to.equal(encode.status);
   });
 
-  it('refuses a step the network cannot relay, as encode-config does', () => {
+  it('refuses a step the network cannot relay, as encode-config does', async () => {
     const file = withMembership(FOUR_MEMBERS);
-    const plan = runCli(['policy', 'broadcast-plan', file]);
-    const encode = runCli(['policy', 'encode-config', file]);
+    const plan = await runCli(['policy', 'broadcast-plan', file]);
+    const encode = await runCli(['policy', 'encode-config', file]);
     expect(plan.status, 'a plan with an unrelayable step is not a plan').to.not.equal(0);
     expect(`${plan.stderr}`).to.contain('exceeds the 80-byte');
     expect(plan.status).to.equal(encode.status);
   });
 
-  it('still plans a config that says who its grants are for', () => {
-    const { status, stdout } = runCli(['policy', 'broadcast-plan', withMembership()]);
+  it('still plans a config that says who its grants are for', async () => {
+    const { status, stdout } = await runCli(['policy', 'broadcast-plan', withMembership()]);
     expect(status, stdout).to.equal(0);
     expect(stdout).to.contain('Bootstrap broadcast plan');
     expect(stdout, 'the membership step the empty list was hiding').to.contain('membership');

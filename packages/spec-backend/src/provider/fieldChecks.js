@@ -1,21 +1,6 @@
 import { entriesOf, hasOwnKey } from '@runonflux/flux-spec/internal';
 
-/**
- * Whether a value is of type T.
- * @template T
- * @typedef {(value: unknown) => value is T} Guard
- */
-
-/**
- * A check for each field a stored record of type R holds: the guard its value
- * passes, and whether every record holds it, as R states. A guard may admit
- * less than R's field allows, never more.
- *
- * @template {object} R
- * @typedef {{readonly [K in keyof R]-?: {} extends Pick<R, K>
- *   ? {readonly is: Guard<Exclude<R[K], undefined>>, readonly required: false}
- *   : {readonly is: Guard<R[K]>, readonly required: true}}} FieldChecks
- */
+/** @import { FieldChecks, FieldGuard } from './types.js' */
 
 /**
  * The named fields of a stored record, each checked against its check: a field
@@ -81,22 +66,22 @@ export const isObject = (value) => value !== null && typeof value === 'object' &
 
 /**
  * @template T
- * @param {Guard<T>} is
- * @returns {Guard<T|null>}
+ * @param {FieldGuard<T>} is
+ * @returns {FieldGuard<T|null>}
  */
 export const orNull = (is) => (value) => value === null || is(value);
 
 /**
  * @template T
- * @param {Guard<T>} is
- * @returns {Guard<T[]>}
+ * @param {FieldGuard<T>} is
+ * @returns {FieldGuard<T[]>}
  */
 export const listOf = (is) => (value) => Array.isArray(value) && value.every(is);
 
 /**
  * @template T
- * @param {Guard<T>} is
- * @returns {Guard<Record<string, T>>}
+ * @param {FieldGuard<T>} is
+ * @returns {FieldGuard<Record<string, T>>}
  */
 export function tableOf(is) {
   /** @param {unknown} value @returns {value is Record<string, T>} */
@@ -107,8 +92,8 @@ export function tableOf(is) {
 /**
  * Whether a value is an object holding each of `fields` with a value its guard admits.
  * @template {Record<string, unknown>} T
- * @param {{[K in keyof T]-?: Guard<T[K]>}} fields
- * @returns {Guard<T>}
+ * @param {{[K in keyof T]-?: FieldGuard<T[K]>}} fields
+ * @returns {FieldGuard<T>}
  */
 export function shapeOf(fields) {
   /** @param {unknown} value @returns {value is T} */
@@ -119,15 +104,15 @@ export function shapeOf(fields) {
 /**
  * A field every record holds.
  * @template T
- * @param {Guard<T>} is
- * @returns {{readonly is: Guard<T>, readonly required: true}}
+ * @param {FieldGuard<T>} is
+ * @returns {{readonly is: FieldGuard<T>, readonly required: true}}
  */
 export const required = (is) => ({ is, required: true });
 
 /**
  * A field a record may leave out.
  * @template T
- * @param {Guard<T>} is
- * @returns {{readonly is: Guard<T>, readonly required: false}}
+ * @param {FieldGuard<T>} is
+ * @returns {{readonly is: FieldGuard<T>, readonly required: false}}
  */
 export const optional = (is) => ({ is, required: false });

@@ -967,3 +967,95 @@ describe('AppMessages reading a stored record that fails its checks', () => {
     expect(unreadable.map(([hash]) => hash).sort()).to.deep.equal(['tagless', 'textheld']);
   });
 });
+
+describe('AppMessages reading named fields', () => {
+  /** @type {InMemoryStorageProvider} */
+  let provider;
+  /** @type {AppMessages} */
+  let messages;
+  /** @type {Array<[unknown, string]>} */
+  let unreadable;
+  /** @type {Array<string[]|undefined>} */
+  let asked;
+  /** @type {ReturnType<typeof v2Contents>} */
+  let v2;
+  /** @type {ReturnType<typeof legacyMessage>} */
+  let legacy;
+
+  beforeEach(async () => {
+    provider = new InMemoryStorageProvider();
+    unreadable = [];
+    asked = [];
+    const find = provider.find.bind(provider);
+    provider.find = async (store, query, options) => {
+      asked.push(options?.fields);
+      return find(store, query, options);
+    };
+    messages = new AppMessages(provider, { onUnreadable: (stored, error) => unreadable.push(['hash' in stored ? stored.hash : undefined, error.message]) });
+    v2 = v2Contents('alpha');
+    await messages.recordPayment(payment(v2.hash, { height: 100 }));
+    await messages.storeContents(v2);
+    legacy = legacyMessage();
+    await messages.recordPayment({ ...legacy.payment, txIndex: 0 });
+    await messages.storeContents(legacy.contents);
+    await messages.recordPayment(payment('unheld'));
+    await messages.storeContents(v2Contents('pooled'), { receivedAt: new Date(1) });
+    asked.length = 0;
+  });
+
+  it('reads the confirmed messages as the named fields alone, the provider asked for those fields', async () => {
+    const read = await messages.confirmedFields(['hash', 'nameKey']);
+    expect(asked).to.deep.equal([['hash', 'nameKey']]);
+    expect(read.sort((a, b) => a.hash.localeCompare(b.hash))).to.deep.equal([
+      { hash: v2.hash, nameKey: 'alpha' },
+      { hash: legacy.contents.hash, nameKey: legacy.contents.appSpecifications.name.toLowerCase() },
+    ].sort((a, b) => a.hash.localeCompare(b.hash)));
+  });
+
+  it('reads the confirmed messages of a spec version as the named fields, before a position too', async () => {
+    const version = legacy.contents.appSpecifications.version;
+    const fields = /** @type {const} */ (['hash', 'height', 'txIndex', 'appSpecifications']);
+    expect(await messages.confirmedFieldsOfSpecVersion(version, [...fields])).to.deep.equal([{
+      hash: legacy.contents.hash, height: legacy.payment.height, txIndex: 0, appSpecifications: legacy.contents.appSpecifications,
+    }]);
+    expect(asked).to.deep.equal([[...fields]]);
+    expect(await messages.confirmedFieldsOfSpecVersion(version, [...fields], { before: { height: legacy.payment.height } })).to.deep.equal([]);
+  });
+
+  it('reads the payments of hashes as the named payment fields, each as a whole read hands it out', async () => {
+    const hashes = [v2.hash, legacy.contents.hash, 'unheld', 'nothing'];
+    const whole = await messages.payments(hashes);
+    const named = await messages.payments(hashes, { fields: [...PAYMENT_FIELDS] });
+    expect(asked[1]).to.deep.equal(['hash', ...PAYMENT_FIELDS]);
+    expect([...named.keys()]).to.have.members([...whole.keys()]);
+    for (const [hash, payment] of whole) {
+      expect(Object.entries(present(named.get(hash)))).to.deep.equal(Object.entries(payment));
+    }
+    expect([...(await messages.payments([v2.hash], { fields: ['height'] })).values()]).to.deep.equal([{ height: 100 }]);
+  });
+
+  it('checks a record on the fields read: a bad field left unread keeps it, one read leaves it out', async () => {
+    await provider.insert(AppMessages.STORE, [
+      { ...v2Contents('beta'), hash: 'badsignature', signature: 5, txid: 'tb', height: 7, value: 1, paid: true, held: true, nameKey: 'beta' },
+    ]);
+    expect((await messages.confirmed()).map((r) => r.hash)).to.not.include('badsignature');
+    unreadable.length = 0;
+    expect((await messages.confirmedFields(['hash', 'nameKey'])).map((r) => r.hash)).to.include('badsignature');
+    expect(unreadable).to.deep.equal([]);
+    expect((await messages.confirmedFields(['hash', 'signature'])).map((r) => r.hash)).to.not.include('badsignature');
+    expect(unreadable).to.deep.equal([['badsignature', 'appMessages: a record stores signature of the wrong type']]);
+  });
+
+  it('leaves out a record without a field a whole read requires of it, when that field is read', async () => {
+    await provider.insert(AppMessages.STORE, [
+      { ...v2Contents('gamma'), hash: 'heightless', txid: 'tg', value: 1, paid: true, held: true, nameKey: 'gamma' },
+    ]);
+    expect((await messages.confirmedFields(['hash', 'nameKey'])).map((r) => r.hash)).to.include('heightless');
+    expect((await messages.confirmedFields(['hash', 'height'])).map((r) => r.hash)).to.not.include('heightless');
+    expect((await messages.payments(['heightless'], { fields: ['height'] })).size).to.equal(0);
+    expect(unreadable).to.deep.equal([
+      ['heightless', 'appMessages: a record stores no height'],
+      ['heightless', 'appMessages: a record stores no height'],
+    ]);
+  });
+});

@@ -51,7 +51,7 @@ describe('AppRegistry', () => {
   it('declares the indexes its queries are answered by', async () => {
     await registry.ensureIndexes();
     const declared = present(provider.indexes.get(AppRegistry.STORE)).map((i) => i.fields.join(','));
-    expect(declared).to.include.members(['nameKey', 'identity', 'hash', 'owner', 'expiresAtHeight', 'expiresAtTime', 'pinTargets']);
+    expect(declared).to.include.members(['nameKey', 'identity', 'hash', 'owner', 'expiresAtHeight', 'expiresAtTime', 'pinTargets', 'name', 'repotag', 'height']);
   });
 
   describe('reading and writing', () => {

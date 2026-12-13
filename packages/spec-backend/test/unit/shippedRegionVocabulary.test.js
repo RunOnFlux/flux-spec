@@ -1,47 +1,22 @@
 import { expect } from 'chai';
 import { Chain } from '@runonflux/flux-spec';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { FluxAppSpecV8 } from '../../src/index.js';
+import { FluxAppSpecV8, convertGeolocation } from '../../src/index.js';
 
 /**
- * A legacy region pin resolves with nobody registering anything.
- *
- * Run in a fresh process on purpose. Every test file shares one module
- * instance, and the resolver is module state, so asserting the default from
- * inside this run would only prove that whatever ran last left it alone. A
- * subprocess imports the library exactly as a consumer does.
+ * A legacy region pin resolves through the vocabulary the library ships, with
+ * nothing for a consumer to supply.
  */
 describe('the shipped region vocabulary', () => {
-  const backend = fileURLToPath(new URL('../../src/index.js', import.meta.url));
-
-  /** @param {string} body */
-  const inFreshProcess = (body) => JSON.parse(execFileSync(
-    process.execPath,
-    ['--input-type=module', '-e', `
-      const { convertGeolocation } = await import(${JSON.stringify(backend)});
-      ${body}
-    `],
-    { encoding: 'utf8' },
-  ));
-
-  it('resolves a region name with no resolver registered', () => {
-    const out = inFreshProcess(`
-      const r = convertGeolocation(['acEU_FI_Uusimaa']);
-      console.log(JSON.stringify({ allow: r.geoAllow, unresolved: r.unresolved.length }));
-    `);
-    expect(out.unresolved).to.equal(0);
-    expect(out.allow).to.deep.equal([{ continent: 'EU', country: 'FI', region: 'FI-18' }]);
+  it('resolves a region name', () => {
+    const r = convertGeolocation(['acEU_FI_Uusimaa']);
+    expect(r.unresolved).to.have.length(0);
+    expect(r.geoAllow).to.deep.equal([{ continent: 'EU', country: 'FI', region: 'FI-18' }]);
   });
 
   it('still reports a name the vocabulary does not carry', () => {
     // The control. A library that resolved everything would pass the case above
     // by answering rather than by carrying the table.
-    const out = inFreshProcess(`
-      const r = convertGeolocation(['acEU_FI_Nowhereshire']);
-      console.log(JSON.stringify({ allow: r.geoAllow, unresolved: r.unresolved.length }));
-    `);
-    expect(out.unresolved).to.equal(1);
+    expect(convertGeolocation(['acEU_FI_Nowhereshire']).unresolved).to.have.length(1);
   });
 });
 

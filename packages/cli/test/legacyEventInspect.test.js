@@ -8,10 +8,10 @@ const messages = require('../../spec/test/fixtures/production-messages.json');
 
 describe('event inspect: a v1-v8 message, confirmed or in the pool', () => {
   const onChain = messages.v8[0];
-  const inspect = (message) => runCliJson(['event', 'inspect', fixtureFile(message, 'event.json'), '--json']);
+  const inspect = async (message) => await runCliJson(['event', 'inspect', fixtureFile(message, 'event.json'), '--json']);
 
-  it('a confirmed message shows the chain facts of its payment', () => {
-    const { status, json } = inspect(onChain);
+  it('a confirmed message shows the chain facts of its payment', async () => {
+    const { status, json } = await inspect(onChain);
     expect(status).to.equal(0);
     expect(json.height).to.equal(onChain.height);
     expect(json.txid).to.equal(onChain.txid);
@@ -19,9 +19,9 @@ describe('event inspect: a v1-v8 message, confirmed or in the pool', () => {
     expect(json.hash.valid).to.equal(true);
   });
 
-  it('a message in the pool has none', () => {
+  it('a message in the pool has none', async () => {
     const { txid, height, valueSat, ...signed } = onChain;
-    const { status, json } = inspect(signed);
+    const { status, json } = await inspect(signed);
     expect(status).to.equal(0);
     expect(json.height).to.equal(undefined);
     expect(json.txid).to.equal(null);

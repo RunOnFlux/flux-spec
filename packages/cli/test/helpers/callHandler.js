@@ -8,16 +8,14 @@ import { CliError } from '../../src/errors.js';
 /**
  * Call a command handler directly and capture what it produced.
  *
- * This mirrors what src/cli.mjs does at the top level: hand the handler a writer, let it
- * run, and treat a CliError as the failure path with its exit code. The options object,
- * the handler's last argument, carries the chain as the program's --chain resolves it:
- * the one a test names, or mainnet. Anything else escaping
- * is a defect in the tool, so it propagates and fails the test loudly rather than being
- * folded into a status code.
+ * This mirrors what the program's run does: hand the handler a writer, let it run, and
+ * treat a CliError as the failure path with its exit code. The options object, the
+ * handler's last argument, carries the chain as the program's --chain resolves it: the
+ * one a test names, or mainnet. Anything else escaping is a defect in the tool, so it
+ * propagates and fails the test loudly rather than being folded into a status code.
  *
- * In-process, so it costs microseconds instead of the ~300ms a spawn pays to re-import
- * the three spec packages. Use runCli (spawned) only for what genuinely needs a process:
- * real exit codes, the stdout/stderr split, and the absence of a stack trace.
+ * For a command's own answer. runCli runs a whole command line, argument parsing
+ * included; spawnCli is for what only a process shows.
  *
  * @param {Function} handler - e.g. specInspect
  * @param {...*} args - the handler's arguments WITHOUT the trailing writer

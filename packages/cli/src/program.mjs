@@ -1,13 +1,11 @@
 /**
- * The command tree, built rather than run.
- *
- * Separate from cli.mjs, which parses argv at module scope, so the tree can be
- * inspected without running the CLI.
+ * The command tree, and the one run of it that cli.mjs and the tests share.
  */
 import { readFileSync } from 'node:fs';
-import { Command } from 'commander';
+import { Command, CommanderError } from 'commander';
 import { Chain } from '@runonflux/flux-spec';
 import { CliError } from './errors.js';
+import { red, dim } from './output.js';
 
 // Read from package.json so `--version` cannot drift from the published version.
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -34,7 +32,7 @@ const MODULES = {
 export function buildProgram(writer) {
   // Every command is handed the chain its documents are on, as `opts.chain`:
   // the --chain name resolved once, so no command reads a height on a default.
-  const run = (moduleName, exportName) => async (...args) => {
+  const handler = (moduleName, exportName) => async (...args) => {
     const cmd = args.pop();
     const opts = args[args.length - 1];
     try {
@@ -63,6 +61,16 @@ export function buildProgram(writer) {
 
   const program = new Command();
 
+  // Before any subcommand is added, so every one inherits them: commander throws
+  // rather than ending the process, and writes help and its own errors through
+  // the writer.
+  program
+    .exitOverride()
+    .configureOutput({
+      writeOut: (text) => writer.out(text.replace(/\n$/, '')),
+      writeErr: (text) => writer.err(text.replace(/\n$/, '')),
+    });
+
   program
     .name('flux-spec')
     .usage('<command> [options] [file]')
@@ -84,7 +92,7 @@ export function buildProgram(writer) {
     .description('Show spec info, canonical form, content hash, and v9 conversion')
     .argument('[file]', 'JSON spec file (or pipe to stdin)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('spec', 'specInspect'));
+    .action(handler('spec', 'specInspect'));
 
   spec
     .command('validate')
@@ -92,21 +100,21 @@ export function buildProgram(writer) {
     .argument('[file]', 'JSON spec file (or pipe to stdin)')
     .option('--json', 'Machine-readable JSON output')
     .option('--canonical', 'Validate against the strict canonical schema instead of submission')
-    .action(run('spec', 'specValidate'));
+    .action(handler('spec', 'specValidate'));
 
   spec
     .command('canonical')
     .description('Output the signable spec (v1-v8) or canonical spec (v9)')
     .argument('[file]', 'JSON spec file (or pipe to stdin)')
     .option('--json', 'Output as JSON (default is util.inspect)')
-    .action(run('spec', 'specCanonical'));
+    .action(handler('spec', 'specCanonical'));
 
   spec
     .command('hash')
     .description('Output the SHA-256 content hash of the canonical form')
     .argument('[file]', 'JSON spec file (or pipe to stdin)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('spec', 'specHash'));
+    .action(handler('spec', 'specHash'));
 
   spec
     .command('convert')
@@ -114,7 +122,7 @@ export function buildProgram(writer) {
     .argument('[file]', 'JSON spec file (or pipe to stdin)')
     .option('--height <number>', 'Confirmation block height (required for v6+ TTL conversion)')
     .option('--json', 'Machine-readable JSON output (includes warnings)')
-    .action(run('spec', 'specConvert'));
+    .action(handler('spec', 'specConvert'));
 
   spec
     .command('compare')
@@ -123,7 +131,7 @@ export function buildProgram(writer) {
     .argument('<new>', 'New spec JSON file')
     .option('--height <number>', 'Block height the two terms are measured at', '0')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('spec', 'specCompare'));
+    .action(handler('spec', 'specCompare'));
 
   spec
     .command('deployment')
@@ -131,13 +139,13 @@ export function buildProgram(writer) {
     .argument('[file]', 'JSON spec file (or pipe to stdin)')
     .option('--apps-folder <path>', 'Host apps folder', '/dat/var/lib/fluxos/flux-apps')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('spec', 'specDeploy'));
+    .action(handler('spec', 'specDeploy'));
 
   spec
     .command('constraints')
     .description('Show v9 constraints: node tiers, resource limits, banned ports, reserved names')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('spec', 'specConstraints'));
+    .action(handler('spec', 'specConstraints'));
 
   spec
     .command('sign-payload')
@@ -147,7 +155,7 @@ export function buildProgram(writer) {
     .option('--timestamp <ms>', 'Timestamp in milliseconds (default: now)')
     .option('--no-extend', 'Sign a config-only update: expiry unchanged, priced as the difference. What `spec compare` advises when the TTL has not increased. Registrations always extend')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('spec', 'specSignPayload'));
+    .action(handler('spec', 'specSignPayload'));
 
   spec
     .command('placement')
@@ -155,7 +163,7 @@ export function buildProgram(writer) {
     .argument('[file]', 'JSON spec file (or pipe to stdin)')
     .option('--node <json>', 'Node info JSON to test: {"hasStaticIp":true,"isDataCenter":false,"location":{"continent":"EU"}}')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('spec', 'specPlacement'));
+    .action(handler('spec', 'specPlacement'));
 
   spec
     .command('generate')
@@ -163,7 +171,7 @@ export function buildProgram(writer) {
     .option('--owner <address>', 'The address that will sign the spec (required)')
     .option('-p, --profile <profile>', 'Spec profile: minimal, typical, full', 'minimal')
     .option('--canonical', 'Output as canonical spec (with all defaults filled)')
-    .action(run('generate', 'generateSpec'));
+    .action(handler('generate', 'generateSpec'));
 
   // ── event subcommands ────────────────────────────────────────────────────────
 
@@ -179,7 +187,7 @@ export function buildProgram(writer) {
     .option('--previous-owner <address>', 'The owner on record, which authorises an update')
     .option('--height <number>', 'The height an update is judged at, for the signers in force there (a confirmed message\'s own height by default)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('event', 'eventInspect'));
+    .action(handler('event', 'eventInspect'));
 
   event
     .command('verify')
@@ -189,21 +197,21 @@ export function buildProgram(writer) {
     .option('--height <number>', 'The height an update is judged at, for the signers in force there (a confirmed message\'s own height by default)')
     .option('--signer <address...>', 'Additional signer addresses to try')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('event', 'eventVerify'));
+    .action(handler('event', 'eventVerify'));
 
   event
     .command('canonical')
     .description('Output the canonical form of the inner spec')
     .argument('[file]', 'JSON event file (or pipe to stdin)')
     .option('--json', 'Output as JSON (default is util.inspect)')
-    .action(run('event', 'eventCanonical'));
+    .action(handler('event', 'eventCanonical'));
 
   event
     .command('hash')
     .description('Show message hash, content hash, and stored hash')
     .argument('[file]', 'JSON event file (or pipe to stdin)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('event', 'eventHash'));
+    .action(handler('event', 'eventHash'));
 
   // ── ingress subcommands ──────────────────────────────────────────────────────
 
@@ -217,7 +225,7 @@ export function buildProgram(writer) {
     .description('Generate a fluxteam ingress sealing keypair (run offline; prints keyring entry + FluxOS constants)')
     .option('--kid <kid>', 'Key id stamped into every record sealed to this key', 'ft-2026a')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('ingress', 'ingressKeygen'));
+    .action(handler('ingress', 'ingressKeygen'));
 
   ingress
     .command('decrypt')
@@ -225,7 +233,7 @@ export function buildProgram(writer) {
     .argument('[file]', 'JSON attestation record(s), a by-hash or by-app API response (or pipe to stdin)')
     .requiredOption('--keyring <path>', 'Path to the fluxteam kid-indexed keyring JSON')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('ingress', 'ingressDecrypt'));
+    .action(handler('ingress', 'ingressDecrypt'));
 
   // ── policy subcommands ──────────────────────────────────────────────────────
 
@@ -238,39 +246,39 @@ export function buildProgram(writer) {
     .command('info')
     .description('Show spec-policy consensus constants and effective-height assumptions')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyInfo'));
+    .action(handler('policy', 'policyInfo'));
 
   policy
     .command('tags')
     .description('Show the price message tag allocation table')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyTags'));
+    .action(handler('policy', 'policyTags'));
 
   policy
     .command('bits')
     .description('Show the feature bitmap and policy group message allocation')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyBits'));
+    .action(handler('policy', 'policyBits'));
 
   policy
     .command('groups')
     .description('Show the policy group system overview')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyGroups'));
+    .action(handler('policy', 'policyGroups'));
 
   policy
     .command('classify-port')
     .description('Show the pricing tier (and banned status) of a port number')
     .argument('<port>', 'TCP/UDP port number')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyClassifyPort'));
+    .action(handler('policy', 'policyClassifyPort'));
 
   policy
     .command('inputs')
     .description('Show the structured pricing inputs for a v9 spec')
     .argument('[file]', 'v9 spec JSON file (or pipe to stdin)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyInputs'));
+    .action(handler('policy', 'policyInputs'));
 
   policy
     .command('price')
@@ -282,7 +290,7 @@ export function buildProgram(writer) {
     .option('--height <number>', 'Block height to record in the breakdown', '0')
     .option('--json', 'Machine-readable JSON output')
     .option('--flux-usd-price-e4 <N>', 'FLUX/USD price x 10000 (e.g. 653 = $0.0653) - converts the total to FLUX')
-    .action(run('policy', 'policyPrice'));
+    .action(handler('policy', 'policyPrice'));
 
   policy
     .command('price-update')
@@ -295,21 +303,21 @@ export function buildProgram(writer) {
     .option('--height <number>', 'Block height to record in the breakdown', '0')
     .option('--json', 'Machine-readable JSON output')
     .option('--flux-usd-price-e4 <N>', 'FLUX/USD price x 10000 (e.g. 653 = $0.0653) - converts the total to FLUX')
-    .action(run('policy', 'policyPriceUpdate'));
+    .action(handler('policy', 'policyPriceUpdate'));
 
   policy
     .command('encode-config')
     .description('Encode all chain messages from a JSON config file')
     .argument('<file>', 'JSON config file path')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyEncodeConfig'));
+    .action(handler('policy', 'policyEncodeConfig'));
 
   policy
     .command('broadcast-plan')
     .description('Ordered foundation broadcast plan (sender, deps, OP_RETURN hex) for a bootstrap config')
     .argument('<file>', 'JSON config file path')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyBroadcastPlan'));
+    .action(handler('policy', 'policyBroadcastPlan'));
 
   policy
     .command('calibrate')
@@ -324,7 +332,7 @@ export function buildProgram(writer) {
     .option('--fiat-markup-bp <N>', 'Fiat markup basis points (default 500 = 5%); matches the 0x04 fiatMarkupBp')
     .option('--write <config>', 'Surgically update the price block of a bootstrap config in place (validated against bootstrap-schema.json before writing)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyCalibrate'));
+    .action(handler('policy', 'policyCalibrate'));
 
   policy
     .command('encode-price')
@@ -357,7 +365,7 @@ export function buildProgram(writer) {
     .option('--network-sharing-fee <N>', 'Network sharing fee in microdollars')
     .option('--split', 'Split into multiple <=80-byte PriceMessages if the fields overflow one OP_RETURN')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyEncodePrice'));
+    .action(handler('policy', 'policyEncodePrice'));
 
   policy
     .command('encode-modifier')
@@ -377,7 +385,7 @@ export function buildProgram(writer) {
     .option('--instance-tier3-breakpoint <N>', 'Instance tier 3 breakpoint (instance count)')
     .option('--instance-tier3-surcharge-bp <N>', 'Instance tier 3 surcharge (basis points)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyEncodeModifier'));
+    .action(handler('policy', 'policyEncodeModifier'));
 
   policy
     .command('encode-rate')
@@ -385,7 +393,7 @@ export function buildProgram(writer) {
     .requiredOption('--flux-usd-price-e4 <N>', 'FLUX/USD price × 10000 (e.g. 653 = $0.0653)')
     .option('--timestamp <N>', 'Unix timestamp in seconds (defaults to now)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyEncodeRate'));
+    .action(handler('policy', 'policyEncodeRate'));
 
   policy
     .command('encode-oracle-key')
@@ -393,7 +401,7 @@ export function buildProgram(writer) {
     .requiredOption('--pubkey <hex>', '33-byte compressed secp256k1 public key (hex)')
     .option('--role <role>', "What the key signs for: 'oracle' (the FLUX/USD rate) or 'availability' (unclaimed-payment voids)", 'oracle')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyEncodeOracleKey'));
+    .action(handler('policy', 'policyEncodeOracleKey'));
 
   policy
     .command('encode-group-definition')
@@ -402,7 +410,7 @@ export function buildProgram(writer) {
     .option('--grants <list>', 'Comma-separated grant names (e.g. loadBalancing,gracefulShutdown)')
     .option('--action <name>', 'upsert | delete', 'upsert')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyEncodeGroupDefinition'));
+    .action(handler('policy', 'policyEncodeGroupDefinition'));
 
   policy
     .command('encode-group-membership')
@@ -411,14 +419,14 @@ export function buildProgram(writer) {
     .requiredOption('--fluxids <list>', 'Comma-separated addresses (Bitcoin or Ethereum)')
     .option('--action <name>', 'upsert | delete', 'upsert')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyEncodeGroupMembership'));
+    .action(handler('policy', 'policyEncodeGroupMembership'));
 
   policy
     .command('decode')
     .description('Decode a hex-encoded chain message — accepts a bare payload or its OP_RETURN scriptHex')
     .argument('<hex>', 'Hex of a chain message payload, or the OP_RETURN scriptHex (6a-prefixed)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyDecode'));
+    .action(handler('policy', 'policyDecode'));
 
   policy
     .command('resolve')
@@ -427,7 +435,7 @@ export function buildProgram(writer) {
     .option('--group-id <number>', 'Group ID (default 0)', '0')
     .option('--grants <list>', 'Comma-separated grant names (e.g. loadBalancing,gracefulShutdown)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyResolve'));
+    .action(handler('policy', 'policyResolve'));
 
   policy
     .command('check')
@@ -437,7 +445,35 @@ export function buildProgram(writer) {
     .option('--group-id <number>', 'Group ID (default 0)', '0')
     .option('--grants <list>', 'Comma-separated grant names (e.g. loadBalancing,gracefulShutdown)')
     .option('--json', 'Machine-readable JSON output')
-    .action(run('policy', 'policyCheck'));
+    .action(handler('policy', 'policyCheck'));
 
   return program;
+}
+
+/**
+ * Run one command line and answer its exit status.
+ *
+ * The one place that decides how a failure reaches the operator. A CliError is a
+ * failure the operator can act on, so it prints as a message. Anything else
+ * escaping a handler is a defect in this tool, and printing it as a plain message
+ * would hide that — it is thrown on, with its stack, because someone needs to
+ * read it.
+ *
+ * @param {string[]} argv - as process.argv: the node binary, the script, then the arguments
+ * @param {import('./output.js').Writer} writer - the command's stdin, stdout and stderr
+ * @returns {Promise<number>} the exit status
+ */
+export async function run(argv, writer) {
+  try {
+    await buildProgram(writer).parseAsync(argv);
+    return 0;
+  } catch (error) {
+    if (error instanceof CommanderError) return error.exitCode;
+    if (!(error instanceof CliError)) throw error;
+    if (!error.quiet) {
+      writer.err(red(error.prefix ? `Error: ${error.message}` : error.message));
+      if (error.detail) writer.err(dim(error.detail));
+    }
+    return error.exitCode;
+  }
 }

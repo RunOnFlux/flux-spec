@@ -105,6 +105,46 @@ describe('a copied PGP message with its armor rewritten', () => {
   });
 });
 
+describe('a use carrying its fingerprint', () => {
+  const update = { secrets: PGP, appName: 'myapp', owner: alice, componentName: 'db', isRegistration: false };
+
+  it('is judged by that fingerprint, its value never fingerprinted again', () => {
+    let reads = 0;
+    /** @param {string} owner @param {string} value */
+    const sealed = (owner, value, appName = 'other') => ({
+      owner, appName, fingerprint: pgpPayloadFingerprint(value), get secrets() { reads += 1; return value; }, get repoauth() { reads += 1; return value; },
+    });
+    expect(v7SecretsRefusal(update, { live: [], earlier: [sealed(bob, OTHER)] })).to.equal(null);
+    expect(v7SecretsRefusal(update, { live: [], earlier: [sealed(bob, PGP_SPACED)] })?.meta).to.deep.equal({ reason: 'earlier-owner', owner: bob });
+    expect(v7SecretsRefusal(update, { live: [sealed(bob, PGP)], earlier: [] })?.meta).to.deep.equal({ reason: 'live', appName: 'other' });
+    expect(v7RepoauthRefusal({ ...update, repoauth: PGP }, { live: [], earlier: [sealed(bob, PGP)] })?.meta)
+      .to.deep.equal({ reason: 'earlier-owner', owner: bob });
+    expect(reads).to.equal(0);
+  });
+});
+
+describe('a submission carrying its fingerprint', () => {
+  it('is judged by that fingerprint, its value never fingerprinted', () => {
+    let reads = 0;
+    /** @param {string} value @param {string} owner */
+    const submitted = (value, owner = alice) => ({
+      appName: 'myapp', owner, componentName: 'db', isRegistration: false, fingerprint: pgpPayloadFingerprint(value),
+      get secrets() { reads += 1; return value; },
+      get repoauth() { reads += 1; return value; },
+    });
+    const earlier = (/** @type {string} */ value) => ({
+      owner: bob, fingerprint: pgpPayloadFingerprint(value), get secrets() { reads += 1; return value; }, get repoauth() { reads += 1; return value; },
+    });
+    expect(v7SecretsRefusal(submitted(PGP), { live: [], earlier: [earlier(OTHER)] })).to.equal(null);
+    expect(v7SecretsRefusal(submitted(PGP), { live: [], earlier: [earlier(PGP_SPACED)] })?.meta)
+      .to.deep.equal({ reason: 'earlier-owner', owner: bob });
+    expect(v7RepoauthRefusal(submitted(PGP), { live: [], earlier: [earlier(PGP)] })?.meta)
+      .to.deep.equal({ reason: 'earlier-owner', owner: bob });
+    expect(v7SecretsRefusal(submitted(PGP, bob), { live: [], earlier: [earlier(PGP)] })).to.equal(null);
+    expect(reads).to.equal(0);
+  });
+});
+
 describe('v7RepoauthRefusal', () => {
   const submission = (overrides = {}) => ({ repoauth: PGP, appName: 'myapp', owner: alice, componentName: 'web', isRegistration: true, ...overrides });
 

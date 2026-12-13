@@ -21,8 +21,8 @@ describe('ingress decrypt', () => {
   let keyring;
   let sealKey;
 
-  before(() => {
-    const kr = runCliJson(['ingress', 'keygen', '--kid', 'test', '--json']).json;
+  before(async () => {
+    const kr = (await runCliJson(['ingress', 'keygen', '--kid', 'test', '--json'])).json;
     keyring = fixtureFile({ keys: { test: { alg: 'x25519', pub: kr.pub, priv: kr.priv } } }, 'keyring.json');
     sealKey = new Uint8Array(Buffer.from(kr.pub, 'base64'));
   });
@@ -44,13 +44,13 @@ describe('ingress decrypt', () => {
     JSON.stringify({ ...NOTE, ...extra }), sealKey, { kid: 'test', purpose: SEAL_PURPOSE.INGRESS_NOTE, provider },
   );
 
-  function decrypt(file) {
-    const run = runCliJson(['ingress', 'decrypt', '--keyring', keyring, file, '--json']);
+  async function decrypt(file) {
+    const run = await runCliJson(['ingress', 'decrypt', '--keyring', keyring, file, '--json']);
     return { status: run.status, result: run.json[0] };
   }
 
   it('reports an honest record: its own node, a valid signature, and the note', async () => {
-    const { status, result } = decrypt(await recordFile(honest()));
+    const { status, result } = await decrypt(await recordFile(honest()));
     expect(status).to.equal(0);
     expect(result.node).to.equal(nodeKey.publicKey);
     expect(result.signatureValid).to.equal(true);
@@ -60,7 +60,7 @@ describe('ingress decrypt', () => {
   });
 
   it('fails a genuinely signed record whose note names another node and message', async () => {
-    const { status, result } = decrypt(await recordFile(forged({ node: innocent, hash: 'd'.repeat(64) })));
+    const { status, result } = await decrypt(await recordFile(forged({ node: innocent, hash: 'd'.repeat(64) })));
     expect(status).to.equal(1);
     expect(result.node, 'the node that signed it').to.equal(nodeKey.publicKey);
     expect(result.hash).to.equal('c'.repeat(64));
@@ -70,20 +70,20 @@ describe('ingress decrypt', () => {
   });
 
   it('fails a badly signed record whose note claims the signature is valid', async () => {
-    const { status, result } = decrypt(await recordFile(forged({ signatureValid: true }), { badSignature: true }));
+    const { status, result } = await decrypt(await recordFile(forged({ signatureValid: true }), { badSignature: true }));
     expect(status).to.equal(1);
     expect(result.signatureValid).to.equal(false);
     expect(result.error).to.match(/never carries signatureValid/);
   });
 
   it('fails a badly signed honest record', async () => {
-    const { status, result } = decrypt(await recordFile(honest(), { badSignature: true }));
+    const { status, result } = await decrypt(await recordFile(honest(), { badSignature: true }));
     expect(status).to.equal(1);
     expect(result.signatureValid).to.equal(false);
   });
 
   it('shows the signing node, never the one a forged note names, in the text view', async () => {
-    const run = runCli(['ingress', 'decrypt', '--keyring', keyring, await recordFile(forged({ node: innocent }))]);
+    const run = await runCli(['ingress', 'decrypt', '--keyring', keyring, await recordFile(forged({ node: innocent }))]);
     expect(run.status).to.equal(1);
     expect(run.stdout).to.contain(nodeKey.publicKey);
     expect(run.stdout).to.not.contain(innocent);

@@ -31,7 +31,7 @@ export const HOSTED_LEGACY_FIELDS = Object.freeze(/** @type {const} */ (['compon
 /** @import { StorageIndex } from '../provider/types.js' */
 /** @import { RegisteredOwnFields } from './RegisteredSpec.js' */
 /** @import { HostedOwnFields } from './HostedInstance.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /**
  * The fields a hosted record holds beside the spec's own: the registered

@@ -102,10 +102,11 @@ export function parseGrantsList(str) {
  *
  * @param {string} [file]
  * @param {import('@runonflux/flux-spec').Chain} chain - the chain the spec is on
+ * @param {import('./output.js').Writer} w
  * @returns {{spec: object, isEncrypted: boolean}}
  */
-export function loadV9Spec(file, chain) {
-  const blob = readJson(file);
+export function loadV9Spec(file, chain, w) {
+  const blob = readJson(file, w);
   requireSpec(blob);
   let spec;
   try {

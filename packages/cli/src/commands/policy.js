@@ -234,7 +234,7 @@ export function policyClassifyPort(portStr, opts, w) {
  * @param {import('../output.js').Writer} w
  */
 export function policyInputs(file, opts, w) {
-  const { spec, isEncrypted } = loadV9Spec(file, opts.chain);
+  const { spec, isEncrypted } = loadV9Spec(file, opts.chain, w);
   let inputs;
   try {
     inputs = extractPricingInputs(spec, { isEncrypted });
@@ -369,7 +369,7 @@ function printPriceBreakdown(b, w) {
  * @param {import('../output.js').Writer} w
  */
 export async function policyPrice(file, opts, w) {
-  const { spec, isEncrypted } = loadV9Spec(file, opts.chain);
+  const { spec, isEncrypted } = loadV9Spec(file, opts.chain, w);
   const rates = loadOptionalRatesFile(opts.rates, EXAMPLE_RATES);
   const fees = loadOptionalRatesFile(opts.fees, EXAMPLE_FEES);
   const modifiers = loadOptionalRatesFile(opts.modifiers, {}, 'modifiers file');
@@ -428,8 +428,8 @@ export async function policyPriceUpdate(oldFile, newFile, opts, w) {
     );
   }
 
-  const oldLoaded = loadV9Spec(oldFile, opts.chain);
-  const newLoaded = loadV9Spec(newFile, opts.chain);
+  const oldLoaded = loadV9Spec(oldFile, opts.chain, w);
+  const newLoaded = loadV9Spec(newFile, opts.chain, w);
   const oldSpec = oldLoaded.spec;
   const newSpec = newLoaded.spec;
   const rates = loadOptionalRatesFile(opts.rates, EXAMPLE_RATES);
@@ -1203,7 +1203,7 @@ export function policyCheck(file, opts, w) {
   if (!opts.fluxid) {
     throw new CliError('--fluxid is required');
   }
-  const { spec, isEncrypted } = loadV9Spec(file, opts.chain);
+  const { spec, isEncrypted } = loadV9Spec(file, opts.chain, w);
   const groupId = Number(opts.groupId ?? 0);
   const grants = parseGrantsList(opts.grants || '');
   let bitmap;

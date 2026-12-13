@@ -2,9 +2,9 @@
 
 Every suite in this repository, what it covers, and how to run it.
 
-Four tiers, separated by what they need rather than by what they assert: the unit
-suites and the repository checks need nothing, the integration tier a corpus, and the
-install half of the publication check a network. Each tier down runs in fewer places
+Five tiers, separated by what they need rather than by what they assert: the unit
+suites and the repository checks need nothing, the store tier a MongoDB, the
+integration tier a corpus, and the install half of the publication check a network. Each tier down runs in fewer places
 and catches something the tier above cannot. The consumers' suites (§5) come after
 them.
 
@@ -38,6 +38,43 @@ tell.
 
 `verify:publish` diffs what each package would publish against a committed file
 list. `--no-install` is the offline form; see §4 for the other half.
+
+---
+
+## 2a. The store tier — needs MongoDB
+
+```sh
+docker run -d --name flux-spec-mongo -p 127.0.0.1:27017:27017 mongo:8.0.20
+cd packages/spec-backend
+FLUX_SPEC_MONGO_URI=mongodb://127.0.0.1:27017 npm run test:mongo
+cd ../.. && FLUX_SPEC_MONGO_URI=mongodb://127.0.0.1:27017 npm run check:mutations -- --suite test:mongo
+```
+
+A store that answers through `StorageProvider.aggregate` hands the engine a
+MongoDB pipeline, which no in-memory provider runs. `test/mongo/` runs those
+stores on MongoDB, in a database of its own that it drops at the end. Without
+`FLUX_SPEC_MONGO_URI` the suite FAILS rather than skipping.
+
+`AppStateEvents.writes.test.js`, `heldAndIngress.test.js`,
+`orderedWrites.test.js` and `storageChanges.test.js` run on MongoDB the
+behaviour the unit tier runs on the in-memory provider
+(`test/helpers/*Behaviour.js`, declared once for both): the stores' writes,
+reads and sync answers; `replaceNewer`, `addOrSet` and `mergeNewer`; `inc`,
+`max`, `startsWith`, `stream` and expiring indexes, through the package's own
+MongoDB translations.
+
+`stateEvents.test.js` holds `AppStateEvents` to answers written out: each rule of
+the running set, each write and read of the network's data, and the running sync,
+every one a scenario stored through the store.
+
+`mergeNewer.test.js` requires that a list of writes run as one read and one
+bulkWrite (`toMongoMergeBatch`) leaves the same documents and gives the same
+newer-wins answers as the same writes one at a time; `FLUX_SPEC_EQUALITY_SEED`
+(default 1) chooses the lists. `storeIndexes.test.js` reads back the indexes
+each store declares, as MongoDB builds them.
+
+The entries of `scripts/mutations.mjs` that name `suite: 'test:mongo'` are
+checked by `check:mutations -- --suite test:mongo`.
 
 ---
 
@@ -99,6 +136,7 @@ how to run its own.
 |---|---|---|---|
 | unit suites (§1) | yes, every push | yes | yes |
 | repository checks (§2) | yes, every push | yes | yes |
+| store tier (§2a) | yes, every push | yes, with a MongoDB | yes |
 | integration / chain replay (§3) | nightly, scheduled | yes, after fetching fixtures | yes |
 | publish-with-install (§4) | yes, second job | yes | yes |
 

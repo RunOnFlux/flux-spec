@@ -148,10 +148,11 @@ export function pgpPayloadFingerprint(armored) {
  * @returns {?{code: string, message: string, meta: Record<string, unknown>}}
  */
 function sealedFieldRefusal(field, submission, uses, ownerMayReuse) {
-  const wanted = pgpPayloadFingerprint(submission[field]);
+  const wanted = submission.fingerprint ?? pgpPayloadFingerprint(submission[field]);
   if (!wanted) return null;
   const component = submission.componentName ?? '';
-  const same = (/** @type {SealedFieldUse} */ entry) => pgpPayloadFingerprint(entry[field]) === wanted;
+  // consensus: sealed-use-fingerprint-carried
+  const same = (/** @type {SealedFieldUse} */ entry) => (entry.fingerprint ?? pgpPayloadFingerprint(entry[field])) === wanted;
   const counts = (/** @type {SealedFieldUse} */ entry) => !(ownerMayReuse && entry.owner === submission.owner);
 
   const live = (uses.live || []).filter(same);
