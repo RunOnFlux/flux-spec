@@ -10,7 +10,8 @@ import { MongoTestProvider } from './helpers/MongoTestProvider.js';
 // through the store.
 
 const MIN = 60 * 1000;
-const T0 = Date.parse('2026-12-11T12:00:00Z');
+// Past any run, so the stores' expiring indexes reap nothing while one runs on MongoDB.
+const T0 = Date.parse('2126-12-11T12:00:00Z');
 const NOW = new Date(T0 + 30 * MIN);
 const TIMING = Object.freeze({
   runningExpiryMs: 125 * MIN,

@@ -15,7 +15,8 @@ export const TIMING = Object.freeze({
   installErrorExpiryMs: 86_400 * 1000,
 });
 
-const T0 = Date.parse('2026-12-11T12:00:00Z');
+// Past any run, so the stores' expiring indexes reap nothing while one runs on MongoDB.
+const T0 = Date.parse('2126-12-11T12:00:00Z');
 const MIN = 60 * 1000;
 const A = '10.0.0.1:16127';
 const B = '10.0.0.2:16127';
