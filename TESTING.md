@@ -63,6 +63,10 @@ reads and sync answers; `replaceNewer`, `addOrSet` and `mergeNewer`; `inc`,
 `max`, `startsWith`, `stream` and expiring indexes, through the package's own
 MongoDB translations.
 
+`stateEvents.test.js` holds `AppStateEvents` to answers written out: each rule of
+the running set, each write and read of the network's data, and the running sync,
+every one a scenario stored through the store.
+
 `mergeNewer.test.js` requires that a list of writes run as one read and one
 bulkWrite (`toMongoMergeBatch`) leaves the same documents and gives the same
 newer-wins answers as the same writes one at a time; `FLUX_SPEC_EQUALITY_SEED`
