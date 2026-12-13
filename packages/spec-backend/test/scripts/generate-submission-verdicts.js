@@ -8,7 +8,8 @@
  * A message is judged at its own height. The submission rules are stricter
  * than those some messages were accepted under, so some are refused; every
  * other message in the corpus is accepted. `throughHeight` is the corpus's
- * highest height: a message above it was submitted under today's rules.
+ * highest height; parseAtTheDoor.test.js holds a message above it to the rules
+ * recorded here.
  *
  * Usage:
  *   node test/scripts/generate-submission-verdicts.js
