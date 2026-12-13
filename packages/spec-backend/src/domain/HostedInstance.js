@@ -19,7 +19,7 @@ export const HOSTED_FIELDS = Object.freeze(/** @type {const} */ (['replica', 'ow
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { HostedInstanceFields } from './types.js' */
 /** @import { OwedRemoval } from './types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /**
  * A hosted instance's own fields, as a stored record holds them beside the

@@ -54,7 +54,7 @@ export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['cli
 /** @import { AppMessagePool } from './types.js' */
 /** @import { AppMessageFields } from './types.js' */
 /** @import { AppMessageRecord } from './types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 const isManifest = isContentManifestDocument;
 /** @param {unknown} v @returns {v is 'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} */

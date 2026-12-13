@@ -8,7 +8,7 @@ import {
 /** @import { Chain } from '@runonflux/flux-spec' */
 /** @import { StoredSpec } from '../types.js' */
 /** @import { RegisteredSpecFields } from './types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /**
  * RegisteredSpec — the current state of a deployed app on the network.

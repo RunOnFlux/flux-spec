@@ -34,8 +34,9 @@ export const MESSAGE_DERIVED_FIELDS = Object.freeze(/** @type {const} */ (['name
 /** @import { UnplacedPayment } from './types.js' */
 /** @import { ReplacedPayment } from './types.js' */
 /** @import { AppFilter } from './types.js' */
+/** @import { ConfirmedMessageField, ConfirmedMessageFields, PaymentField, PaymentFields } from './types.js' */
 /** @import { StorageIndex, StorageQuery } from '../provider/types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 
 /** @type {FieldChecks<StoredAppMessage>} */
 const STORED_CHECKS = Object.freeze({
@@ -52,23 +53,6 @@ const POOLED = { held: true, paid: false };
 /** The fields every confirmed record holds: a payment's and its contents'. */
 const CONFIRMED_REQUIRED = Object.freeze([...PAYMENT_REQUIRED, ...CONTENTS_REQUIRED]);
 
-/** @typedef {keyof StoredAppMessage & string} StoredField */
-/** @typedef {typeof PAYMENT_FIELDS[number]} PaymentField */
-/** @typedef {typeof PAYMENT_REQUIRED[number]} PaidField */
-/** @typedef {PaidField|typeof CONTENTS_REQUIRED[number]} ConfirmedField */
-
-/**
- * A confirmed record read as named fields: each one a confirmed record holds is present.
- * @template {StoredField} K
- * @typedef {Pick<StoredAppMessage, K> & Required<Pick<StoredAppMessage, K & ConfirmedField>>} ConfirmedFields
- */
-
-/**
- * A payment read as named fields: each one every payment holds is present.
- * @template {PaymentField} K
- * @typedef {Omit<Pick<StoredAppMessage, 'hash'|K> & Required<Pick<StoredAppMessage, K & PaidField>>, 'hash'>} PaymentFields
- */
-
 /**
  * The fields read that a whole read requires of every record the query matches:
  * a record without one is unreadable, as it is to a whole read.
@@ -82,6 +66,25 @@ function requiredAmong(fields, demanded) {
   /** @type {ReadonlySet<string>} */
   const among = new Set(demanded);
   return fields.filter(/** @returns {field is K & D} */ (field) => among.has(field));
+}
+
+/**
+ * The confirmed messages whose spec is of a version, mined before a chain
+ * position when one is given.
+ * @param {number} version
+ * @param {{height: number, txIndex?: number|undefined}|null} before
+ * @returns {StorageQuery}
+ */
+function specVersionQuery(version, before) {
+  const query = { ...CONFIRMED, 'appSpecifications.version': version };
+  if (!before) return query;
+  return {
+    ...query,
+    or: [
+      { height: { lt: before.height } },
+      ...(Number.isInteger(before.txIndex) ? [{ height: before.height, txIndex: { lt: before.txIndex } }] : []),
+    ],
+  };
 }
 
 /** @param {unknown} name @returns {string} */
@@ -907,33 +910,29 @@ export class AppMessages {
 
   /**
    * Every confirmed message: paid and held.
-   * @overload
    * @returns {Promise<AppMessage[]>}
    */
-  /**
-   * Every confirmed message as the named fields alone, its record checked on those fields.
-   * @template {StoredField} K
-   * @overload
-   * @param {{fields: K[]}} options
-   * @returns {Promise<Array<ConfirmedFields<K>>>}
-   */
-  /**
-   * @template {StoredField} K
-   * @param {{fields?: K[]}} [options]
-   * @returns {Promise<AppMessage[]|Array<ConfirmedFields<K>>>}
-   */
-  async confirmed({ fields } = {}) {
-    if (fields) return this.#confirmedFields(CONFIRMED, fields);
+  async confirmed() {
     return this.#find(CONFIRMED);
   }
 
   /**
-   * @template {StoredField} K
+   * Every confirmed message as the named fields alone, its record checked on those fields.
+   * @template {ConfirmedMessageField} K
+   * @param {K[]} fields
+   * @returns {Promise<Array<ConfirmedMessageFields<K>>>}
+   */
+  async confirmedFields(fields) {
+    return this.#findConfirmedFields(CONFIRMED, fields);
+  }
+
+  /**
+   * @template {ConfirmedMessageField} K
    * @param {StorageQuery} query - one matching only confirmed records
    * @param {K[]} fields
-   * @returns {Promise<Array<ConfirmedFields<K>>>}
+   * @returns {Promise<Array<ConfirmedMessageFields<K>>>}
    */
-  async #confirmedFields(query, fields) {
+  async #findConfirmedFields(query, fields) {
     // consensus: confirmed-fields-required
     return this.#records.find(query, { fields, required: requiredAmong(fields, CONFIRMED_REQUIRED) });
   }
@@ -987,37 +986,25 @@ export class AppMessages {
    * The confirmed messages whose spec is of a version, mined before a chain
    * position when one is given: a message decided late on one node and early
    * on another meets the same uses.
-   * @overload
    * @param {number} version the spec version
    * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined}} [options]
    * @returns {Promise<AppMessage[]>}
    */
+  async confirmedOfSpecVersion(version, { before = null } = {}) {
+    return this.#find(specVersionQuery(version, before));
+  }
+
   /**
-   * The confirmed messages whose spec is of a version, as the named fields
-   * alone, each record checked on those fields.
-   * @template {StoredField} K
-   * @overload
+   * The messages confirmedOfSpecVersion answers, as the named fields alone,
+   * each record checked on those fields.
+   * @template {ConfirmedMessageField} K
    * @param {number} version the spec version
-   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined, fields: K[]}} options
-   * @returns {Promise<Array<ConfirmedFields<K>>>}
+   * @param {K[]} fields
+   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined}} [options]
+   * @returns {Promise<Array<ConfirmedMessageFields<K>>>}
    */
-  /**
-   * @template {StoredField} K
-   * @param {number} version
-   * @param {{before?: {height: number, txIndex?: number|undefined}|null|undefined, fields?: K[]}} [options]
-   * @returns {Promise<AppMessage[]|Array<ConfirmedFields<K>>>}
-   */
-  async confirmedOfSpecVersion(version, { before = null, fields } = {}) {
-    /** @type {StorageQuery & {or?: StorageQuery[]}} */
-    const query = { ...CONFIRMED, 'appSpecifications.version': version };
-    if (before) {
-      query.or = [
-        { height: { lt: before.height } },
-        ...(Number.isInteger(before.txIndex) ? [{ height: before.height, txIndex: { lt: before.txIndex } }] : []),
-      ];
-    }
-    if (fields) return this.#confirmedFields(query, fields);
-    return this.#find(query);
+  async confirmedFieldsOfSpecVersion(version, fields, { before = null } = {}) {
+    return this.#findConfirmedFields(specVersionQuery(version, before), fields);
   }
 
   /**

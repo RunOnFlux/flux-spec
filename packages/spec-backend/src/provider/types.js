@@ -110,4 +110,27 @@
  * @typedef {{filter: MongoFilter, update: Array<Record<string, unknown>>, projection: Record<string, 0|1>}} MongoMergeWrite
  */
 
+/**
+ * Whether a value is of type T.
+ * @template T
+ * @typedef {(value: unknown) => value is T} FieldGuard
+ */
+
+/**
+ * A check for each field a stored record of type R holds: the guard its value
+ * passes, and whether every record holds it, as R states. A guard may admit
+ * less than R's field allows, never more.
+ *
+ * @template {object} R
+ * @typedef {{readonly [K in keyof R]-?: {} extends Pick<R, K>
+ *   ? {readonly is: FieldGuard<Exclude<R[K], undefined>>, readonly required: false}
+ *   : {readonly is: FieldGuard<R[K]>, readonly required: true}}} FieldChecks
+ */
+
+/**
+ * A whole record as a store hands it out: R's fields, keyed by name.
+ * @template {object} R
+ * @typedef {Pick<R, keyof R & string>} WholeRecord
+ */
+
 export {};

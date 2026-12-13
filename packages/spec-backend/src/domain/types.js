@@ -753,4 +753,27 @@
  * @property {number} endsAt
  */
 
+/**
+ * A field a confirmed message is read by name.
+ * @typedef {keyof StoredAppMessage & string} ConfirmedMessageField
+ */
+
+/**
+ * A confirmed message read as named fields: each one every confirmed message holds is present.
+ * @template {ConfirmedMessageField} K
+ * @typedef {Pick<StoredAppMessage, K> & Required<Pick<StoredAppMessage, K & (typeof import('./AppMessage.js').PAYMENT_REQUIRED[number]
+ *   | typeof import('./AppMessage.js').CONTENTS_REQUIRED[number])>>} ConfirmedMessageFields
+ */
+
+/**
+ * A payment field AppMessages.payments reads by name.
+ * @typedef {typeof import('./AppMessage.js').PAYMENT_FIELDS[number]} PaymentField
+ */
+
+/**
+ * A payment read as named fields: each one every payment holds is present.
+ * @template {PaymentField} K
+ * @typedef {Omit<Pick<StoredAppMessage, 'hash'|K> & Required<Pick<StoredAppMessage, K & typeof import('./AppMessage.js').PAYMENT_REQUIRED[number]>>, 'hash'>} PaymentFields
+ */
+
 export {};

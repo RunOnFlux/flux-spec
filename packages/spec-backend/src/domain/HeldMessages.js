@@ -7,7 +7,7 @@ import {
 } from '../provider/fieldChecks.js';
 
 /** @import { StorageIndex } from '../provider/types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 /** @import { HeldMessage, HeldArrivalWrite } from './types.js' */
 
 /** @param {unknown} value @returns {value is unknown[]} */

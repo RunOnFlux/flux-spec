@@ -8,7 +8,7 @@ import {
 } from './runningSet.js';
 
 /** @import { StorageIndex } from '../provider/types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 /** @import { AnnouncedValue, RunningRow, RunningSetRead } from './types.js' */
 /** @import { SignedStateBroadcast, ServedBroadcast, InstallErrorRow, InstallingClaimRow, ClaimRelease } from './types.js' */
 /** @import { StorageRecord, StorageQuery, MergeOrderField, MergeWrite, AggregationStage } from '../provider/types.js' */

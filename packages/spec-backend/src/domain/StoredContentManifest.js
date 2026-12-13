@@ -13,7 +13,7 @@ import {
 } from '../provider/fieldChecks.js';
 
 /** @import { StoredContentManifestFields } from './types.js' */
-/** @import { FieldChecks } from '../provider/fieldChecks.js' */
+/** @import { FieldChecks } from '../provider/types.js' */
 /** @import { StoredContentManifestRecord } from './types.js' */
 /** @import { ManifestBody } from './types.js' */
 /** @import { ManifestBroadcast } from './types.js' */
