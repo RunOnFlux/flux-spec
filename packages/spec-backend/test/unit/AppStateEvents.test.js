@@ -122,8 +122,7 @@ describe('AppStateEvents', () => {
     expect(() => new AppStateEvents(provider, { ...TIMING, nodeRecordLifetimeMs: -1 })).to.throw('nodeRecordLifetimeMs');
   });
 
-  it('names a grant record\'s row by app role, and a held term\'s by its world', () => {
-    expect(AppStateEvents.masterleaseKey('app', 'master')).to.equal('masterlease:app/master');
+  it('names a grant record\'s row by app role and world', () => {
     expect(AppStateEvents.masterleaseKey('app', 'master', { generation: 2, height: null })).to.equal('masterlease:app/master@2:registration');
     expect(AppStateEvents.masterleaseKey('app', 'master', { generation: 1, height: 100 })).to.equal('masterlease:app/master@1:100');
   });
@@ -144,6 +143,9 @@ describe('AppStateEvents', () => {
       })),
       () => store.recordGrantGeneration({
         message: { identity: 'x', role: 'master', broadcastedAt: 1 }, hash: 'h', signer: '', receivedAt,
+      }),
+      () => store.recordGrantGeneration({
+        message: { identity: 'x', role: 'master', broadcastedAt: 1 }, hash: 'h', signer: null, receivedAt,
       }),
       () => store.recordMove({ message: { oldIP: 'a', newIP: 'b', broadcastedAt: 1 }, receivedAt: /** @type {any} */ (1) }),
     ];

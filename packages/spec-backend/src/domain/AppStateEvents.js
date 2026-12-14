@@ -36,7 +36,6 @@ const BY_BROADCAST = Object.freeze([{ field: 'broadcastedAt', absent: new Date(0
 // consensus: masterlease-order
 /** @type {readonly MergeOrderField[]} */
 const MASTERLEASE_ORDER = Object.freeze([
-  { field: 'data.generation', absent: 0 },
   { field: 'proofRank', absent: 0 },
   { field: 'data.epoch', absent: -1 },
   { field: 'broadcastedAt', absent: new Date(0) },
@@ -778,25 +777,24 @@ export class AppStateEvents {
   }
 
   /**
-   * The row key of a published grant record: one per app role, and a held
-   * term's one per world it was granted in.
+   * The row key of a published grant record: one per app role and world it was
+   * granted in.
    *
    * @param {string} identity
    * @param {string} role
-   * @param {?GrantWorld} [world] - a held term's world; null for a founding or ordinal record
+   * @param {GrantWorld} world
    * @returns {string}
    */
-  static masterleaseKey(identity, role, world = null) {
-    const row = `${MASTERLEASE}:${identity}/${role}`;
+  static masterleaseKey(identity, role, world) {
     // consensus: masterlease-world-row
-    return world ? `${row}@${world.generation}:${world.height ?? 'registration'}` : row;
+    return `${MASTERLEASE}:${identity}/${role}@${world.generation}:${world.height ?? 'registration'}`;
   }
 
   /**
-   * Records a published grant record in its row (masterleaseKey; a held
-   * record's world is its generation and generation height): a record newer
-   * by generation, then proof rank, then epoch, then broadcast time replaces
-   * the row's fields. The row never expires.
+   * Records a published grant record in its row (masterleaseKey; its world is
+   * its generation and generation height, the registration's when it states
+   * neither): a record newer by proof rank, then epoch, then broadcast time
+   * replaces the row's fields. The row never expires.
    *
    * @param {StateMessageWrite & {outpoint: ?string, proofRank: number, verified: ?boolean}} write
    *   `proofRank`: 0 for a held record whose term this node could not verify, 1
@@ -813,9 +811,8 @@ export class AppStateEvents {
       || !(verified === null || typeof verified === 'boolean') || !(outpoint === null || isString(outpoint))) {
       throw new Error('AppStateEvents: a grant record holds ip, identity, role and broadcastedAt, with its outpoint, proof rank and verdict');
     }
-    const world = message['mode'] === 'held'
-      ? { generation: Number(message['generation'] ?? 0), height: message['generationHeight'] === undefined || message['generationHeight'] === null ? null : Number(message['generationHeight']) }
-      : null;
+    const height = message['generationHeight'] ?? null;
+    const world = { generation: Number(message['generation'] ?? 0), height: height === null ? null : Number(height) };
     const dedupKey = AppStateEvents.masterleaseKey(String(message['identity']), String(message['role']), world);
     return this.#mergeOne(MASTERLEASE_ORDER, {
       query: { type: MASTERLEASE, dedupKey },
@@ -872,20 +869,25 @@ export class AppStateEvents {
 
   /**
    * Records an owner generation record: one row per record (by its hash),
-   * added once; every write stamps it received and keeps it from expiring.
+   * added once; every write stamps it received. One whose signer is verified
+   * never expires. One whose signer this node cannot verify yet is held until
+   * `holdUntil`, and is no owner's word until it is recorded again with its
+   * signer; a record already verified stays so.
    *
-   * @param {StateMessageWrite & {hash: string, signer: string}} write - `signer`: the owner whose signature verified
+   * @param {StateMessageWrite & {hash: string, signer: ?string, holdUntil?: Date|undefined}} write
+   *   `signer`: the owner whose signature verified, or null for one held unverified, which states `holdUntil`
    * @returns {Promise<boolean>} whether the row was added
    */
   async recordGrantGeneration({
-    message, envelope, hash, signer, receivedAt,
+    message, envelope, hash, signer, holdUntil, receivedAt,
   }) {
     AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
     if (!isNamed(message['identity']) || !isNamed(message['role']) || !isInstant(message['broadcastedAt'])
-      || !isNamed(hash) || !isNamed(signer)) {
+      || !isNamed(hash) || !(signer === null || isNamed(signer))) {
       throw new Error('AppStateEvents: a generation record holds identity, role and broadcastedAt, with its hash and signer');
     }
-    const dedupKey = `${GRANT_GENERATION}:${String(message['identity'])}/${String(message['role'])}/${hash}`;
+    if (signer === null) AppStateEvents.#checkInstant(holdUntil, 'holdUntil');
+    const dedupKey = AppStateEvents.#generationKey(String(message['identity']), String(message['role']), hash);
     const added = await this.#provider.addOrSet(AppStateEvents.STORE, [{
       query: { type: GRANT_GENERATION, dedupKey },
       add: {
@@ -894,15 +896,31 @@ export class AppStateEvents {
         identity: message['identity'],
         role: message['role'],
         hash,
-        signer,
         broadcastedAt: new Date(Number(message['broadcastedAt'])),
         envelope: envelope ?? null,
         data: message,
+        // consensus: generation-verified-stays
+        ...(signer === null ? { signer, expireAt: holdUntil } : {}),
       },
       // consensus: generation-never-expires
-      set: { receivedAt, expireAt: null },
+      set: { receivedAt, ...(signer === null ? {} : { signer, expireAt: null }) },
     }]);
     return added === 1;
+  }
+
+  /**
+   * Removes a generation record held unverified; one whose signer is verified stays.
+   * @param {{identity: string, role: string, hash: string}} record
+   * @returns {Promise<boolean>} whether it was removed
+   */
+  async removeUnverifiedGeneration({ identity, role, hash }) {
+    const removed = await this.#provider.remove(AppStateEvents.STORE, {
+      type: GRANT_GENERATION,
+      dedupKey: AppStateEvents.#generationKey(identity, role, hash),
+      // consensus: generation-removed-unverified
+      signer: null,
+    });
+    return removed === 1;
   }
 
   /**
@@ -1152,13 +1170,13 @@ export class AppStateEvents {
   }
 
   /**
-   * The grant record of one app role (and world, for a held term), whole, or null.
+   * The grant record of one app role and world, whole, or null.
    * @param {string} identity
    * @param {string} role
-   * @param {?GrantWorld} [world]
+   * @param {GrantWorld} world
    * @returns {Promise<?StateEventRow>}
    */
-  async masterlease(identity, role, world = null) {
+  async masterlease(identity, role, world) {
     return this.#provider.findOne(AppStateEvents.STORE, { type: MASTERLEASE, dedupKey: AppStateEvents.masterleaseKey(identity, role, world) });
   }
 
@@ -1193,14 +1211,28 @@ export class AppStateEvents {
   }
 
   /**
-   * Every owner generation record held for one app role, whole.
+   * Every owner generation record of one app role whose signer is verified, whole.
    * @param {string} identity
    * @param {string} role
    * @returns {Promise<StateEventRow[]>}
    */
   async grantGenerations(identity, role) {
     // consensus: generation-records-of-role
-    return this.#provider.find(AppStateEvents.STORE, { type: GRANT_GENERATION, identity: String(identity), role: String(role) });
+    const rows = await this.#provider.find(AppStateEvents.STORE, { type: GRANT_GENERATION, identity: String(identity), role: String(role) });
+    // consensus: generation-read-verified
+    return rows.filter((row) => row['signer'] !== null);
+  }
+
+  /**
+   * Every generation record of one app, of any role, held unverified, whole.
+   * @param {string} identity
+   * @returns {Promise<StateEventRow[]>}
+   */
+  async unverifiedGenerations(identity) {
+    return this.#provider.find(AppStateEvents.STORE, {
+      // consensus: generation-unverified-of-app
+      type: GRANT_GENERATION, dedupKey: { startsWith: `${GRANT_GENERATION}:${identity}/` }, signer: null,
+    });
   }
 
   /**
@@ -1208,7 +1240,7 @@ export class AppStateEvents {
    * expiry: every type but the claims and install errors (which have answers
    * of their own), broadcast or created after `after`, and the grant records,
    * generation records, node-down certificates and alive records whatever
-   * their age.
+   * their age. A generation record held unverified is not served.
    * @param {Date} after
    * @returns {AsyncIterable<StateEventRow>}
    */
@@ -1223,7 +1255,11 @@ export class AppStateEvents {
       ],
     }, { sort: { broadcastedAt: 1 } });
     // consensus: state-sync-without-expiry
-    for await (const { expireAt, ...served } of rows) yield served;
+    for await (const { expireAt, ...served } of rows) {
+      // consensus: state-sync-verified-generations
+      if (served['type'] === GRANT_GENERATION && served['signer'] === null) continue;
+      yield served;
+    }
   }
 
   /**
@@ -1244,6 +1280,17 @@ export class AppStateEvents {
   async #projectedRows(query, paths) {
     const rows = await this.#provider.find(AppStateEvents.STORE, query, { fields: rootsOf(paths) });
     return rows.map((row) => projected(row, paths));
+  }
+
+  /**
+   * The row key of an owner generation record.
+   * @param {string} identity
+   * @param {string} role
+   * @param {string} hash
+   * @returns {string}
+   */
+  static #generationKey(identity, role, hash) {
+    return `${GRANT_GENERATION}:${identity}/${role}/${hash}`;
   }
 
   /** @returns {number} */
