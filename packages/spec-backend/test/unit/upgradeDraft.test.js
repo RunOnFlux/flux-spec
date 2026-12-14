@@ -201,6 +201,20 @@ describe('upgradeDraft: a legacy spec as a draft of the current version', () => 
       expect(draft.warnings.join(' ')).to.include('TCP only');
     });
 
+    it('is complete for an app of one or two components with all the disk v8 allows', async () => {
+      const [web] = v8Document().compose;
+      const hdds = [[820], [800, 20]];
+      const drafts = await Promise.all(hdds.map((sizes) => publicV8({
+        compose: sizes.map((hdd, index) => ({ ...web, name: `web${index}`, ports: [31000 + index], hdd })),
+      }).upgradeDraft({ confirmationHeight: HEIGHT })));
+
+      drafts.forEach((draft) => {
+        assert.instanceOf(draft, SpecDraft);
+        expect(draft.errors).to.deep.equal([]);
+        expect(draft.complete).to.equal(true);
+      });
+    });
+
     it('holds the document as the upgrade wrote it, with what is missing, when incomplete', async () => {
       const draft = await publicV8({ contacts: [] }).upgradeDraft({ confirmationHeight: HEIGHT });
       assert.instanceOf(draft, SpecDraft);

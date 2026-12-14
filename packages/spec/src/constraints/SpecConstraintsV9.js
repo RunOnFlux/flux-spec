@@ -77,9 +77,9 @@ function globRangeError(text) {
 export class SpecConstraintsV9 extends SpecConstraintsBase {
   /**
    * Maximum app resources allowed across all components.
-   * Derived from NodeTierV9 — max(tiers) - systemReserved.
+   * NodeTierV9's: cpu and memory are max(tiers) - systemReserved, disk is its own.
    *
-   * Current value: { cpu: 14, memoryMb: 57000, diskGb: 780 }
+   * Current value: { cpu: 14, memoryMb: 57000, diskGb: 850 }
    *
    * Used by FluxAppSpecV9.validateSemantics() per-app sum check:
    * the JSON schema enforces per-component caps; this enforces the
