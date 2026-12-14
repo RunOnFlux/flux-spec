@@ -868,14 +868,14 @@ export default /** @type {const} */ ({
         "swapGb": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 780,
+          "maximum": 850,
           "default": 0,
           "description": "Swap allocation in GB. 0 = no swap"
         },
         "rootFsGb": {
           "type": "integer",
           "exclusiveMinimum": 0,
-          "maximum": 780,
+          "maximum": 850,
           "default": 5,
           "description": "Container root filesystem budget in GB (image layers + writable layer). Enforced at runtime as the XFS project-quota StorageOpt = rootFsGb - measuredImageSize"
         },
@@ -1182,7 +1182,7 @@ export default /** @type {const} */ ({
         "sizeGb": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 780,
+          "maximum": 850,
           "default": 0,
           "description": "Persistent volume size in GB. 0 means the component is stateless - no volume is created for it, so it can carry no mounts, no cross-component mounts and no replication"
         },

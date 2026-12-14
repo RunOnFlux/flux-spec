@@ -15,7 +15,7 @@ describe('SpecConstraintsV9', () => {
       const limits = SpecConstraintsV9.resourceLimits;
       expect(limits.cpu).to.equal(14);
       expect(limits.memoryMb).to.equal(57000);
-      expect(limits.diskGb).to.equal(780);
+      expect(limits.diskGb).to.equal(850);
     });
   });
 

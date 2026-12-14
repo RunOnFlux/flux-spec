@@ -803,12 +803,12 @@ export default /** @type {const} */ ({
         "swapGb": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 780
+          "maximum": 850
         },
         "rootFsGb": {
           "type": "integer",
           "exclusiveMinimum": 0,
-          "maximum": 780
+          "maximum": 850
         },
         "persistentStorage": {
           "$ref": "#/$defs/persistentStorage"
@@ -1077,7 +1077,7 @@ export default /** @type {const} */ ({
         "sizeGb": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 780
+          "maximum": 850
         },
         "mounts": {
           "type": "object",

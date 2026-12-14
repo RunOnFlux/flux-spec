@@ -395,7 +395,7 @@ function buildMaxV9({ encrypted, pinned }) {
   const compCount = V9.maxComponents;
   const cpuPer = 14 / compCount;
   const memoryPer = Math.floor(57000 / compCount / 100) * 100;
-  const diskPer = Math.floor(780 / compCount);
+  const diskPer = Math.floor(850 / compCount);
   const sizeGb = 38;
   const rootFsGb = 38;
   const swapGb = diskPer - sizeGb - rootFsGb;
