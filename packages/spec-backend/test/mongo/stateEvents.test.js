@@ -333,9 +333,8 @@ describe('AppStateEvents on MongoDB', () => {
         receivedAt: RECEIVED,
       });
 
-      it('is ordered by generation, then proof rank, then epoch, then broadcast time', async () => {
+      it('is ordered within its world by proof rank, then epoch, then broadcast time', async () => {
         await store.recordMasterlease(grant({ generation: 2, epoch: 1, atMin: 1 }, 0));
-        expect(await store.recordMasterlease(grant({ generation: 1, epoch: 9, atMin: 9 }, 1)), 'an older generation').to.equal(false);
         expect(await store.recordMasterlease(grant({ generation: 2, epoch: 0, atMin: 9 }, 1)), 'a higher proof rank').to.equal(true);
         expect(await store.recordMasterlease(grant({ generation: 2, epoch: 0, atMin: 10 }, 0)), 'a lower proof rank').to.equal(false);
         expect(await store.recordMasterlease(grant({ generation: 2, epoch: 1, atMin: 2 }, 1)), 'a higher epoch').to.equal(true);
@@ -343,17 +342,26 @@ describe('AppStateEvents on MongoDB', () => {
         expect(await store.recordMasterlease(grant({ generation: 2, epoch: 1, atMin: 3 }, 1)), 'the same').to.equal(false);
       });
 
-      it('a held term\'s record has one row per world', async () => {
-        await store.recordMasterlease(grant({
-          mode: 'held', generation: 1, generationHeight: 500, atMin: 1,
-        }));
-        await store.recordMasterlease(grant({
-          mode: 'held', generation: 2, generationHeight: 900, atMin: 2,
-        }));
+      for (const mode of ['held', 'founding']) {
+        it(`of a ${mode} grant has one row per world, its generation and the height that began it`, async () => {
+          await store.recordMasterlease(grant({
+            mode, generation: 1, generationHeight: 500, grantee: 'tx-a:0', atMin: 1,
+          }));
+          await store.recordMasterlease(grant({
+            mode, generation: 1, generationHeight: 900, grantee: 'tx-b:0', atMin: 2,
+          }));
+          await store.recordMasterlease(grant({ mode, grantee: 'tx-c:0', atMin: 3 }));
 
-        expect(await collection.countDocuments({ type: 'masterlease' })).to.equal(2);
-        expect(await store.masterlease('app1', 'founder', { generation: 1, height: 500 })).to.not.equal(null);
-      });
+          /** @param {{generation: number, height: ?number}} world */
+          const granteeIn = async (world) => {
+            const row = await store.masterlease('app1', 'founder', world);
+            return /** @type {{grantee: string}} */ (row?.['data']).grantee;
+          };
+          expect(await granteeIn({ generation: 1, height: 500 })).to.equal('tx-a:0');
+          expect(await granteeIn({ generation: 1, height: 900 })).to.equal('tx-b:0');
+          expect(await granteeIn({ generation: 0, height: null })).to.equal('tx-c:0');
+        });
+      }
 
       it('never expires, whatever expiry its row held', async () => {
         await store.recordMasterlease(grant({ atMin: 1 }));
@@ -368,7 +376,7 @@ describe('AppStateEvents on MongoDB', () => {
         await store.recordMasterlease(grant({ atMin: 1 }));
 
         const roles = (await store.masterleasesByGrantee('founder', 'tx-g:0')).map((row) => row['dedupKey']);
-        expect(roles).to.deep.equal(['masterlease:app1/founder']);
+        expect(roles).to.deep.equal(['masterlease:app1/founder@0:registration']);
       });
 
       it('is read by role prefix within one app', async () => {
@@ -377,7 +385,7 @@ describe('AppStateEvents on MongoDB', () => {
         await store.recordMasterlease({ ...grant({ atMin: 1 }), message: { ...grant({ atMin: 1 }).message, identity: 'app2' } });
 
         const keys = (await store.masterleasesByRolePrefix('app1', 'found')).map((row) => row['dedupKey']);
-        expect(keys).to.deep.equal(['masterlease:app1/founder']);
+        expect(keys).to.deep.equal(['masterlease:app1/founder@0:registration']);
       });
     });
 
@@ -404,6 +412,41 @@ describe('AppStateEvents on MongoDB', () => {
         await store.recordGrantGeneration(generation('ordinal-0', 'g2'));
 
         expect((await store.grantGenerations('app1', 'founder')).map((row) => row['hash'])).to.deep.equal(['g1']);
+      });
+
+      describe('whose signer is not known yet', () => {
+        const holdUntil = new Date(T0 + 120 * MIN);
+        /** @param {string} role @param {string} hash */
+        const unverified = (role, hash) => ({ ...generation(role, hash), signer: null, holdUntil });
+
+        it('are held until their instant, apart from the app\'s records', async () => {
+          expect(await store.recordGrantGeneration(unverified('founder', 'g1'))).to.equal(true);
+          await store.recordGrantGeneration(generation('master', 'g2'));
+          await store.recordGrantGeneration({ ...unverified('founder', 'g3'), message: { ...unverified('founder', 'g3').message, identity: 'app10' } });
+
+          expect((await collection.findOne({ hash: 'g1' }))?.['expireAt']).to.deep.equal(holdUntil);
+          expect(await store.grantGenerations('app1', 'founder')).to.deep.equal([]);
+          expect((await store.unverifiedGenerations('app1')).map((row) => row['hash'])).to.deep.equal(['g1']);
+        });
+
+        it('stand once their signer is recorded, and stay so when they arrive unverified again', async () => {
+          await store.recordGrantGeneration(unverified('founder', 'g1'));
+          await store.recordGrantGeneration(generation('founder', 'g1'));
+          expect(await store.recordGrantGeneration(unverified('founder', 'g1'))).to.equal(false);
+
+          const [row] = await store.grantGenerations('app1', 'founder');
+          expect(row).to.include({ signer: 'owner1', expireAt: null });
+          expect(await store.unverifiedGenerations('app1')).to.deep.equal([]);
+        });
+
+        it('are removed only while unverified', async () => {
+          await store.recordGrantGeneration(unverified('founder', 'g1'));
+          await store.recordGrantGeneration(generation('founder', 'g2'));
+
+          expect(await store.removeUnverifiedGeneration({ identity: 'app1', role: 'founder', hash: 'g1' })).to.equal(true);
+          expect(await store.removeUnverifiedGeneration({ identity: 'app1', role: 'founder', hash: 'g2' })).to.equal(false);
+          expect((await collection.find({ type: 'grantgeneration' }).toArray()).map((row) => row['hash'])).to.deep.equal(['g2']);
+        });
       });
     });
   });
@@ -547,6 +590,22 @@ describe('AppStateEvents on MongoDB', () => {
       expect((await served(new Date(T0))).map((row) => `${row['type']}@${row['ip']}`).sort()).to.deep.equal([
         `apprunning@${B}`, `nodealive@${A}`,
       ]);
+    });
+
+    it('serves a generation record only once its signer is verified', async () => {
+      /** @param {string} hash @param {?string} signer */
+      const record = (hash, signer) => store.recordGrantGeneration({
+        message: { identity: 'app1', role: 'founder', broadcastedAt: T0 + 10 * MIN },
+        envelope: null,
+        hash,
+        signer,
+        ...(signer === null ? { holdUntil: new Date(T0 + 120 * MIN) } : {}),
+        receivedAt: RECEIVED,
+      });
+      await record('g1', null);
+      await record('g2', 'owner1');
+
+      expect((await served(new Date(T0))).map((row) => row['hash'])).to.deep.equal(['g2']);
     });
 
     it('serves no installing claim, and no row with its expiry', async () => {

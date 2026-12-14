@@ -729,8 +729,8 @@
  */
 
 /**
- * The world a held term was granted in: its generation, and the height it
- * began at (null for the registration).
+ * The world a grant was made in: its generation, and the height that began it
+ * (null for the registration).
  * @typedef {{generation: number, height: ?number}} GrantWorld
  */
 
