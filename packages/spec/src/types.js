@@ -261,7 +261,7 @@ export * from './placement/types.js';
 
 /**
  * A delegation revocation line's fields.
- * @typedef {{network: SessionNetwork, fluxid: string, id: string, expires: number}} DelegationRevokeFields
+ * @typedef {{network: SessionNetwork, fluxid: string, id: string, issued: number, expires: number}} DelegationRevokeFields
  */
 
 /**

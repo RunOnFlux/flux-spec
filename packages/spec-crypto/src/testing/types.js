@@ -90,8 +90,9 @@
  * @property {'grant' | 'delegation'} kind
  * @property {string} line
  * @property {string} sig
+ * @property {boolean} [catchingUp] - the revocation comes from a peer's log
  * @property {{ok: true, fluxid: string, before: number}
- *   | {ok: true, owner: string, id: string, expires: number} | Refused} expect
+ *   | {ok: true, owner: string, id: string, issued: number, expires: number} | Refused} expect
  */
 
 /**
@@ -99,8 +100,11 @@
  * @typedef {object} InstructionVector
  * @property {string} name
  * @property {import('@runonflux/flux-spec').SignedAppInstruction} instruction
- * @property {{app: {name: string, registration: string, owner: string}, revokedDelegations?: Array<[string, string]>,
- *   issuedFrom?: number}} options - the app as the node holds it, and what it knows beside the instruction
+ * @property {{app: {name: string, registration: string, owner: string},
+ *   revokedDelegations?: Array<[string, string] | [string, string, number]>, issuedFrom?: number,
+ *   catchingUp?: boolean}} options - the app as the node holds it, and what it knows beside the
+ *   instruction: each revoked delegation by owner and id, with its revocation's date when known,
+ *   and whether the instruction comes from a peer's log
  * @property {{ok: true, signer: string, app: string, registration: string, component: string | null,
  *   change: import('@runonflux/flux-spec').AppChange, force: boolean, date: number, role: 'owner' | 'team' | 'delegate',
  *   delegation?: VectorDelegation} | Refused} expect

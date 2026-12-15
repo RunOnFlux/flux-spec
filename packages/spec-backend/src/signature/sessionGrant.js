@@ -29,6 +29,10 @@ import { asError, hasOwnKey } from '@runonflux/flux-spec/internal';
  * @property {(owner: string, id: string) => (boolean|Promise<boolean>)} isDelegationRevoked
  * @property {number|null} issuedFrom
  * @property {RecoveryCurve|undefined} [curve]
+ * @property {number|undefined} [at] - the moment the delegation must have held, ms: an
+ *   instruction's date; a request's delegation holds now
+ * @property {((owner: string, id: string) => (number|null|Promise<number|null>))|undefined} [delegationRevokedAt] -
+ *   when a delegation was revoked, ms, or null; read in place of isDelegationRevoked when `at` is given
  */
 
 /**
@@ -252,7 +256,7 @@ function delegationCredentialOf({ delegation, 'delegation-sig': signature }) {
  */
 async function checkDelegation(credential, ctx, grant) {
   const {
-    now, network, limits, delegable, isDelegationRevoked, issuedFrom, curve,
+    now, network, limits, delegable, isDelegationRevoked, issuedFrom, curve, at, delegationRevokedAt,
   } = ctx;
   if (!delegable) return refuse('delegation-refused', 'this route cannot be delegated');
   // parseLine refuses an absent line.
@@ -270,11 +274,26 @@ async function checkDelegation(credential, ctx, grant) {
   if (d.issued > now + limits.window) return refuse('delegation', 'the delegation is issued ahead of this node\'s clock');
   // consensus: delegation-issued-from
   if (issuedFrom !== null && d.issued < issuedFrom) return refuse('delegation', 'the delegation is issued before this network\'s session log starts');
-  if (d.expires <= now) return refuse('delegation', 'the delegation has expired');
+  if (at === undefined) {
+    if (d.expires <= now) return refuse('delegation', 'the delegation has expired');
+  } else {
+    // consensus: instruction-delegation-issued-before-its-date
+    if (at < d.issued) return refuse('delegation', 'the instruction is dated before its delegation was issued');
+    // consensus: instruction-delegation-at-its-date
+    if (d.expires <= at) return refuse('delegation', 'the instruction is dated after its delegation expired');
+  }
   if (!(await verifySignature(credential.delegation, d.fluxid, credential['delegation-sig'], { curve }))) {
     return refuse('delegation', 'the delegation is not signed by its owner');
   }
-  if (await isDelegationRevoked(d.fluxid, d.id)) return refuse('delegation', 'the delegation has been revoked');
+  if (at === undefined || delegationRevokedAt === undefined) {
+    if (await isDelegationRevoked(d.fluxid, d.id)) return refuse('delegation', 'the delegation has been revoked');
+  } else {
+    const revokedAt = await delegationRevokedAt(d.fluxid, d.id);
+    // consensus: instruction-delegation-revoked-at-its-date
+    if (revokedAt !== null && revokedAt + limits.revocationGrace <= at) {
+      return refuse('delegation', 'the instruction is dated the revocation grace after its delegation was revoked');
+    }
+  }
   return { ok: true, delegation: { owner: d.fluxid, id: d.id, app: d.app, scope: d.scope.split(','), expires: d.expires } };
 }
 
@@ -567,16 +586,22 @@ export async function verifyNodeReport(line, signature, { publicKey, network, no
  *
  * The node keeps a revocation until `expires`, the expiry of the delegation it
  * revokes, so one naming an expiry past the longest a delegation can last is
- * refused.
+ * refused. `issued` is when the delegation ends: a delegate's instruction dated
+ * from it on is refused, so it may be at most the session window ahead of the
+ * node's clock, and a revocation posted or gossiped is dated within the session
+ * window of it; only a node catching up from its peers' logs (`catchingUp`)
+ * takes an older one, so an owner cannot end a delegation in the past.
  *
  * @param {string} line
  * @param {string} signature - the owner's wallet's
  * Takes no limits, as verifyGrantRevocation.
  *
  * @param {import('./types.js').RevocationVerifyOptions} options
- * @returns {Promise<{ok: true, owner: string, id: string, expires: number}|Refusal>}
+ * @returns {Promise<{ok: true, owner: string, id: string, issued: number, expires: number}|Refusal>}
  */
-export async function verifyDelegationRevocation(line, signature, { network, now, curve }) {
+export async function verifyDelegationRevocation(line, signature, {
+  network, now, curve, catchingUp = false,
+}) {
   const limits = SESSION_LIMITS;
   const parsed = parseLine(line, DELEGATION_REVOKE_LINE);
   if (!parsed) return refuse('malformed', 'not a delegation revocation line');
@@ -585,8 +610,14 @@ export async function verifyDelegationRevocation(line, signature, { network, now
   if (r.expires > now + limits.delegationLifetime + limits.window) {
     return refuse('delegation', 'the revocation names an expiry past the longest a delegation lasts');
   }
+  // consensus: delegation-revocation-issued-clock
+  if (r.issued > now + limits.window) return refuse('clock', 'the revocation is dated ahead of this node\'s clock');
+  // consensus: delegation-revocation-live-window
+  if (!catchingUp && r.issued < now - limits.window) {
+    return refuse('clock', `the revocation is dated ${now - r.issued} ms before this node's clock`);
+  }
   if (!(await verifySignature(line, r.fluxid, signature, { curve }))) return refuse('delegation', 'not signed by its owner');
-  return { ok: true, owner: r.fluxid, id: r.id, expires: r.expires };
+  return { ok: true, owner: r.fluxid, id: r.id, issued: r.issued, expires: r.expires };
 }
 
 /**
@@ -595,8 +626,11 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  * The signer is the app's current owner, a flux team Flux ID, or a delegate
  * whose owner's delegation, sent beside the instruction, includes `control` for
  * this app, is unexpired now, is not revoked and is issued no earlier than the
- * session log starts - so a delegate's instruction is accepted only while the
- * delegation lasts, however old the instruction is.
+ * session log starts, each on the instruction's date: issued by then, not
+ * expired, and not revoked by then less the revocation grace, so every node
+ * reaches the same answer however late it receives the instruction. A delegate's instruction posted or gossiped
+ * is dated within the session window of the node's clock; only a node catching
+ * up from its peers' logs (`catchingUp`) takes an older one.
  * The instruction names the app's registration, so it never applies to a later
  * app registered under the same name. Its date may be at most the session
  * window ahead of the node's clock, so no instruction can outrank every later
@@ -611,7 +645,7 @@ export async function verifyDelegationRevocation(line, signature, { network, now
  */
 export async function verifyAppInstruction(instruction, options) {
   const {
-    now, network, app, teamIds = [], isDelegationRevoked = () => false, issuedFrom = null, curve,
+    now, network, app, teamIds = [], isDelegationRevoked = () => false, delegationRevokedAt, issuedFrom = null, catchingUp = false, curve,
   } = options;
   if (!Number.isSafeInteger(now)) throw new TypeError('now is the node\'s clock in milliseconds');
   checkIssuedFrom(issuedFrom);
@@ -644,11 +678,15 @@ export async function verifyAppInstruction(instruction, options) {
   if (sameIdentity(i.fluxid, app.owner)) return { ...out, role: 'owner' };
   if (teamIds.some((id) => sameIdentity(id, i.fluxid))) return { ...out, role: 'team' };
   if (instruction.delegation === undefined) return refuse('instruction-signer', 'the signer is not the app\'s owner, the flux team or a delegate');
+  // consensus: instruction-delegate-live-window
+  if (!catchingUp && i.date < now - limits.window) {
+    return refuse('clock', `a delegate's instruction is dated ${now - i.date} ms before this node's clock`);
+  }
   const carried = delegationCredentialOf(instruction);
   if (carried === null) return refuse('delegation', 'a delegation travels with its signature');
   // consensus: instruction-delegation-issued-from
   const d = await checkDelegation(carried, {
-    now, network, limits, curve, isDelegationRevoked, issuedFrom,
+    now, network, limits, curve, isDelegationRevoked, delegationRevokedAt, issuedFrom, at: i.date,
     delegable: { app: app.name, scope: INSTRUCTION_SCOPE, owner: app.owner },
   }, { fluxid: i.fluxid });
   if (!d.ok) return d;

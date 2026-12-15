@@ -132,7 +132,7 @@ describe('session grant verification over vectors/sessionGrants.json', () => {
     for (const v of VECTORS.revocations) {
       it(v.name, async () => {
         const verify = v.kind === 'grant' ? verifyGrantRevocation : verifyDelegationRevocation;
-        const result = await verify(v.line, v.sig, { network: context.network, now: context.now });
+        const result = await verify(v.line, v.sig, { network: context.network, now: context.now, catchingUp: v.catchingUp ?? false });
         if (v.expect.ok) {
           expect(result).to.deep.equal(v.expect);
         } else {
@@ -175,14 +175,18 @@ describe('node report verification over vectors/sessionGrants.json', () => {
 describe('app instruction verification over vectors/sessionGrants.json', () => {
   for (const v of VECTORS.instructions) {
     it(v.name, async () => {
-      const revoked = new Set((v.options.revokedDelegations ?? []).map((/** @type {[string, string]} */ [owner, id]) => `${owner} ${id}`));
+      /** @type {Map<string, number|undefined>} */
+      const revoked = new Map((v.options.revokedDelegations ?? []).map((/** @type {[string, string, number?]} */ [owner, id, at]) => [`${owner} ${id}`, at]));
+      const dated = [...revoked.values()].some((at) => at !== undefined);
       const result = await verifyAppInstruction(v.instruction, {
         now: context.now,
         network: context.network,
         app: v.options.app,
         teamIds: context.teamIds,
         isDelegationRevoked: async (/** @type {string} */ owner, /** @type {string} */ id) => revoked.has(`${owner} ${id}`),
+        ...(dated ? { delegationRevokedAt: async (/** @type {string} */ owner, /** @type {string} */ id) => revoked.get(`${owner} ${id}`) ?? null } : {}),
         issuedFrom: v.options.issuedFrom ?? null,
+        catchingUp: v.options.catchingUp ?? false,
       });
       if (v.expect.ok) {
         expect(result, why(result)).to.deep.equal(v.expect);

@@ -1173,23 +1173,58 @@
     {
       "name": "a delegation revocation",
       "kind": "delegation",
-      "line": "flux-delegation-revoke v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 id=OMUpgW2wzwQOx_wTPAMOVw expires=1764921600000",
-      "sig": "0xee22fc0abc80f27cdd753416f5c486f1662c2a108c0dec3cba5564dedeca4d461fdef6cedde2db60d21901c0d1cbbf886b3e6067a7d823f11b8fa8f6d8cab26f1c",
+      "line": "flux-delegation-revoke v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 id=OMUpgW2wzwQOx_wTPAMOVw issued=1764316740000 expires=1764921600000",
+      "sig": "0x0bbd0718ee89ac2f61568c43d9ade03117f399a6ec03a07416bcb6a1520eb8393a7d8ce7745541c0aa426e350b420e0ce607a8787dd3e1a9ef04efc61569b6b01b",
       "expect": {
         "ok": true,
         "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
         "id": "OMUpgW2wzwQOx_wTPAMOVw",
+        "issued": 1764316740000,
         "expires": 1764921600000
       }
     },
     {
       "name": "a delegation revocation past the longest delegation",
       "kind": "delegation",
-      "line": "flux-delegation-revoke v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 id=OMUpgW2wzwQOx_wTPAMOVw expires=1766995200000",
-      "sig": "0x7439aa9c7ba9ec91a3b9539a245a2e16fb2f773fca69717bcba1526971de0e4a715a9f5a0df54cb5304665da4231be3aac8305ab7768b67226a15bf5e5bd27321c",
+      "line": "flux-delegation-revoke v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 id=OMUpgW2wzwQOx_wTPAMOVw issued=1764316740000 expires=1766995200000",
+      "sig": "0xab3a3c72ce5185e22efd1cbb673ce60dfdf5bb9d483f0ac4d04f440b45c115aa29ad5e28199e3788986eba62814107dd4b75f3042ed41de21c13133f58e89db21b",
       "expect": {
         "ok": false,
         "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegation revocation dated past the session window before the clock, posted",
+      "kind": "delegation",
+      "line": "flux-delegation-revoke v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 id=OMUpgW2wzwQOx_wTPAMOVw issued=1764316499999 expires=1764921600000",
+      "sig": "0x1e5a6c6564cb0f32b8c778f96a5680b8f0a15924bacc91f110e3c87831aed9ec08af93ac527b63207f53f2bca5342f3870005d1eeb691b88d57082e20b7c20bd1c",
+      "expect": {
+        "ok": false,
+        "reason": "clock"
+      }
+    },
+    {
+      "name": "a delegation revocation dated past the session window before the clock, for a node catching up",
+      "kind": "delegation",
+      "line": "flux-delegation-revoke v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 id=OMUpgW2wzwQOx_wTPAMOVw issued=1764316499999 expires=1764921600000",
+      "sig": "0x1e5a6c6564cb0f32b8c778f96a5680b8f0a15924bacc91f110e3c87831aed9ec08af93ac527b63207f53f2bca5342f3870005d1eeb691b88d57082e20b7c20bd1c",
+      "catchingUp": true,
+      "expect": {
+        "ok": true,
+        "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+        "id": "OMUpgW2wzwQOx_wTPAMOVw",
+        "issued": 1764316499999,
+        "expires": 1764921600000
+      }
+    },
+    {
+      "name": "a delegation revocation dated ahead of the clock",
+      "kind": "delegation",
+      "line": "flux-delegation-revoke v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 id=OMUpgW2wzwQOx_wTPAMOVw issued=1764317100001 expires=1764921600000",
+      "sig": "0x8bbc7704ef600bc48fb9f5160e290a6b2e6b13015cb4782e73b629b133ab884123399e587b0fd53976c5a7fb599f0562d75316785929609873f3621bd810e8b41b",
+      "expect": {
+        "ok": false,
+        "reason": "clock"
       }
     }
   ],
@@ -1567,6 +1602,200 @@
             "OMUpgW2wzwQOx_wTPAMOVw"
           ]
         ]
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegate's instruction dated before its delegation was revoked",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        },
+        "revokedDelegations": [
+          [
+            "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+            "OMUpgW2wzwQOx_wTPAMOVw",
+            1764316770000
+          ]
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "signer": "1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "stopped",
+        "force": false,
+        "date": 1764316740000,
+        "role": "delegate",
+        "delegation": {
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+          "id": "OMUpgW2wzwQOx_wTPAMOVw",
+          "app": "myapp",
+          "scope": [
+            "view",
+            "control"
+          ],
+          "expires": 1764921600000
+        }
+      }
+    },
+    {
+      "name": "a delegate's instruction dated within the revocation grace after its delegation was revoked",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        },
+        "revokedDelegations": [
+          [
+            "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+            "OMUpgW2wzwQOx_wTPAMOVw",
+            1764316080001
+          ]
+        ]
+      },
+      "expect": {
+        "ok": true,
+        "signer": "1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "stopped",
+        "force": false,
+        "date": 1764316740000,
+        "role": "delegate",
+        "delegation": {
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+          "id": "OMUpgW2wzwQOx_wTPAMOVw",
+          "app": "myapp",
+          "scope": [
+            "view",
+            "control"
+          ],
+          "expires": 1764921600000
+        }
+      }
+    },
+    {
+      "name": "a delegate's instruction dated the revocation grace after its delegation was revoked",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316740000",
+        "sig": "H51aO/Fxdw4XkqPV+VHUpB99tQYZAKdOF8JX8wSt4euZbBYT3rcGxJTV7BezFRo5nN4cTpmerTTDXqBp7f5gMnE=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        },
+        "revokedDelegations": [
+          [
+            "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+            "OMUpgW2wzwQOx_wTPAMOVw",
+            1764316080000
+          ]
+        ]
+      },
+      "expect": {
+        "ok": false,
+        "reason": "delegation"
+      }
+    },
+    {
+      "name": "a delegate's instruction within a delegation that has since expired, for a node catching up",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764309600000",
+        "sig": "HxkNC0F2bIBK0kEV36XOpFQfFLtfbJJC1uYh3yXcJTEweTJeo9IZ9Lzj19K3rnCm5AHNLs1Wz2PYovYTD9KvbM4=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764306000000 expires=1764313200000",
+        "delegation-sig": "0xa1e86a40bb10006cd5348a0d486cc09edd0ae837cbdce7b7c6d2bd90042f1fd40f2533f8e46c4ab04fa9815f137a4ef9905e55a59052307b662f32ec586c7bcb1b"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        },
+        "catchingUp": true
+      },
+      "expect": {
+        "ok": true,
+        "signer": "1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU",
+        "app": "myapp",
+        "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+        "component": null,
+        "change": "stopped",
+        "force": false,
+        "date": 1764309600000,
+        "role": "delegate",
+        "delegation": {
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393",
+          "id": "OMUpgW2wzwQOx_wTPAMOVw",
+          "app": "myapp",
+          "scope": [
+            "view",
+            "control"
+          ],
+          "expires": 1764313200000
+        }
+      }
+    },
+    {
+      "name": "a delegate's instruction dated past the session window before the clock, posted",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764316499999",
+        "sig": "H1+wHRqwXsf/qpmAoRYpA2I+PuB3QEyVS1eNlDtc/wraQFfWRrrck+5rG9ChVyIzn8+FzNkUVFqGyOX26nKeR7g=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "clock"
+      }
+    },
+    {
+      "name": "a delegate's instruction dated before its delegation was issued, for a node catching up",
+      "instruction": {
+        "line": "flux-app-instruction v1 network=mainnet fluxid=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp registration=d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e change=stopped date=1764309600000",
+        "sig": "HxkNC0F2bIBK0kEV36XOpFQfFLtfbJJC1uYh3yXcJTEweTJeo9IZ9Lzj19K3rnCm5AHNLs1Wz2PYovYTD9KvbM4=",
+        "delegation": "flux-delegation v1 network=mainnet fluxid=0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393 to=1GinTBW7zb9kkjMGGZ1Gs8C3nsJ59gCVmU app=myapp scope=view,control id=OMUpgW2wzwQOx_wTPAMOVw issued=1764313200000 expires=1764921600000",
+        "delegation-sig": "0x5f388cc778bbe9a2d9bed55ac2399b028d1e04131386e929426d8a7c3926f22b478e3e8328204edcfb55c259c97465804ce16ca55ee97a2415263c47ec05b0221c"
+      },
+      "options": {
+        "app": {
+          "name": "myapp",
+          "registration": "d72e7d8b9e794f68985a0a76ccab95b1e09707b033f01a1fd11648d0c7bbbb0e",
+          "owner": "0x2cfd8a12c3c2f71cf05ebdee6a8e57f99f4e6393"
+        },
+        "catchingUp": true
       },
       "expect": {
         "ok": false,

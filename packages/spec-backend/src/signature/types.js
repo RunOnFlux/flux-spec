@@ -114,16 +114,23 @@
  *   instruction names, as this node holds it: its name, the hash of its
  *   registration message and its current owner
  * @property {string[]|undefined} [teamIds] - the flux team's Flux IDs
- * @property {((owner: string, id: string) => (boolean|Promise<boolean>))|undefined} [isDelegationRevoked]
+ * @property {((owner: string, id: string) => (boolean|Promise<boolean>))|undefined} [isDelegationRevoked] -
+ *   read when `delegationRevokedAt` is not given: a revoked delegation then refuses every date
+ * @property {((owner: string, id: string) => (number|null|Promise<number|null>))|undefined} [delegationRevokedAt] -
+ *   the `issued` of the revocation of a delegation, ms, or null when it is not revoked
  * @property {number|null|undefined} [issuedFrom] - the start of the session log, ms: a delegation
  *   issued before it is refused; null when the network has no session log
+ * @property {boolean|undefined} [catchingUp] - the instruction comes from a peer's log, not
+ *   posted or gossiped: a delegate's may be dated before the session window
  * @property {RecoveryCurve|undefined} [curve]
  */
 
 /**
  * What a revocation verifier knows: it applies the protocol's limits, so every node
  * holds the same revocations.
- * @typedef {{network: string, now: number, curve?: RecoveryCurve|undefined}} RevocationVerifyOptions
+ * `catchingUp`: the revocation comes from a peer's log, not posted or gossiped, so a
+ * delegation revocation may be dated before the session window.
+ * @typedef {{network: string, now: number, curve?: RecoveryCurve|undefined, catchingUp?: boolean|undefined}} RevocationVerifyOptions
  */
 
 /**
