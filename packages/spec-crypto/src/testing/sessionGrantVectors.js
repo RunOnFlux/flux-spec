@@ -32,6 +32,7 @@ import { rawSessionSigner, signLine, signSessionRequest, signSessionUrl } from '
 /** @import { ReplayVector } from './types.js' */
 /** @import { SocketVector } from './types.js' */
 /** @import { RevocationVector } from './types.js' */
+/** @import { VectorDelegation } from './types.js' */
 /** @import { InstructionVector } from './types.js' */
 /** @import { NodeReportVector } from './types.js' */
 /** @import { VectorRequest } from './types.js' */
@@ -403,16 +404,21 @@ export async function buildSessionGrantVectors() {
 
   // ── Revocations ──
   const revokeGrant = buildLine(GRANT_REVOKE_LINE, { network: NETWORK, fluxid: owner.address, before: NOW - 60_000 });
-  const revokeDelegation = buildLine(DELEGATION_REVOKE_LINE, { network: NETWORK, fluxid: ownerEth.address, id: nonce('delegation'), expires: NOW + 7 * 24 * HOUR });
+  const revokeDelegation = buildLine(DELEGATION_REVOKE_LINE, { network: NETWORK, fluxid: ownerEth.address, id: nonce('delegation'), issued: NOW - 60_000, expires: NOW + 7 * 24 * HOUR });
   const revokeAhead = buildLine(GRANT_REVOKE_LINE, { network: NETWORK, fluxid: owner.address, before: NOW + 300_001 });
-  const revokeLong = buildLine(DELEGATION_REVOKE_LINE, { network: NETWORK, fluxid: ownerEth.address, id: nonce('delegation'), expires: NOW + 31 * 24 * HOUR });
+  const revokeLong = buildLine(DELEGATION_REVOKE_LINE, { network: NETWORK, fluxid: ownerEth.address, id: nonce('delegation'), issued: NOW - 60_000, expires: NOW + 31 * 24 * HOUR });
+  const revokeDelegationOld = buildLine(DELEGATION_REVOKE_LINE, { network: NETWORK, fluxid: ownerEth.address, id: nonce('delegation'), issued: NOW - 300_001, expires: NOW + 7 * 24 * HOUR });
+  const revokeDelegationAhead = buildLine(DELEGATION_REVOKE_LINE, { network: NETWORK, fluxid: ownerEth.address, id: nonce('delegation'), issued: NOW + 300_001, expires: NOW + 7 * 24 * HOUR });
   /** @type {RevocationVector[]} */
   const revocations = [
     { name: 'a grant revocation', kind: 'grant', line: revokeGrant, sig: signLine(revokeGrant, owner), expect: { ok: true, fluxid: owner.address, before: NOW - 60_000 } },
     { name: 'a grant revocation signed by another wallet', kind: 'grant', line: revokeGrant, sig: signLine(revokeGrant, stranger), expect: { ok: false, reason: 'grant-signature' } },
     { name: 'a grant revocation whose cutoff is ahead of the clock', kind: 'grant', line: revokeAhead, sig: signLine(revokeAhead, owner), expect: { ok: false, reason: 'clock' } },
-    { name: 'a delegation revocation', kind: 'delegation', line: revokeDelegation, sig: signLine(revokeDelegation, ownerEth), expect: { ok: true, owner: ownerEth.address, id: nonce('delegation'), expires: NOW + 7 * 24 * HOUR } },
+    { name: 'a delegation revocation', kind: 'delegation', line: revokeDelegation, sig: signLine(revokeDelegation, ownerEth), expect: { ok: true, owner: ownerEth.address, id: nonce('delegation'), issued: NOW - 60_000, expires: NOW + 7 * 24 * HOUR } },
     { name: 'a delegation revocation past the longest delegation', kind: 'delegation', line: revokeLong, sig: signLine(revokeLong, ownerEth), expect: { ok: false, reason: 'delegation' } },
+    { name: 'a delegation revocation dated past the session window before the clock, posted', kind: 'delegation', line: revokeDelegationOld, sig: signLine(revokeDelegationOld, ownerEth), expect: { ok: false, reason: 'clock' } },
+    { name: 'a delegation revocation dated past the session window before the clock, for a node catching up', kind: 'delegation', line: revokeDelegationOld, sig: signLine(revokeDelegationOld, ownerEth), catchingUp: true, expect: { ok: true, owner: ownerEth.address, id: nonce('delegation'), issued: NOW - 300_001, expires: NOW + 7 * 24 * HOUR } },
+    { name: 'a delegation revocation dated ahead of the clock', kind: 'delegation', line: revokeDelegationAhead, sig: signLine(revokeDelegationAhead, ownerEth), expect: { ok: false, reason: 'clock' } },
   ];
 
   // ── Node reports ──
@@ -511,6 +517,28 @@ export async function buildSessionGrantVectors() {
   instructionVector('a delegate whose delegation has expired', signed({}, delegate, delegationFor({ issued: NOW - 2 * HOUR, expires: NOW - HOUR })), refused('delegation'));
   instructionVector('a delegate whose delegation is revoked', signed({}, delegate, delegationFor()), refused('delegation'),
     { revokedDelegations: [[ownerEth.address, nonce('delegation')]] });
+  /**
+   * The delegation an accepted delegate instruction names.
+   * @param {number} expires
+   * @returns {VectorDelegation}
+   */
+  const delegated = (expires) => ({ owner: ownerEth.address, id: nonce('delegation'), app: 'myapp', scope: ['view', 'control'], expires });
+  instructionVector('a delegate\'s instruction dated before its delegation was revoked', signed({}, delegate, delegationFor()),
+    { ...expected(delegate, 'delegate'), delegation: delegated(NOW + 7 * 24 * HOUR) },
+    { revokedDelegations: [[ownerEth.address, nonce('delegation'), NOW - 30_000]] });
+  instructionVector('a delegate\'s instruction dated within the revocation grace after its delegation was revoked', signed({}, delegate, delegationFor()),
+    { ...expected(delegate, 'delegate'), delegation: delegated(NOW + 7 * 24 * HOUR) },
+    { revokedDelegations: [[ownerEth.address, nonce('delegation'), NOW - 60_000 - 11 * 60_000 + 1]] });
+  instructionVector('a delegate\'s instruction dated the revocation grace after its delegation was revoked', signed({}, delegate, delegationFor()), refused('delegation'),
+    { revokedDelegations: [[ownerEth.address, nonce('delegation'), NOW - 60_000 - 11 * 60_000]] });
+  instructionVector('a delegate\'s instruction within a delegation that has since expired, for a node catching up',
+    signed({ date: NOW - 2 * HOUR }, delegate, delegationFor({ issued: NOW - 3 * HOUR, expires: NOW - HOUR })),
+    { ...expected(delegate, 'delegate', { date: NOW - 2 * HOUR }), delegation: delegated(NOW - HOUR) },
+    { catchingUp: true });
+  instructionVector('a delegate\'s instruction dated past the session window before the clock, posted',
+    signed({ date: NOW - 300_001 }, delegate, delegationFor()), refused('clock'));
+  instructionVector('a delegate\'s instruction dated before its delegation was issued, for a node catching up',
+    signed({ date: NOW - 2 * HOUR }, delegate, delegationFor()), refused('delegation'), { catchingUp: true });
   instructionVector('a delegate whose delegation carries no signature', signed({}, delegate, { delegation: delegationFor().delegation }), refused('delegation'));
   instructionVector('a delegate whose delegation is for another app', signed({}, delegate, delegationFor({ app: 'otherapp' })), refused('delegation'));
   instructionVector('a delegate whose delegation is issued before the session log starts', signed({}, delegate, delegationFor()), refused('delegation'),

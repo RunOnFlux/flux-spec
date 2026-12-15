@@ -84,14 +84,15 @@ export function buildDelegation({ network, fluxid, to, app, scopes, lifetimeMs, 
 }
 
 /**
- * The revocation of one delegation, held by nodes until it would have expired.
+ * The revocation of one delegation, from `now`, held by nodes until the delegation
+ * would have expired. A delegate's instruction dated from `now` on is refused.
  *
- * @param {{network: SessionNetwork, fluxid: string, id: string, expires: number}} options - the
+ * @param {{network: SessionNetwork, fluxid: string, id: string, expires: number, now?: number|undefined}} options - the
  *   delegation's owner, id and expiry
  * @returns {string}
  */
-export function buildDelegationRevocation({ network, fluxid, id, expires }) {
-  return buildLine(DELEGATION_REVOKE_LINE, { network, fluxid, id, expires });
+export function buildDelegationRevocation({ network, fluxid, id, expires, now = Date.now() }) {
+  return buildLine(DELEGATION_REVOKE_LINE, { network, fluxid, id, issued: now, expires });
 }
 
 /**

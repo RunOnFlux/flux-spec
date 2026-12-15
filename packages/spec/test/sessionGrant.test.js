@@ -8,6 +8,7 @@ import {
   APP_INSTRUCTION_LINE, NODE_REPORT_LINE, APP_CHANGES, buildLine, parseLine, isNonce, approvalRequest, encodeTargetProof, parseTargetProof,
   buildAuthorization, parseAuthorization, requestSignatureBase, requestSignatureFields, parseRequestSignature,
   splitSignedUrl, signedUrl, NETWORKS, DELEGATION_SCOPES, isSessionNetwork, isDelegationScope, isAppChange,
+  SESSION_LIMITS,
 } from '../src/sessionGrant.js';
 import { canonicalJwk, jwkThumbprint, parseSessionKey, encodeSessionKey } from '../src/jwkThumbprint.js';
 import { contentDigest, contentDigestFromHash, parseContentDigest, EMPTY_CONTENT_DIGEST } from '../src/contentDigest.js';
@@ -65,8 +66,8 @@ describe('session grant lines', () => {
     }, `flux-team-approval v1 network=mainnet fluxid=${OWNER} key=${THUMB} id=${NONCE} request="POST /flux/restart?x=1" digest=${EMPTY_CONTENT_DIGEST} targets=2 root=${'ab'.repeat(32)} issued=1 expires=900001`],
     [DELEGATION_LINE, { network: 'mainnet', fluxid: OWNER, to: OTHER, app: 'my-App1', scope: 'view,files', id: NONCE, issued: 0, expires: 10 },
       `flux-delegation v1 network=mainnet fluxid=${OWNER} to=${OTHER} app=my-App1 scope=view,files id=${NONCE} issued=0 expires=10`],
-    [DELEGATION_REVOKE_LINE, { network: 'mainnet', fluxid: OWNER, id: NONCE, expires: 10 },
-      `flux-delegation-revoke v1 network=mainnet fluxid=${OWNER} id=${NONCE} expires=10`],
+    [DELEGATION_REVOKE_LINE, { network: 'mainnet', fluxid: OWNER, id: NONCE, issued: 5, expires: 10 },
+      `flux-delegation-revoke v1 network=mainnet fluxid=${OWNER} id=${NONCE} issued=5 expires=10`],
     [SOCKET_LINE, { target: '1.2.3.4:16127', namespace: '/terminal', issued: 1764316800000, nonce: NONCE },
       `flux-socket v1 target=1.2.3.4:16127 namespace=/terminal issued=1764316800000 nonce=${NONCE}`],
     [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: OWNER, app: 'my-App1', registration: REGISTRATION, change: 'stopped', force: true, date: 1764316800000 },
@@ -199,6 +200,12 @@ describe('session grant lines', () => {
     expect(isNonce(`${NONCE}==`)).to.equal(false);
     expect(isNonce(NONCE.slice(0, 20))).to.equal(false);
     expect(isNonce(encodeBase64url(new Uint8Array(17)))).to.equal(false);
+  });
+});
+
+describe('the session limits', () => {
+  it('give a revocation more than twice the window to reach every node before an instruction it cancels', () => {
+    expect(SESSION_LIMITS.revocationGrace).to.be.greaterThan(2 * SESSION_LIMITS.window);
   });
 });
 

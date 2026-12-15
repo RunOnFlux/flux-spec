@@ -140,6 +140,15 @@ export const SESSION_LIMITS = Object.freeze({
   // consensus: session-delegation-lifetime
   /** A delegation's longest lifetime. */
   delegationLifetime: 30 * 24 * 60 * 60 * 1000,
+  // consensus: session-revocation-grace
+  /**
+   * How long after a delegation's revocation a delegate's instruction still counts.
+   * More than twice the window, for a revocation posted at the end of its window and
+   * an instruction at the start of its own, and the time gossip takes to reach every
+   * node: each node then holds the revocation before an instruction it cancels can
+   * reach it.
+   */
+  revocationGrace: 11 * 60 * 1000,
 });
 
 // ── Field forms ──────────────────────────────────────────────────────
@@ -256,7 +265,7 @@ const LINES = new Map([
   [GRANT_REVOKE_LINE, ['network', 'fluxid', 'before']],
   [TEAM_APPROVAL_LINE, ['network', 'fluxid', 'key', 'id', 'request', { optional: 'digest' }, 'targets', 'root', 'issued', 'expires']],
   [DELEGATION_LINE, ['network', 'fluxid', 'to', 'app', 'scope', 'id', 'issued', 'expires']],
-  [DELEGATION_REVOKE_LINE, ['network', 'fluxid', 'id', 'expires']],
+  [DELEGATION_REVOKE_LINE, ['network', 'fluxid', 'id', 'issued', 'expires']],
   [SOCKET_LINE, ['target', 'namespace', 'issued', 'nonce']],
   [APP_INSTRUCTION_LINE, ['network', 'fluxid', 'app', 'registration', { optional: 'component' }, 'change', { optional: 'force' }, 'date']],
   [NODE_REPORT_LINE, ['network', 'node', 'issued', 'nonce', 'digest']],
