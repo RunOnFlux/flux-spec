@@ -42,8 +42,7 @@
     "test:full": "FLUX_SPEC_INTEGRATION=1 mocha --require ../../scripts/every-test-file-registers.cjs --timeout 600000 'test/integration/**/*.test.js'",
     "test:all": "mocha --require ../../scripts/every-test-file-registers.cjs 'test/unit/**/*.test.js' && FLUX_SPEC_INTEGRATION=1 mocha --require ../../scripts/every-test-file-registers.cjs --timeout 600000 'test/integration/**/*.test.js'",
     "fetch-fixtures": "node test/scripts/fetch-fixtures.js",
-    "generate-sealed-fixtures": "node test/scripts/generate-sealed-v9-fixtures.js",
-    "export-pricing-rows": "node --max-old-space-size=4096 test/scripts/export-pricing-rows.js"
+    "generate-sealed-fixtures": "node test/scripts/generate-sealed-v9-fixtures.js"
   },
   "dependencies": {
     "@noble/hashes": "^2.2.0",

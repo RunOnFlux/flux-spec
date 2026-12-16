@@ -50,3 +50,7 @@ jobs:
       - name: Replay the chain
         working-directory: packages/spec-backend
         run: npm run test:full
+
+      - name: Price the chain
+        working-directory: packages/flux-spec-cjs
+        run: npm run test:full
