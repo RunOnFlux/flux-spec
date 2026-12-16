@@ -8,7 +8,6 @@ dev/
 packages/spec-backend/test/fixtures/all-messages.json
 packages/spec-backend/test/fixtures/all-specs.json
 packages/spec-backend/test/fixtures/sig-verification-results.json
-packages/spec-backend/test/fixtures/pricing-update-rows.json
 
 
 # TypeScript declarations, generated from the JSDoc at pack time

@@ -112,7 +112,8 @@ function networkRegistrationFee(doc, height) {
   });
 
   it('reads every encrypted message, and each carries the empty component list the network prices', () => {
-    expect(result.encrypted).to.equal(15205);
+    // The corpus as of 2026-12-16; permanent messages are never removed.
+    expect(result.encrypted).to.be.at.least(15205);
     expect(result.withEmptyCompose).to.equal(result.encrypted);
   });
 

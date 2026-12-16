@@ -32,10 +32,10 @@ const USD_RATES = {
 };
 
 /**
- * Counts, pinned: they move when the corpus is refetched, and they stop this
- * file passing over an empty list.
+ * The corpus as of 2026-12-16. Permanent messages are never removed, so each
+ * count only grows; a smaller one means the walk missed messages.
  */
-const EXPECTED = {
+const AT_LEAST = {
   messages: 82952,
   cleartext: 67747,
   encrypted: 15205,
@@ -122,25 +122,24 @@ const EXPECTED = {
   });
 
   it('reads the corpus it claims to cover', () => {
-    expect(counts.messages).to.equal(EXPECTED.messages);
-    expect(counts.cleartext).to.equal(EXPECTED.cleartext);
-    expect(counts.encrypted).to.equal(EXPECTED.encrypted);
+    expect(counts.messages).to.be.at.least(AT_LEAST.messages);
+    expect(counts.cleartext).to.be.at.least(AT_LEAST.cleartext);
+    expect(counts.encrypted).to.be.at.least(AT_LEAST.encrypted);
   });
 
   it('prices every cleartext message', () => {
     // Asserted as a count, not as "no failures": zero failures over an empty
     // walk is the same green as a walk that priced everything.
-    expect(counts.priced).to.equal(EXPECTED.cleartext);
+    expect(counts.priced).to.equal(counts.cleartext);
     expect(counts.failures.map((f) => `${f.stage}@${f.height}`)).to.deep.equal([]);
   });
 
   it('quotes every cleartext message on the display path', () => {
-    expect(counts.quoted).to.equal(EXPECTED.cleartext);
+    expect(counts.quoted).to.equal(counts.cleartext);
   });
 
   it('prices the messages whose mount layout it cannot read', () => {
     // The size never depends on the layout.
-    expect(counts.unreadableLayout).to.equal(EXPECTED.unreadableLayout);
-    expect(counts.unreadableLayout).to.be.greaterThan(0);
+    expect(counts.unreadableLayout).to.be.at.least(AT_LEAST.unreadableLayout);
   });
 });
