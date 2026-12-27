@@ -853,7 +853,7 @@ export const MUTATIONS = [
     why: "v9 rules apply where every other node applies v8's",
     package: 'spec',
     file: 'packages/spec/src/v9Activation.js',
-    from: "export const V9_ACTIVATION = new Activation({ main: 3_223_500, labnet: null }, { name: 'v9' });",
+    from: "export const V9_ACTIVATION = new Activation({ main: null, labnet: null }, { name: 'v9' });",
     to: "export const V9_ACTIVATION = new Activation({ main: 1, labnet: null }, { name: 'v9' });",
   },
   {
@@ -899,7 +899,7 @@ export const MUTATIONS = [
     package: 'spec',
     file: 'packages/spec/src/quorumGrantActivation.js',
     from: "export const QUORUM_GRANT_ACTIVATION = new Activation({ main: null, labnet: null }, { name: 'quorumGrant', notBefore: V9_ACTIVATION });",
-    to: "export const QUORUM_GRANT_ACTIVATION = new Activation({ main: 3_223_500, labnet: null }, { name: 'quorumGrant', notBefore: V9_ACTIVATION });",
+    to: "export const QUORUM_GRANT_ACTIVATION = new Activation({ main: 1, labnet: null }, { name: 'quorumGrant' });",
   },
   {
     id: 'p256-half-n',

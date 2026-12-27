@@ -49,6 +49,18 @@ function heightOn(activation, chain) {
   return height;
 }
 
+/** The height v9 starts at on `V9_CHAIN`, above every other pricing height. */
+const V9_AT = 3_223_500;
+
+/** Mainnet's rules, with v9 scheduled. */
+const V9_CHAIN = Chain.HARNESS.withActivations([[V9_ACTIVATION, V9_AT]]);
+
+/**
+ * @param {LegacyDouble} spec
+ * @returns {LegacyDouble} the spec on `V9_CHAIN`
+ */
+const onV9Chain = (spec) => ({ ...spec, chain: V9_CHAIN });
+
 /**
  * These cover what a comparison against the apps on chain cannot reach: the
  * flat-rate extra-instance rule, the before-and-after of each pricing height,
@@ -337,44 +349,44 @@ describe('LegacyPricingEngine.quote — the quote follows consensus', () => {
   it('quotes what the chain charges when its predecessor\'s term was bought at another card, free or not', () => {
     // The previous term was bought at the cheaper card; the chain credits it at
     // that card, so an update that changes nothing still owes the difference.
-    const at = heightOn(V9_ACTIVATION, Chain.MAIN);
+    const at = V9_AT;
+    const v9Spec = onV9Chain(spec);
     const e = engine([{ height: 0, ...CHAIN_RATES }, { height: at - 1, ...PRICIER }]);
-    const previous = { spec, height: at - 2 };
-    const owed = Number(e.updateFee(spec, spec, at, at - 2)) / 1e8;
+    const previous = { spec: v9Spec, height: at - 2 };
+    const owed = Number(e.updateFee(v9Spec, v9Spec, at, at - 2)) / 1e8;
     expect(owed).to.be.above(CHAIN_RATES.minPrice);
-    expect(Number(e.chainFloorPrice(spec, { height: at, previous }))).to.be.below(owed);
+    expect(Number(e.chainFloorPrice(v9Spec, { height: at, previous }))).to.be.below(owed);
 
     for (const free of [true, false]) {
-      const quoted = e.quote(spec, { height: at, previous, free });
+      const quoted = e.quote(v9Spec, { height: at, previous, free });
       expect(quoted.flux, `free: ${free}`).to.equal(owed);
     }
   });
 
   describe('below the v9 height', () => {
-    const at = heightOn(V9_ACTIVATION, Chain.MAIN);
+    const at = V9_AT;
+    const before = onV9Chain(spec);
     const minimum = BigInt(Math.round(PRICIER.minPrice * 1e8));
-    const bigger = specOf({ cpu: 4, memoryMb: 8000, storageGb: 200 });
+    const bigger = onV9Chain(specOf({ cpu: 4, memoryMb: 8000, storageGb: 200 }));
 
     it('charges every update the minimum price, whatever it buys against its predecessor', () => {
       const e = engine([{ height: 0, ...CHAIN_RATES }, { height: at - 10, ...PRICIER }]);
-      expect(e.updateFee(bigger, spec, at - 1, at - 20)).to.equal(minimum);
-      expect(e.updateFee(spec, spec, at - 1, at - 20)).to.equal(minimum);
-      expect(e.chargesOnlyMinimum(bigger, { height: at - 1, previous: { spec, height: at - 20 } })).to.equal(true);
+      expect(e.updateFee(bigger, before, at - 1, at - 20)).to.equal(minimum);
+      expect(e.updateFee(before, before, at - 1, at - 20)).to.equal(minimum);
+      expect(e.chargesOnlyMinimum(bigger, { height: at - 1, previous: { spec: before, height: at - 20 } })).to.equal(true);
     });
 
     it('charges it against its predecessor from the v9 height on', () => {
       const e = engine([{ height: 0, ...CHAIN_RATES }, { height: at - 10, ...PRICIER }]);
-      expect(Number(e.updateFee(bigger, spec, at, at - 20))).to.be.above(Number(minimum));
-      expect(e.chargesOnlyMinimum(bigger, { height: at, previous: { spec, height: at - 20 } })).to.equal(false);
+      expect(Number(e.updateFee(bigger, before, at, at - 20))).to.be.above(Number(minimum));
+      expect(e.chargesOnlyMinimum(bigger, { height: at, previous: { spec: before, height: at - 20 } })).to.equal(false);
     });
 
-    it('on the harness, from whatever height its nodes started with', () => {
-      const harness = Chain.HARNESS.withActivations([[V9_ACTIVATION, NOW]]);
-      const e = engine([{ height: 0, ...CHAIN_RATES }]);
-      /** @param {LegacyDouble} s */
-      const onHarness = (s) => ({ ...s, chain: harness });
-      expect(e.updateFee(onHarness(bigger), onHarness(spec), NOW - 1, NOW - 20)).to.equal(BigInt(Math.round(CHAIN_RATES.minPrice * 1e8)));
-      expect(Number(e.updateFee(onHarness(bigger), onHarness(spec), NOW, NOW - 20))).to.be.above(Math.round(CHAIN_RATES.minPrice * 1e8));
+    it('charges every update the minimum price at any height on mainnet, where v9 is not scheduled', () => {
+      const e = engine([{ height: 0, ...PRICIER }]);
+      const onMain = { ...bigger, chain: Chain.MAIN };
+      expect(e.updateFee(onMain, spec, at, at - 20)).to.equal(minimum);
+      expect(e.updateFee(onMain, spec, Number.MAX_SAFE_INTEGER, at)).to.equal(minimum);
     });
   });
 
@@ -592,12 +604,13 @@ describe('LegacyPricingEngine consensus fees', () => {
     // A 0.11 FLUX term at 90%: all of it unused leaves nothing above the 0.01
     // minimum, half of it leaves (0.11 - 0.055) * 0.9 = 0.0495 -> 0.05, and an
     // expired predecessor leaves 0.099 -> 0.10.
-    const at = heightOn(V9_ACTIVATION, Chain.MAIN);
+    const at = V9_AT;
+    const v9Spec = onV9Chain(spec);
     const e = engineWith(CHAIN_RATES);
-    expect(e.termPrice(spec, at)).to.equal(0.11);
-    expect(e.updateFee(spec, spec, at, at - 1)).to.equal(1_000_000n);
-    expect(e.updateFee(spec, spec, at, at - 44_000)).to.equal(5_000_000n);
-    expect(e.updateFee(spec, spec, at, at - 1_000_000)).to.equal(10_000_000n);
+    expect(e.termPrice(v9Spec, at)).to.equal(0.11);
+    expect(e.updateFee(v9Spec, v9Spec, at, at - 1)).to.equal(1_000_000n);
+    expect(e.updateFee(v9Spec, v9Spec, at, at - 44_000)).to.equal(5_000_000n);
+    expect(e.updateFee(v9Spec, v9Spec, at, at - 1_000_000)).to.equal(10_000_000n);
   });
 });
 
