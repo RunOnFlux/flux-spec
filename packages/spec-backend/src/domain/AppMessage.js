@@ -1,11 +1,12 @@
 import { isAppEventType, LEGACY_APP_EVENT_TYPE } from '@runonflux/flux-spec';
 import {
-  readFields, required, optional, orNull, shapeOf, isString, isText, isNumber, isBoolean, isDate, isObject,
+  readFields, required, optional, orNull, isString, isNumber, isBoolean, isDate, isObject,
 } from '../provider/fieldChecks.js';
 import { ConfirmedAppEvent } from '../event/ConfirmedAppEvent.js';
 import { ConfirmedAppEventLegacy } from '../event/ConfirmedAppEventLegacy.js';
 import { SignedAppEvent } from '../event/SignedAppEvent.js';
 import { isContentManifestDocument } from './StoredContentManifest.js';
+import { isSignedEnvelope } from './signedEnvelope.js';
 
 /**
  * The payment half of a message record: the chain scan's facts about the
@@ -54,15 +55,16 @@ export const ADMISSION_SENDER_FIELDS = Object.freeze(/** @type {const} */ (['cli
 /** @import { AppMessagePool } from './types.js' */
 /** @import { AppMessageFields } from './types.js' */
 /** @import { AppMessageRecord } from './types.js' */
+/** @import { AdmissionOrigin } from './types.js' */
 /** @import { FieldChecks } from '../provider/types.js' */
 
 const isManifest = isContentManifestDocument;
 /** @param {unknown} v @returns {v is 'fluxappregister'|'fluxappupdate'|'zelappregister'|'zelappupdate'} */
 const isEventType = (v) => isAppEventType(v) || v === LEGACY_APP_EVENT_TYPE.REGISTER || v === LEGACY_APP_EVENT_TYPE.UPDATE;
-/** @param {unknown} v @returns {v is 1} */
-const isOne = (v) => v === 1;
 /** @param {unknown} v @returns {v is 1|2} */
 const isEnvelopeVersion = (v) => v === 1 || v === 2;
+/** @param {unknown} v @returns {v is AdmissionOrigin} */
+const isOrigin = (v) => isSignedEnvelope(v) && !Object.values(v).includes('');
 
 /**
  * The check for each field of a message's stored form. Every half is optional
@@ -98,9 +100,7 @@ export const MESSAGE_CHECKS = Object.freeze({
   clientTag: optional(isString),
   clientTagHeight: optional(isNumber),
   clientTagCap: optional(isNumber),
-  origin: optional(shapeOf({
-    version: isOne, timestamp: isNumber, pubKey: isText, signature: isText,
-  })),
+  origin: optional(isOrigin),
   originKey: optional(isString),
 });
 

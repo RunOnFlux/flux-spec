@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import { RecordStore } from '../provider/RecordStore.js';
+import { ADMISSION_SENDER_FIELDS } from './AppMessage.js';
 import {
   required, optional, orNull, isString, isBoolean, isDate, isObject,
 } from '../provider/fieldChecks.js';
@@ -153,12 +154,41 @@ export class HeldMessages {
    * @returns {Promise<string[]>}
    */
   async hashesAdmittedFor(sender) {
-    const entries = Object.entries(sender ?? {});
-    const [entry] = entries;
-    if (entries.length !== 1 || !entry || !['clientTag', 'originKey'].includes(entry[0]) || !isString(entry[1])) {
+    const fields = Object.keys(sender ?? {});
+    const field = ADMISSION_SENDER_FIELDS.find((known) => known === fields[0]);
+    const value = field === undefined ? undefined : Reflect.get(sender, field);
+    if (fields.length !== 1 || field === undefined || !isString(value)) {
       throw new Error('HeldMessages: a sender is named by its clientTag or its originKey');
     }
-    const rows = await this.#records.find({ [`admission.${entry[0]}`]: entry[1] }, { fields: ['message'], required: ['message'] });
-    return rows.map((row) => row.message['hash']).filter(isString);
+    return [...(await this.admittedFor(field, [value])).get(value)?.keys() ?? []];
+  }
+
+  /**
+   * The messages held under each of many senders' admissions, in one read: each
+   * sender's hashes with the instant each is held until, the latest where copies
+   * of one hash are held.
+   * @param {'clientTag'|'originKey'} field - what names a sender
+   * @param {readonly string[]} senders
+   * @returns {Promise<Map<string, Map<string, Date>>>} every sender asked for, an empty map for one with none
+   */
+  async admittedFor(field, senders) {
+    if (!ADMISSION_SENDER_FIELDS.includes(field) || !senders.every(isString)) {
+      throw new Error('HeldMessages: a sender is named by its clientTag or its originKey');
+    }
+    /** @type {Map<string, Map<string, Date>>} */
+    const held = new Map(senders.map((sender) => [sender, new Map()]));
+    if (held.size === 0) return held;
+    const rows = await this.#records.find(
+      { [`admission.${field}`]: { in: [...held.keys()] } },
+      { fields: ['message', 'admission', 'expireAt'], required: ['message', 'expireAt'] },
+    );
+    for (const { message, admission, expireAt } of rows) {
+      const hash = message['hash'];
+      const hashes = held.get(String(admission?.[field]));
+      if (!hashes || !isString(hash)) continue;
+      const until = hashes.get(hash);
+      if (until === undefined || until < expireAt) hashes.set(hash, expireAt);
+    }
+    return held;
   }
 }

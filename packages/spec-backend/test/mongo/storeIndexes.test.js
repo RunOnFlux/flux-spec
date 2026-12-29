@@ -44,7 +44,7 @@ describe('the stores\' indexes on MongoDB', () => {
     expect(byName.get('subject_1')?.['partialFilterExpression']).to.deep.equal({ type: 'nodedown' });
     expect(byName.get('expireAt_1')?.['expireAfterSeconds']).to.equal(0);
     expect([...byName.keys()].sort()).to.deep.equal([
-      '_id_', 'appNames_1_expireAt_1', 'broadcastedAt_1', 'createdAt_1', 'data.newIP_1', 'envelope.pubKey_1_type_1', 'expireAt_1',
+      '_id_', 'appNames_1_expireAt_1', 'broadcastedAt_1', 'createdAt_1', 'data.newIP_1', 'expireAt_1',
       'hash_1_expireAt_1', 'ip_1_type_1_dedupKey_1', 'nameKey_1_expireAt_1', 'nameKey_1_hash_1_expireAt_1', 'outpoint_1_broadcastedAt_1',
       'removedNames_1_expireAt_1', 'subject_1', 'type_1_broadcastedAt_1', 'type_1_dedupKey_1', 'type_1_expireAt_1', 'type_1_ip_1_expireAt_1',
     ]);

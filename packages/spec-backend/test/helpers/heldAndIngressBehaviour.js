@@ -173,5 +173,31 @@ export function heldAndIngressBehaviour(freshProvider) {
       try { await store.hashesAdmittedFor(/** @type {any} */ ({ clientTag: 'c1', originKey: 'o1' })); } catch (error) { refused = error; }
       expect(refused).to.be.an('error');
     });
+
+    it('answers many senders\' held hashes in one read, each held until its last row\'s expiry', async () => {
+      const until = (/** @type {number} */ seconds) => new Date(T0 + 3600_000 + seconds * 1000);
+      const held = (/** @type {Record<string, unknown>} */ msg, /** @type {?Record<string, unknown>} */ admission, /** @type {number} */ when) => ({
+        message: /** @type {any} */ (msg), authenticated: false, arrival: null, admission, heldAt: new Date(T0), expireAt: until(when),
+      });
+      await store.hold([
+        held(message('h1'), { clientTag: 'c1', originKey: 'o1' }, 0),
+        held(message('h1', { forged: 1 }), { clientTag: 'c1', originKey: 'o2' }, 5),
+        held(message('h1', { forged: 2 }), { clientTag: 'c1', originKey: 'o3' }, 4),
+        held(message('h2'), { clientTag: 'c2', originKey: 'o1' }, 1),
+        held(message('h3'), { clientTag: 'c3', originKey: 'o1' }, 2),
+        held(message('h4'), null, 3),
+      ]);
+
+      expect(await store.admittedFor('clientTag', ['c1', 'c2', 'none'])).to.deep.equal(new Map([
+        ['c1', new Map([['h1', until(5)]])],
+        ['c2', new Map([['h2', until(1)]])],
+        ['none', new Map()],
+      ]));
+      expect(await store.admittedFor('originKey', [])).to.deep.equal(new Map());
+
+      let refused = null;
+      try { await store.admittedFor(/** @type {any} */ ('from'), ['x']); } catch (error) { refused = error; }
+      expect(refused).to.be.an('error');
+    });
   });
 }

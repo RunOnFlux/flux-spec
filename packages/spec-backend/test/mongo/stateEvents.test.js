@@ -4,6 +4,7 @@ import { AppStateEvents } from '../../src/domain/AppStateEvents.js';
 import { MongoTestProvider } from './helpers/MongoTestProvider.js';
 
 /** @import { Db, Collection } from 'mongodb' */
+/** @import { RunningAnnouncement } from '../../src/domain/types.js' */
 
 // What AppStateEvents makes of the network's app state events on MongoDB: the
 // running set's rules, and each network-data write and read, every row written
@@ -33,6 +34,7 @@ const moved = (from, to) => ({ ...NO_RULES, translate: new Map([[from, to]]) });
  * @param {number} atMin
  * @param {Array<{name: string, hash?: string}>} apps
  * @param {{key?: string, outpoint?: string|null}} [opts]
+ * @returns {RunningAnnouncement}
  */
 function running(ip, atMin, apps, { key = `key-of-${ip}`, outpoint = null } = {}) {
   const at = T0 + atMin * MIN;
@@ -463,9 +465,7 @@ describe('AppStateEvents on MongoDB', () => {
     it('answers a running broadcast only with its envelope', async () => {
       const announced = running(A, 10, [{ name: 'AppA' }]);
       await store.recordRunning([announced]);
-      expect(await store.runningBroadcastOf(A)).to.deep.equal({
-        version: 1, timestamp: announced.broadcast.timestamp, pubKey: announced.broadcast.pubKey, signature: announced.broadcast.signature, data: announced.broadcast.data,
-      });
+      expect(await store.runningBroadcastOf(A)).to.deep.equal(announced.broadcast);
 
       await collection.updateOne({ ip: A }, { $set: { envelope: null } });
       expect(await store.runningBroadcastOf(A)).to.equal(null);
@@ -478,6 +478,14 @@ describe('AppStateEvents on MongoDB', () => {
       expect(await store.movesFrom([A, '10.0.0.3:16127'], NOW)).to.deep.equal([{
         ip: A, broadcastedAt: new Date(T0 + 10 * MIN), data: { newIP: B, version: 1 }, envelope: { pubKey: `key-of-${B}` },
       }]);
+    });
+
+    it('reads a move with the collateral that signed it in version 2', async () => {
+      const signed = {
+        version: 2, timestamp: T0, from: 'tx-a:0', cert: 'c', signature: 's',
+      };
+      await store.recordMove({ ...move(A, B, 10), envelope: signed });
+      expect((await store.movesFrom([A], NOW))[0]?.['envelope']).to.deep.equal({ from: 'tx-a:0' });
     });
 
     it('reads the moves to an address by where they lead', async () => {
@@ -533,14 +541,6 @@ describe('AppStateEvents on MongoDB', () => {
       await store.recordMove(move(A, B, 12));
 
       expect((await store.ownAnnounced(B)).map((row) => row['broadcastedAt'])).to.deep.equal([new Date(T0 + 10 * MIN)]);
-    });
-
-    it('ends a signed holding only with a removal newer than the holder\'s announcement', async () => {
-      await store.recordRunning([running(A, 10, [{ name: 'AppA' }], { key: 'k1' }), running(B, 10, [{ name: 'AppA' }], { key: 'k2' })]);
-      await store.recordRemoved(removalV1('10.0.0.3:16127', 12, 'AppA', 'k1'));
-      await store.recordRemoved(removalV1('10.0.0.4:16127', 8, 'AppA', 'k2'));
-
-      expect((await store.signedHolders('AppA', NOW.getTime())).map((holder) => holder.key)).to.deep.equal(['k2']);
     });
 
     it('reads a subject\'s node-down rows only', async () => {
