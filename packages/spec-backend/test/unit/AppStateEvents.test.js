@@ -101,7 +101,6 @@ describe('AppStateEvents', () => {
       { fields: ['broadcastedAt'] },
       { fields: ['createdAt'] },
       { fields: ['data.newIP'], where: { type: 'ipchanged' } },
-      { fields: ['envelope.pubKey', 'type'] },
       { fields: ['subject'], where: { type: 'nodedown' } },
       { fields: ['outpoint', 'broadcastedAt'] },
       { fields: ['type', 'dedupKey'] },

@@ -1,16 +1,17 @@
 import { asError } from '@runonflux/flux-spec/internal';
 import { StorageProvider } from '../provider/StorageProvider.js';
 import {
-  readRecord, required, optional, isString, isDate, isNumber, orNull,
+  readRecord, required, optional, isString, isDate, isInstant, isNumber, orNull,
 } from '../provider/fieldChecks.js';
 import {
   resolveRules, runningSetStages, runningRowStages, RUNNING_COUNT_STAGES,
 } from './runningSet.js';
+import { isSignedEnvelope, envelopeOf, signerCollateral } from './signedEnvelope.js';
 
 /** @import { StorageIndex } from '../provider/types.js' */
 /** @import { FieldChecks } from '../provider/types.js' */
 /** @import { AnnouncedValue, RunningRow, RunningSetRead } from './types.js' */
-/** @import { SignedStateBroadcast, ServedBroadcast, InstallErrorRow, InstallingClaimRow, ClaimRelease } from './types.js' */
+/** @import { SignedStateBroadcast, ServedBroadcast, ServedRow, InstallErrorRow, InstallingClaimRow, ClaimRelease } from './types.js' */
 /** @import { StorageRecord, StorageQuery, MergeOrderField, MergeWrite, AggregationStage } from '../provider/types.js' */
 /** @import { StateEventRow, StateEventEnvelope, RunningAnnouncement, StateMessageWrite, NodeDownWrite, GrantWorld, SignedHolder } from './types.js' */
 
@@ -43,7 +44,7 @@ const MASTERLEASE_ORDER = Object.freeze([
 
 // A recorded move's fields its readers follow it by.
 // consensus: move-fields-signer
-const MOVE_FIELDS = Object.freeze(['ip', 'broadcastedAt', 'data.newIP', 'data.version', 'envelope.pubKey']);
+const MOVE_FIELDS = Object.freeze(['ip', 'broadcastedAt', 'data.newIP', 'data.version', 'envelope.pubKey', 'envelope.from']);
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isPlainObject = (value) => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
@@ -131,8 +132,6 @@ function isAnnounced(value) {
 const isAnnouncedObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) && isAnnounced(value);
 /** @param {unknown} value @returns {value is string} */
 const isNamed = (value) => typeof value === 'string' && value.length > 0;
-/** @param {unknown} value @returns {value is number} */
-const isInstant = (value) => typeof value === 'number' && Number.isFinite(value);
 /** @param {unknown} value @returns {value is 'active'|'draining'|'stopping'} */
 const isState = (value) => value === 'active' || value === 'draining' || value === 'stopping';
 
@@ -179,12 +178,9 @@ const CLAIM_CHECKS = Object.freeze({
 /** @type {FieldChecks<{nameKey: string}>} */
 const NAME_KEY_CHECKS = Object.freeze({ nameKey: required(isString) });
 
-/** @type {FieldChecks<ServedBroadcast>} */
+/** @type {FieldChecks<ServedRow>} */
 const SERVED_CHECKS = Object.freeze({
-  version: required(isNumber),
-  timestamp: required(isNumber),
-  pubKey: required(isString),
-  signature: required(isString),
+  envelope: required(isSignedEnvelope),
   data: required(isAnnouncedObject),
   broadcastedAt: required(isDate),
   receivedAt: required(isDate),
@@ -214,6 +210,12 @@ const COUNT_CHECKS = Object.freeze({
  * `{name, hash, ...}`) and `appNames`, the names lowercased; a removal holds
  * `data.appName` (version 1) or `data.apps` (version 2, names) and
  * `removedNames`, the names lowercased; a certificate may hold a Date `since`.
+ *
+ * A row keeps the envelope of the message it holds in the form it was signed:
+ * version 1 under the node's public key, version 2 under its collateral and its
+ * runtime key's certificate. An announcement and a removal also hold `outpoint`,
+ * the collateral of the node that made it: the one a version 2 envelope names,
+ * or the one the caller resolved, null when it is not known.
  *
  * An install error is one record per node, app and spec hash, and a claim one
  * per node, app and replica (an untagged claim is the app's alone): the signed
@@ -248,7 +250,6 @@ export class AppStateEvents {
     { fields: ['broadcastedAt'] },
     { fields: ['createdAt'] },
     { fields: ['data.newIP'], where: { type: MOVED } },
-    { fields: ['envelope.pubKey', 'type'] },
     { fields: ['subject'], where: { type: NODE_DOWN } },
     { fields: ['outpoint', 'broadcastedAt'] },
     { fields: ['type', 'dedupKey'] },
@@ -613,8 +614,8 @@ export class AppStateEvents {
       const apps = isPlainObject(data) ? data['apps'] : undefined;
       if (!isPlainObject(data) || !isNamed(data['ip']) || !isInstant(data['broadcastedAt']) || !Array.isArray(apps)
         || !apps.every((app) => isPlainObject(app) && typeof app['name'] === 'string')
-        || !(outpoint === null || isString(outpoint))) {
-        throw new Error('AppStateEvents: a running announcement holds ip, broadcastedAt and the apps it names, with its outpoint or null');
+        || !(outpoint === null || isString(outpoint)) || !isSignedEnvelope(broadcast)) {
+        throw new Error('AppStateEvents: a running announcement is a signed envelope around ip, broadcastedAt and the apps it names, with its outpoint or null');
       }
       const ip = String(data['ip']);
       const at = Number(data['broadcastedAt']);
@@ -623,7 +624,7 @@ export class AppStateEvents {
         query: { ip, type: RUNNING, dedupKey: 'v2' },
         record: {
           ip,
-          outpoint,
+          outpoint: signerCollateral(broadcast, outpoint),
           type: RUNNING,
           dedupKey: 'v2',
           broadcastedAt: new Date(at),
@@ -631,9 +632,7 @@ export class AppStateEvents {
           // consensus: running-names-lowercased
           appNames: apps.map((app) => String(/** @type {Record<string, unknown>} */ (app)['name']).toLowerCase()),
           data,
-          envelope: {
-            version: broadcast.version, timestamp: broadcast.timestamp, pubKey: broadcast.pubKey, signature: broadcast.signature,
-          },
+          envelope: envelopeOf(broadcast),
         },
         // consensus: running-received-stamp
         ...(receivedAt === undefined ? {} : { always: { receivedAt } }),
@@ -648,14 +647,17 @@ export class AppStateEvents {
    * Records a node's removal of apps: one row per app it names (version 1), or
    * per message naming several (version 2), newest by broadcast time.
    *
-   * @param {StateMessageWrite} write
+   * @param {StateMessageWrite & {outpoint?: ?string}} write - `outpoint`: the
+   *   collateral of the node that removed them, when the caller resolved it
    * @returns {Promise<boolean>} whether it was newer than the row held
    */
-  async recordRemoved({ message, envelope, receivedAt }) {
+  async recordRemoved({
+    message, envelope, outpoint = null, receivedAt,
+  }) {
     AppStateEvents.#checkInstant(receivedAt, 'receivedAt');
     const names = AppStateEvents.#removedNames(message);
-    if (!isNamed(message['ip']) || !isInstant(message['broadcastedAt']) || names === null) {
-      throw new Error('AppStateEvents: a removal holds ip, broadcastedAt and the apps it removes');
+    if (!isNamed(message['ip']) || !isInstant(message['broadcastedAt']) || names === null || !(outpoint === null || isString(outpoint))) {
+      throw new Error('AppStateEvents: a removal holds ip, broadcastedAt and the apps it removes, with its outpoint or null');
     }
     const ip = String(message['ip']);
     const at = Number(message['broadcastedAt']);
@@ -665,6 +667,7 @@ export class AppStateEvents {
       query: { ip, type: REMOVED, dedupKey },
       record: {
         ip,
+        outpoint: signerCollateral(envelope, outpoint),
         type: REMOVED,
         dedupKey,
         broadcastedAt: new Date(at),
@@ -949,7 +952,8 @@ export class AppStateEvents {
 
   /**
    * The moves recorded away from any of `ips` that stand at `now`: each
-   * row's ip, broadcastedAt, data.newIP, data.version and envelope.pubKey.
+   * row's ip, broadcastedAt, data.newIP, data.version and its signer, the
+   * envelope.pubKey of version 1 or the envelope.from of version 2.
    * @param {readonly string[]} ips
    * @param {Date} now
    * @returns {Promise<StateEventRow[]>}
@@ -1092,52 +1096,64 @@ export class AppStateEvents {
   }
 
   /**
-   * The holders of an app by their own signed word at an instant: each signing
-   * key whose newest version 2 announcement standing then names the app (by
-   * name without case), and which signed no removal of it standing then and
-   * newer than that announcement.
+   * The holders of an app by their own signed word at an instant: each node
+   * whose newest version 2 announcement standing then names the app (by name
+   * without case), and which made no removal of it standing then and newer than
+   * that announcement.
+   *
+   * A node is its collateral, whichever key it signs under and whichever address
+   * it announces from: one key can sign for many nodes. An announcement whose
+   * node is not known counts for none; a removal whose node is not known is
+   * taken for the node announcing at the address it was made from.
    * @param {string} appName
    * @param {number} atMs - epoch ms
-   * @returns {Promise<SignedHolder[]>} one per key: its newest announcement's address and expiry
+   * @returns {Promise<SignedHolder[]>} one per node
    */
   async signedHolders(appName, atMs) {
     const nameKey = String(appName).toLowerCase();
     const standing = { gt: new Date(atMs) };
-    const fields = ['ip', 'type', 'broadcastedAt', 'expireAt', 'appNames', 'envelope.pubKey'];
     const naming = await this.#projectedRows({
       type: RUNNING, dedupKey: 'v2', appNames: nameKey, expireAt: standing,
-    }, fields);
-    const keys = [...new Set(naming.map(AppStateEvents.#signerOf).filter((key) => key !== null))];
-    if (keys.length === 0) return [];
+    }, ['outpoint']);
+    const nodes = [...new Set(naming.map((row) => row['outpoint']).filter(isString))];
+    if (nodes.length === 0) return [];
     const [announcements, removals] = await Promise.all([
       this.#projectedRows({
-        type: RUNNING, dedupKey: 'v2', 'envelope.pubKey': { in: keys }, expireAt: standing,
-      }, fields),
+        type: RUNNING, dedupKey: 'v2', outpoint: { in: nodes }, expireAt: standing,
+      }, ['ip', 'outpoint', 'broadcastedAt', 'expireAt', 'appNames', 'envelope.pubKey']),
       this.#projectedRows({
-        type: REMOVED, removedNames: nameKey, 'envelope.pubKey': { in: keys }, expireAt: standing,
-      }, fields),
+        type: REMOVED, removedNames: nameKey, expireAt: standing,
+      }, ['ip', 'outpoint', 'broadcastedAt']),
     ]);
     /** @type {Map<string, StateEventRow>} */
     const newest = new Map();
     for (const event of announcements) {
-      const key = String(AppStateEvents.#signerOf(event));
-      const held = newest.get(key);
-      if (!held || AppStateEvents.#later(event['broadcastedAt'], held['broadcastedAt'])) newest.set(key, event);
+      const node = String(event['outpoint']);
+      const held = newest.get(node);
+      if (!held || AppStateEvents.#later(event['broadcastedAt'], held['broadcastedAt'])) newest.set(node, event);
     }
-    /** @type {Map<string, unknown>} */
+    // By the node that made each removal, or the address of one whose node is not known.
+    /** @type {Map<unknown, unknown>} */
     const removedAt = new Map();
-    for (const event of removals) {
-      const key = String(AppStateEvents.#signerOf(event));
-      if (!removedAt.has(key) || AppStateEvents.#later(event['broadcastedAt'], removedAt.get(key))) removedAt.set(key, event['broadcastedAt']);
+    for (const { outpoint, ip, broadcastedAt } of removals) {
+      // consensus: signed-holder-removal-of-node
+      const by = isString(outpoint) ? outpoint : ip;
+      if (!removedAt.has(by) || AppStateEvents.#later(broadcastedAt, removedAt.get(by))) removedAt.set(by, broadcastedAt);
     }
     /** @type {SignedHolder[]} */
     const holders = [];
-    newest.forEach((event, key) => {
+    newest.forEach((event, collateral) => {
       const names = event['appNames'];
       if (!(Array.isArray(names) && names.includes(nameKey))) return;
       // consensus: signed-holder-removal-newer
-      if (removedAt.has(key) && AppStateEvents.#later(removedAt.get(key), event['broadcastedAt'])) return;
-      holders.push({ key, ip: /** @type {string} */ (event['ip']), expireAt: /** @type {Date} */ (event['expireAt']) });
+      if ([collateral, event['ip']].some((by) => removedAt.has(by) && AppStateEvents.#later(removedAt.get(by), event['broadcastedAt']))) return;
+      holders.push({
+        collateral,
+        key: AppStateEvents.#signingKeyOf(event),
+        ip: /** @type {string} */ (event['ip']),
+        broadcastedAt: /** @type {Date} */ (event['broadcastedAt']),
+        expireAt: /** @type {Date} */ (event['expireAt']),
+      });
     });
     return holders;
   }
@@ -1301,11 +1317,11 @@ export class AppStateEvents {
   }
 
   /**
-   * The key that signed a row, or null.
+   * The public key a version 1 row was signed with, or null.
    * @param {StateEventRow} row
    * @returns {?string}
    */
-  static #signerOf(row) {
+  static #signingKeyOf(row) {
     const envelope = row['envelope'];
     const key = isPlainObject(envelope) ? envelope['pubKey'] : undefined;
     return key ? String(key) : null;
@@ -1416,20 +1432,8 @@ export class AppStateEvents {
       { type, broadcastedAt: { gt: after } },
       { fields: ['envelope', 'data', 'broadcastedAt', 'receivedAt', 'expireAt'], sort: { broadcastedAt: 1 } },
     );
-    const served = stored.map((row) => {
-      const envelope = isAnnouncedObject(row['envelope']) ? row['envelope'] : {};
-      return {
-        version: envelope['version'],
-        timestamp: envelope['timestamp'],
-        pubKey: envelope['pubKey'],
-        signature: envelope['signature'],
-        data: row['data'],
-        broadcastedAt: row['broadcastedAt'],
-        receivedAt: row['receivedAt'],
-        ...(withExpiry ? { expireAt: row['expireAt'] } : {}),
-      };
-    });
-    return this.#read(served, SERVED_CHECKS);
+    const served = stored.map(({ expireAt, ...row }) => (withExpiry ? { ...row, expireAt } : row));
+    return this.#read(served, SERVED_CHECKS).map(({ envelope, ...row }) => ({ ...envelopeOf(envelope), ...row }));
   }
 
   /**
@@ -1444,9 +1448,7 @@ export class AppStateEvents {
    * @returns {{query: StorageRecord, record: StorageRecord}}
    */
   #eventWrite(type, dedupKey, broadcast, receivedAt, expiryMs, fields) {
-    const {
-      version, timestamp, pubKey, signature, data,
-    } = broadcast;
+    const { data } = broadcast;
     const ip = String(data['ip']);
     const at = Number(data['broadcastedAt']);
     return {
@@ -1460,9 +1462,7 @@ export class AppStateEvents {
         expireAt: new Date(at + expiryMs),
         receivedAt,
         data,
-        envelope: {
-          version, timestamp, pubKey, signature,
-        },
+        envelope: envelopeOf(broadcast),
       },
     };
   }
@@ -1478,10 +1478,8 @@ export class AppStateEvents {
     if (!(receivedAt instanceof Date) || Number.isNaN(receivedAt.getTime())) {
       throw new Error('AppStateEvents: a write states when this node took the broadcast (receivedAt, a Date)');
     }
-    const envelopeHolds = isInstant(broadcast?.version) && isInstant(broadcast.timestamp)
-      && isString(broadcast.pubKey) && isString(broadcast.signature);
     const data = broadcast?.data;
-    if (!envelopeHolds || !isAnnouncedObject(data)) {
+    if (!isSignedEnvelope(broadcast) || !isAnnouncedObject(data)) {
       throw new Error('AppStateEvents: a broadcast is a signed envelope around its message (data)');
     }
     if (!isNamed(data['ip']) || !isInstant(data['broadcastedAt'])

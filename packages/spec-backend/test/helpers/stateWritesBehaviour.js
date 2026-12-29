@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { AppStateEvents } from '../../src/domain/AppStateEvents.js';
 
 /** @import { StorageProvider } from '../../src/provider/StorageProvider.js' */
-/** @import { SignedStateBroadcast } from '../../src/domain/types.js' */
+/** @import { AnnouncedObject, SignedStateBroadcast } from '../../src/domain/types.js' */
 
 // What AppStateEvents' writers keep and what its reads and sync answers make of
 // it, every row written through the writers. Declared once, run by the unit
@@ -88,6 +88,42 @@ export function withdrawal({
     },
   };
 }
+
+/**
+ * A message as a node signs it in version 2: under its collateral and its
+ * runtime key's certificate.
+ * @param {AnnouncedObject} data
+ * @param {string} from
+ * @returns {SignedStateBroadcast}
+ */
+export function signedV2(data, from) {
+  const at = Number(data['broadcastedAt']);
+  return {
+    version: 2, timestamp: at + 5, from, cert: `cert-of-${from}`, signature: `v2-${from}-${at}`, data,
+  };
+}
+
+/**
+ * A running announcement's message.
+ * @param {string} ip
+ * @param {number} at
+ * @param {string[]} names
+ * @returns {AnnouncedObject}
+ */
+const runningData = (ip, at, names) => ({
+  type: 'fluxapprunning', version: 2, ip, broadcastedAt: at, apps: names.map((name) => ({ name, hash: 'h1' })),
+});
+
+/**
+ * @param {string} ip
+ * @param {number} at
+ * @param {string[]} names
+ * @param {string} [key]
+ * @returns {SignedStateBroadcast}
+ */
+const runningV1 = (ip, at, names, key = 'k1') => ({
+  version: 1, timestamp: at + 5, pubKey: key, signature: `ran-${ip}-${at}`, data: runningData(ip, at, names),
+});
 
 /**
  * @param {() => Promise<StorageProvider>} freshProvider - a provider over an empty store, each call
@@ -386,6 +422,166 @@ export function stateWritesBehaviour(freshProvider) {
         expect(refused, JSON.stringify(bad)).to.be.an('error');
       }
       expect(await store.installErrors({ now: NOW })).to.deep.equal([]);
+    });
+  });
+
+  describe('broadcasts signed in version 2', () => {
+    const NODE = 'tx-a:3';
+
+    it('serves a claim and an install error as signed, by collateral and certificate', async () => {
+      const claimed = signedV2(claim({ at: T0 }).data, NODE);
+      const failed = signedV2(installError({ at: T0, name: 'AppB' }).data, NODE);
+      await store.recordInstalling(claimed, RECEIVED);
+      await store.recordInstallError(failed, RECEIVED);
+
+      const arrival = { broadcastedAt: new Date(T0), receivedAt: RECEIVED };
+      expect(await store.installingSince(new Date(0))).to.deep.equal([{ ...claimed, ...arrival }]);
+      expect(await store.installErrorsSince(new Date(0))).to.deep.equal([
+        { ...failed, ...arrival, expireAt: new Date(T0 + TIMING.installErrorExpiryMs) },
+      ]);
+    });
+
+    it('answers a running announcement as signed', async () => {
+      const announced = signedV2(runningData(A, T0, ['AppA']), NODE);
+      await store.recordRunning([{ broadcast: announced, outpoint: NODE }]);
+      expect(await store.runningBroadcastOf(A)).to.deep.equal(announced);
+    });
+
+    it('replaces a version 1 signature whole, leaving no key beside the collateral', async () => {
+      const announced = signedV2(runningData(A, T0 + MIN, ['AppA']), NODE);
+      await store.recordRunning([{ broadcast: runningV1(A, T0, ['AppA']), outpoint: NODE }]);
+      await store.recordRunning([{ broadcast: announced, outpoint: NODE }]);
+      expect(await store.runningBroadcastOf(A)).to.deep.equal(announced);
+
+      const claimed = signedV2(claim({ at: T0 + MIN }).data, NODE);
+      await store.recordInstalling(claim({ at: T0 }), RECEIVED);
+      await store.recordInstalling(claimed, RECEIVED);
+      expect((await store.installingSince(new Date(0))).map(({ broadcastedAt, receivedAt, ...signed }) => signed)).to.deep.equal([claimed]);
+    });
+
+    it('keeps of a broadcast only what its version signs under', async () => {
+      const one = claim({ at: T0 });
+      const two = signedV2(claim({ at: T0, ip: B }).data, NODE);
+      await store.recordInstallingBatch([
+        /** @type {any} */ ({ ...one, from: NODE, cert: 'c' }), /** @type {any} */ ({ ...two, pubKey: 'k' }),
+      ], RECEIVED);
+      const served = await store.installingSince(new Date(0));
+      expect(served.map(({ broadcastedAt, receivedAt, ...signed }) => signed)).to.have.deep.members([one, two]);
+    });
+
+    it('refuses a broadcast no known version signs', async () => {
+      const claimed = claim({ at: T0 });
+      const announced = runningV1(A, T0, ['AppA']);
+      for (const unsigned of [{ version: 3 }, { pubKey: undefined }, { signature: undefined }]) {
+        for (const write of [
+          () => store.recordInstalling(/** @type {any} */ ({ ...claimed, ...unsigned }), RECEIVED),
+          () => store.recordRunning([{ broadcast: /** @type {any} */ ({ ...announced, ...unsigned }), outpoint: NODE }]),
+        ]) {
+          let refused = null;
+          try { await write(); } catch (error) { refused = error; }
+          expect(refused, JSON.stringify(unsigned)).to.be.an('error');
+        }
+      }
+      expect(await store.hasRunningRow(A)).to.equal(false);
+    });
+
+    it('refuses one that names no collateral or carries no certificate', async () => {
+      for (const missing of ['from', 'cert']) {
+        const unsigned = /** @type {any} */ ({ ...signedV2(claim({ at: T0 }).data, NODE), pubKey: 'k', [missing]: undefined });
+        const announced = /** @type {any} */ ({ ...signedV2(runningData(A, T0, ['AppA']), NODE), pubKey: 'k', [missing]: undefined });
+        for (const write of [() => store.recordInstalling(unsigned, RECEIVED), () => store.recordRunning([{ broadcast: announced, outpoint: NODE }])]) {
+          let refused = null;
+          try { await write(); } catch (error) { refused = error; }
+          expect(refused, missing).to.be.an('error');
+        }
+      }
+      expect(await store.hasRunningRow(A)).to.equal(false);
+    });
+  });
+
+  describe('the signed holders of an app', () => {
+    const C = '10.0.0.3:16127';
+    const AT = NOW.getTime();
+
+    /** @param {SignedStateBroadcast} broadcast @param {?string} [outpoint] */
+    const ran = (broadcast, outpoint = null) => store.recordRunning([{ broadcast, outpoint }]);
+    /**
+     * @param {string} ip
+     * @param {number} at
+     * @param {{outpoint?: string, from?: string}} signer - a version 1 removal's node when known, or a version 2 one's collateral
+     */
+    const removed = (ip, at, { outpoint, from }) => store.recordRemoved({
+      message: {
+        type: 'fluxappremoved', version: 1, ip, appName: 'AppA', broadcastedAt: at,
+      },
+      envelope: from === undefined
+        ? {
+          version: 1, timestamp: at, pubKey: 'k1', signature: 's',
+        }
+        : {
+          version: 2, timestamp: at, from, cert: 'c', signature: 's',
+        },
+      ...(outpoint === undefined ? {} : { outpoint }),
+      receivedAt: RECEIVED,
+    });
+    const nodes = async () => (await store.signedHolders('AppA', AT)).map((holder) => holder.collateral).sort();
+
+    it('names each by its collateral, with the key of a version 1 announcement and its newest announcement\'s address and times', async () => {
+      await ran(runningV1(A, T0, ['appa']), 'tx-a:0');
+      await ran(signedV2(runningData(B, T0 + MIN, ['AppA']), 'tx-b:0'));
+
+      expect(await store.signedHolders('AppA', AT)).to.have.deep.members([
+        {
+          collateral: 'tx-a:0', key: 'k1', ip: A, broadcastedAt: new Date(T0), expireAt: new Date(T0 + TIMING.runningExpiryMs),
+        },
+        {
+          collateral: 'tx-b:0', key: null, ip: B, broadcastedAt: new Date(T0 + MIN), expireAt: new Date(T0 + MIN + TIMING.runningExpiryMs),
+        },
+      ]);
+    });
+
+    it('counts each node of one signing key', async () => {
+      await ran(runningV1(A, T0, ['AppA'], 'k1'), 'tx-a:0');
+      await ran(runningV1(B, T0, ['AppA'], 'k1'), 'tx-b:0');
+      expect(await nodes()).to.deep.equal(['tx-a:0', 'tx-b:0']);
+    });
+
+    it('counts a node once across an address move and a change of version, by its newest announcement', async () => {
+      await ran(runningV1(A, T0, ['AppA']), 'tx-a:0');
+      await ran(signedV2(runningData(B, T0 + MIN, ['AppA']), 'tx-a:0'));
+      expect((await store.signedHolders('AppA', AT)).map(({ collateral, ip }) => [collateral, ip])).to.deep.equal([['tx-a:0', B]]);
+
+      await ran(signedV2(runningData(C, T0 + 2 * MIN, ['AppB']), 'tx-a:0'));
+      expect(await nodes()).to.deep.equal([]);
+    });
+
+    it('ends a holding with the node\'s own newer removal from any address, in either version', async () => {
+      await ran(runningV1(A, T0, ['AppA'], 'k1'), 'tx-a:0');
+      await ran(signedV2(runningData(B, T0, ['AppA']), 'tx-b:0'));
+      await ran(runningV1('10.0.0.4:16127', T0, ['AppA'], 'k1'), 'tx-d:0');
+      await removed(C, T0 + MIN, { outpoint: 'tx-a:0' });
+      await removed('10.0.0.5:16127', T0 + MIN, { from: 'tx-b:0' });
+      await removed('10.0.0.6:16127', T0 - MIN, { outpoint: 'tx-d:0' });
+      expect(await nodes()).to.deep.equal(['tx-d:0']);
+    });
+
+    it('takes the newest of a node\'s removals', async () => {
+      await ran(runningV1(A, T0, ['AppA']), 'tx-a:0');
+      await removed(B, T0 + MIN, { outpoint: 'tx-a:0' });
+      await removed(C, T0 - MIN, { outpoint: 'tx-a:0' });
+      expect(await nodes()).to.deep.equal([]);
+    });
+
+    it('takes a removal whose node is not known at the address it was made from', async () => {
+      await ran(runningV1(A, T0, ['AppA'], 'k1'), 'tx-a:0');
+      await ran(runningV1(B, T0, ['AppA'], 'k1'), 'tx-b:0');
+      await removed(A, T0 + MIN, {});
+      expect(await nodes()).to.deep.equal(['tx-b:0']);
+    });
+
+    it('counts no announcement whose node is not known', async () => {
+      await ran(runningV1(A, T0, ['AppA']));
+      expect(await nodes()).to.deep.equal([]);
     });
   });
 }

@@ -605,6 +605,23 @@ describe('AppMessages', () => {
       expect(paid).to.not.have.any.keys('clientTag', 'clientTagHeight', 'clientTagCap', 'origin', 'originKey');
     });
 
+    it('reads an admission signed in version 2 back as signed, and refuses a stored one that is neither form', async () => {
+      const contents = v2Contents('admittedv2');
+      /** @type {AdmissionOrigin} */
+      const origin = {
+        version: 2, timestamp: 7, from: `${'aa'.repeat(32)}:3`, cert: 'Y2VydA==', signature: 'sig',
+      };
+      await messages.storeContents(contents, { receivedAt: new Date(5), payableUntil: new Date(9), origin, originKey: 't1operator' });
+      expect((await messages.byHash(contents.hash))?.pool?.origin).to.deep.equal(origin);
+
+      for (const [i, bad] of [{ ...origin, cert: undefined }, { ...origin, from: undefined, pubKey: '04aa' }, { ...origin, version: 3 }].entries()) {
+        const refused = v2Contents(`admittedbad${i}`);
+        // eslint-disable-next-line no-await-in-loop
+        await messages.storeContents(refused, { receivedAt: new Date(5), origin: /** @type {any} */ (bad) })
+          .then(() => { throw new Error('accepted'); }, (error) => expect(error.message).to.match(/not read back/));
+      }
+    });
+
     it('answers the pooled hashes of one client tag or one admitting key, never a paid one', async () => {
       const tagA = 'a'.repeat(64);
       const tagB = 'b'.repeat(64);

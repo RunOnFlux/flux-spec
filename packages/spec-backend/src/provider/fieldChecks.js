@@ -56,6 +56,8 @@ export const isText = (value) => typeof value === 'string' && value.length > 0;
 /** @param {unknown} value @returns {value is number} */
 export const isNumber = (value) => typeof value === 'number';
 /** @param {unknown} value @returns {value is number} */
+export const isInstant = (value) => typeof value === 'number' && Number.isFinite(value);
+/** @param {unknown} value @returns {value is number} */
 export const isInteger = (value) => Number.isInteger(value);
 /** @param {unknown} value @returns {value is boolean} */
 export const isBoolean = (value) => typeof value === 'boolean';

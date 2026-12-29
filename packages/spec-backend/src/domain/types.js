@@ -70,9 +70,25 @@
  */
 
 /**
+ * What signs a node's message in version 1: the node's public key.
+ * @typedef {{version: 1, timestamp: number, pubKey: string, signature: string}} KeySignedEnvelope
+ */
+
+/**
+ * What signs a node's message in version 2: the node's collateral outpoint and
+ * the certificate its node key made of the runtime key that signed.
+ * @typedef {{version: 2, timestamp: number, from: string, cert: string, signature: string}} CollateralSignedEnvelope
+ */
+
+/**
+ * What signs a node's message, in the form it was signed.
+ * @typedef {KeySignedEnvelope|CollateralSignedEnvelope} SignedEnvelope
+ */
+
+/**
  * A node's signature over a message it admitted, as the node broadcast frame
  * carries it.
- * @typedef {{version: 1, timestamp: number, pubKey: string, signature: string}} AdmissionOrigin
+ * @typedef {SignedEnvelope} AdmissionOrigin
  */
 
 /**
@@ -602,12 +618,12 @@
 /**
  * A node's signed broadcast of an app state event, as it arrived: the
  * envelope and the message signed.
- * @typedef {Object} SignedStateBroadcast
- * @property {number} version
- * @property {number} timestamp
- * @property {string} pubKey
- * @property {string} signature
- * @property {AnnouncedObject} data
+ * @typedef {SignedEnvelope & {data: AnnouncedObject}} SignedStateBroadcast
+ */
+
+/**
+ * The fields of a stored broadcast a syncing peer is served.
+ * @typedef {{envelope: SignedEnvelope, data: AnnouncedObject, broadcastedAt: Date, receivedAt: Date, expireAt?: Date}} ServedRow
  */
 
 /**
@@ -697,7 +713,8 @@
 
 /**
  * A node's running announcement to record: the signed broadcast, and the
- * outpoint of the node that announced it (null when unresolved).
+ * outpoint of the node that announced it (null when unresolved; a version 2
+ * broadcast names its own).
  * @typedef {Object} RunningAnnouncement
  * @property {SignedStateBroadcast} broadcast
  * @property {?string} outpoint
@@ -735,9 +752,10 @@
  */
 
 /**
- * One holder of an app by its own signed word: its signing key, the address
- * of its newest announcement and when that expires.
- * @typedef {{key: string, ip: string, expireAt: Date}} SignedHolder
+ * One holder of an app by its own signed word: its collateral, the public key
+ * that signed its newest announcement (null for one signed in version 2), and
+ * that announcement's address, time and expiry.
+ * @typedef {{collateral: string, key: ?string, ip: string, broadcastedAt: Date, expireAt: Date}} SignedHolder
  */
 
 /**
