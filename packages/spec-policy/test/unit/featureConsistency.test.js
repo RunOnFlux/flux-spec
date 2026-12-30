@@ -186,13 +186,14 @@ describe('derived views project faithfully from the registry', () => {
 });
 
 describe('detector behavior', () => {
-  it('detects every feature from a representative spec', () => {
-    const spec = allFeaturesSpec();
-    // encryptedSpec keys on the real encryption bit (isEncrypted), not a field.
-    const inputs = extractPricingInputs(spec, { isEncrypted: true });
+  it('detects every feature from two representative specs', () => {
     const detected = new Set();
-    for (const [name, detector] of Object.entries(FEATURE_DETECTORS)) {
-      if (detector(inputs)) detected.add(name);
+    for (const spec of [allFeaturesSpec(), allFeaturesSpec({ synced: true })]) {
+      // encryptedSpec keys on the real encryption bit (isEncrypted), not a field.
+      const inputs = extractPricingInputs(spec, { isEncrypted: true });
+      for (const [name, detector] of Object.entries(FEATURE_DETECTORS)) {
+        if (detector(inputs)) detected.add(name);
+      }
     }
     const expected = new Set(Object.keys(FEATURE_DETECTORS));
     const missing = [...expected].filter((n) => !detected.has(n));
@@ -241,8 +242,7 @@ describe('a launch config can set a price for every feature', () => {
 describe('engine consumes every feature fee tag', () => {
   // A fee tag can be defined and detected yet never summed by the engine — an
   // orphan that silently charges $0. For each feature fee tag, an engine with ONLY that fee
-  // non-zero must move the feature subtotal for a spec that exercises every feature.
-  const spec = allFeaturesSpec();
+  // non-zero must move the feature subtotal for the spec that exercises the feature.
   // isEncrypted: true so the encryptedSpec fee — which keys on the real encryption
   // bit (ctx.isEncrypted), not a spec field — is exercisable.
   const ctx = { height: 1000, duration: 2640000, asOf: Date.parse('2026-01-01T00:00:00Z'), isEncrypted: true };
@@ -253,7 +253,7 @@ describe('engine consumes every feature fee tag', () => {
         featureFees: { [e.feeTagName]: 1_000_000 },
         modifiers: {},
       });
-      const breakdown = await engine.price(spec, ctx);
+      const breakdown = await engine.price(allFeaturesSpec({ synced: e.key === 'sync' }), ctx);
       expect(
         breakdown.features.subtotal,
         `${e.feeTagName} is defined but the engine never sums it`,
@@ -267,19 +267,22 @@ describe('breakdown fixture cross-check (independent hand-computed expectations)
   // drive every feature through the looped engine with each fee set to its own
   // tag number (distinct, so a mis-wired feeTagName is caught), and check the
   // result against expectations a human can verify. In allFeaturesSpec every
-  // feature is present with exactly one unit, so each leaf subtotal equals its
-  // unitFee, and the feature total is the sum of tag numbers 128..147.
-  const EXPECTED_FEATURE_SUBTOTAL = 2750; // 128 + 129 + ... + 147
+  // feature but one is present with exactly one unit, so each leaf subtotal
+  // equals its unitFee, and the feature total is the sum of tag numbers
+  // 128..147 less the absent one's: sync (143) in the spec with a named
+  // replica, namedReplicas (146) in the synced one.
+  const EXPECTED_FEATURE_SUBTOTAL = 2750 - 143; // 128 + 129 + ... + 147
+  const EXPECTED_SYNCED_SUBTOTAL = 2750 - 146;
   const featureFees = Object.fromEntries(FEATURE_REGISTRY.map((e) => [e.feeTagName, e.feeTag]));
   const ctx = { height: 1000, duration: 2640000, asOf: Date.parse('2026-01-01T00:00:00Z'), isEncrypted: true };
 
   it('projects one applied leaf per feature with the right shape and subtotal', async () => {
     const engine = new PricingEngine({ commodityRates: {}, featureFees, modifiers: {} });
-    const breakdown = await engine.price(allFeaturesSpec(), ctx);
-    const { byKey } = breakdown.features;
+    const { byKey } = (await engine.price(allFeaturesSpec(), ctx)).features;
+    const synced = (await engine.price(allFeaturesSpec({ synced: true }), ctx)).features.byKey;
     expect(Object.keys(byKey).sort()).to.deep.equal(FEATURE_REGISTRY.map((e) => e.key).sort());
     for (const e of FEATURE_REGISTRY) {
-      const leaf = byKey[e.key];
+      const leaf = e.key === 'sync' ? synced.sync : byKey[e.key];
       expect(leaf.kind, `${e.key}.kind`).to.equal(e.feeKind);
       expect(leaf.group, `${e.key}.group`).to.equal(e.group);
       expect(leaf.applies, `${e.key}.applies`).to.equal(true);
@@ -291,8 +294,9 @@ describe('breakdown fixture cross-check (independent hand-computed expectations)
 
   it('sums the feature subtotal to the hand-computed total', async () => {
     const engine = new PricingEngine({ commodityRates: {}, featureFees, modifiers: {} });
-    const breakdown = await engine.price(allFeaturesSpec(), ctx);
-    expect(breakdown.features.subtotal).to.equal(EXPECTED_FEATURE_SUBTOTAL);
+    const subtotalOf = async (/** @type {ReturnType<typeof allFeaturesSpec>} */ spec) => (await engine.price(spec, ctx)).features.subtotal;
+    expect(await subtotalOf(allFeaturesSpec())).to.equal(EXPECTED_FEATURE_SUBTOTAL);
+    expect(await subtotalOf(allFeaturesSpec({ synced: true }))).to.equal(EXPECTED_SYNCED_SUBTOTAL);
   });
 
   // The perUnit count-scaling path (customDomains units > 1) is covered by the
@@ -411,9 +415,11 @@ describe('Arcane-requiring cross-check (registry vs flux-spec)', () => {
  * specifically to pin the detector table against the full feature universe.
  * Each component is deliberately loaded with features that don't belong together
  * in a real deployment (e.g. both HAProxy and PowerDNS LB) — it exists only to
- * hit every detector.
+ * hit every detector. A pinned app syncs nothing, so one spec cannot hold every
+ * feature: this one has a named replica, or syncs its storage where `synced`.
+ * @param {{synced?: boolean}} [options]
  */
-function allFeaturesSpec() {
+function allFeaturesSpec({ synced = false } = {}) {
   // Several gated features force encryption (telemetry carries an API key), and
   // entitlement is a separate question from confidentiality — these specs are
   // the private kind, so they come through the private door.
@@ -433,7 +439,7 @@ function allFeaturesSpec() {
     // live in the sealed assignment, and placement's identity set, `mode` and
     // `instances` are all derived from it, so submitting the assignment is the
     // whole pinning declaration.
-    assignment: { targetIps: { '1.2.3.4': ['s1'] } },
+    ...(synced ? {} : { assignment: { targetIps: { '1.2.3.4': ['s1'] } } }),
     telemetry: { provider: 'datadog', apiKey: 'abc123def456' },
     network: { mesh: true },
     dependencies: { 'companion-app': { network: true, onRemove: 'detach' } },
@@ -462,7 +468,7 @@ function allFeaturesSpec() {
               onUpdate: { action: 'restart' },
             },
           },
-          sync: { mode: 'activeStandby' },
+          ...(synced ? { sync: { mode: 'activeStandby' } } : {}),
         },
         ports: {
           http: { containerPort: 80, hostPort: 31000 },
@@ -482,7 +488,7 @@ function allFeaturesSpec() {
             provider: 'haproxy',
             mode: 'tcp',
           },
-          // failover, not roundRobin: this component syncs activeStandby, so
+          // failover, not roundRobin: where this component syncs activeStandby,
           // only one instance of it ever runs and publishing every address
           // would name stopped containers. The dnsLb feature keys on the
           // provider, so the strategy does not change what this test detects.

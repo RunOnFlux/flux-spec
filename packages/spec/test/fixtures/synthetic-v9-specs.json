@@ -913,12 +913,6 @@
               "atomic": true,
               "readOnly": true
             }
-          },
-          "sync": {
-            "mode": "syncFirst",
-            "exclude": [
-              "cache"
-            ]
           }
         },
         "ports": {

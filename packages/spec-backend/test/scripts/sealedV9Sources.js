@@ -58,6 +58,8 @@ function maximal() {
   spec.components.app.persistentStorage = {
     ...storage,
     sizeGb: Math.max(storage.sizeGb || 0, 1),
+    // A named replica has a volume of its own: nothing of a pinned app syncs.
+    sync: null,
     mounts: {
       ...(storage.mounts || {}),
       '/etc/app.conf': { source: 'app.conf', destination: '/etc/app.conf', type: 'file', contentSlot: 'app-config', onUpdate: { action: 'signal', signal: 'SIGHUP' } },
