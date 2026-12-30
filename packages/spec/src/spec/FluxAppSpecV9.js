@@ -1338,12 +1338,24 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
         }
       }
 
+      // A named replica is an instance of its own: its volume, and the folder that
+      // would sync it, carry its name, so no other replica holds a copy.
+      for (const [key, comp] of Object.entries(components)) {
+        if (comp.persistentStorage && comp.persistentStorage.sync) {
+          errors.push({
+            path: ['components', key, 'persistentStorage', 'sync'],
+            code: CODES.UNSUPPORTED_COMBINATION,
+            message: 'sync is not supported with named replicas — each replica has a volume of its own, which no other replica holds a copy of. Remove sync, or place the app by placement targets instead of an assignment',
+            meta: { replicas: replicaTotal },
+          });
+        }
+      }
+
       // Per-node effective checks: every assignment entry resolves each of its
       // replicas' effective components. Host ports must be pairwise distinct on
       // the shared node (the app-wide rule below covers component DEFAULTS; this
       // covers overrides and co-location). The env cap applies to each replica's
-      // effective env. Co-located sets reject synced storage (a folder cannot
-      // sync with itself on one node).
+      // effective env.
       for (const { target: tField, nodeKey, names } of assignment.namedEntries()) {
         const nodePortUsers = new Map();
         for (const replicaName of names) {
@@ -1387,19 +1399,6 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
                   bytes: effectiveEnvSize,
                   maxBytes: SpecConstraintsV9.maxEnvSizeBytes,
                 },
-              });
-            }
-          }
-        }
-        if (names.length > 1) {
-          for (const [key, comp] of Object.entries(components)) {
-            if (comp.persistentStorage && comp.persistentStorage.sync) {
-              const nodePath = ['assignment', tField, nodeKey];
-              errors.push({
-                path: ['components', key, 'persistentStorage', 'sync'],
-                code: CODES.UNSUPPORTED_COMBINATION,
-                message: `sync is not supported with co-located replicas (${names.length} on ${renderPath(nodePath)}) — a folder cannot sync with itself on one node`,
-                meta: { replicas: names.length, nodeKey, nodePath },
               });
             }
           }

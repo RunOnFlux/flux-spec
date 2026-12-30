@@ -555,7 +555,8 @@ function buildMaxV9({ encrypted, pinned }) {
             { sourceComponent: compNames[0], source: mountSources[j], destination: dest },
           ]),
         ),
-        sync: {
+        // a named replica's volume is its own, so a pinned app syncs nothing
+        sync: pinned ? null : {
           mode: 'sync',
           exclude: Array.from(
             { length: V9.syncExcludeMaxItems },

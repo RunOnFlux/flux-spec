@@ -553,17 +553,31 @@ describe('FluxAppSpecV9 — named replicas and overrides', () => {
       expect(messagesOf(blob)).to.include('Effective environment variables too large for replica "s2"');
     });
 
-    it('rejects synced storage on a co-located set', () => {
-      const blob = dingoSpec();
-      blob.components.gameserver.persistentStorage.sync = { mode: 'sync' };
-      expect(messagesOf(blob)).to.include('sync is not supported with co-located replicas');
-    });
+    /** @type {Record<string, Record<string, string[]>>} */
+    const PINNED = {
+      'co-located on one node': { '1.2.3.4': ['s1', 's2'] },
+      'on a node each': { '1.2.3.4': ['s1'], '5.6.7.8': ['s2'] },
+      alone: { '1.2.3.4': ['s1'] },
+    };
+    for (const [where, targetIps] of Object.entries(PINNED)) {
+      for (const mode of /** @type {const} */ (['sync', 'syncFirst', 'activeStandby'])) {
+        it(`rejects ${mode} storage of named replicas ${where}, once`, () => {
+          const blob = minimalSpec({ assignment: { targetIps } });
+          delete blob.instances;
+          blob.components.web.persistentStorage.sync = { mode };
+          const refused = errorsOf(blob).filter((error) => error.path?.at(-1) === 'sync');
+          expect(refused).to.have.length(1);
+          expect(refused[0]).to.deep.include({
+            path: ['components', 'web', 'persistentStorage', 'sync'],
+            code: CODES.UNSUPPORTED_COMBINATION,
+            meta: { replicas: Object.values(targetIps).flat().length },
+          });
+        });
+      }
+    }
 
-    it('allows synced storage with one named replica per node', () => {
-      const blob = minimalSpec({
-        assignment: { targetIps: { '1.2.3.4': ['s1'], '5.6.7.8': ['s2'] } },
-      });
-      delete blob.instances;
+    it('allows synced storage on an app placed by targets', () => {
+      const blob = minimalSpec({ placement: { targetIps: ['1.2.3.4', '5.6.7.8'] }, instances: 2 });
       blob.components.web.persistentStorage.sync = { mode: 'sync' };
       expect(errorsOf(blob)).to.deep.equal([]);
     });
