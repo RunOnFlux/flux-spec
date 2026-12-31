@@ -204,6 +204,14 @@ describe('parseContainerData', () => {
     expect(persistentStorage.sync).to.be.null;
   });
 
+  it('refuses an ml: name syncthing would read as another', () => {
+    for (const name of ['a[b', 'a]b', 'a{b', 'a}b', 'a\\b', 'a\tb', ' lead', 'trail ']) {
+      expect(() => parseContainerData(`g:/data|ml:${name}:/x`, 50, [], 0), JSON.stringify(name)).to.throw('may not contain');
+      expect(() => parseContainerData(`g:/data|m:${name}:/x`, 50, [], 0), `m: ${JSON.stringify(name)}`).to.not.throw();
+    }
+    expect(() => parseContainerData('g:/data|ml:a b!:/x', 50, [], 0)).to.not.throw();
+  });
+
   it('refuses ml: as the primary mount', () => {
     // Pinned on its own rather than inherited from the arity check: the primary
     // is what carries the component's sync mode, so a local primary would be a
@@ -434,6 +442,21 @@ describe('fromLegacy', () => {
         expect(comp.ports?.[`tcp_${hp}`]).to.deep.equal({ containerPort: cp, hostPort: hp });
         expect(comp.ports?.[`udp_${cp}`]).to.be.undefined;
       }
+    });
+
+    it('converts a component sharing a file from another into a spec v9 takes', () => {
+      const doc = structuredClone(first(specs.v8));
+      const component = first(doc.compose);
+      doc.compose = [
+        { ...component, name: 'web', ports: [31000], containerPorts: [80], domains: [''], containerData: '/data|f:app.conf:/app.conf' },
+        { ...component, name: 'api', ports: [31001], containerPorts: [80], domains: [''], containerData: '/own|cf:0:app.conf:/shared.conf' },
+      ];
+      const { spec } = fromLegacy(FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN }), { confirmationHeight: doc.height });
+
+      expect(componentOf(spec, 'api').persistentStorage?.crossComponentMounts).to.deep.equal({
+        '/shared.conf': { sourceComponent: 'web', source: 'app.conf', destination: '/shared.conf' },
+      });
+      expect(() => FluxAppSpecV9.fromSubmission({ ...spec, contacts: { email: ['ops@example.com'] } }, { chain: Chain.MAIN })).to.not.throw();
     });
 
     it('converts two host ports on one container port into two v9 ports', () => {

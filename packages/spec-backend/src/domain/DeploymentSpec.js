@@ -3,6 +3,7 @@ import { sumResourceTotals, componentDependencyEdges, appNetworkNameFor } from '
 import { present } from '@runonflux/flux-spec/internal';
 import { DeploymentComponent } from './DeploymentComponent.js';
 import { CONTAINER_TLS_DIR, hostTlsDir, requiresBackendTls } from './platformTls.js';
+import { LegacyCrossComponentMount } from '../component/LegacyCrossComponentMount.js';
 
 /** @import { AppSpec } from '@runonflux/flux-spec' */
 /** @import { DeploymentOptions } from './types.js' */
@@ -187,14 +188,13 @@ export class DeploymentSpec {
     const graph = componentDependencyEdges(normalized);
     const startupOrder = topologicalSort(graph, componentNames);
 
-    // Resolve each component. The identifier map lets cross-component
-    // mounts resolve their source dir through the sibling's identifier
-    // instead of re-deriving the naming rule.
-    const identifiers = new Map(Object.entries(normalized).map(([compName, comp]) => [compName, comp.identifier]));
+    // Resolve each component. A cross-component mount resolves through its
+    // sibling: the source dir from the sibling's identifier, instead of
+    // re-deriving the naming rule, and what the source is from its own mount.
     /** @type {Record<string, DeploymentComponent>} */
     const components = {};
     for (const [compName, comp] of Object.entries(normalized)) {
-      components[compName] = resolveComponent(compName, comp, appName, appsFolder, identifiers);
+      components[compName] = resolveComponent(compName, comp, appName, appsFolder, normalized);
     }
 
     // Telemetry is a spec-level concern (one sink per app, not per
@@ -563,6 +563,19 @@ function resolveMountPerms(mount) {
 }
 
 /**
+ * Whether a shared source is a file or a directory: what the component that
+ * owns it declares. Only a legacy string shares a source its owner does not
+ * declare, and it says itself what the source is.
+ * @param {import('@runonflux/flux-spec').CrossComponentMount} xMount
+ * @param {import('@runonflux/flux-spec').Mount|undefined} declared - the owner's own mount of the source
+ * @returns {'directory'|'file'}
+ */
+function sharedSourceType(xMount, declared) {
+  if (declared) return declared.type;
+  return xMount instanceof LegacyCrossComponentMount ? xMount.type : 'directory';
+}
+
+/**
  * A mount's declared ownership and mode, or null when it declares none.
  * @param {Pick<import('@runonflux/flux-spec').MountData, 'uid'|'gid'|'mode'>} mount
  * @returns {?MountPerms}
@@ -647,10 +660,10 @@ function syncFolderIdFor(comp, appName, replica, identity, registrationVersion, 
  * @param {NormalizedComponent} comp
  * @param {string} appName
  * @param {string} appsFolder
- * @param {Map<string, string>} identifiers - each component's container identifier, by name
+ * @param {Readonly<Record<string, NormalizedComponent>>} siblings - every component of the app, by name
  * @returns {DeploymentComponent}
  */
-function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
+function resolveComponent(compName, comp, appName, appsFolder, siblings) {
   const compDir = path.join(appsFolder, comp.identifier);
   const ps = comp.persistentStorage;
 
@@ -730,14 +743,16 @@ function resolveComponent(compName, comp, appName, appsFolder, identifiers) {
   /** @type {DeploymentMount[]} */
   const crossMounts = ps
     ? ps.crossMountEntries().map(([, xMount]) => {
-      const sourceDir = path.join(appsFolder, present(identifiers.get(xMount.sourceComponent), "a cross-mount's source component identifier"));
+      const sibling = present(siblings[xMount.sourceComponent], "a cross-mount's source component");
+      const declared = sibling.persistentStorage?.getMountBySource(xMount.source);
       return {
         Type: 'bind',
-        Source: path.join(sourceDir, xMount.source),
+        Source: path.join(appsFolder, sibling.identifier, xMount.source),
         Target: xMount.destination,
         ReadOnly: false,
         BindOptions: { Propagation: 'rprivate' },
-        sourceType: 'directory',
+        sourceType: sharedSourceType(xMount, declared),
+        perms: declared ? resolveMountPerms(declared) : null,
       };
     })
     : [];

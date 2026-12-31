@@ -129,6 +129,23 @@ function assertValidSubdirOrFilename(name) {
   }
 }
 
+// Syncthing's pattern syntax, and the control characters that would end or split a line.
+// eslint-disable-next-line no-control-regex
+const IGNORE_PATTERN_SYNTAX = /[*?[\]{}\\\u0000-\u001F\u007F-\u009F]/;
+
+/**
+ * A local directory's name becomes one line of syncthing's ignore file, which
+ * syncthing trims and reads as a pattern, so the name has to stand for itself:
+ * `a[b]c` would keep `abc` out of sync and replicate the directory named.
+ * @param {string} name
+ */
+function assertLiteralIgnoreName(name) {
+  // consensus: legacy-local-directory-literal
+  if (IGNORE_PATTERN_SYNTAX.test(name) || name.trim() !== name) {
+    throw new Error('A local directory\'s name may not contain * ? [ ] { } or \\, or begin or end with whitespace');
+  }
+}
+
 /**
  * @param {number} refIndex
  * @param {number} ownIndex
@@ -325,6 +342,7 @@ function parseSegment(segment, index, ownIndex, composeNames) {
       result.mount.type = 'file';
     }
     if (kind === 'ml') {
+      assertLiteralIgnoreName(source);
       result.unsyncedSource = source;
     }
     result.explicitName = true;
