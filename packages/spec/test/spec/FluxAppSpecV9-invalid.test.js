@@ -1267,6 +1267,34 @@ describe('FluxAppSpecV9 — invalid specs', () => {
       expectValidationError(spec, 'mounts', 'shared');
     });
 
+    it('rejects a share of an atomic slot, and takes a share of one that is not', () => {
+      const sharing = (/** @type {Record<string, unknown>} */ slot) => {
+        const spec = minimalValid();
+        const destination = slot['atomic'] ? '/io.runonflux/conf/app.conf' : '/etc/app.conf';
+        spec.components.web.persistentStorage.mounts = {
+          [destination]: { source: 'app.conf', destination, type: 'file', contentSlot: 'conf', ...slot },
+        };
+        spec.components['api'] = {
+          name: 'api', image: 'nginx:latest', cpu: 0.5, memory: 100, rootFsGb: 2,
+          persistentStorage: {
+            sizeGb: 5, sync: null,
+            mounts: { '/local': { source: 'local', destination: '/local' } },
+            crossComponentMounts: { '/shared.conf': { sourceComponent: 'web', source: 'app.conf', destination: '/shared.conf' } },
+          },
+        };
+        return spec;
+      };
+      const submit = (/** @type {MinimalSubmission} */ spec) => FluxAppSpecV9.fromSubmission(spec, { chain: Chain.MAIN, ...INSPECTED });
+
+      let refused;
+      try { submit(sharing({ onUpdate: null, atomic: true })); } catch (error) { refused = error; }
+      assert.instanceOf(refused, ValidationError);
+      expect(refused.errors.map(({ code, path }) => [code, path.join('.')])).to.deep.equal([
+        [CODES.UNSUPPORTED_COMBINATION, 'components.api.persistentStorage.crossComponentMounts./shared.conf.source'],
+      ]);
+      expect(() => submit(sharing({ onUpdate: { action: 'restart' } }))).to.not.throw();
+    });
+
     it('rejects a cross-mount destination under the reserved /io.runonflux/ prefix', () => {
       const spec = minimalValid();
       spec.components.web.persistentStorage.mounts = {

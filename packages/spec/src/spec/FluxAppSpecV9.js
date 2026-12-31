@@ -1814,6 +1814,17 @@ export class FluxAppSpecV9 extends FluxAppSpecBase {
                 meta: { source: xMount.source, component: xMount.sourceComponent },
                 value: xMount.source,
               });
+            // The node replaces an atomic slot's file whole, and a bind of the one file
+            // goes on showing the file it was made with.
+            // consensus: atomic-slot-not-shared
+            } else if (Object.values(targetPS.mounts).some((mount) => mount.source === xMount.source && mount.atomic)) {
+              errors.push({
+                path: [...xMountPath, 'source'],
+                code: CODES.UNSUPPORTED_COMBINATION,
+                message: `Mount source "${xMount.source}" of component "${xMount.sourceComponent}" is an atomic content slot, which cannot be shared — this component would never see it updated`,
+                meta: { source: xMount.source, component: xMount.sourceComponent },
+                value: xMount.source,
+              });
             }
           }
         }

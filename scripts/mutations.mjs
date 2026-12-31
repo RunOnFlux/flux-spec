@@ -496,6 +496,15 @@ export const MUTATIONS = [
     to: '                        "strength": { "const": "requires" }',
   },
   {
+    id: 'atomic-slot-not-shared',
+    what: 'a shared mount refusing an atomic content slot',
+    why: 'the sharing component is given a file no update ever reaches',
+    package: 'spec',
+    file: 'packages/spec/src/spec/FluxAppSpecV9.js',
+    from: '            } else if (Object.values(targetPS.mounts).some((mount) => mount.source === xMount.source && mount.atomic)) {',
+    to: '            } else if (false) {',
+  },
+  {
     id: 'exclude-no-bang-directive',
     what: 'the schema refusing an include or escape directive behind a bang',
     why: 'every node writes the line as stated, and syncthing reads a bare #include as a directive',
