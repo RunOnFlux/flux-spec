@@ -505,6 +505,15 @@ export const MUTATIONS = [
     to: '            } else if (false) {',
   },
   {
+    id: 'legacy-local-directory-literal',
+    what: "a legacy local directory's name standing for itself as an ignore line",
+    why: 'the name is read as a pattern: the directory the owner kept local replicates, and another one stops',
+    package: 'spec-backend',
+    file: 'packages/spec-backend/src/conversion/containerData.js',
+    from: '  if (IGNORE_PATTERN_SYNTAX.test(name) || name.trim() !== name) {',
+    to: '  if (false) {',
+  },
+  {
     id: 'exclude-no-bang-directive',
     what: 'the schema refusing an include or escape directive behind a bang',
     why: 'every node writes the line as stated, and syncthing reads a bare #include as a directive',

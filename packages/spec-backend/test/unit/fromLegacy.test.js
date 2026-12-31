@@ -204,6 +204,14 @@ describe('parseContainerData', () => {
     expect(persistentStorage.sync).to.be.null;
   });
 
+  it('refuses an ml: name syncthing would read as another', () => {
+    for (const name of ['a[b', 'a]b', 'a{b', 'a}b', 'a\\b', 'a\tb', ' lead', 'trail ']) {
+      expect(() => parseContainerData(`g:/data|ml:${name}:/x`, 50, [], 0), JSON.stringify(name)).to.throw('may not contain');
+      expect(() => parseContainerData(`g:/data|m:${name}:/x`, 50, [], 0), `m: ${JSON.stringify(name)}`).to.not.throw();
+    }
+    expect(() => parseContainerData('g:/data|ml:a b!:/x', 50, [], 0)).to.not.throw();
+  });
+
   it('refuses ml: as the primary mount', () => {
     // Pinned on its own rather than inherited from the arity check: the primary
     // is what carries the component's sync mode, so a local primary would be a
