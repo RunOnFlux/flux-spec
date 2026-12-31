@@ -436,6 +436,21 @@ describe('fromLegacy', () => {
       }
     });
 
+    it('converts a component sharing a file from another into a spec v9 takes', () => {
+      const doc = structuredClone(first(specs.v8));
+      const component = first(doc.compose);
+      doc.compose = [
+        { ...component, name: 'web', ports: [31000], containerPorts: [80], domains: [''], containerData: '/data|f:app.conf:/app.conf' },
+        { ...component, name: 'api', ports: [31001], containerPorts: [80], domains: [''], containerData: '/own|cf:0:app.conf:/shared.conf' },
+      ];
+      const { spec } = fromLegacy(FluxAppSpecV8.deserialize(doc, { chain: Chain.MAIN }), { confirmationHeight: doc.height });
+
+      expect(componentOf(spec, 'api').persistentStorage?.crossComponentMounts).to.deep.equal({
+        '/shared.conf': { sourceComponent: 'web', source: 'app.conf', destination: '/shared.conf' },
+      });
+      expect(() => FluxAppSpecV9.fromSubmission({ ...spec, contacts: { email: ['ops@example.com'] } }, { chain: Chain.MAIN })).to.not.throw();
+    });
+
     it('converts two host ports on one container port into two v9 ports', () => {
       // A v9 port name has to be unique per port, not per container port, or
       // the conversion hands the owner a draft with a container missing a

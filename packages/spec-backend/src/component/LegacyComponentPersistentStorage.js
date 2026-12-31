@@ -1,14 +1,15 @@
 import {
-  ComponentPersistentStorage, SyncSettings, Mount, CrossComponentMount,
+  ComponentPersistentStorage, SyncSettings, Mount,
 } from '@runonflux/flux-spec';
 import { present } from '@runonflux/flux-spec/internal';
 import { parseContainerData, declaredSyncMode } from '../conversion/containerData.js';
+import { LegacyCrossComponentMount } from './LegacyCrossComponentMount.js';
 
 /** @import { SyncModeName } from '@runonflux/flux-spec' */
 
 /**
  * A parsed layout, as the same parts a v9 storage holds.
- * @typedef {{mounts: Readonly<Record<string, Mount>>, crossComponentMounts: Readonly<Record<string, CrossComponentMount>>,
+ * @typedef {{mounts: Readonly<Record<string, Mount>>, crossComponentMounts: Readonly<Record<string, LegacyCrossComponentMount>>,
  *   sync: Readonly<{exclude: readonly string[]}>|null}} Layout
  */
 
@@ -109,7 +110,7 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
       const persistentStorage = ComponentPersistentStorage.withDefaults(parsed.persistentStorage);
       this.#layout = {
         mounts: partsOf(persistentStorage.mounts, Mount),
-        crossComponentMounts: partsOf(persistentStorage.crossComponentMounts, CrossComponentMount),
+        crossComponentMounts: partsOf(persistentStorage.crossComponentMounts, LegacyCrossComponentMount),
         sync: persistentStorage.sync === null ? null : Object.freeze({ exclude: Object.freeze([...persistentStorage.sync.exclude]) }),
       };
     }
@@ -123,7 +124,7 @@ export class LegacyComponentPersistentStorage extends ComponentPersistentStorage
   get mounts() { return this.#resolve().mounts; }
 
   /**
-   * @returns {Readonly<Record<string, CrossComponentMount>>} by destination, frozen. @throws {Error} on an unreadable string
+   * @returns {Readonly<Record<string, LegacyCrossComponentMount>>} by destination, frozen. @throws {Error} on an unreadable string
    * @override
    */
   get crossComponentMounts() { return this.#resolve().crossComponentMounts; }

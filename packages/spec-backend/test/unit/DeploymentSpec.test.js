@@ -429,6 +429,73 @@ describe('DeploymentSpec', () => {
       expect(xMount).to.not.be.undefined;
       assert(xMount);
       expect(xMount.Source).to.equal(`${APPS_FOLDER}/db_myapp/data`);
+      expect(xMount.sourceType).to.equal('directory');
+      expect(xMount.perms).to.equal(null);
+    });
+
+    describe('what a shared source is', () => {
+      const component = (/** @type {string} */ name, /** @type {Record<string, unknown>} */ storage) => ({
+        name, image: 'nginx:latest', cpu: 0.5, memory: 300, rootFsGb: 2, persistentStorage: { sizeGb: 5, ...storage }, ports: {},
+      });
+      const sharedWith = (/** @type {Record<string, unknown>} */ mount) => {
+        const spec = buildSpec({
+          web: component('web', { mounts: { '/etc/app.conf': { source: 'app.conf', destination: '/etc/app.conf', ...mount } } }),
+          api: component('api', {
+            mounts: { '/own': { source: 'own', destination: '/own' } },
+            crossComponentMounts: { '/shared.conf': { sourceComponent: 'web', source: 'app.conf', destination: '/shared.conf' } },
+          }),
+        }, { isPrivate: true });
+        const deploy = DeploymentSpec.fromSpec(spec, APPS_FOLDER, { replica: null });
+        const [owned] = present(deploy.getComponent('web')).mounts;
+        const shared = present(deploy.getComponent('api')).mounts.find((m) => m.Target === '/shared.conf');
+        assert(owned && shared);
+        expect(shared.Source).to.equal(owned.Source);
+        return { owned, shared };
+      };
+
+      it('is a file where its owner mounts a file', () => {
+        const { shared } = sharedWith({ type: 'file' });
+        expect(shared.sourceType).to.equal('file');
+        expect(shared.perms).to.equal(null);
+      });
+
+      it('carries the ownership and mode its owner holds content at', () => {
+        const { owned, shared } = sharedWith({ type: 'file', contentRef: { hash: `sha256:${'a'.repeat(64)}` } });
+        expect(shared.sourceType).to.equal('file');
+        expect(shared.perms).to.deep.equal({ uid: 0, gid: 0, mode: '0644' });
+        expect(shared.perms).to.deep.equal(owned.perms);
+      });
+
+      /**
+       * The mount the second component of a v8 app shares from the first.
+       * @param {string} first
+       * @param {string} second
+       */
+      const legacyShare = (first, second) => {
+        const compose = [first, second].map((containerData, i) => ({
+          name: `c${i}`, description: 'x', repotag: 'nginx:latest', ports: [`${31000 + i}`], domains: [''], environmentParameters: [],
+          commands: [], containerPorts: ['80'], containerData, cpu: 0.5, ram: 300, hdd: 5, repoauth: '',
+        }));
+        const v8 = FluxAppSpecV8.deserialize({
+          version: 8, name: 'legacy', description: 'l', owner: 'abc', instances: 3, contacts: [], geolocation: [], expire: 88000,
+          nodes: [], staticip: false, compose,
+        }, { chain: Chain.MAIN });
+        const shared = present(DeploymentSpec.fromSpec(v8, APPS_FOLDER, { replica: null }).getComponent('c1')).mounts.find((m) => m.Target === '/s');
+        assert(shared);
+        return shared.sourceType;
+      };
+
+      it('is what its owner declares, whatever a legacy string that shares it says', () => {
+        expect(legacyShare('/data|f:x:/x', '/own|cf:0:x:/s')).to.equal('file');
+        expect(legacyShare('/data|m:x:/x', '/own|c:0:x:/s')).to.equal('directory');
+        expect(legacyShare('/data|f:x:/x', '/own|c:0:x:/s')).to.equal('file');
+        expect(legacyShare('/data|m:x:/x', '/own|cf:0:x:/s')).to.equal('directory');
+      });
+
+      it('is what a legacy string says where its owner declares none', () => {
+        expect(legacyShare('/data', '/own|cf:0:x:/s')).to.equal('file');
+        expect(legacyShare('/data', '/own|c:0:x:/s')).to.equal('directory');
+      });
     });
 
     it('merges loadBalancing with hostPort from ports', () => {

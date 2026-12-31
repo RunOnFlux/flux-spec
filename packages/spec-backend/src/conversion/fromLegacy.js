@@ -494,7 +494,10 @@ function sparsePersistentStorage(ps) {
     mounts: ps.mounts,
   };
   if (ps.crossComponentMounts && Object.keys(ps.crossComponentMounts).length > 0) {
-    sparse.crossComponentMounts = ps.crossComponentMounts;
+    // v9 takes what a source is from its owner's mount, so a share states none.
+    sparse.crossComponentMounts = Object.fromEntries(Object.entries(ps.crossComponentMounts).map(
+      ([key, { sourceComponent, source, destination }]) => [key, { sourceComponent, source, destination }],
+    ));
   }
   if (ps.sync) {
     /** @type {{mode: import('@runonflux/flux-spec').SyncModeName, exclude?: string[]}} */
