@@ -261,8 +261,8 @@ describe('session grant verification: the rules each vector does not reach', () 
     expect(reasonOf(result)).to.equal('network');
   });
 
-  it('runs on a labnet node, refusing a grant for another network', async () => {
-    const result = await verifySessionRequest(base.request, { ...optionsFor(base), network: 'labnet' });
+  it('runs on a devnet node, refusing a grant for another network', async () => {
+    const result = await verifySessionRequest(base.request, { ...optionsFor(base), network: 'devnet' });
     expect(reasonOf(result)).to.equal('network');
   });
 

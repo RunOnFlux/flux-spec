@@ -18,7 +18,7 @@ const PURPOSES = new Set(Object.values(ATTESTATION_PURPOSE));
 
 // The networks this module defines. Built only here, so a chain carrying one of
 // these names carries this module's parameters and keys.
-const BUILT_IN_NAMES = new Set(['main', 'labnet', 'harness']);
+const BUILT_IN_NAMES = new Set(['main', 'devnet', 'harness']);
 const BUILT_IN = Symbol('Chain.builtIn');
 
 /**
@@ -397,8 +397,8 @@ Chain.MAIN = new Chain({
  * The lab's chain. Its nodes derive keys of their own, which this
  * library does not carry: a lab node supplies them (`withAttestationKeys`).
  */
-Chain.LABNET = new Chain({
-  name: 'labnet', powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2,
+Chain.DEVNET = new Chain({
+  name: 'devnet', powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2,
 }, BUILT_IN);
 /**
  * The integration harness's chain: mainnet's block times and rule heights, so
@@ -415,4 +415,4 @@ Chain.HARNESS = new Chain({
   },
 }, BUILT_IN);
 
-const CHAINS = new Map([Chain.MAIN, Chain.LABNET, Chain.HARNESS].map((chain) => [chain.name, chain]));
+const CHAINS = new Map([Chain.MAIN, Chain.DEVNET, Chain.HARNESS].map((chain) => [chain.name, chain]));

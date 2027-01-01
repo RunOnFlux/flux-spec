@@ -21,7 +21,7 @@ describe('--chain', () => {
   });
 
   it('reads them on the chain named', async () => {
-    const { status, json } = await convertAt(['--chain', 'labnet']);
+    const { status, json } = await convertAt(['--chain', 'devnet']);
     expect(status).to.equal(0);
     expect(json.spec.ttl).to.equal(v8.expire * 30);
   });
@@ -29,6 +29,6 @@ describe('--chain', () => {
   it('refuses a chain it has no parameters for, naming the ones it has', async () => {
     const { status, stderr } = await runCli(['--chain', 'test', 'spec', 'convert', '--height', '1700000', file]);
     expect(status).to.not.equal(0);
-    expect(stderr).to.match(/no parameters for chain "test" \(known: main, labnet, harness\)/);
+    expect(stderr).to.match(/no parameters for chain "test" \(known: main, devnet, harness\)/);
   });
 });

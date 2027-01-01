@@ -46,7 +46,7 @@ export const NODE_REPORT_LINE = 'flux-node-report';
 /** @import { SessionNetwork, DelegationScope, AppChange } from './types.js' */
 
 /** The networks a line may name; a node accepts only its own. */
-export const NETWORKS = Object.freeze(/** @type {const} */ (['mainnet', 'testnet', 'labnet']));
+export const NETWORKS = Object.freeze(/** @type {const} */ (['mainnet', 'testnet', 'devnet']));
 
 /** The delegation scopes, in the order a delegation lists them. */
 export const DELEGATION_SCOPES = Object.freeze(/** @type {const} */ (['view', 'control', 'files', 'console']));

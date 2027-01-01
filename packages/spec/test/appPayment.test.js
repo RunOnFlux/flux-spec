@@ -21,8 +21,8 @@ describe('APP_PAYMENT_ADDRESSES', () => {
     ]);
   });
 
-  it('gives labnet its one address from genesis, and the harness mainnet\'s', () => {
-    expect(APP_PAYMENT_ADDRESSES.at(Chain.LABNET, 0)).to.deep.equal(['tmRj9rspfGbyuhVZvupXNttvP4j9YmzWbkv']);
+  it('gives devnet its one address from genesis, and the harness mainnet\'s', () => {
+    expect(APP_PAYMENT_ADDRESSES.at(Chain.DEVNET, 0)).to.deep.equal(['tmRj9rspfGbyuhVZvupXNttvP4j9YmzWbkv']);
     expect(APP_PAYMENT_ADDRESSES.at(Chain.HARNESS, 2000000)).to.deep.equal(APP_PAYMENT_ADDRESSES.at(MAIN, 2000000));
   });
 
@@ -33,9 +33,9 @@ describe('APP_PAYMENT_ADDRESSES', () => {
 });
 
 describe('APP_PAYMENTS_FROM', () => {
-  it('starts at 694000 on mainnet and 1 on labnet', () => {
+  it('starts at 694000 on mainnet and 1 on devnet', () => {
     expect(APP_PAYMENTS_FROM.heightOn(MAIN)).to.equal(694000);
-    expect(APP_PAYMENTS_FROM.heightOn(Chain.LABNET)).to.equal(1);
+    expect(APP_PAYMENTS_FROM.heightOn(Chain.DEVNET)).to.equal(1);
   });
 });
 
@@ -44,7 +44,7 @@ describe('appPaymentAddress', () => {
     expect(appPaymentAddress(MAIN, 1299999)).to.equal('t1LUs6quf7TB2zVZmexqPQdnqmrFMGZGjV6');
     expect(appPaymentAddress(MAIN, 1300000)).to.equal('t3aGJvdtd8NR6GrnqnRuVEzH6MbrXuJFLUX');
     expect(appPaymentAddress(MAIN, 1670000)).to.equal('t3NryfAQLGeFs9jEoeqsxmBN2QLRaRKFLUX');
-    expect(appPaymentAddress(Chain.LABNET, 5)).to.equal('tmRj9rspfGbyuhVZvupXNttvP4j9YmzWbkv');
+    expect(appPaymentAddress(Chain.DEVNET, 5)).to.equal('tmRj9rspfGbyuhVZvupXNttvP4j9YmzWbkv');
   });
 
   it('needs a chain', () => {

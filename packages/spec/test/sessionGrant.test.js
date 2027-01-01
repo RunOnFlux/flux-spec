@@ -74,8 +74,8 @@ describe('session grant lines', () => {
       `flux-app-instruction v1 network=mainnet fluxid=${OWNER} app=my-App1 registration=${REGISTRATION} change=stopped force=true date=1764316800000`],
     [APP_INSTRUCTION_LINE, { network: 'mainnet', fluxid: ETH, app: 'my-App1', registration: REGISTRATION, component: 'web', change: 'reinstall', date: 1 },
       `flux-app-instruction v1 network=mainnet fluxid=${ETH} app=my-App1 registration=${REGISTRATION} component=web change=reinstall date=1`],
-    [NODE_REPORT_LINE, { network: 'labnet', node: OUTPOINT, issued: 1764316800000, nonce: NONCE, digest: EMPTY_CONTENT_DIGEST },
-      `flux-node-report v1 network=labnet node=${OUTPOINT} issued=1764316800000 nonce=${NONCE} digest=${EMPTY_CONTENT_DIGEST}`],
+    [NODE_REPORT_LINE, { network: 'devnet', node: OUTPOINT, issued: 1764316800000, nonce: NONCE, digest: EMPTY_CONTENT_DIGEST },
+      `flux-node-report v1 network=devnet node=${OUTPOINT} issued=1764316800000 nonce=${NONCE} digest=${EMPTY_CONTENT_DIGEST}`],
   ];
 
   for (const [type, fields, text] of cases) {
@@ -187,12 +187,12 @@ describe('session grant lines', () => {
     }
   });
 
-  it('names mainnet, testnet or labnet, and no other network', () => {
-    for (const network of ['mainnet', 'testnet', 'labnet']) {
+  it('names mainnet, testnet or devnet, and no other network', () => {
+    for (const network of ['mainnet', 'testnet', 'devnet']) {
       const parsed = parseLine(cases[0][2].replace('network=mainnet', `network=${network}`));
       expect(parsed?.type === GRANT_LINE ? parsed.fields.network : undefined).to.equal(network);
     }
-    expect(parseLine(cases[0][2].replace('network=mainnet', 'network=devnet'))).to.equal(null);
+    expect(parseLine(cases[0][2].replace('network=mainnet', 'network=labnet'))).to.equal(null);
   });
 
   it('a nonce is exactly 16 bytes in unpadded base64url', () => {

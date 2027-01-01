@@ -130,7 +130,7 @@ describe('authorizeAppEvent', () => {
     /** @type {Chain} */
     let chain = Chain.MAIN;
     before(() => {
-      chain = Chain.named('labnet').withSchedules({
+      chain = Chain.named('devnet').withSchedules({
         appSupportSigners: [{ from: 0, value: Object.freeze([]) }, { from: 10, value: Object.freeze([support.address]) }],
       });
     });
@@ -156,7 +156,7 @@ describe('authorizeAppEvent', () => {
     /** @type {Chain} */
     let chain = Chain.MAIN;
     before(async () => {
-      chain = Chain.named('labnet').withSchedules({ appExtendSigners: [{ from: 0, value: Object.freeze([renewer.address]) }] });
+      chain = Chain.named('devnet').withSchedules({ appExtendSigners: [{ from: 0, value: Object.freeze([renewer.address]) }] });
       const previous = await signedEvent({ owner: owner.address, signer: owner, chain });
       const previousState = { owner: owner.address, contentHash: previous.contentHash };
       opts = { verifyFn, previousState, height: 10 };

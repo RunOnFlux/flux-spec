@@ -45,16 +45,16 @@ import { roundUpToCharmPrice } from './charmPrice.js';
 /** Heights at which the network changed how it charged. History, not policy. */
 export const LEGACY_PRICING_HEIGHTS = Object.freeze({
   /** From here, the USD floor applies to the per-three-instance price. */
-  minimumPriceOnThreeInstances: new Activation({ main: 1_691_000, labnet: 0 }),
+  minimumPriceOnThreeInstances: new Activation({ main: 1_691_000, devnet: 0 }),
   /** From here, instances beyond the first are charged. */
-  minimumForExtraInstances: new Activation({ main: 1_890_000, labnet: 0 }),
+  minimumForExtraInstances: new Activation({ main: 1_890_000, devnet: 0 }),
   /**
    * Before this, the previous subscription's length was read off a field that
    * does not exist on a price, so every update credited a default term. The
    * mistake is load-bearing history: repricing it would reject messages the
    * network accepted. Read from the height after this one.
    */
-  previousExpireFromSpec: new Activation({ main: 1_315_000, labnet: 0 }),
+  previousExpireFromSpec: new Activation({ main: 1_315_000, devnet: 0 }),
   /**
    * From here an update is charged its new term less the unused share of its
    * predecessor's. Before it, the network priced every update against itself,

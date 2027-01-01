@@ -11,10 +11,10 @@ import {
 describe('Chain', () => {
   it('names the chains by the name fluxd reports for them', () => {
     expect(Chain.named('main')).to.equal(Chain.MAIN);
-    expect(Chain.named('labnet')).to.equal(Chain.LABNET);
+    expect(Chain.named('devnet')).to.equal(Chain.DEVNET);
     expect(Chain.named('harness')).to.equal(Chain.HARNESS);
     expect(Chain.MAIN.name).to.equal('main');
-    expect(Chain.LABNET.name).to.equal('labnet');
+    expect(Chain.DEVNET.name).to.equal('devnet');
   });
 
   it('refuses a chain it has no parameters for', () => {
@@ -28,7 +28,7 @@ describe('Chain', () => {
     expect(Chain.MAIN.blockTimes).to.deep.equal([
       { fromHeight: 0, seconds: 120 }, { fromHeight: 2_020_000, seconds: 30 },
     ]);
-    expect(Chain.LABNET.blockTimes).to.deep.equal([
+    expect(Chain.DEVNET.blockTimes).to.deep.equal([
       { fromHeight: 0, seconds: 120 }, { fromHeight: 2, seconds: 30 },
     ]);
   });
@@ -43,13 +43,13 @@ describe('Chain', () => {
     const copy = Chain.MAIN.withActivations([]);
     expect(copy).to.not.equal(Chain.MAIN);
     expect(copy.equals(Chain.MAIN)).to.equal(true);
-    expect(Chain.LABNET.equals(Chain.MAIN)).to.equal(false);
+    expect(Chain.DEVNET.equals(Chain.MAIN)).to.equal(false);
     // @ts-expect-error a caller in plain JavaScript can pass anything
     expect(Chain.MAIN.equals({ name: 'main' })).to.equal(false);
   });
 
   it('refuses a built-in name to anyone but this module', () => {
-    for (const name of ['main', 'labnet', 'harness']) {
+    for (const name of ['main', 'devnet', 'harness']) {
       expect(() => new Chain({
         name, powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2,
         attestationKeys: { app: 'fYkJ9M6NBKnQxnr8HD3FrYakKr8JM8BRo/wF4MA9/Ss=' },
@@ -88,18 +88,18 @@ describe('Chain', () => {
   });
 });
 
-describe('labnet\'s numbers', () => {
-  const LABNET = Chain.LABNET;
+describe('devnet\'s numbers', () => {
+  const DEVNET = Chain.DEVNET;
 
   it('a month and a year are counted in 30-second blocks from height 2', () => {
-    expect(LABNET.blocksFor(DEFAULT_LIFETIME_SECONDS, 10)).to.equal(88_000);
-    expect(LABNET.blocksFor(MAX_SUBSCRIPTION_SECONDS, 10)).to.equal(1_056_000);
+    expect(DEVNET.blocksFor(DEFAULT_LIFETIME_SECONDS, 10)).to.equal(88_000);
+    expect(DEVNET.blocksFor(MAX_SUBSCRIPTION_SECONDS, 10)).to.equal(1_056_000);
   });
 
   it('an app registered at height 5,000 lasts a month of 30-second blocks', () => {
-    expect(expiresAtHeightFor({ chain: LABNET, height: 5_000, expire: null })).to.equal(5_000 + 88_000);
-    expect(expiresAtHeightFor({ chain: LABNET, height: 5_000, expire: 1_000 })).to.equal(6_000);
-    expect(subscriptionSeconds({ chain: LABNET, height: 5_000, expire: 1_000 })).to.equal(1_000 * 30);
+    expect(expiresAtHeightFor({ chain: DEVNET, height: 5_000, expire: null })).to.equal(5_000 + 88_000);
+    expect(expiresAtHeightFor({ chain: DEVNET, height: 5_000, expire: 1_000 })).to.equal(6_000);
+    expect(subscriptionSeconds({ chain: DEVNET, height: 5_000, expire: 1_000 })).to.equal(1_000 * 30);
   });
 
   it('the same app on mainnet at the same height ends at a different height', () => {
@@ -108,11 +108,11 @@ describe('labnet\'s numbers', () => {
   });
 
   it('every app rule is in force from height 0', () => {
-    expect(MIN_SUBSCRIPTION_BLOCKS.at(LABNET, 0)).to.equal(1);
-    expect(EXPIRE_INTERVAL_DROPPED.isActive(LABNET, 0)).to.equal(true);
-    expect(expireAllowanceEntry(1, { chain: LABNET, height: 10, maxSeconds: MAX_SUBSCRIPTION_SECONDS })).to.equal(null);
-    expect(expireAllowanceEntry(1_056_000, { chain: LABNET, height: 10, maxSeconds: MAX_SUBSCRIPTION_SECONDS })).to.equal(null);
-    expect(expireAllowanceEntry(1_056_001, { chain: LABNET, height: 10, maxSeconds: MAX_SUBSCRIPTION_SECONDS }))
+    expect(MIN_SUBSCRIPTION_BLOCKS.at(DEVNET, 0)).to.equal(1);
+    expect(EXPIRE_INTERVAL_DROPPED.isActive(DEVNET, 0)).to.equal(true);
+    expect(expireAllowanceEntry(1, { chain: DEVNET, height: 10, maxSeconds: MAX_SUBSCRIPTION_SECONDS })).to.equal(null);
+    expect(expireAllowanceEntry(1_056_000, { chain: DEVNET, height: 10, maxSeconds: MAX_SUBSCRIPTION_SECONDS })).to.equal(null);
+    expect(expireAllowanceEntry(1_056_001, { chain: DEVNET, height: 10, maxSeconds: MAX_SUBSCRIPTION_SECONDS }))
       .to.include({ code: 'OUT_OF_RANGE' });
   });
 });
@@ -138,12 +138,12 @@ describe('a height means nothing without its chain', () => {
   }
 
   it('requireChain hands back the chain it accepts', () => {
-    expect(requireChain(Chain.LABNET, 'x')).to.equal(Chain.LABNET);
+    expect(requireChain(Chain.DEVNET, 'x')).to.equal(Chain.DEVNET);
   });
 });
 
 describe('Activation', () => {
-  const rule = new Activation({ main: 1_300_000, labnet: 0 });
+  const rule = new Activation({ main: 1_300_000, devnet: 0 });
   const unlisted = new Chain({
     name: 'test', powBlockSeconds: 60, ponBlockSeconds: 30, ponActivationHeight: 800,
   });
@@ -151,7 +151,7 @@ describe('Activation', () => {
   it('is in force from its height on each network, not before', () => {
     expect(rule.isActive(Chain.MAIN, 1_299_999)).to.equal(false);
     expect(rule.isActive(Chain.MAIN, 1_300_000)).to.equal(true);
-    expect(rule.isActive(Chain.LABNET, 0)).to.equal(true);
+    expect(rule.isActive(Chain.DEVNET, 0)).to.equal(true);
     expect(rule.heightOn(Chain.MAIN)).to.equal(1_300_000);
   });
 
@@ -173,31 +173,31 @@ describe('Activation', () => {
   });
 
   it('on a network it is not scheduled on, has no height and is never in force', () => {
-    const unscheduled = new Activation({ main: null, labnet: 0 });
+    const unscheduled = new Activation({ main: null, devnet: 0 });
     expect(unscheduled.heightOn(Chain.MAIN)).to.equal(null);
     expect(unscheduled.isActive(Chain.MAIN, Number.MAX_SAFE_INTEGER)).to.equal(false);
-    expect(unscheduled.isActive(Chain.LABNET, 0)).to.equal(true);
+    expect(unscheduled.isActive(Chain.DEVNET, 0)).to.equal(true);
   });
 });
 
 describe('an activation that follows another', () => {
-  const first = new Activation({ main: 1_000, labnet: 0 }, { name: 'first' });
+  const first = new Activation({ main: 1_000, devnet: 0 }, { name: 'first' });
 
   it('is never scheduled below the one it follows, nor where that one is not scheduled', () => {
-    expect(() => new Activation({ main: 999, labnet: 0 }, { notBefore: first })).to.throw(/below "first"/);
-    const unscheduled = new Activation({ main: null, labnet: 0 }, { name: 'unscheduled' });
-    expect(() => new Activation({ main: 5_000, labnet: 0 }, { notBefore: unscheduled })).to.throw(/at 5000 on "main", where "unscheduled" is not scheduled/);
+    expect(() => new Activation({ main: 999, devnet: 0 }, { notBefore: first })).to.throw(/below "first"/);
+    const unscheduled = new Activation({ main: null, devnet: 0 }, { name: 'unscheduled' });
+    expect(() => new Activation({ main: 5_000, devnet: 0 }, { notBefore: unscheduled })).to.throw(/at 5000 on "main", where "unscheduled" is not scheduled/);
     // @ts-expect-error a caller in plain JavaScript can name the activation it follows instead of passing it
-    expect(() => new Activation({ main: 1_000, labnet: 0 }, { notBefore: 'first' })).to.throw(TypeError);
+    expect(() => new Activation({ main: 1_000, devnet: 0 }, { notBefore: 'first' })).to.throw(TypeError);
   });
 
   it('may share its height or be unscheduled', () => {
-    expect(new Activation({ main: 1_000, labnet: 0 }, { notBefore: first }).heightOn(Chain.MAIN)).to.equal(1_000);
-    expect(new Activation({ main: null, labnet: null }, { notBefore: first }).heightOn(Chain.MAIN)).to.equal(null);
+    expect(new Activation({ main: 1_000, devnet: 0 }, { notBefore: first }).heightOn(Chain.MAIN)).to.equal(1_000);
+    expect(new Activation({ main: null, devnet: null }, { notBefore: first }).heightOn(Chain.MAIN)).to.equal(null);
   });
 
   it('refuses a test chain started with it below the one it follows', () => {
-    const second = new Activation({ main: null, labnet: null }, { name: 'second', notBefore: first });
+    const second = new Activation({ main: null, devnet: null }, { name: 'second', notBefore: first });
     const below = Chain.HARNESS.withActivations([[first, 500], [second, 499]]);
     expect(() => second.heightOn(below)).to.throw(/499 is below "first" at 500/);
     expect(() => second.isActive(below, 600)).to.throw(/below "first"/);
@@ -209,8 +209,8 @@ describe('an activation that follows another', () => {
 });
 
 describe('a test chain', () => {
-  const named = new Activation({ main: 1_300_000, labnet: 0 }, { name: 'rule' });
-  const unnamed = new Activation({ main: 1_300_000, labnet: 0 });
+  const named = new Activation({ main: 1_300_000, devnet: 0 }, { name: 'rule' });
+  const unnamed = new Activation({ main: 1_300_000, devnet: 0 });
 
   it('the harness runs mainnet\'s block times and follows its rule heights', () => {
     expect(Chain.HARNESS.blockTimes).to.deep.equal(Chain.MAIN.blockTimes);
@@ -232,7 +232,7 @@ describe('a test chain', () => {
   });
 
   it('a network that follows its own rule heights takes no height when it starts', () => {
-    for (const chain of [Chain.MAIN, Chain.LABNET]) {
+    for (const chain of [Chain.MAIN, Chain.DEVNET]) {
       expect(() => chain.withActivations([[named, 7]]), chain.name).to.throw(/follows its own rule heights/);
     }
   });
@@ -259,7 +259,7 @@ describe('a test chain', () => {
 
 describe('V9_ACTIVATION', () => {
   it('is scheduled on no network, and set by its name on the harness', () => {
-    for (const chain of [Chain.MAIN, Chain.LABNET, Chain.HARNESS]) {
+    for (const chain of [Chain.MAIN, Chain.DEVNET, Chain.HARNESS]) {
       expect(V9_ACTIVATION.heightOn(chain), chain.name).to.equal(null);
       expect(V9_ACTIVATION.isActive(chain, Number.MAX_SAFE_INTEGER), chain.name).to.equal(false);
     }
@@ -269,7 +269,7 @@ describe('V9_ACTIVATION', () => {
 
 describe('QUORUM_GRANT_ACTIVATION', () => {
   it('is scheduled on no network, so the grant plane governs nothing until it is', () => {
-    for (const chain of [Chain.MAIN, Chain.LABNET, Chain.HARNESS]) {
+    for (const chain of [Chain.MAIN, Chain.DEVNET, Chain.HARNESS]) {
       expect(QUORUM_GRANT_ACTIVATION.heightOn(chain), chain.name).to.equal(null);
       expect(QUORUM_GRANT_ACTIVATION.isActive(chain, Number.MAX_SAFE_INTEGER), chain.name).to.equal(false);
     }
@@ -288,13 +288,13 @@ describe('QUORUM_GRANT_ACTIVATION', () => {
 describe('HeightSchedule', () => {
   const schedule = new HeightSchedule({
     main: [{ from: 0, value: 'a' }, { from: 100, value: 'b' }],
-    labnet: [{ from: 0, value: 'c' }],
+    devnet: [{ from: 0, value: 'c' }],
   });
 
   it('gives the value in force at a height on each network', () => {
     expect(schedule.at(Chain.MAIN, 99)).to.equal('a');
     expect(schedule.at(Chain.MAIN, 100)).to.equal('b');
-    expect(schedule.at(Chain.LABNET, 100)).to.equal('c');
+    expect(schedule.at(Chain.DEVNET, 100)).to.equal('c');
   });
 
   it('refuses entries that leave a height without a value or out of order', () => {
@@ -338,9 +338,9 @@ describe('a chain\'s attestation keys', () => {
     expect(b64(Chain.HARNESS.attestationKey(ATTESTATION_PURPOSE.APP))).to.equal('OflaGdLeD2AiUp0OA/riCDF7H6Rgw6cNted3LVtaXqk=');
   });
 
-  it('labnet holds no key for any purpose', () => {
+  it('devnet holds no key for any purpose', () => {
     for (const purpose of Object.values(ATTESTATION_PURPOSE)) {
-      expect(() => Chain.LABNET.attestationKey(purpose), purpose).to.throw(new RegExp(`chain "labnet" holds no ${purpose} attestation key`));
+      expect(() => Chain.DEVNET.attestationKey(purpose), purpose).to.throw(new RegExp(`chain "devnet" holds no ${purpose} attestation key`));
     }
   });
 
@@ -370,27 +370,27 @@ describe('a chain\'s attestation keys', () => {
     };
 
     it('gives a chain with no keys the supplied ones, the same chain otherwise', () => {
-      const chain = Chain.LABNET.withAttestationKeys(supplied);
+      const chain = Chain.DEVNET.withAttestationKeys(supplied);
       expect(b64(chain.attestationKey(ATTESTATION_PURPOSE.APP))).to.equal(supplied.app);
       expect(b64(chain.attestationKey(ATTESTATION_PURPOSE.CDN))).to.equal(supplied.cdn);
       expect(() => chain.attestationKey(ATTESTATION_PURPOSE.MESH)).to.throw(/holds no mesh attestation key/);
-      expect(chain.equals(Chain.LABNET)).to.equal(true);
-      expect(chain.name).to.equal('labnet');
-      expect(chain.blockTimes).to.deep.equal(Chain.LABNET.blockTimes);
-      expect(chain.rulesNetwork).to.equal(Chain.LABNET.rulesNetwork);
+      expect(chain.equals(Chain.DEVNET)).to.equal(true);
+      expect(chain.name).to.equal('devnet');
+      expect(chain.blockTimes).to.deep.equal(Chain.DEVNET.blockTimes);
+      expect(chain.rulesNetwork).to.equal(Chain.DEVNET.rulesNetwork);
       expect(Object.isFrozen(chain)).to.equal(true);
     });
 
     it('leaves the chain it was called on without keys', () => {
-      Chain.LABNET.withAttestationKeys(supplied);
-      expect(() => Chain.LABNET.attestationKey(ATTESTATION_PURPOSE.APP)).to.throw(/holds no app attestation key/);
+      Chain.DEVNET.withAttestationKeys(supplied);
+      expect(() => Chain.DEVNET.attestationKey(ATTESTATION_PURPOSE.APP)).to.throw(/holds no app attestation key/);
     });
 
     it('keeps a test chain\'s activation heights', () => {
       const params = { name: 'x', powBlockSeconds: 120, ponBlockSeconds: 30, ponActivationHeight: 2, rulesOf: 'main' };
       const chain = new Chain(params).withActivations([[V9_ACTIVATION, 10]]).withAttestationKeys(supplied);
       expect(chain.activationHeightFor(V9_ACTIVATION)).to.equal(10);
-      expect(chain.activationHeightFor(new Activation({ main: 1, labnet: 1 })), 'an unnamed rule').to.equal(undefined);
+      expect(chain.activationHeightFor(new Activation({ main: 1, devnet: 1 })), 'an unnamed rule').to.equal(undefined);
       expect(chain.rulesNetwork).to.equal('main');
     });
 
@@ -398,14 +398,14 @@ describe('a chain\'s attestation keys', () => {
       for (const chain of [Chain.MAIN, Chain.HARNESS]) {
         expect(() => chain.withAttestationKeys(supplied), chain.name).to.throw(new RegExp(`chain "${chain.name}" holds its own attestation keys`));
       }
-      const keyed = Chain.LABNET.withAttestationKeys(supplied);
+      const keyed = Chain.DEVNET.withAttestationKeys(supplied);
       expect(() => keyed.withAttestationKeys({ app: supplied.default })).to.throw(/holds its own attestation keys/);
     });
 
     it('refuses a key or purpose the constructor refuses', () => {
       const identity = Buffer.alloc(32); identity[0] = 1;
-      expect(() => Chain.LABNET.withAttestationKeys({ app: identity.toString('base64') })).to.throw(/prime-order/);
-      expect(() => Chain.LABNET.withAttestationKeys({ admin: supplied.app })).to.throw(/not an attestation purpose/);
+      expect(() => Chain.DEVNET.withAttestationKeys({ app: identity.toString('base64') })).to.throw(/prime-order/);
+      expect(() => Chain.DEVNET.withAttestationKeys({ admin: supplied.app })).to.throw(/not an attestation purpose/);
     });
   });
 

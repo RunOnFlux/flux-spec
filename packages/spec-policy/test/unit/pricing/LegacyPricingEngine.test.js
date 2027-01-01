@@ -560,31 +560,31 @@ describe('LegacyPricingEngine.termPrice', () => {
   });
 });
 
-describe('legacy pricing on labnet, where every pricing rule is in force from height 0', () => {
+describe('legacy pricing on devnet, where every pricing rule is in force from height 0', () => {
   /** @param {SpecOptions} fields */
-  const onLabnet = (fields) => ({ ...specOf(fields), chain: Chain.LABNET });
+  const onDevnet = (fields) => ({ ...specOf(fields), chain: Chain.DEVNET });
   const cheap = { cpu: 0.1, memoryMb: 100, storageGb: 0.5 };
 
-  it('charges extra instances at height 10 on labnet, and not on mainnet', () => {
-    expect(legacyMonthlyPrice(onLabnet({ instances: 9 }), 10, CHAIN_RATES))
-      .to.be.above(asNumber(legacyMonthlyPrice(onLabnet({ instances: 1 }), 10, CHAIN_RATES)));
+  it('charges extra instances at height 10 on devnet, and not on mainnet', () => {
+    expect(legacyMonthlyPrice(onDevnet({ instances: 9 }), 10, CHAIN_RATES))
+      .to.be.above(asNumber(legacyMonthlyPrice(onDevnet({ instances: 1 }), 10, CHAIN_RATES)));
     expect(legacyMonthlyPrice(specOf({ instances: 9 }), 10, CHAIN_RATES))
       .to.equal(legacyMonthlyPrice(specOf({ instances: 1 }), 10, CHAIN_RATES));
   });
 
-  it('applies the USD floor at height 10 on labnet, and not on mainnet', () => {
-    expect(legacyMonthlyPrice(onLabnet(cheap), 10, USD_RATES)).to.equal('0.99');
+  it('applies the USD floor at height 10 on devnet, and not on mainnet', () => {
+    expect(legacyMonthlyPrice(onDevnet(cheap), 10, USD_RATES)).to.equal('0.99');
     expect(legacyMonthlyPrice(specOf(cheap), 10, USD_RATES)).to.be.below(0.99);
   });
 
   it('counts the default term and the unused share in 30-second blocks', () => {
-    expect(legacyDefaultExpire(Chain.LABNET, 10)).to.equal(88_000);
+    expect(legacyDefaultExpire(Chain.DEVNET, 10)).to.equal(88_000);
     expect(legacyDefaultExpire(Chain.MAIN, 10)).to.equal(22_000);
-    expect(unusedSubscriptionFraction(Chain.LABNET, 10, 88_000, 44_010)).to.equal(0.5);
+    expect(unusedSubscriptionFraction(Chain.DEVNET, 10, 88_000, 44_010)).to.equal(0.5);
   });
 
-  it('reads the previous term off the spec from height 1 on labnet', () => {
-    expect(LEGACY_PRICING_HEIGHTS.previousExpireFromSpec.heightOn(Chain.LABNET)).to.equal(0);
+  it('reads the previous term off the spec from height 1 on devnet', () => {
+    expect(LEGACY_PRICING_HEIGHTS.previousExpireFromSpec.heightOn(Chain.DEVNET)).to.equal(0);
     expect(LEGACY_PRICING_HEIGHTS.previousExpireFromSpec.heightOn(Chain.MAIN)).to.equal(1_315_000);
   });
 });
