@@ -106,10 +106,10 @@ describe('readAppPayment', () => {
     expect(readAppPayment(tx(vout), { ...block, height: 694000 })).to.not.equal(null);
   });
 
-  it('reads labnet\'s address on labnet', () => {
+  it('reads devnet\'s address on devnet', () => {
     const vout = [pay('tmRj9rspfGbyuhVZvupXNttvP4j9YmzWbkv', 100000000), opReturn(HASH)];
-    expect(readAppPayment(tx(vout), { ...block, chain: Chain.LABNET, height: 1 })?.value).to.equal(100000000);
-    expect(readAppPayment(tx([pay(MULTISIG_B, 100000000), opReturn(HASH)]), { ...block, chain: Chain.LABNET })).to.equal(null);
+    expect(readAppPayment(tx(vout), { ...block, chain: Chain.DEVNET, height: 1 })?.value).to.equal(100000000);
+    expect(readAppPayment(tx([pay(MULTISIG_B, 100000000), opReturn(HASH)]), { ...block, chain: Chain.DEVNET })).to.equal(null);
   });
 
   it('refuses a height with no card in force', () => {

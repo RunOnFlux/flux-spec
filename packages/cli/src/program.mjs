@@ -76,7 +76,7 @@ export function buildProgram(writer) {
     .usage('<command> [options] [file]')
     .description('CLI tool for inspecting, validating, and converting Flux app specs and events')
     .version(version)
-    .option('--chain <name>', 'the chain the documents are on, by fluxd\'s name for it (main, labnet)', 'main')
+    .option('--chain <name>', 'the chain the documents are on, by fluxd\'s name for it (main, devnet)', 'main')
     .showHelpAfterError()
     .action(requireSubcommand('command'));
 

@@ -42,7 +42,7 @@ export const MAX_SUBSCRIPTION_SECONDS = 31680000;
 export const BLOCKS_ALLOWANCE_INTERVAL = 1000;
 
 /** The height from which `expire` no longer had to be a multiple of BLOCKS_ALLOWANCE_INTERVAL. */
-export const EXPIRE_INTERVAL_DROPPED = new Activation({ main: 1625000, labnet: 0 });
+export const EXPIRE_INTERVAL_DROPPED = new Activation({ main: 1625000, devnet: 0 });
 
 /**
  * The shortest subscription a legacy app may buy, in blocks, walked down twice
@@ -57,7 +57,7 @@ export const EXPIRE_INTERVAL_DROPPED = new Activation({ main: 1625000, labnet: 0
 export const MIN_SUBSCRIPTION_BLOCKS = new HeightSchedule({
   // consensus: min-subscription-blocks
   main: [{ from: 0, value: 5000 }, { from: 1630040, value: 100 }, { from: 1964447, value: 1 }],
-  labnet: [{ from: 0, value: 1 }],
+  devnet: [{ from: 0, value: 1 }],
 });
 
 /**

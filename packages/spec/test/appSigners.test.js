@@ -32,22 +32,22 @@ describe('app signers on mainnet', () => {
 describe('a deployment supplying a schedule', () => {
   const supplied = { appSupportSigners: [{ from: 0, value: Object.freeze([LAB_SIGNER]) }] };
 
-  it('gives labnet no signers until its deployment supplies them', () => {
-    expect(APP_SUPPORT_SIGNERS.at(Chain.LABNET, 10)).to.deep.equal([]);
-    expect(APP_EXTEND_SIGNERS.at(Chain.LABNET, 10)).to.deep.equal([]);
+  it('gives devnet no signers until its deployment supplies them', () => {
+    expect(APP_SUPPORT_SIGNERS.at(Chain.DEVNET, 10)).to.deep.equal([]);
+    expect(APP_EXTEND_SIGNERS.at(Chain.DEVNET, 10)).to.deep.equal([]);
   });
 
   it('gives a chain the values its deployment supplies, the same chain otherwise', () => {
-    const chain = Chain.named('labnet').withSchedules(supplied);
+    const chain = Chain.named('devnet').withSchedules(supplied);
     expect(APP_SUPPORT_SIGNERS.at(chain, 10)).to.deep.equal([LAB_SIGNER]);
     expect(APP_EXTEND_SIGNERS.at(chain, 10)).to.deep.equal([]);
-    expect(chain.equals(Chain.LABNET)).to.equal(true);
-    expect(APP_SUPPORT_SIGNERS.at(Chain.LABNET, 10)).to.deep.equal([]);
+    expect(chain.equals(Chain.DEVNET)).to.equal(true);
+    expect(APP_SUPPORT_SIGNERS.at(Chain.DEVNET, 10)).to.deep.equal([]);
   });
 
   it('keeps the supplied values through the chain\'s other derivations', () => {
     const keys = { app: 'fYkJ9M6NBKnQxnr8HD3FrYakKr8JM8BRo/wF4MA9/Ss=' };
-    const chain = Chain.named('labnet').withSchedules(supplied).withAttestationKeys(keys).withActivations([]);
+    const chain = Chain.named('devnet').withSchedules(supplied).withAttestationKeys(keys).withActivations([]);
     expect(APP_SUPPORT_SIGNERS.at(chain, 10)).to.deep.equal([LAB_SIGNER]);
     const harness = Chain.HARNESS.withActivations([[V9_ACTIVATION, 10]]);
     expect(harness.suppliedEntries('appSupportSigners')).to.equal(undefined);
@@ -61,9 +61,9 @@ describe('a deployment supplying a schedule', () => {
 
   it('refuses a schedule that is not suppliable, an unknown one, and a second supply', () => {
     expect(APP_PAYMENT_ADDRESSES.name).to.equal(null);
-    expect(() => Chain.LABNET.withSchedules({ appPaymentAddresses: [{ from: 0, value: [] }] })).to.throw(/not a schedule a deployment can supply/);
-    expect(() => Chain.LABNET.withSchedules({ nonsense: [] })).to.throw(/not a schedule a deployment can supply/);
-    const once = Chain.LABNET.withSchedules(supplied);
+    expect(() => Chain.DEVNET.withSchedules({ appPaymentAddresses: [{ from: 0, value: [] }] })).to.throw(/not a schedule a deployment can supply/);
+    expect(() => Chain.DEVNET.withSchedules({ nonsense: [] })).to.throw(/not a schedule a deployment can supply/);
+    const once = Chain.DEVNET.withSchedules(supplied);
     expect(() => once.withSchedules(supplied)).to.throw(/already carries "appSupportSigners"/);
   });
 
@@ -76,7 +76,7 @@ describe('a deployment supplying a schedule', () => {
       [],
     ];
     for (const entries of bad) {
-      expect(() => Chain.LABNET.withSchedules({ appSupportSigners: entries }), JSON.stringify(entries)).to.throw(TypeError);
+      expect(() => Chain.DEVNET.withSchedules({ appSupportSigners: entries }), JSON.stringify(entries)).to.throw(TypeError);
     }
   });
 });

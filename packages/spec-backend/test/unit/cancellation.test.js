@@ -80,9 +80,9 @@ describe('cancellation() on v6-v8: the shortest term the chain sells', () => {
 
   it('reads the shortest term on the spec\'s own chain', () => {
     const doc = byVersion(8)[0];
-    const cancelled = loadCleartext(doc, Chain.named('labnet')).cancellation();
+    const cancelled = loadCleartext(doc, Chain.named('devnet')).cancellation();
     assert.instanceOf(cancelled, LegacySpecBase, 'a v1-v8 cancellation is a v1-v8 spec');
-    expect(cancelled.chain).to.equal(Chain.named('labnet'));
+    expect(cancelled.chain).to.equal(Chain.named('devnet'));
     expect(cancelled.expire).to.equal(1);
   });
 });

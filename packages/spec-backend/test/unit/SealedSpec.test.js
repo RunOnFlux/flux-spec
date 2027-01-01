@@ -2510,10 +2510,10 @@ describe('a sealed spec answers only its own version\'s term field', () => {
 
 describe('a sealed v8 spec keeps its chain through decryption', () => {
   it('answers its term on the chain it was read on, sealed and opened', async () => {
-    const sealed = makeSealedSpecV8(Chain.LABNET);
+    const sealed = makeSealedSpecV8(Chain.DEVNET);
     const opened = await sealed.decrypt(mockCryptoProvider);
-    expect(sealed.chain).to.equal(Chain.LABNET);
-    expect(opened.chain).to.equal(Chain.LABNET);
+    expect(sealed.chain).to.equal(Chain.DEVNET);
+    expect(opened.chain).to.equal(Chain.DEVNET);
     expect(sealed.termSeconds({ height: 5_000 })).to.equal(88_000 * 30);
     expect(opened.termSeconds({ height: 5_000 })).to.equal(88_000 * 30);
   });

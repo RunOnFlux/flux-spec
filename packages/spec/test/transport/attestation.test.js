@@ -161,9 +161,9 @@ describe('transport/attestation', () => {
   });
 
   // Captured from a live labnet node: they verify through the library's own
-  // verifier, on a labnet chain carrying the key they were signed under.
+  // verifier, on a devnet chain carrying the key they were signed under.
   describe('against real signer vectors', () => {
-    const chain = Chain.named('labnet').withAttestationKeys({ default: vectors.attestationPubkey_base64 });
+    const chain = Chain.named('devnet').withAttestationKeys({ default: vectors.attestationPubkey_base64 });
     /** @param {VectorCase} c */
     const argsOf = (c) => ({
       appName: c.appName,
@@ -213,13 +213,13 @@ describe('transport/attestation', () => {
       expect(await verify({ ...argsOf(c), appName: `${c.appName}X` }, b64(c.attestation_base64))).to.equal(null);
     });
 
-    it('does not verify on a labnet chain with no attestation key supplied', async () => {
+    it('does not verify on a devnet chain with no attestation key supplied', async () => {
       const c = firstCase();
       let thrown;
       try {
         await verifyTransportPubkeyAttestation(
           {
-            ...argsOf(c), attestation: b64(c.attestation_base64), chain: Chain.LABNET, maxAgeMs: null,
+            ...argsOf(c), attestation: b64(c.attestation_base64), chain: Chain.DEVNET, maxAgeMs: null,
           },
           nodeEd25519Verify,
         );

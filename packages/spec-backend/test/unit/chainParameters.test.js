@@ -132,17 +132,17 @@ describe('a legacy spec is read on a chain, and only on one', () => {
 
   it('the spec keeps the chain it was read on, and so does everything holding it', () => {
     const record = { ...clone(legacyMessage.appSpecifications), hash: legacyMessage.hash, height: legacyMessage.height };
-    expect(RegisteredSpec.deserialize(clone(record), { chain: Chain.LABNET }).chain).to.equal(Chain.LABNET);
-    expect(ConfirmedAppEventLegacy.deserialize(clone(legacyMessage), { chain: Chain.LABNET }).spec.chain).to.equal(Chain.LABNET);
-    expect(deserializeSpec(clone(sealedV8), { chain: Chain.LABNET }).chain).to.equal(Chain.LABNET);
+    expect(RegisteredSpec.deserialize(clone(record), { chain: Chain.DEVNET }).chain).to.equal(Chain.DEVNET);
+    expect(ConfirmedAppEventLegacy.deserialize(clone(legacyMessage), { chain: Chain.DEVNET }).spec.chain).to.equal(Chain.DEVNET);
+    expect(deserializeSpec(clone(sealedV8), { chain: Chain.DEVNET }).chain).to.equal(Chain.DEVNET);
   });
 
   it('the chain is not part of the document: both forms and the hash are the same on every chain', () => {
     const onMain = FluxAppSpecV8.deserialize(clone(cleartextV8), { chain: Chain.MAIN });
-    const onLabnet = FluxAppSpecV8.deserialize(clone(cleartextV8), { chain: Chain.LABNET });
-    expect(onLabnet.serialize()).to.deep.equal(onMain.serialize());
-    expect(onLabnet.toCanonical()).to.deep.equal(onMain.toCanonical());
-    expect(onLabnet.equals(onMain)).to.equal(true);
+    const onDevnet = FluxAppSpecV8.deserialize(clone(cleartextV8), { chain: Chain.DEVNET });
+    expect(onDevnet.serialize()).to.deep.equal(onMain.serialize());
+    expect(onDevnet.toCanonical()).to.deep.equal(onMain.toCanonical());
+    expect(onDevnet.equals(onMain)).to.equal(true);
   });
 });
 
@@ -169,20 +169,20 @@ describe('a legacy spec is judged at its own height', () => {
   });
 });
 
-describe('labnet holds a legacy spec to the rules in force from height 0', () => {
-  it('a single-instance v8 app is valid at height 10 on labnet and not on mainnet', () => {
+describe('devnet holds a legacy spec to the rules in force from height 0', () => {
+  it('a single-instance v8 app is valid at height 10 on devnet and not on mainnet', () => {
     const at10 = { ...clone(singleInstanceV8), height: 10 };
-    expect(FluxAppSpecV8.deserialize(clone(at10), { chain: Chain.LABNET }).instances).to.equal(1);
+    expect(FluxAppSpecV8.deserialize(clone(at10), { chain: Chain.DEVNET }).instances).to.equal(1);
     expect(() => FluxAppSpecV8.deserialize(clone(at10), { chain: Chain.MAIN })).to.throw(ValidationError, /instances/);
   });
 
-  it('a host port outside the legacy range is valid at height 10 on labnet and not on mainnet', () => {
+  it('a host port outside the legacy range is valid at height 10 on devnet and not on mainnet', () => {
     const at10 = { ...clone(legacyPortV8), instances: 3, height: 10 };
-    expect(FluxAppSpecV8.deserialize(clone(at10), { chain: Chain.LABNET }).name).to.equal(at10.name);
+    expect(FluxAppSpecV8.deserialize(clone(at10), { chain: Chain.DEVNET }).name).to.equal(at10.name);
     expect(() => FluxAppSpecV8.deserialize(clone(at10), { chain: Chain.MAIN })).to.throw(ValidationError, /ports/);
   });
 
-  it('ten components and a one-block subscription are valid at height 10 on labnet', () => {
+  it('ten components and a one-block subscription are valid at height 10 on devnet', () => {
     const base = cleartextV8;
     const tenComponents = {
       ...clone(base),
@@ -191,18 +191,18 @@ describe('labnet holds a legacy spec to the rules in force from height 0', () =>
       height: 10,
       compose: Array.from({ length: 10 }, (_, i) => ({ ...clone(base.compose[0]), name: `c${i}`, ports: [], containerPorts: [], domains: [] })),
     };
-    expect(FluxAppSpecV8.deserialize(clone(tenComponents), { chain: Chain.LABNET }).componentCount).to.equal(10);
+    expect(FluxAppSpecV8.deserialize(clone(tenComponents), { chain: Chain.DEVNET }).componentCount).to.equal(10);
     expect(() => FluxAppSpecV8.deserialize(clone(tenComponents), { chain: Chain.MAIN })).to.throw(ValidationError);
   });
 
   it('a v9 record has no expiry height: its term ends at a time', () => {
-    const record = RegisteredSpec.deserialize({ ...clone(sealedV9.minimal), hash: 'h', height: 5_000 }, { chain: Chain.LABNET });
+    const record = RegisteredSpec.deserialize({ ...clone(sealedV9.minimal), hash: 'h', height: 5_000 }, { chain: Chain.DEVNET });
     expect(record.version).to.equal(9);
     expect(record.expiresAtHeight).to.equal(null);
   });
 
   it('a term is a month of 30-second blocks', () => {
-    const record = RegisteredSpec.deserialize({ ...clone(cleartext(4)), hash: 'h', height: 5_000 }, { chain: Chain.LABNET });
+    const record = RegisteredSpec.deserialize({ ...clone(cleartext(4)), hash: 'h', height: 5_000 }, { chain: Chain.DEVNET });
     expect(record.expiresAtHeight).to.equal(5_000 + 88_000);
     expect(record.termSeconds()).to.equal(2_640_000);
   });

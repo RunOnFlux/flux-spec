@@ -11,7 +11,7 @@ import { Activation } from '@runonflux/flux-spec';
 
 // consensus: host-port-range-change
 /** From this height an app's host ports may sit anywhere in HOST_PORT_RANGE; below it, in the legacy range. */
-export const HOST_PORT_RANGE_CHANGE = new Activation({ main: 1420000, labnet: 0 });
+export const HOST_PORT_RANGE_CHANGE = new Activation({ main: 1420000, devnet: 0 });
 
 /** Inclusive host port bounds, either side of HOST_PORT_RANGE_CHANGE. */
 export const HOST_PORT_RANGE_LEGACY = Object.freeze({ min: 31000, max: 39999 });
@@ -29,8 +29,8 @@ export function hostPortRangeAt(chain, height) {
 
 // consensus: compose-ten-components
 /** Below this height a compose app could declare five components; from it, ten. */
-export const COMPOSE_TEN_COMPONENTS = new Activation({ main: 1300000, labnet: 0 });
+export const COMPOSE_TEN_COMPONENTS = new Activation({ main: 1300000, devnet: 0 });
 
 // consensus: v8-single-instance
 /** From this height a v8 app may run a single instance. */
-export const V8_SINGLE_INSTANCE = new Activation({ main: 2176519, labnet: 0 });
+export const V8_SINGLE_INSTANCE = new Activation({ main: 2176519, devnet: 0 });

@@ -17,12 +17,12 @@ export const APP_PAYMENT_ADDRESSES = new HeightSchedule({
     // consensus: app-payment-addresses
     { from: 1670000, value: Object.freeze([MAIN_FIRST, MAIN_MULTISIG, MAIN_MULTISIG_B]) },
   ],
-  labnet: [{ from: 0, value: Object.freeze(['tmRj9rspfGbyuhVZvupXNttvP4j9YmzWbkv']) }],
+  devnet: [{ from: 0, value: Object.freeze(['tmRj9rspfGbyuhVZvupXNttvP4j9YmzWbkv']) }],
 });
 
 // consensus: app-payments-from
 /** The height app payments count from, on each network. */
-export const APP_PAYMENTS_FROM = new Activation({ main: 694000, labnet: 1 });
+export const APP_PAYMENTS_FROM = new Activation({ main: 694000, devnet: 1 });
 
 const MESSAGE_HASH = /^[0-9a-f]{64}$/;
 
